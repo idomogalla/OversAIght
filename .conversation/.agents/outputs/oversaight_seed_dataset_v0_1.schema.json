@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oversaight.local/schemas/seed-dataset-v0.1.schema.json",
+  "title": "OversAIght seed annotation dataset v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_status",
+    "records"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "dataset_status": {
+      "enum": [
+        "seed_candidate_not_ground_truth",
+        "human_annotated",
+        "adjudicated"
+      ]
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "https://oversaight.local/schemas/extraction-v0.1.schema.json"
+      }
+    }
+  }
+}

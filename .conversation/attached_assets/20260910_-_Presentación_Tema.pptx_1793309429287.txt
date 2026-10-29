@@ -1,0 +1,144 @@
+OversAIght
+Un sistema agéntico para estructurar información financiera y detectar cambios relevantes en empresas argentinas.
+Grupo 4
+Nicolas Caricati, Ignacio Domogalla, Hugo Granchetti, Agustin Rivas, Facundo San Martino, Sofia Scaiano
+1
+
+Problema y usuarios
+La información dispersa y los formatos heterogéneos dificultan el análisis comparable y el seguimiento histórico de las empresas.
+PROBLEMA
+Información fragmentada: Los informes se publican en PDF, con formatos variables según calificadora y periodo.
+
+Datos y narrativa: Las métricas financieras conviven con factores cualitativos como riesgos, posición competitiva y drivers de calificación.
+
+Proceso manual: Extraer, interpretar y comparar la información histórica requiere tiempo y procedimientos específicos para cada formato
+
+USUARIO OBJETIVO
+Analistas Financieros
+
+Analistas de Riesgo Crediticio
+
+Científicos de Datos
+NECESIDAD
+Indicadores normalizados y comparables
+
+Evolución histórica por empresa
+
+Identificación de cambios relevantes que activan alertas al usuario.
+
+Trazabilidad hasta el documento de origen
+
+2
+2
+
+Caso de negocio
+El sistema integra información cuantitativa y narrativa para construir datos comparables y facilitar el seguimiento de las empresas.
+HOY
+Documento → Lectura → Hoja de Cálculo → Comparación Manual
+Dependencia del formato
+Baja escalabilidad
+Evidencia dispersa
+Narrativa difícil de sistematizar
+CON WORKFLOW AGENTICO
+Documento → Dato Estructurado → Contexto → Alerta Trazable
+Esquema común
+Procesamiento recurrente
+Historial por empresa
+Evidencia disponible para revisión
+3
+3
+
+Funcionamiento del sistema agéntico
+La solución combina herramientas especializadas y reglas determinísticas para transformar informes en información comparable y trazable.
+1
+Ingestar y parsear
+PDFs de informes → Markdown / XML estructurado
+2
+Extraer variables
+LLM + tool calling → JSON estricto
+3
+Validar y calcular
+Reglas determinísticas para tipos y consistencia
+4
+Recuperar contexto
+Historial de la empresa: ratings, ratios y narrativa
+5
+Generar alertas
+Deltas y umbrales con evidencia documental
+Trazabilidad documental · monitoreo de costo y latencia
+4
+4
+
+¿Qué entrega el MVP?
+Una ficha estructurada por informe y una comparación histórica con evidencia documental.
+FICHA ESTRUCTURADA
+Rating
+A+
+Perspectiva
+NEGATIVA
+EBITDA Cobertura Liquidez
+Valores, períodos y unidades normalizados
+Evidencia: página, tabla y fragmento
+ALERTA / CAMBIO DETECTADO
+Cambio potencialmente relevante
+La perspectiva cambia de estable a negativa y coincide con un deterioro de cobertura frente al período anterior.
+Qué cambió
+Magnitud + tendencia
+Evidencia documental adjunta para revisión humana
+5
+Métricas tabuladas
+5
+
+Evaluación del aporte de la arquitectura
+Con el mismo modelo y los mismos documentos, se evalúa el aporte de las herramientas, la recuperación histórica y la validación.
+BASELINE 1
+LLM zero-shot
+VS
+PIPELINE PROPUESTO
+Agente validado
+CALIDAD DE EXTRACCIÓN
+Accuracy / F1
+LATENCIA
+Tiempo end-to-end
+COSTO UNITARIO
+Tokens / USD
+VARIABLES EVALUADAS
+Cuantitativa / Cualitativa
+6
+PDF + prompt único → JSON
+Sin herramientas, validación ni recuperación histórica.
+
+Aplica a variables cuantitativas y cualitativas
+BASELINE 2
+Extracción determinística
+Tablas + reglas → variables cuantitativas
+
+Sin LLM. Sirve para medir qué parte puede resolverse con software convencional.
+LLM + esquema JSON + validación + recuperación histórica estructurada
+
+Distingue extracción directa, cálculo e inferencia textual.
+VS
+6
+
+Riesgo, mitigación y alcance
+El principal riesgo es la heterogeneidad documental; el Plan B reduce la complejidad sin abandonar el objetivo de extracción y análisis.
+Riesgo principal
+Extracciones semánticas incorrectas o no respaldadas por el documento, especialmente en variables cualitativas.
+
+Esto es crítico porque el sistema devuelve afirmaciones sobre riesgo crediticio con pretensión de trazabilidad.
+Mitigación
+Controles: evidencia documental verificable, validación automática de esquema y consistencia, y contraste automático contra tablas cuando sea posible.
+
+Plan B: reducir el grado de interpretación permitido al LLM, restringir el esquema de extracción y derivar casos ambiguos a revisión humana.
+
+
+Fuera de alcance
+· Modelado predictivo de rating	· Recomendaciones de inversión	· Documentación fuera de CNV Argentina
+7
+Riesgo secundario
+Heterogeneidad documental entre calificadoras y períodos: layouts cambiantes, tablas complejas y denominaciones variables.
+
+
+Mitigación
+Acotar inicialmente a una única calificadora y extraer indicadores cuantitativos tabulares con métodos determinísticos. El LLM queda para factores, riesgos, fortalezas/debilidades y condiciones de cambio de rating.
+7

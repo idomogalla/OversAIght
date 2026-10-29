@@ -1,0 +1,608 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oversaight.local/schemas/extraction-v0.1.schema.json",
+  "title": "OversAIght per-report extraction v0.1",
+  "description": "Strict report-level contract for candidate extractions and human-reviewed annotations. System-managed review status is not an LLM decision.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_status",
+    "annotation_state",
+    "report",
+    "rating_events",
+    "observations",
+    "qualitative_factors",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "dataset_status": {
+      "enum": [
+        "seed_candidate_not_ground_truth",
+        "human_annotated",
+        "adjudicated"
+      ]
+    },
+    "annotation_state": {
+      "enum": [
+        "candidate_pending_human_review",
+        "human_reviewed",
+        "adjudicated"
+      ]
+    },
+    "report": {
+      "$ref": "#/$defs/report"
+    },
+    "rating_events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ratingEvent"
+      }
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/observation"
+      }
+    },
+    "qualitative_factors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/qualitativeFactor"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_id",
+        "issuer",
+        "agency_name",
+        "document_type",
+        "document_label_original",
+        "report_date",
+        "publication_date",
+        "language",
+        "source"
+      ],
+      "properties": {
+        "report_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "issuer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name_original",
+            "project_local_key",
+            "entity_resolution_status"
+          ],
+          "properties": {
+            "name_original": {
+              "type": "string",
+              "minLength": 1
+            },
+            "project_local_key": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "entity_resolution_status": {
+              "enum": [
+                "provisional",
+                "confirmed",
+                "unresolved"
+              ]
+            }
+          }
+        },
+        "agency_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "document_type": {
+          "enum": [
+            "rating_report",
+            "rating_update",
+            "green_bond_assessment",
+            "other",
+            "unknown"
+          ]
+        },
+        "document_label_original": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Date printed in the report; do not assume it equals the publication or rating-effective date."
+        },
+        "publication_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Publication date when explicitly known; otherwise null."
+        },
+        "language": {
+          "const": "es"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file_name",
+            "url"
+          ],
+          "properties": {
+            "file_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      }
+    },
+    "ratingEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_id",
+        "subject_type",
+        "subject_name",
+        "instrument_series",
+        "rating_kind",
+        "credit_risk_scope",
+        "event_type",
+        "report_status",
+        "rating_value",
+        "previous_rating",
+        "rating_scale_label",
+        "outlook",
+        "withdrawal_reason",
+        "evidence",
+        "review_status"
+      ],
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "subject_type": {
+          "enum": [
+            "issuer",
+            "instrument",
+            "project",
+            "other",
+            "unknown"
+          ]
+        },
+        "subject_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instrument_series": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rating_kind": {
+          "enum": [
+            "credit",
+            "green_bond",
+            "social_bond",
+            "sustainability_bond",
+            "other",
+            "unknown"
+          ]
+        },
+        "credit_risk_scope": {
+          "enum": [
+            "credit",
+            "non_credit",
+            "unknown"
+          ]
+        },
+        "event_type": {
+          "enum": [
+            "reported",
+            "upgrade",
+            "downgrade",
+            "affirmation",
+            "withdrawal",
+            "outlook_change",
+            "preliminary",
+            "other",
+            "unknown"
+          ]
+        },
+        "report_status": {
+          "enum": [
+            "reported",
+            "preliminary",
+            "withdrawn",
+            "unknown"
+          ]
+        },
+        "rating_value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previous_rating": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rating_scale_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outlook": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "withdrawal_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "review_status": {
+          "$ref": "#/$defs/reviewStatus"
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "observation_id",
+        "metric_label_original",
+        "metric_definition_id",
+        "match_status",
+        "value",
+        "period",
+        "scope",
+        "origin",
+        "evidence",
+        "review_status"
+      ],
+      "properties": {
+        "observation_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "metric_label_original": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metric_definition_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Must be null or an ID from the versioned metric catalog; the LLM may not invent catalog IDs."
+        },
+        "match_status": {
+          "enum": [
+            "same_definition",
+            "related_not_equivalent",
+            "definition_changed",
+            "no_match",
+            "insufficient_evidence",
+            "unknown"
+          ]
+        },
+        "value": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "raw_text",
+            "parsed_number",
+            "unit_label_original",
+            "unit_code",
+            "scale_label_original",
+            "scale_multiplier",
+            "normalized_value",
+            "currency_basis"
+          ],
+          "properties": {
+            "raw_text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parsed_number": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+            },
+            "unit_label_original": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unit_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scale_label_original": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scale_multiplier": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "normalized_value": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+              "description": "Deterministically computed in Python; null until units and scale are validated."
+            },
+            "currency_basis": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "period": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label_original",
+            "period_type",
+            "duration_months",
+            "start_date",
+            "end_date",
+            "fiscal_year_label",
+            "fiscal_year_end_month"
+          ],
+          "properties": {
+            "label_original": {
+              "type": "string",
+              "minLength": 1
+            },
+            "period_type": {
+              "enum": [
+                "fiscal_year",
+                "rolling_12_months",
+                "interim",
+                "calendar_year",
+                "other",
+                "unknown"
+              ]
+            },
+            "duration_months": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            },
+            "start_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "end_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date"
+            },
+            "fiscal_year_label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fiscal_year_end_month": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 12
+            }
+          }
+        },
+        "scope": {
+          "enum": [
+            "consolidated",
+            "standalone",
+            "instrument",
+            "project",
+            "not_stated",
+            "unknown"
+          ]
+        },
+        "origin": {
+          "enum": [
+            "direct",
+            "derived",
+            "inferred"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "review_status": {
+          "$ref": "#/$defs/reviewStatus"
+        }
+      }
+    },
+    "qualitativeFactor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "factor_id",
+        "category",
+        "polarity",
+        "statement",
+        "origin",
+        "evidence",
+        "review_status"
+      ],
+      "properties": {
+        "factor_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1
+        },
+        "polarity": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "enum": [
+            "direct",
+            "derived",
+            "inferred"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "review_status": {
+          "$ref": "#/$defs/reviewStatus"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim",
+        "page",
+        "quote"
+      ],
+      "properties": {
+        "claim": {
+          "enum": [
+            "rating_value",
+            "outlook",
+            "rating_action",
+            "withdrawal_reason",
+            "credit_scope",
+            "metric_value",
+            "period",
+            "unit_scale",
+            "instrument_subject",
+            "qualitative_claim"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        },
+        "table_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "row_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "column_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "reviewStatus": {
+      "enum": [
+        "pending_review",
+        "approved",
+        "rejected",
+        "blocked",
+        "superseded"
+      ]
+    }
+  }
+}

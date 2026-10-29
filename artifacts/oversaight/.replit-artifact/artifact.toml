@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "OversAIght"
+description = "Plataforma para equipos de análisis de riesgo que organiza informes de calificadoras, extrae métricas y eventos con citas a evidencia, coordina revisión humana y genera alertas trazables."
+version = "1.0.0"
+id = "artifacts/oversaight"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25601
+
+[services.development]
+run = "pnpm --filter @workspace/oversaight run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/oversaight", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/oversaight/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25601"
+BASE_PATH = "/"

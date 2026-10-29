@@ -1,0 +1,683 @@
+{
+  "schema_version": "0.1",
+  "dataset_status": "seed_candidate_not_ground_truth",
+  "records": [
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "morixe_fix_2024-07-26",
+        "issuer": {
+          "name_original": "Morixe Hermanos S.A.C.I.",
+          "project_local_key": "issuer_morixe_hermanos_saci",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "FIX SCR",
+        "document_type": "rating_update",
+        "document_label_original": "Informe de Actualización",
+        "report_date": "2024-07-26",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30525346389_2024-7-26_MORIXE_HNOS_SA.pdf",
+          "url": "https://drive.google.com/file/d/1e7zWQ5-sGPcnrU3RDslxIhJXnjT7ALkX/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "morixe_2024_long_term_reported",
+          "subject_type": "issuer",
+          "subject_name": "Morixe Hermanos S.A.C.I.",
+          "instrument_series": null,
+          "rating_kind": "credit",
+          "credit_risk_scope": "credit",
+          "event_type": "reported",
+          "report_status": "reported",
+          "rating_value": "A(arg)",
+          "previous_rating": null,
+          "rating_scale_label": "Emisor de Largo Plazo",
+          "outlook": "Estable",
+          "withdrawal_reason": null,
+          "evidence": [
+            {
+              "claim": "rating_value",
+              "page": 1,
+              "quote": "Emisor de Largo Plazo A(arg)"
+            },
+            {
+              "claim": "outlook",
+              "page": 1,
+              "quote": "Perspectiva Estable"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "morixe_2024_ebitda_fy2023",
+          "metric_label_original": "EBITDA Operativo",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "12.036.679",
+            "parsed_number": "12036679",
+            "unit_label_original": "miles de ARS",
+            "unit_code": "ARS",
+            "scale_label_original": "miles",
+            "scale_multiplier": 1000,
+            "normalized_value": "12036679000",
+            "currency_basis": "moneda constante; base de ajuste pendiente de revisar en las notas"
+          },
+          "period": {
+            "label_original": "2023 / 12 meses",
+            "period_type": "fiscal_year",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": null,
+            "fiscal_year_label": "2023",
+            "fiscal_year_end_month": 5
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 3,
+              "quote": "EBITDA Operativo 12.036.679",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "EBITDA Operativo",
+              "column_label": "2023"
+            },
+            {
+              "claim": "period",
+              "page": 3,
+              "quote": "Año 2023; Período 12 meses",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "Año; Período",
+              "column_label": "2023"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 3,
+              "quote": "(miles de ARS, año fiscal finalizado en mayo); Moneda Constante",
+              "table_name": "Anexo I. Resumen Financiero"
+            }
+          ],
+          "review_status": "pending_review"
+        },
+        {
+          "observation_id": "morixe_2024_ebitda_fy2022",
+          "metric_label_original": "EBITDA Operativo",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "4.626.207",
+            "parsed_number": "4626207",
+            "unit_label_original": "miles de ARS",
+            "unit_code": "ARS",
+            "scale_label_original": "miles",
+            "scale_multiplier": 1000,
+            "normalized_value": "4626207000",
+            "currency_basis": "moneda constante; base de ajuste pendiente de revisar en las notas"
+          },
+          "period": {
+            "label_original": "2022 / 12 meses",
+            "period_type": "fiscal_year",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": null,
+            "fiscal_year_label": "2022",
+            "fiscal_year_end_month": 5
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 3,
+              "quote": "EBITDA Operativo 4.626.207",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "EBITDA Operativo",
+              "column_label": "2022"
+            },
+            {
+              "claim": "period",
+              "page": 3,
+              "quote": "Año 2022; Período 12 meses",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "Año; Período",
+              "column_label": "2022"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "qualitative_factors": [],
+      "notes": [
+        "Issuer key is provisional and is not an official identifier.",
+        "Currency adjustment basis and normalized values require human review before evaluation or alerting."
+      ]
+    },
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "morixe_fix_2025-10-16",
+        "issuer": {
+          "name_original": "Morixe Hermanos S.A.C.I.",
+          "project_local_key": "issuer_morixe_hermanos_saci",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "FIX SCR",
+        "document_type": "rating_update",
+        "document_label_original": "Informe de Actualización",
+        "report_date": "2025-10-16",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30525346389_2025-10-16_MORIXE_HNOS_SA.pdf",
+          "url": "https://drive.google.com/file/d/1-i7v3CChcTgb6ZiuG5Rw3CF2SzD9jA5c/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "morixe_2025_long_term_reported",
+          "subject_type": "issuer",
+          "subject_name": "Morixe Hermanos S.A.C.I.",
+          "instrument_series": null,
+          "rating_kind": "credit",
+          "credit_risk_scope": "credit",
+          "event_type": "reported",
+          "report_status": "reported",
+          "rating_value": "A(arg)",
+          "previous_rating": null,
+          "rating_scale_label": "Emisor de Largo Plazo",
+          "outlook": "Estable",
+          "withdrawal_reason": null,
+          "evidence": [
+            {
+              "claim": "rating_value",
+              "page": 1,
+              "quote": "Emisor de Largo Plazo A(arg)"
+            },
+            {
+              "claim": "outlook",
+              "page": 1,
+              "quote": "Perspectiva Estable"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "morixe_2025_ebitda_rolling12m_jun25",
+          "metric_label_original": "EBITDA Operativo",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "11.710",
+            "parsed_number": "11710",
+            "unit_label_original": "millones de ARS",
+            "unit_code": "ARS",
+            "scale_label_original": "millones",
+            "scale_multiplier": 1000000,
+            "normalized_value": "11710000000",
+            "currency_basis": "moneda constante a junio de 2025"
+          },
+          "period": {
+            "label_original": "Jun 25 / Año móvil",
+            "period_type": "rolling_12_months",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": null,
+            "fiscal_year_label": null,
+            "fiscal_year_end_month": null
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 3,
+              "quote": "EBITDA Operativo 11.710",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "EBITDA Operativo",
+              "column_label": "Jun 25"
+            },
+            {
+              "claim": "period",
+              "page": 3,
+              "quote": "Año Jun 25; Período Año móvil",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "Año; Período",
+              "column_label": "Jun 25"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 3,
+              "quote": "(millones de ARS, año fiscal finalizado en diciembre); Moneda Constante",
+              "table_name": "Anexo I. Resumen Financiero"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 1,
+              "quote": "Constantes a junio 2025"
+            }
+          ],
+          "review_status": "pending_review"
+        },
+        {
+          "observation_id": "morixe_2025_ebitda_fy2024",
+          "metric_label_original": "EBITDA Operativo",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "19.277",
+            "parsed_number": "19277",
+            "unit_label_original": "millones de ARS",
+            "unit_code": "ARS",
+            "scale_label_original": "millones",
+            "scale_multiplier": 1000000,
+            "normalized_value": "19277000000",
+            "currency_basis": "moneda constante a junio de 2025"
+          },
+          "period": {
+            "label_original": "2024 / 12 meses",
+            "period_type": "fiscal_year",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": null,
+            "fiscal_year_label": "2024",
+            "fiscal_year_end_month": 12
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 3,
+              "quote": "EBITDA Operativo 19.277",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "EBITDA Operativo",
+              "column_label": "2024"
+            },
+            {
+              "claim": "period",
+              "page": 3,
+              "quote": "Año 2024; Período 12 meses",
+              "table_name": "Anexo I. Resumen Financiero",
+              "row_label": "Año; Período",
+              "column_label": "2024"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 3,
+              "quote": "(millones de ARS, año fiscal finalizado en diciembre); Moneda Constante",
+              "table_name": "Anexo I. Resumen Financiero"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 1,
+              "quote": "Constantes a junio 2025"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "qualitative_factors": [],
+      "notes": [
+        "Issuer key is provisional and is not an official identifier.",
+        "Do not compare the rolling 12-month period directly with a fiscal year without an explicit comparability policy."
+      ]
+    },
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "grimoldi_fix_2022-05-03",
+        "issuer": {
+          "name_original": "Grimoldi S.A.",
+          "project_local_key": "issuer_grimoldi_sa",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "FIX SCR",
+        "document_type": "rating_report",
+        "document_label_original": "Informe Integral",
+        "report_date": "2022-05-03",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30500781293_2022-5-3_GRIMOLDI_SA.pdf",
+          "url": "https://drive.google.com/file/d/1u9JLOJPipZdmSDW3HdQKL0ATtxBkMeat/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "grimoldi_2022-05-03_upgrade",
+          "subject_type": "issuer",
+          "subject_name": "Grimoldi S.A.",
+          "instrument_series": null,
+          "rating_kind": "credit",
+          "credit_risk_scope": "credit",
+          "event_type": "upgrade",
+          "report_status": "reported",
+          "rating_value": "BBB(arg)",
+          "previous_rating": "BB(arg)",
+          "rating_scale_label": "Emisor de Largo Plazo",
+          "outlook": "Estable",
+          "withdrawal_reason": null,
+          "evidence": [
+            {
+              "claim": "rating_action",
+              "page": 1,
+              "quote": "FIX subió la calificación del emisor de Grimoldi S.A. de Largo Plazo a BBB(arg) desde BB(arg). La Perspectiva es estable."
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [
+        {
+          "observation_id": "grimoldi_2022_ebitda_fy2021",
+          "metric_label_original": "EBITDA",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "3.847.232",
+            "parsed_number": "3847232",
+            "unit_label_original": "$ miles",
+            "unit_code": null,
+            "scale_label_original": "miles",
+            "scale_multiplier": 1000,
+            "normalized_value": null,
+            "currency_basis": null
+          },
+          "period": {
+            "label_original": "31/12/2021 / 12 meses",
+            "period_type": "fiscal_year",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": "2021-12-31",
+            "fiscal_year_label": "2021",
+            "fiscal_year_end_month": 12
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 1,
+              "quote": "EBITDA 3.847.232",
+              "table_name": "Resumen Financiero",
+              "row_label": "EBITDA",
+              "column_label": "31/12/2021"
+            },
+            {
+              "claim": "period",
+              "page": 1,
+              "quote": "31/12/2021; 12 Meses",
+              "table_name": "Resumen Financiero"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 1,
+              "quote": "($ miles)",
+              "table_name": "Resumen Financiero"
+            }
+          ],
+          "review_status": "pending_review"
+        },
+        {
+          "observation_id": "grimoldi_2022_ebitda_fy2020",
+          "metric_label_original": "EBITDA",
+          "metric_definition_id": null,
+          "match_status": "unknown",
+          "value": {
+            "raw_text": "-93.218",
+            "parsed_number": "-93218",
+            "unit_label_original": "$ miles",
+            "unit_code": null,
+            "scale_label_original": "miles",
+            "scale_multiplier": 1000,
+            "normalized_value": null,
+            "currency_basis": null
+          },
+          "period": {
+            "label_original": "31/12/2020 / 12 meses",
+            "period_type": "fiscal_year",
+            "duration_months": 12,
+            "start_date": null,
+            "end_date": "2020-12-31",
+            "fiscal_year_label": "2020",
+            "fiscal_year_end_month": 12
+          },
+          "scope": "consolidated",
+          "origin": "direct",
+          "evidence": [
+            {
+              "claim": "metric_value",
+              "page": 1,
+              "quote": "EBITDA -93.218",
+              "table_name": "Resumen Financiero",
+              "row_label": "EBITDA",
+              "column_label": "31/12/2020"
+            },
+            {
+              "claim": "period",
+              "page": 1,
+              "quote": "31/12/2020; 12 Meses",
+              "table_name": "Resumen Financiero"
+            },
+            {
+              "claim": "unit_scale",
+              "page": 1,
+              "quote": "($ miles)",
+              "table_name": "Resumen Financiero"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "qualitative_factors": [],
+      "notes": [
+        "Issuer key is provisional and is not an official identifier.",
+        "The table scale is recorded, but currency code and currency basis are left unresolved; normalized values remain null."
+      ]
+    },
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "grimoldi_fix_2022-05-13",
+        "issuer": {
+          "name_original": "Grimoldi S.A.",
+          "project_local_key": "issuer_grimoldi_sa",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "FIX SCR",
+        "document_type": "rating_update",
+        "document_label_original": "Informe de Actualización",
+        "report_date": "2022-05-13",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30500781293_2022-5-13_GRIMOLDI_SA.pdf",
+          "url": "https://drive.google.com/file/d/1fXRuXWkNpg_lbFuHOa2TTcBaqQXmDL1e/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "grimoldi_2022-05-13_withdrawal",
+          "subject_type": "issuer",
+          "subject_name": "Grimoldi S.A.",
+          "instrument_series": null,
+          "rating_kind": "credit",
+          "credit_risk_scope": "credit",
+          "event_type": "withdrawal",
+          "report_status": "withdrawn",
+          "rating_value": "BBB(arg)",
+          "previous_rating": null,
+          "rating_scale_label": "Emisor de Largo Plazo",
+          "outlook": "Estable",
+          "withdrawal_reason": "Tras cancelar todo su endeudamiento financiero, la empresa decidió no renovar el contrato de servicio de calificación.",
+          "evidence": [
+            {
+              "claim": "rating_action",
+              "page": 1,
+              "quote": "FIX confirmó y retiró la calificación de emisor de largo plazo de Grimoldi S.A. en BBB(arg), Perspectiva Estable."
+            },
+            {
+              "claim": "withdrawal_reason",
+              "page": 1,
+              "quote": "Habiendo cancelado todo su endeudamiento financiero la empresa decidió no renovar el contrato de servicio de calificación con la calificadora."
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [],
+      "qualitative_factors": [],
+      "notes": [
+        "The withdrawal is a rating lifecycle event, not a downgrade.",
+        "Issuer key is provisional and is not an official identifier."
+      ]
+    },
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "termoelectrica_untref_2023-08-08",
+        "issuer": {
+          "name_original": "Termoeléctrica S.A.",
+          "project_local_key": "issuer_termoelectrica_sa",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "UNTREF ACR UP",
+        "document_type": "green_bond_assessment",
+        "document_label_original": "Seguimiento",
+        "report_date": "2023-08-08",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30519527703_2023-8-8_TERMOELCTRICA_SA.pdf",
+          "url": "https://drive.google.com/file/d/1PSvTqGutW47E_nRj4YaEY8h2eGeGL0wC/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "termoelectrica_2023-08-08_green_bond_series_i",
+          "subject_type": "instrument",
+          "subject_name": "Obligaciones Negociables PYMES Serie I de Termoeléctrica S.A.",
+          "instrument_series": "Serie I",
+          "rating_kind": "green_bond",
+          "credit_risk_scope": "non_credit",
+          "event_type": "reported",
+          "report_status": "reported",
+          "rating_value": "BV2+",
+          "previous_rating": null,
+          "rating_scale_label": "Calificación Bono Verde",
+          "outlook": null,
+          "withdrawal_reason": null,
+          "evidence": [
+            {
+              "claim": "instrument_subject",
+              "page": 1,
+              "quote": "OBLIGACIONES NEGOCIABLES PYMES Serie I Termoeléctrica S.A."
+            },
+            {
+              "claim": "rating_value",
+              "page": 1,
+              "quote": "La calificación asignada a las Obligaciones Negociables PYMES Serie I emitidas por Termoeléctrica S.A. es BV2+."
+            },
+            {
+              "claim": "credit_scope",
+              "page": 1,
+              "quote": "El presente informe no debe considerarse como una calificación de riesgo crediticio."
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [],
+      "qualitative_factors": [],
+      "notes": [
+        "This green-bond rating must not enter the issuer credit-rating series."
+      ]
+    },
+    {
+      "schema_version": "0.1",
+      "dataset_status": "seed_candidate_not_ground_truth",
+      "annotation_state": "candidate_pending_human_review",
+      "report": {
+        "report_id": "termoelectrica_untref_2023-08-11",
+        "issuer": {
+          "name_original": "Termoeléctrica S.A.",
+          "project_local_key": "issuer_termoelectrica_sa",
+          "entity_resolution_status": "provisional"
+        },
+        "agency_name": "UNTREF ACR UP",
+        "document_type": "green_bond_assessment",
+        "document_label_original": "Preliminar",
+        "report_date": "2023-08-11",
+        "publication_date": null,
+        "language": "es",
+        "source": {
+          "file_name": "30519527703_2023-8-11_TERMOELCTRICA_SA.pdf",
+          "url": "https://drive.google.com/file/d/1uMy4TzzJXbqGZIc3PGvAX8EQHQqYREDR/view?usp=drivesdk"
+        }
+      },
+      "rating_events": [
+        {
+          "event_id": "termoelectrica_2023-08-11_green_bond_series_ii",
+          "subject_type": "instrument",
+          "subject_name": "Obligaciones Negociables PyMEs CNV Garantizadas Serie II Clases I y II de Termoeléctrica S.A.",
+          "instrument_series": "Serie II, Clases I y II",
+          "rating_kind": "green_bond",
+          "credit_risk_scope": "non_credit",
+          "event_type": "preliminary",
+          "report_status": "preliminary",
+          "rating_value": "BV2+",
+          "previous_rating": null,
+          "rating_scale_label": "Calificación Bono Verde",
+          "outlook": null,
+          "withdrawal_reason": null,
+          "evidence": [
+            {
+              "claim": "instrument_subject",
+              "page": 1,
+              "quote": "ON PyMEs CNV Garantizadas Serie II Clase I y Serie II Clase II de Termoeléctrica S.A."
+            },
+            {
+              "claim": "rating_value",
+              "page": 1,
+              "quote": "La calificación asignada a las Obligaciones Negociables PyMEs CNV Garantizadas Serie II es BV2+."
+            },
+            {
+              "claim": "credit_scope",
+              "page": 1,
+              "quote": "El presente informe no debe considerarse como una calificación de riesgo crediticio."
+            },
+            {
+              "claim": "rating_action",
+              "page": 1,
+              "quote": "Tipo de informe Preliminar"
+            }
+          ],
+          "review_status": "pending_review"
+        }
+      ],
+      "observations": [],
+      "qualitative_factors": [],
+      "notes": [
+        "This is a preliminary green-bond assessment, not a credit rating."
+      ]
+    }
+  ]
+}
