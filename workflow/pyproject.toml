@@ -5,9 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "oversaight-workflow"
 version = "0.1.0"
-description = "Contratos de salida del workflow OversAIght."
+description = "Workflows zero-shot de extracción y alertas para informes de calificación."
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2"]
+dependencies = ["pydantic>=2", "pypdf>=5", "openai>=2"]
+
+[project.scripts]
+oversaight-workflow = "oversaight_workflow.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
