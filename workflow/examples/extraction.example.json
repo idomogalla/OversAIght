@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.1",
+  "company": "MORIXE HNOS SA",
+  "agency": "FIX SCR",
+  "metrics": [
+    {
+      "name": "EBITDA Operativo",
+      "value": "12.036.679",
+      "unit": "miles",
+      "currency": "ARS",
+      "period": "Ejercicio 2023",
+      "duration_months": 12
+    },
+    {
+      "name": "EBITDA Operativo",
+      "value": "4.626.207",
+      "unit": "miles",
+      "currency": "ARS",
+      "period": "Ejercicio 2022",
+      "duration_months": 12
+    }
+  ],
+  "ratings": [
+    {
+      "rating": "A(arg)",
+      "currency": "ARS",
+      "description": "Emisor de Largo Plazo"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema_version": "0.1",
+  "changes": [
+    {
+      "direction": "downgrade",
+      "previous_rating": "A+(arg)",
+      "new_rating": "A(arg)",
+      "notches": 1
+    }
+  ]
+}

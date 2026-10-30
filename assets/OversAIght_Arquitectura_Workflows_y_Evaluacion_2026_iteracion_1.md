@@ -40,9 +40,9 @@ El núcleo es el pipeline del Proyecto IAA:
 2. Extracción semántica con LLM y esquema estricto.  
 3. Validación y cálculos determinísticos.  
 4. Recuperación del historial de la misma empresa.  
-5. Alertas con evidencia documental.
+5. Alerta si el rating sube o baja, con la nota anterior, la nueva y los notches.
 
-Cada observación conserva empresa, período, unidad, documento, página y evidencia, y se marca como `direct`, `derived` o `inferred`.
+Cada observación de esta primera versión conserva empresa, agencia, nombre del EBITDA, valor, unidad, moneda, período y duración. Cada rating conserva la nota, su moneda y una descripción.
 
 **Interfaz conversacional:** el usuario habla con el LLM para pedir información de una empresa a partir de lo que ya está en la base, o adjunta un informe nuevo que el sistema **procesa primero** con el mismo pipeline y recién después responde (sección 11).
 
@@ -262,16 +262,16 @@ No se escribe una función por PDF. Los atributos que Docling entrega directamen
 
 ### 4.4 Extracción con LLM
 
-El LLM recibe candidatos y contexto (encabezados, notas, secciones relacionadas) y devuelve observaciones con esquema estricto. Dos tareas con contratos y métricas propias:
+El LLM recibe candidatos y contexto (encabezados, notas, secciones relacionadas) y devuelve el contrato inicial de la sección 6.2. En esta primera versión pide solo dos listas:
 
-- **Cuantitativa:** empresa, agencia, rating, perspectiva, período, duración, valor, moneda, escala, definición mencionada y evidencia.  
-- **Cualitativa:** factores positivos y negativos, riesgos, liquidez, advertencias metodológicas, condiciones de cambio de rating y fragmentos de respaldo.
+- **EBITDA:** nombre tal como figura, valor, unidad, moneda, período y duración de ese período.  
+- **Ratings:** nota, moneda del rating y descripción. La agencia ya está en la cabecera y no se repite.
 
-Un JSON válido no es una extracción correcta: tomar el número correcto pero registrarlo en ARS sin escala es un error.
+No pide factores cualitativos, evidencia, perspectiva, catálogo de definiciones ni escala aparte de la unidad. Un JSON válido no es una extracción correcta: tomar el número correcto pero registrarlo con otra moneda o sin la duración del período es un error.
 
 ### 4.5 Validación y persistencia
 
-El backend verifica que la definición exista en el catálogo, que la evidencia corresponda al valor y que sean coherentes tipo, unidad, período, moneda y alcance. Los casos ambiguos o fallidos pasan al router de la sección 5, que decide entre autoaprobar, reintentar, derivar a revisión humana o bloquear. Las variaciones y ratios se calculan con `decimal`/`NUMERIC` solo entre observaciones comparables, conservando fórmula y operandos.
+El backend verifica que cada métrica sea un EBITDA, y que valor, unidad, moneda, período y duración estén presentes. En cada rating verifica nota, moneda y descripción. Los casos ambiguos o fallidos pasan al router de la sección 5, que decide entre autoaprobar, reintentar, derivar a revisión humana o bloquear. El decimal (`value_num`) lo calcula el validador a partir del valor y la unidad; el LLM no hace esa aritmética. Las variaciones se calculan con `decimal`/`NUMERIC` solo entre períodos comparables.
 
 ### 4.6 Qué parte es evaluación y qué parte es operación
 
@@ -303,7 +303,7 @@ sequenceDiagram
     P->>L: candidatos y esquema
     L-->>V: JSON de observaciones
     V->>DB: guardar JSON crudo
-    V->>V: validar esquema, evidencia, unidad, período y catálogo
+    V->>V: validar esquema, unidad, moneda, período y duración
     V->>R: resultado por observación
     alt aprobada
         R->>DB: insertar observación con estado approved
@@ -438,17 +438,17 @@ Hay tres formatos en tres momentos, y **no se guarda solo el JSON ni solo las fi
 | Formato | Dónde | ¿Se guarda? | Para qué |
 | :---- | :---- | :---- | :---- |
 | **JSON del extractor** | `extraction_run.raw_output` (JSONB) | Sí, tal cual y sin editar | Auditar qué dijo el modelo, depurar errores y reprocesar la validación sin volver a llamar al LLM |
-| **Filas normalizadas** | `observation`, `qualitative_factor`, `rating_event` | Sí, con columnas tipadas | Consultar, comparar, calcular y alertar |
+| **Filas normalizadas** | `observation` (EBITDA), `rating_event` | Sí, con columnas tipadas | Consultar, comparar, calcular y alertar |
 | **Vistas y DataFrames** | `v_series_aprobadas`, pandas | No: se regeneran | Análisis, gráficos y chat |
 
 ```mermaid
 flowchart LR
     LLM["LLM: JSON según contrato Pydantic"] --> RAW[("extraction_run.raw_output: JSONB crudo")]
     LLM --> VAL["Validación y normalización en Python"]
-    VAL --> OBS[("observation: filas tipadas")]
-    VAL --> QUAL[("qualitative_factor y rating_event")]
+    VAL --> OBS[("observation: EBITDA")]
+    VAL --> RAT[("rating_event")]
     OBS --> VIEW["Vistas SQL: series aprobadas"]
-    QUAL --> VIEW
+    RAT --> VIEW
     VIEW --> AN["pandas, reglas de alerta, chat"]
 ```
 
@@ -458,61 +458,30 @@ Corresponden a las tres capas lógicas: **raw / evidencia**, **observaciones** (
 
 ### 6.2 Contrato JSON del extractor
 
-Es la salida del LLM validada con Pydantic. Los valores son ilustrativos: la base monetaria real de Morixe hay que confirmarla contra las notas de las pp. 3–4, y los IDs de definición son inventados.
+Es la salida del LLM validada con Pydantic, en `workflow/oversaight_workflow/outputs.py`. Los valores son ilustrativos: la base monetaria real de Morixe hay que confirmarla contra las notas de las pp. 3–4.
+
+El contrato inicial pide solo EBITDA y ratings. Puede haber varias filas de EBITDA si el informe trae más de un período. Los factores cualitativos, la evidencia, la perspectiva, el catálogo de definiciones y la escala como campo aparte no entran en esta versión.
 
 ```json
 {
   "schema_version": "0.1",
-  "document": {
-    "company": "MORIXE HNOS SA",
-    "agency": "FIX SCR",
-    "publication_date": "2024-07-26"
-  },
-  "observations": [
+  "company": "MORIXE HNOS SA",
+  "agency": "FIX SCR",
+  "metrics": [
     {
-      "local_id": "obs_001",
-      "metric_label_original": "EBITDA Operativo",
-      "metric_definition_id": "ebitda_operativo",
-      "match_status": "SAME_DEFINITION",
-      "value_text": "12.036.679",
-      "unit": "ARS",
-      "scale": "miles",
-      "currency_basis": "moneda_constante",
-      "period": {
-        "label": "Ejercicio 2023",
-        "duration_months": 12,
-        "period_end": null
-      },
-      "scope": "consolidado",
-      "origin": "direct",
-      "evidence": {
-        "page": 3,
-        "row_label": "EBITDA Operativo",
-        "column_label": "Ejercicio 2023 (12 meses)",
-        "snippet": "<texto literal de la celda con su encabezado>"
-      },
-      "confidence": 0.9
+      "name": "EBITDA Operativo",
+      "value": "12.036.679",
+      "unit": "miles",
+      "currency": "ARS",
+      "period": "Ejercicio 2023",
+      "duration_months": 12
     }
   ],
   "ratings": [
     {
-      "local_id": "rat_001",
-      "subject_type": "emisor",
-      "scale": "<escala de la agencia>",
-      "rating": "<categoría>",
-      "outlook": "<perspectiva>",
-      "action": "confirmacion",
-      "evidence": {"page": 1, "snippet": "<fragmento literal>"}
-    }
-  ],
-  "qualitative_factors": [
-    {
-      "local_id": "qual_001",
-      "category": "riesgo_sectorial",
-      "polarity": "negativo",
-      "statement": "<paráfrasis breve, una oración>",
-      "origin": "inferred",
-      "evidence": {"page": 2, "snippet": "<fragmento literal>"}
+      "rating": "A(arg)",
+      "currency": "ARS",
+      "description": "Emisor de Largo Plazo"
     }
   ]
 }
@@ -520,15 +489,12 @@ Es la salida del LLM validada con Pydantic. Los valores son ilustrativos: la bas
 
 **Reglas de diseño:**
 
-1. **El LLM transcribe, Python normaliza.** `value_text`, `unit` y `scale` se registran como aparecen; el decimal (`value_num`) lo calcula el validador quitando separadores y aplicando la escala. Así el LLM no hace aritmética.  
-2. **Enumerados donde manda el catálogo:** `metric_definition_id` (lista permitida más `UNKNOWN`), `match_status`, `origin`, `category`, `polarity`, `action`. La etiqueta original siempre se conserva.  
-3. **Evidencia como objeto** con página y fragmento literal; el validador comprueba que el fragmento exista en el DoclingDocument.  
-4. **Listas separadas** para observaciones, ratings y factores cualitativos: tienen contratos y métricas distintos.  
-5. **`local_id` por elemento,** para que un reintento diga «obs\_003: falta unit» y no regenere todo.  
-6. **`schema_version` desde el primer día:** el esquema va a cambiar, y los JSON crudos viejos deben seguir siendo interpretables.  
-7. **`period_end` puede ser `null`.** No se infiere si el documento no lo explicita (en Morixe el cierre del ejercicio cambió).  
-8. **`confidence` autoinformada es una señal débil.** El docx la contempla, pero el router decide con controles determinísticos, no con ese número.  
-9. **Estructura casi plana:** solo `period` y `evidence` anidan, lo que facilita validar y mapear a columnas.
+1. **El LLM transcribe, Python normaliza.** `value`, `unit` y `currency` se registran como aparecen; el decimal (`value_num`) lo calcula el validador. Así el LLM no hace aritmética.  
+2. **Solo EBITDA.** `name` es el nombre tal como figura (`EBITDA Operativo`, por ejemplo). Otras métricas no se piden.  
+3. **Cada métrica trae período y duración.** `duration_months` es la duración de ese período.  
+4. **El rating no repite la agencia.** La agencia está en la cabecera. Cada rating trae la nota, la moneda del rating y una descripción.  
+5. **`schema_version` desde el primer día:** el esquema va a cambiar, y los JSON crudos viejos deben seguir siendo interpretables.  
+6. **Estructura plana.** No hay objetos anidados dentro de cada métrica ni de cada rating.
 
 ### 6.3 Del JSON a las tablas
 
@@ -559,39 +525,36 @@ CREATE TABLE extraction_run (
 );
 
 CREATE TABLE observation (
-  id                    BIGSERIAL PRIMARY KEY,
-  run_id                BIGINT REFERENCES extraction_run(id),
-  local_id              TEXT,
-  metric_definition_id  TEXT,          -- NULL si está sin resolver
-  metric_label_original TEXT NOT NULL,
-  value_text            TEXT,
-  value_num             NUMERIC,       -- lo calcula el validador
-  unit                  TEXT,
-  scale                 NUMERIC,
-  currency_basis        TEXT,
-  period_label          TEXT,
-  period_end            DATE,
-  duration_months       INT,
-  scope                 TEXT,
-  origin                TEXT CHECK (origin IN ('direct','derived','inferred')),
-  status                TEXT CHECK (status IN
-    ('approved','pending_review','rejected','blocked','superseded')),
-  evidence              JSONB,
-  catalog_version       TEXT
+  id               BIGSERIAL PRIMARY KEY,
+  run_id           BIGINT REFERENCES extraction_run(id),
+  name             TEXT NOT NULL,    -- nombre del EBITDA tal como figura
+  value_text       TEXT,
+  value_num        NUMERIC,          -- lo calcula el validador
+  unit             TEXT,
+  currency         TEXT,
+  period_label     TEXT,
+  duration_months  INT,
+  status           TEXT CHECK (status IN
+    ('approved','pending_review','rejected','blocked','superseded'))
+);
+
+CREATE TABLE rating_event (
+  id           BIGSERIAL PRIMARY KEY,
+  run_id       BIGINT REFERENCES extraction_run(id),
+  rating       TEXT NOT NULL,
+  currency     TEXT,
+  description  TEXT
 );
 ```
 
-Las demás tablas siguen el mismo patrón: `qualitative_factor`, `rating_event`, `metric_definition` con `metric_alias`, `review_decision`, `alert_event` y, al incorporar retrieval, `document_chunk` con su embedding.
+`review_decision` y `alert_event` siguen el mismo patrón. `qualitative_factor`, el catálogo de definiciones y `document_chunk` no forman parte de este contrato.
 
 ```mermaid
 erDiagram
     COMPANY ||--o{ REPORT_VERSION : "tiene"
     REPORT_VERSION ||--o{ EXTRACTION_RUN : "se procesa en"
     EXTRACTION_RUN ||--o{ OBSERVATION : "produce"
-    EXTRACTION_RUN ||--o{ QUALITATIVE_FACTOR : "produce"
     EXTRACTION_RUN ||--o{ RATING_EVENT : "produce"
-    METRIC_DEFINITION ||--o{ OBSERVATION : "etiqueta"
-    METRIC_DEFINITION ||--o{ METRIC_ALIAS : "tiene"
     OBSERVATION ||--o{ REVIEW_DECISION : "revisada en"
     OBSERVATION ||--o{ ALERT_EVENT : "origina"
     EXTRACTION_RUN {
@@ -602,10 +565,16 @@ erDiagram
     }
     OBSERVATION {
         bigint id PK
-        text metric_definition_id FK
+        text name
         numeric value_num
         int duration_months
         text status
+    }
+    RATING_EVENT {
+        bigint id PK
+        text rating
+        text currency
+        text description
     }
 ```
 
@@ -617,9 +586,8 @@ El análisis no lee el JSON: consulta una vista que expone solo lo aprobado.
 
 ```sql
 CREATE VIEW v_series_aprobadas AS
-SELECT r.company_id, o.metric_definition_id, o.period_end, o.duration_months,
-       o.value_num * COALESCE(o.scale, 1) AS value_normalized,
-       o.unit, r.publication_date, o.id AS observation_id
+SELECT r.company_id, o.name, o.period_label, o.duration_months,
+       o.value_num, o.unit, o.currency, r.publication_date, o.id AS observation_id
 FROM observation o
 JOIN extraction_run e ON e.id = o.run_id
 JOIN report_version r ON r.id = e.report_version_id
@@ -637,11 +605,9 @@ df = pd.read_sql("SELECT * FROM v_series_aprobadas", conn)
 corte = pd.Timestamp("2024-12-31")
 serie = (df[df.publication_date <= corte]
          .sort_values("publication_date")
-         .groupby(["company_id", "metric_definition_id", "period_end", "duration_months"])
+         .groupby(["company_id", "name", "period_label", "duration_months"])
          .tail(1))
 ```
-
-Los factores cualitativos se analizan con `qualitative_factor` agrupado por `category` y `polarity` por informe; el texto narrativo para recuperar explicaciones vive en `pgvector`.
 
 ### 6.5 Valores ausentes y fechas
 
@@ -654,6 +620,8 @@ Los factores cualitativos se analizan con `qualitative_factor` agrupado por `cat
 ## 7\. Control semántico de métricas
 
 ### 7.1 Problema
+
+Esta sección no forma parte del contrato inicial de la sección 6.2, que pide un solo indicador. Describe el control que hace falta si más adelante el extractor pasa de EBITDA a varias métricas.
 
 Un LLM puede inventar una categoría distinta por cada formulación y degradar la consistencia longitudinal. Un prompt que pida «usar siempre el mismo nombre» no alcanza; hace falta control en software.
 
@@ -765,7 +733,23 @@ Se separan para evitar que una inconsistencia documental genere una falsa alerta
 
 ### 8.4 Alertas
 
-Las reglas operan solo sobre series validadas y comparables: caída brusca de EBITDA, cambio de perspectiva o rating, cercanía a un umbral. El LLM solo redacta la justificación citando página y tabla de origen; no decide si hay alerta.
+En esta versión la única alerta es un cambio de calificación: upgrade o downgrade. No alerta por EBITDA ni por perspectiva. Una confirmación o un retiro no entran. Python compara el rating ya validado con el anterior y cuenta los notches en la escala de la agencia; el modelo no decide si hay alerta.
+
+El contrato está en `workflow/oversaight_workflow/outputs.py`. `changes` queda vacío si el rating no se movió.
+
+```json
+{
+  "schema_version": "0.1",
+  "changes": [
+    {
+      "direction": "upgrade",
+      "previous_rating": "A(arg)",
+      "new_rating": "AA-(arg)",
+      "notches": 2
+    }
+  ]
+}
+```
 
 ### 8.5 Evaluación del detector
 
@@ -780,7 +764,7 @@ Benchmark con casos sin anomalía, anomalías verificadas, discrepancias sin cau
 | Prueba | Pregunta | Referencia |
 | :---- | :---- | :---- |
 | **Parsing** | ¿Docling reconstruyó tabla, encabezados y página? | Etiquetas de tabla y celda |
-| **Extracción** | ¿Se obtuvo la observación correcta (indicador \+ valor \+ período \+ unidad \+ evidencia)? | Ground truth manual |
+| **Extracción** | ¿Se obtuvo el EBITDA correcto (nombre + valor + unidad + moneda + período + duración) y el rating (nota + moneda + descripción)? | Ground truth manual |
 | **Evolución** | ¿Se eligieron observaciones compatibles y se calculó bien el cambio? | Escenarios históricos etiquetados |
 
 Un verdadero positivo exige coincidencia de métrica, período, unidad, sujeto y valor, no una cifra parecida. `Precision = TP/(TP+FP)`, `Recall = TP/(TP+FN)`, `F1 = 2PR/(P+R)`. Si no hay denominador, se define el tratamiento antes de medir.
@@ -818,13 +802,13 @@ flowchart LR
 
 ### 9.3 Métricas
 
-- **Recall de extracción** (principal) y **Precision** (complementaria), por separado para variables tabulares (contra B1 y B2) y cualitativas (contra B1).  
+- **Recall de extracción** (principal) y **Precision** (complementaria) sobre EBITDA y ratings, comparando lo tabular contra B1 y B2. Los factores cualitativos no se miden en esta versión porque el contrato no los pide.  
 - **Latencia** end-to-end por informe y por etapa.  
 - **Tiempo humano de revisión y corrección** por documento.
 
 ### 9.4 Ground truth y particiones
 
-- Primera muestra de **30–50 observaciones** de Morixe y ACA, con indicador, valor, período, duración, escala, página y evidencia, incluyendo casos ausentes o ambiguos. Es exploratoria y no prueba generalización.  
+- Primera muestra de **30–50 filas de EBITDA** de Morixe y ACA, con nombre, valor, unidad, moneda, período y duración, y los ratings del mismo informe (nota, moneda y descripción), incluyendo casos ausentes o ambiguos. Es exploratoria y no prueba generalización.  
 - Una muestra difícil se anota por dos personas con adjudicación de desacuerdos; se guarda la versión del manual de anotación.  
 - Partición fija desarrollo/test **por empresa o bloque temporal**, para que PDFs casi iguales de una misma empresa no queden a ambos lados. Si el ground truth se usó para ajustar prompts o catálogo, no sirve también como test.  
 - Para consultas «a fecha de corte», el retrieval no puede usar informes posteriores.  
@@ -1036,7 +1020,7 @@ flowchart LR
 4. **CGC (FIX, 04/11/2024):** metodologías y monedas distintas.  
 5. **ACA 09/05 y 30/05/2025, y Termoeléctrica (UNTREF):** discrepancias de nombre y valor, y una clase de calificación distinta que no se incorpora a series crediticias.
 
-**Contrato inicial:** ventas/ingresos, EBITDA, margen EBITDA, deuda financiera, deuda/EBITDA, rating de emisor y perspectiva, y una muestra de factores cualitativos. Para cada observación: período, duración, moneda y escala, nota relevante y evidencia. Se admiten `UNKNOWN` y `no presente`.
+**Contrato inicial:** el de la sección 6.2. Solo EBITDA (nombre, valor, unidad, moneda, período y duración) y ratings (nota, moneda y descripción). No incluye otras métricas ni factores cualitativos.
 
 **Criterio de salida:** resultados medidos y trazables sobre ambas calificadoras, con causas de error documentadas. No se requiere PostgreSQL, LangGraph ni frontend en esta etapa, y un JSON válido no cuenta como evidencia de calidad.
 
@@ -1108,7 +1092,7 @@ Se verifican versiones y APIs al implementar; esta lista no garantiza compatibil
 ## Síntesis de decisiones
 
 1. **Base:** PostgreSQL (`JSONB`, `NUMERIC`, y `pgvector` al sumar retrieval); PDF y DoclingDocument como artefactos originales.  
-2. **Observaciones** append-only, con período, definición, fuente y evidencia.  
+2. **Observaciones** append-only. El contrato inicial pide solo EBITDA (nombre, valor, unidad, moneda, período y duración) y ratings (nota, moneda y descripción).  
 3. **Catálogo:** definiciones versionadas, `UNKNOWN` explícito, sin creación de categorías por el LLM.  
 4. **Anomalías de datos separadas de alertas financieras;** los datos ambiguos no alimentan alertas.  
 5. **Evaluación por etapa,** con baselines B1/B2, datasets versionados, y medición de tiempo humano y costo por tarea aceptada.  
