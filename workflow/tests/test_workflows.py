@@ -1,14 +1,23 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import unittest
+from unittest.mock import patch
 
 from oversaight_workflow.alerts import (
     UnsupportedRatingScaleError,
     calculate_alerts,
 )
 from oversaight_workflow.extraction import run_extraction
+from oversaight_workflow.llm import (
+    DEFAULT_OPENAI_MODEL,
+    DEFAULT_OPENROUTER_MODEL,
+    OPENROUTER_BASE_URL,
+    MissingOpenAIKeyError,
+    resolve_client_config,
+)
 from oversaight_workflow.outputs import ExtractionOutput
 from oversaight_workflow.runner import run_parallel_text
 
@@ -98,6 +107,58 @@ class WorkflowTests(unittest.TestCase):
     def test_no_transition_returns_empty_changes(self) -> None:
         output = calculate_alerts([])
         self.assertEqual(output.model_dump(), {"schema_version": "0.1", "changes": []})
+
+
+class ClientConfigTests(unittest.TestCase):
+    def _config(self, env: dict[str, str], **kwargs: str) -> tuple[str, str | None, str]:
+        with patch.dict(os.environ, env, clear=True):
+            return resolve_client_config(**kwargs)
+
+    def test_openai_key_keeps_openai_default(self) -> None:
+        _key, base_url, model = self._config({"OPENAI_API_KEY": "sk-test"})
+        self.assertIsNone(base_url)
+        self.assertEqual(model, DEFAULT_OPENAI_MODEL)
+
+    def test_openrouter_key_points_at_openrouter(self) -> None:
+        key, base_url, model = self._config({"OPENROUTER_API_KEY": "sk-or-test"})
+        self.assertEqual(key, "sk-or-test")
+        self.assertEqual(base_url, OPENROUTER_BASE_URL)
+        self.assertEqual(model, DEFAULT_OPENROUTER_MODEL)
+
+    def test_openai_key_wins_when_both_are_set(self) -> None:
+        key, base_url, model = self._config(
+            {
+                "OPENAI_API_KEY": "sk-test",
+                "OPENROUTER_API_KEY": "sk-or-test",
+            }
+        )
+        self.assertEqual(key, "sk-test")
+        self.assertIsNone(base_url)
+        self.assertEqual(model, DEFAULT_OPENAI_MODEL)
+
+    def test_base_url_selects_openrouter_key(self) -> None:
+        key, base_url, model = self._config(
+            {
+                "OPENAI_API_KEY": "sk-test",
+                "OPENROUTER_API_KEY": "sk-or-test",
+                "OPENAI_BASE_URL": OPENROUTER_BASE_URL,
+            }
+        )
+        self.assertEqual(key, "sk-or-test")
+        self.assertEqual(base_url, OPENROUTER_BASE_URL)
+        self.assertEqual(model, DEFAULT_OPENROUTER_MODEL)
+
+    def test_explicit_model_is_kept(self) -> None:
+        _key, _base_url, model = self._config(
+            {"OPENROUTER_API_KEY": "sk-or-test"},
+            model="openai/gpt-4o-mini",
+        )
+        self.assertEqual(model, "openai/gpt-4o-mini")
+
+    def test_missing_key_fails(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(MissingOpenAIKeyError):
+                resolve_client_config()
 
 
 if __name__ == "__main__":

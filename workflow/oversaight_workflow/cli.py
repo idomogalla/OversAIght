@@ -50,7 +50,10 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model",
         default=None,
-        help="Modelo OpenAI; default: OPENAI_MODEL o gpt-5-mini.",
+        help=(
+            "Modelo; default: OPENAI_MODEL, gpt-5-mini en OpenAI "
+            "u openai/gpt-5-mini en OpenRouter."
+        ),
     )
     return parser
 

@@ -1,6 +1,12 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.13"
+
+[manifest]
+members = [
+    "oversaight-workflow",
+    "repl-nix-workspace",
+]
 
 [[package]]
 name = "annotated-types"
@@ -175,6 +181,23 @@ wheels = [
 ]
 
 [[package]]
+name = "oversaight-workflow"
+version = "0.1.0"
+source = { editable = "workflow" }
+dependencies = [
+    { name = "openai" },
+    { name = "pydantic" },
+    { name = "pypdf" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "openai", specifier = ">=2" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pypdf", specifier = ">=5" },
+]
+
+[[package]]
 name = "pydantic"
 version = "2.14.2"
 source = { registry = "https://pypi.org/simple" }
@@ -291,12 +314,14 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "openai" },
+    { name = "oversaight-workflow" },
     { name = "pypdf" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "openai", specifier = ">=3.41.0" },
+    { name = "oversaight-workflow", editable = "workflow" },
     { name = "pypdf", specifier = ">=6.21.4" },
 ]
 

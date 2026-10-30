@@ -16,17 +16,28 @@ downgrades.
 
 ## Run
 
-The project needs `OPENAI_API_KEY` in the environment (store it in Replit
-Secrets, not in a file). `OPENAI_MODEL` is optional and defaults to
-`gpt-5-mini`. A full run makes two OpenAI API calls, and charges follow the
-account associated with that key. The PDF itself stays local; extracted text is
-sent to the model.
+The project needs an API key in the environment (store it in Replit Secrets,
+not in a file). A full run makes two API calls, and charges follow the account
+associated with that key. The PDF itself stays local; extracted text is sent
+to the model.
 
-After installing the package from this directory, run both workflows:
+- `OPENAI_API_KEY` uses the OpenAI API. `OPENAI_MODEL` is optional and
+  defaults to `gpt-5-mini`.
+- `OPENROUTER_API_KEY` uses OpenRouter when `OPENAI_API_KEY` is not set. The
+  endpoint is `https://openrouter.ai/api/v1` and the default model is
+  `openai/gpt-5-mini`.
+- `OPENAI_BASE_URL` overrides the endpoint. If it points at OpenRouter and
+  both keys are set, `OPENROUTER_API_KEY` is the one that is used. If only
+  `OPENAI_API_KEY` is set, that key is sent to the overridden endpoint.
+
+When both keys exist and `OPENAI_BASE_URL` is unset, the run stays on OpenAI.
+
+From the repository root, install the workspace and run both workflows. That
+installs this package into the root `.venv`:
 
 ```bash
-python -m pip install -e .
-python -m oversaight_workflow /path/to/rating-report.pdf
+uv sync
+uv run python -m oversaight_workflow /path/to/rating-report.pdf
 ```
 
 This writes `extraction.json` and `alert.json` to
@@ -36,8 +47,8 @@ directory with `--output-dir`.
 Run one workflow and print exactly its output contract to stdout:
 
 ```bash
-python -m oversaight_workflow /path/to/rating-report.pdf --workflow extraction
-python -m oversaight_workflow /path/to/rating-report.pdf --workflow alerts
+uv run python -m oversaight_workflow /path/to/rating-report.pdf --workflow extraction
+uv run python -m oversaight_workflow /path/to/rating-report.pdf --workflow alerts
 ```
 
 Scanned PDFs without searchable text are rejected; OCR, Docling, catalog
@@ -47,7 +58,7 @@ this MVP.
 ## Tests
 
 ```bash
-PYTHONPATH=. python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
 
 Unit tests use a deterministic fake model and do not make paid API calls.
