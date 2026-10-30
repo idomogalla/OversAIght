@@ -1,0 +1,19 @@
+[project]
+name = "repl-nix-workspace"
+version = "0.1.0"
+description = "Add your description here"
+authors = [
+    { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "openai>=3.41.0",
+    "pypdf>=6.21.4",
+]
+
+[project.scripts]
+repl-nix-workspace = "repl_nix_workspace:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
