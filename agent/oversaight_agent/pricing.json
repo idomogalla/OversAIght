@@ -1,0 +1,8 @@
+{
+  "_nota": "USD por millón de tokens. Verificar y actualizar contra la página del proveedor antes de reportar costos; registrar la fecha de consulta. Un modelo sin precio reporta tokens y cost_usd=null.",
+  "_consultado": "2026-11-03",
+  "gpt-5-mini": {"input": 0.25, "cached_input": 0.025, "output": 2.0, "fuente": "https://developers.openai.com/api/docs/models/gpt-5-mini"},
+  "openai/gpt-5-mini": {"input": 0.25, "cached_input": 0.025, "output": 2.0, "fuente": "OpenRouter replica el precio de OpenAI; verificar"},
+  "gemini-2.5-flash": {"input": 0.30, "cached_input": null, "output": 2.50, "fuente": "https://pricepertoken.com/pricing-page/model/google-gemini-2.5-flash (verificar en ai.google.dev/pricing)"},
+  "qwen2.5:14b": {"input": 0.0, "cached_input": 0.0, "output": 0.0, "fuente": "Inferencia local: costo por token 0, pero reportar hardware y tiempo aparte (sección 10.2 del doc de arquitectura)"}
+}

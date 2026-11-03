@@ -1,0 +1,1656 @@
+{
+  "doc_id": "camuzzi_fix_2025-04-21",
+  "file_name": "30657864281_2025-4-21_CAMUZZI_GAS_PAMPEANA_SA.pdf",
+  "sha256": "5236814da3d1f2130ef90a2d7091cf54a6673b5c65e4324d1288cfa4b175f505",
+  "annotation": {
+    "status": "prefilled_needs_review",
+    "guide_version": "0.1",
+    "annotators": [],
+    "reviewed_at": null,
+    "notes": [
+      "Prefill: columnas, calificaciones y factores especificados a mano; valores copiados por script.",
+      "Revisar contra el PDF y completar annotators/reviewed_at; luego status=reviewed."
+    ]
+  },
+  "scope": {
+    "metrics": "tabla resumen financiero principal en ARS, todas las columnas, catálogo v0.2",
+    "ratings": "todas las calificaciones vigentes del informe",
+    "factors": "factores relevantes / fortalezas y debilidades + sensibilidades"
+  },
+  "extraction": {
+    "schema_version": "0.2",
+    "report": {
+      "issuer_name": "Camuzzi Gas Pampeana S.A.",
+      "agency": "FIX SCR",
+      "report_date": "2025-04-21",
+      "report_type": "Informe de Actualización",
+      "evidence": [
+        {
+          "page": 1,
+          "quote": "Informe de Actualización",
+          "table": null,
+          "row": null,
+          "column": null
+        }
+      ]
+    },
+    "ratings": [
+      {
+        "instrument": "Emisor de Largo Plazo",
+        "instrument_type": "issuer_long_term",
+        "currency_scope": "unspecified",
+        "rating": "A+(arg)",
+        "outlook": "estable",
+        "action": "affirmed",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Emisor de Largo Plazo A+(arg)",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "instrument": "ON Clase 1",
+        "instrument_type": "debt_instrument",
+        "currency_scope": "unspecified",
+        "rating": "A+(arg)",
+        "outlook": "estable",
+        "action": "affirmed",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "ON Clase 1 A+(arg)",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "instrument": "Acciones",
+        "instrument_type": "equity",
+        "currency_scope": "unspecified",
+        "rating": "1",
+        "outlook": null,
+        "action": "affirmed",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Acciones 1",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA Operativo",
+        "value_raw": "80.200",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA Operativo",
+            "table": null,
+            "row": "EBITDA Operativo",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA Operativo",
+        "value_raw": "(6.378)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA Operativo",
+            "table": null,
+            "row": "EBITDA Operativo",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA Operativo",
+        "value_raw": "46.454",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA Operativo",
+            "table": null,
+            "row": "EBITDA Operativo",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA Operativo",
+        "value_raw": "8.664",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA Operativo",
+            "table": null,
+            "row": "EBITDA Operativo",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA Operativo",
+        "value_raw": "(42.289)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA Operativo",
+            "table": null,
+            "row": "EBITDA Operativo",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "Margen de EBITDA",
+        "value_raw": "15,3",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Margen de EBITDA",
+            "table": null,
+            "row": "Margen de EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "Margen de EBITDA",
+        "value_raw": "(1,7)",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Margen de EBITDA",
+            "table": null,
+            "row": "Margen de EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "Margen de EBITDA",
+        "value_raw": "11,5",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Margen de EBITDA",
+            "table": null,
+            "row": "Margen de EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "Margen de EBITDA",
+        "value_raw": "2,0",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Margen de EBITDA",
+            "table": null,
+            "row": "Margen de EBITDA",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "Margen de EBITDA",
+        "value_raw": "(6,8)",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Margen de EBITDA",
+            "table": null,
+            "row": "Margen de EBITDA",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Intereses Financieros Brutos",
+        "value_raw": "27,5",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA / Intereses Financieros Brutos",
+            "table": null,
+            "row": "EBITDA / Intereses Financieros Brutos",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Intereses Financieros Brutos",
+        "value_raw": "(2,1)",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA / Intereses Financieros Brutos",
+            "table": null,
+            "row": "EBITDA / Intereses Financieros Brutos",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Intereses Financieros Brutos",
+        "value_raw": "6,9",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA / Intereses Financieros Brutos",
+            "table": null,
+            "row": "EBITDA / Intereses Financieros Brutos",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Intereses Financieros Brutos",
+        "value_raw": "0,8",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA / Intereses Financieros Brutos",
+            "table": null,
+            "row": "EBITDA / Intereses Financieros Brutos",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Intereses Financieros Brutos",
+        "value_raw": "(2,4)",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "EBITDA / Intereses Financieros Brutos",
+            "table": null,
+            "row": "EBITDA / Intereses Financieros Brutos",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,3",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,0",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,0",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,0",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,0",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,2",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "4,4",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "(0,3)",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "(3,3)",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+        "value_raw": "0,9",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "table": null,
+            "row": "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total Activos",
+        "value_raw": "435.249",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Activos",
+            "table": null,
+            "row": "Total Activos",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total Activos",
+        "value_raw": "251.171",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Activos",
+            "table": null,
+            "row": "Total Activos",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total Activos",
+        "value_raw": "257.624",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Activos",
+            "table": null,
+            "row": "Total Activos",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total Activos",
+        "value_raw": "284.618",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Activos",
+            "table": null,
+            "row": "Total Activos",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total Activos",
+        "value_raw": "459.417",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Activos",
+            "table": null,
+            "row": "Total Activos",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja e Inversiones Corrientes",
+        "value_raw": "8.011",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Caja e Inversiones Corrientes",
+            "table": null,
+            "row": "Caja e Inversiones Corrientes",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja e Inversiones Corrientes",
+        "value_raw": "27.850",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Caja e Inversiones Corrientes",
+            "table": null,
+            "row": "Caja e Inversiones Corrientes",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja e Inversiones Corrientes",
+        "value_raw": "15.643",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Caja e Inversiones Corrientes",
+            "table": null,
+            "row": "Caja e Inversiones Corrientes",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja e Inversiones Corrientes",
+        "value_raw": "28.531",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Caja e Inversiones Corrientes",
+            "table": null,
+            "row": "Caja e Inversiones Corrientes",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja e Inversiones Corrientes",
+        "value_raw": "39.260",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Caja e Inversiones Corrientes",
+            "table": null,
+            "row": "Caja e Inversiones Corrientes",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda Total",
+        "value_raw": "23.763",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total",
+            "table": null,
+            "row": "Deuda Total",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda Total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total",
+            "table": null,
+            "row": "Deuda Total",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda Total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total",
+            "table": null,
+            "row": "Deuda Total",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda Total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total",
+            "table": null,
+            "row": "Deuda Total",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda Total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Deuda Total",
+            "table": null,
+            "row": "Deuda Total",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Total Patrimonio",
+        "value_raw": "223.346",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Patrimonio",
+            "table": null,
+            "row": "Total Patrimonio",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Total Patrimonio",
+        "value_raw": "100.068",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Patrimonio",
+            "table": null,
+            "row": "Total Patrimonio",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Total Patrimonio",
+        "value_raw": "105.455",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Patrimonio",
+            "table": null,
+            "row": "Total Patrimonio",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Total Patrimonio",
+        "value_raw": "77.693",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Patrimonio",
+            "table": null,
+            "row": "Total Patrimonio",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Total Patrimonio",
+        "value_raw": "81.454",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Total Patrimonio",
+            "table": null,
+            "row": "Total Patrimonio",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "Flujo de Caja Operativo (FCO)",
+        "value_raw": "38.510",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Caja Operativo (FCO)",
+            "table": null,
+            "row": "Flujo de Caja Operativo (FCO)",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "Flujo de Caja Operativo (FCO)",
+        "value_raw": "33.959",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Caja Operativo (FCO)",
+            "table": null,
+            "row": "Flujo de Caja Operativo (FCO)",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "Flujo de Caja Operativo (FCO)",
+        "value_raw": "(21.391)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Caja Operativo (FCO)",
+            "table": null,
+            "row": "Flujo de Caja Operativo (FCO)",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "Flujo de Caja Operativo (FCO)",
+        "value_raw": "(12.856)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Caja Operativo (FCO)",
+            "table": null,
+            "row": "Flujo de Caja Operativo (FCO)",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "Flujo de Caja Operativo (FCO)",
+        "value_raw": "33.417",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Caja Operativo (FCO)",
+            "table": null,
+            "row": "Flujo de Caja Operativo (FCO)",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "Flujo de Fondos Libre (FFL)",
+        "value_raw": "(30.813)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Fondos Libre (FFL)",
+            "table": null,
+            "row": "Flujo de Fondos Libre (FFL)",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "Flujo de Fondos Libre (FFL)",
+        "value_raw": "19.782",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Fondos Libre (FFL)",
+            "table": null,
+            "row": "Flujo de Fondos Libre (FFL)",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "Flujo de Fondos Libre (FFL)",
+        "value_raw": "(37.211)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Fondos Libre (FFL)",
+            "table": null,
+            "row": "Flujo de Fondos Libre (FFL)",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "Flujo de Fondos Libre (FFL)",
+        "value_raw": "(28.695)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Fondos Libre (FFL)",
+            "table": null,
+            "row": "Flujo de Fondos Libre (FFL)",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "Flujo de Fondos Libre (FFL)",
+        "value_raw": "18.534",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 3,
+            "quote": "Flujo de Fondos Libre (FFL)",
+            "table": null,
+            "row": "Flujo de Fondos Libre (FFL)",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas Netas",
+        "value_raw": "524.332",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Ventas Netas",
+            "table": null,
+            "row": "Ventas Netas",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas Netas",
+        "value_raw": "366.795",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Ventas Netas",
+            "table": null,
+            "row": "Ventas Netas",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas Netas",
+        "value_raw": "404.755",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Ventas Netas",
+            "table": null,
+            "row": "Ventas Netas",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas Netas",
+        "value_raw": "441.269",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Ventas Netas",
+            "table": null,
+            "row": "Ventas Netas",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas Netas",
+        "value_raw": "622.493",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Ventas Netas",
+            "table": null,
+            "row": "Ventas Netas",
+            "column": "2020-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado Neto",
+        "value_raw": "178.248",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Resultado Neto",
+            "table": null,
+            "row": "Resultado Neto",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado Neto",
+        "value_raw": "(5.388)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Resultado Neto",
+            "table": null,
+            "row": "Resultado Neto",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado Neto",
+        "value_raw": "27.762",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Resultado Neto",
+            "table": null,
+            "row": "Resultado Neto",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado Neto",
+        "value_raw": "(3.760)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2021-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Resultado Neto",
+            "table": null,
+            "row": "Resultado Neto",
+            "column": "2021-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado Neto",
+        "value_raw": "(33.785)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda constante diciembre 2024",
+        "period_end": "2020-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 4,
+            "quote": "Resultado Neto",
+            "table": null,
+            "row": "Resultado Neto",
+            "column": "2020-12 12m"
+          }
+        ]
+      }
+    ],
+    "factors": [
+      {
+        "kind": "rating_driver",
+        "category": "riesgo_regulatorio_sectorial",
+        "polarity": "positive",
+        "statement": "Bajo endeudamiento, liquidez y flujos positivos tras el aumento de VAD; se espera la RQT en 2025.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Mejora en la coyuntura sectorial",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "posicion_competitiva",
+        "polarity": "mixed",
+        "statement": "Distribuidora líder con concesión de largo plazo; limitada por un marco regulatorio que no garantizó actualizaciones tarifarias.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Condición monopólica",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "rentabilidad_flujos",
+        "polarity": "positive",
+        "statement": "EBITDA 2024 de USD 78 millones y estimación de USD 120 millones para 2025.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Mejora en la generación de fondos",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "soporte_accionista",
+        "polarity": "positive",
+        "statement": "Suma un escalón por el vínculo con las controlantes finales, que proveen soporte financiero indirecto.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Vínculo moderado con empresas controlantes",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "endeudamiento_liquidez",
+        "polarity": "positive",
+        "statement": "Sin deuda bancaria 2020-2023; volvió al mercado con ON por USD 70 millones; deuda baja esperada.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Bajo apalancamiento: Entre 2020 y 2023",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "upgrade_trigger",
+        "category": "riesgo_regulatorio_sectorial",
+        "polarity": "positive",
+        "statement": "Confirmación de la RQT y un marco regulatorio estable podrían llevar a una suba.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Una suba de calificación podría darse en caso de la confirmación",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "downgrade_trigger",
+        "category": "rentabilidad_flujos",
+        "polarity": "negative",
+        "statement": "Hechos que erosionen la recomposición tarifaria con impacto en flujos y liquidez.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 1,
+            "quote": "Una baja en las calificaciones podría ocurrir en caso del acontecimiento",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      }
+    ],
+    "comparability_notes": [
+      "Cifras en moneda constante diciembre 2024."
+    ]
+  },
+  "factor_regions": [
+    "mejora en la coyuntura sectorial: la calificacion esta respaldada en una politica financiera de bajo endeudamiento, adecuada liquidez y generacion de flujos positivos habiendo recibido un incremento de vad que promedio el 531% en abril de 2024. adicionalmente, desde agosto 2024 hasta marzo 2025 (inclusive), se dispusieron aumentos mensuales discrecionales por un total acumulado del 22%. se espera para 2025 la aprobacion de la rqt, asi como la actualizacion de la tarifa en linea con la inflacion que le permitan a la compania, no recaer en nuevos atrasos tarifarios.",
+    "condicion monopolica: camuzzi gas pampeana (cgpa) es la primera distribuidora de gas del pais en km de redes de distribucion, segunda en metros cubicos y tercera en base de clientes como en volumen entregado con un contrato de concesion a largo plazo (se solicito la prorroga de concesion con vencimiento en 2047). actualmente abastece a mas de 1,4 millones de clientes en la provincia de buenos aires y la pampa, con entregas que promediaron los 5.800 mmm3 de gas en los ultimos cinco anos. no obstante, la calificacion se encuentra limitada producto del marco regulatorio que no ha garantizado en los ultimos anos que las actualizaciones tarifarias cubran los aumentos inflacionarios en su totalidad en tiempo y forma.",
+    "mejora en la generacion de fondos: en 2025, fix estima un ebitda en torno a los usd 120 millones con flujo de fondos libre (ffl) entre usd 5 y usd 10 millones luego de cubrir los gastos, las inversiones (≈usd 25 millones) y dividendos (≈usd 50 millones). en 2024, la compania obtuvo un ebitda de usd 78 millones (vs usd 4 millones negativos en 2023) con flujo de caja operativo (fco) de usd 37 millones que, luego de inversiones por usd 15 millones y pago de dividendos por usd 52 millones, resulto en un ffl levemente negativo de usd 30 millones.",
+    "vinculo moderado con empresas controlantes: la calificacion de camuzzi gas pampeana contempla la suba de un escalon al considerar el vinculo con sus empresas controlantes finales (camuzzi international s.a., fasper international s.a, jismol company s.a.) que proveen soporte financiero de manera indirecta a la compania. no existen garantias, provisiones de incumplimiento cruzado entre las companias u otro tipo de soporte por parte de las controlantes que denoten un vinculo alto.",
+    "bajo apalancamiento: entre 2020 y 2023, cgpa no ha tomado deuda financiera bancaria siendo su principal fuente de financiamiento la deuda comercial mantenida con enarsa que a diciembre de 2024 asciende a usd 18 millones; esta deuda aun esta pendiente de regulacion. dada la mejora en la situacion tarifaria, en febrero 2025 la compania volvio al mercado local mediante la colocacion de on por un total de usd 70 millones. fix estima que la compania continuara mostrando bajos niveles de deuda.",
+    "una suba de calificacion podria darse en caso de la confirmacion y aplicacion de la rqt y la definicion de un marco regulatorio estable que genere previsibilidad en la generacion de flujos de fondos.",
+    "una baja en las calificaciones podria ocurrir en caso del acontecimiento de situaciones que pudiera detener o erosionar la recomposicion recibida con impacto en los flujos de fondos y liquidez exhibida."
+  ],
+  "key_events": []
+}

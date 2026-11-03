@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "oversaight-workflow",
+    "oversaight-agent",
     "openai>=3.41.0",
     "pypdf>=6.21.4",
 ]
@@ -16,10 +17,14 @@ dependencies = [
 repl-nix-workspace = "repl_nix_workspace:main"
 
 [tool.uv.workspace]
-members = ["workflow"]
+members = ["workflow", "agent"]
 
 [tool.uv.sources]
 oversaight-workflow = { workspace = true }
+oversaight-agent = { workspace = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
 
 [build-system]
 requires = ["uv_build>=0.13.4,<0.14.0"]
