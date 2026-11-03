@@ -1,0 +1,1656 @@
+{
+  "doc_id": "mercadopago_moodys_2025-07-10",
+  "file_name": "30716999498_2025-7-10_MERCADO_PAGO_SERVICIOS_DE_PROCESAMIENTO_SRL.pdf",
+  "sha256": "62fdf08fcd629b4bdda96c48bcad8f85c7925be88daeb4fd6a2f5d629fef0559",
+  "annotation": {
+    "status": "prefilled_needs_review",
+    "guide_version": "0.1",
+    "annotators": [],
+    "reviewed_at": null,
+    "notes": [
+      "Prefill: columnas, calificaciones y factores especificados a mano; valores copiados por script.",
+      "Revisar contra el PDF y completar annotators/reviewed_at; luego status=reviewed."
+    ]
+  },
+  "scope": {
+    "metrics": "tabla resumen financiero principal en ARS, todas las columnas, catálogo v0.2",
+    "ratings": "todas las calificaciones vigentes del informe",
+    "factors": "factores relevantes / fortalezas y debilidades + sensibilidades"
+  },
+  "extraction": {
+    "schema_version": "0.2",
+    "report": {
+      "issuer_name": "Mercado Pago Servicios de Procesamiento S.R.L.",
+      "agency": "Moody's Local AR",
+      "report_date": "2025-07-10",
+      "report_type": "Informe inicial completo",
+      "evidence": [
+        {
+          "page": 1,
+          "quote": "Informe inicial completo",
+          "table": null,
+          "row": null,
+          "column": null
+        }
+      ]
+    },
+    "ratings": [
+      {
+        "instrument": "Calificación de emisor en moneda local de largo plazo",
+        "instrument_type": "issuer_long_term",
+        "currency_scope": "local",
+        "rating": "AAA.ar",
+        "outlook": "estable",
+        "action": "assigned",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 12,
+            "quote": "Calificación de emisor en moneda local de largo plazo",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "instrument": "Calificación de emisor en moneda local de corto plazo",
+        "instrument_type": "issuer_short_term",
+        "currency_scope": "local",
+        "rating": "ML A-1.ar",
+        "outlook": null,
+        "action": "assigned",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 12,
+            "quote": "Calificación de emisor en moneda local de corto plazo",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "instrument": "Obligaciones Negociables Clase 1 con vencimiento en 2026",
+        "instrument_type": "debt_instrument",
+        "currency_scope": "unspecified",
+        "rating": "ML A-1.ar",
+        "outlook": null,
+        "action": "assigned",
+        "previous_rating": null,
+        "previous_outlook": null,
+        "evidence": [
+          {
+            "page": 12,
+            "quote": "Obligaciones Negociables Clase 1 con vencimiento en 2026",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      }
+    ],
+    "metrics": [
+      {
+        "metric": "margen_ebitda",
+        "label_original": "EBITDA / Ventas netas",
+        "value_raw": "46,5%",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Ventas netas",
+            "table": null,
+            "row": "EBITDA / Ventas netas",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "EBITDA / Ventas netas",
+        "value_raw": "20,6%",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Ventas netas",
+            "table": null,
+            "row": "EBITDA / Ventas netas",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "EBITDA / Ventas netas",
+        "value_raw": "52,9%",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Ventas netas",
+            "table": null,
+            "row": "EBITDA / Ventas netas",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "EBITDA / Ventas netas",
+        "value_raw": "23,1%",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Ventas netas",
+            "table": null,
+            "row": "EBITDA / Ventas netas",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "margen_ebitda",
+        "label_original": "EBITDA / Ventas netas",
+        "value_raw": "53,3%",
+        "kind": "percent",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Ventas netas",
+            "table": null,
+            "row": "EBITDA / Ventas netas",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda ajustada / EBITDA",
+        "value_raw": "0,0x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda ajustada / EBITDA",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda ajustada / EBITDA",
+        "value_raw": "0,0x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda ajustada / EBITDA",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda ajustada / EBITDA",
+        "value_raw": "0,0x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda ajustada / EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda ajustada / EBITDA",
+        "value_raw": "NA",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda ajustada / EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total_ebitda",
+        "label_original": "Deuda ajustada / EBITDA",
+        "value_raw": "0,0x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda ajustada / EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda neta ajustada / EBITDA",
+        "value_raw": "-1,7x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda neta ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda neta ajustada / EBITDA",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda neta ajustada / EBITDA",
+        "value_raw": "-4,8x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda neta ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda neta ajustada / EBITDA",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda neta ajustada / EBITDA",
+        "value_raw": "-1,3x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda neta ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda neta ajustada / EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda neta ajustada / EBITDA",
+        "value_raw": "-1,5x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda neta ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda neta ajustada / EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_neta_ebitda",
+        "label_original": "Deuda neta ajustada / EBITDA",
+        "value_raw": "-1,1x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda neta ajustada / EBITDA",
+            "table": null,
+            "row": "Deuda neta ajustada / EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Gastos financieros",
+        "value_raw": "66,5x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Gastos financieros",
+            "table": null,
+            "row": "EBITDA / Gastos financieros",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Gastos financieros",
+        "value_raw": ">1000x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Gastos financieros",
+            "table": null,
+            "row": "EBITDA / Gastos financieros",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Gastos financieros",
+        "value_raw": "78,8x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Gastos financieros",
+            "table": null,
+            "row": "EBITDA / Gastos financieros",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Gastos financieros",
+        "value_raw": "17,1x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Gastos financieros",
+            "table": null,
+            "row": "EBITDA / Gastos financieros",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda_intereses",
+        "label_original": "EBITDA / Gastos financieros",
+        "value_raw": "54,9x",
+        "kind": "times",
+        "currency": "ARS",
+        "scale": null,
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA / Gastos financieros",
+            "table": null,
+            "row": "EBITDA / Gastos financieros",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas netas",
+        "value_raw": "87.098",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Ventas netas",
+            "table": null,
+            "row": "Ventas netas",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas netas",
+        "value_raw": "17.738",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Ventas netas",
+            "table": null,
+            "row": "Ventas netas",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas netas",
+        "value_raw": "90.659",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Ventas netas",
+            "table": null,
+            "row": "Ventas netas",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas netas",
+        "value_raw": "47.024",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Ventas netas",
+            "table": null,
+            "row": "Ventas netas",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ventas",
+        "label_original": "Ventas netas",
+        "value_raw": "32.967",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Ventas netas",
+            "table": null,
+            "row": "Ventas netas",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA",
+        "value_raw": "40.500",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA",
+            "table": null,
+            "row": "EBITDA",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA",
+        "value_raw": "3.649",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA",
+            "table": null,
+            "row": "EBITDA",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA",
+        "value_raw": "47.981",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA",
+            "table": null,
+            "row": "EBITDA",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA",
+        "value_raw": "10.868",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA",
+            "table": null,
+            "row": "EBITDA",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "ebitda",
+        "label_original": "EBITDA",
+        "value_raw": "17.565",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "EBITDA",
+            "table": null,
+            "row": "EBITDA",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado neto",
+        "value_raw": "29.423",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Resultado neto",
+            "table": null,
+            "row": "Resultado neto",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado neto",
+        "value_raw": "5.599",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Resultado neto",
+            "table": null,
+            "row": "Resultado neto",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado neto",
+        "value_raw": "30.086",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Resultado neto",
+            "table": null,
+            "row": "Resultado neto",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado neto",
+        "value_raw": "(4.753)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Resultado neto",
+            "table": null,
+            "row": "Resultado neto",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "resultado_neto",
+        "label_original": "Resultado neto",
+        "value_raw": "9.444",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Resultado neto",
+            "table": null,
+            "row": "Resultado neto",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "CFO",
+        "value_raw": "37.703",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "CFO",
+            "table": null,
+            "row": "CFO",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "CFO",
+        "value_raw": "8.926",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "CFO",
+            "table": null,
+            "row": "CFO",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "CFO",
+        "value_raw": "30.561",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "CFO",
+            "table": null,
+            "row": "CFO",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "CFO",
+        "value_raw": "(2.973)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "CFO",
+            "table": null,
+            "row": "CFO",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_caja_operativo",
+        "label_original": "CFO",
+        "value_raw": "195",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "CFO",
+            "table": null,
+            "row": "CFO",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "FCF",
+        "value_raw": "37.703",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "FCF",
+            "table": null,
+            "row": "FCF",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "FCF",
+        "value_raw": "8.926",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "FCF",
+            "table": null,
+            "row": "FCF",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "FCF",
+        "value_raw": "30.561",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "FCF",
+            "table": null,
+            "row": "FCF",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "FCF",
+        "value_raw": "(2.973)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "FCF",
+            "table": null,
+            "row": "FCF",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "flujo_fondos_libre",
+        "label_original": "FCF",
+        "value_raw": "(166)",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "FCF",
+            "table": null,
+            "row": "FCF",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja y equivalentes",
+        "value_raw": "69.814",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Caja y equivalentes",
+            "table": null,
+            "row": "Caja y equivalentes",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja y equivalentes",
+        "value_raw": "69.814",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Caja y equivalentes",
+            "table": null,
+            "row": "Caja y equivalentes",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja y equivalentes",
+        "value_raw": "61.489",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Caja y equivalentes",
+            "table": null,
+            "row": "Caja y equivalentes",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja y equivalentes",
+        "value_raw": "16.273",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Caja y equivalentes",
+            "table": null,
+            "row": "Caja y equivalentes",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "caja_inversiones",
+        "label_original": "Caja y equivalentes",
+        "value_raw": "20.021",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Caja y equivalentes",
+            "table": null,
+            "row": "Caja y equivalentes",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total activos",
+        "value_raw": "2.048.414",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Total activos",
+            "table": null,
+            "row": "Total activos",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total activos",
+        "value_raw": "2.048.414",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Total activos",
+            "table": null,
+            "row": "Total activos",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total activos",
+        "value_raw": "2.184.404",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Total activos",
+            "table": null,
+            "row": "Total activos",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total activos",
+        "value_raw": "1.006.421",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Total activos",
+            "table": null,
+            "row": "Total activos",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "total_activos",
+        "label_original": "Total activos",
+        "value_raw": "777.419",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Total activos",
+            "table": null,
+            "row": "Total activos",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda total",
+            "table": null,
+            "row": "Deuda total",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda total",
+            "table": null,
+            "row": "Deuda total",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda total",
+        "value_raw": "2",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda total",
+            "table": null,
+            "row": "Deuda total",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda total",
+        "value_raw": "-",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda total",
+            "table": null,
+            "row": "Deuda total",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "deuda_total",
+        "label_original": "Deuda total",
+        "value_raw": "0",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Deuda total",
+            "table": null,
+            "row": "Deuda total",
+            "column": "2022-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Patrimonio neto",
+        "value_raw": "37.424",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 12,
+        "period_type": "ltm",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Patrimonio neto",
+            "table": null,
+            "row": "Patrimonio neto",
+            "column": "2025-03 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Patrimonio neto",
+        "value_raw": "37.424",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2025-03",
+        "period_months": 3,
+        "period_type": "interim",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Patrimonio neto",
+            "table": null,
+            "row": "Patrimonio neto",
+            "column": "2025-03 3m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Patrimonio neto",
+        "value_raw": "31.825",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2024-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Patrimonio neto",
+            "table": null,
+            "row": "Patrimonio neto",
+            "column": "2024-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Patrimonio neto",
+        "value_raw": "1.739",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2023-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Patrimonio neto",
+            "table": null,
+            "row": "Patrimonio neto",
+            "column": "2023-12 12m"
+          }
+        ]
+      },
+      {
+        "metric": "patrimonio",
+        "label_original": "Patrimonio neto",
+        "value_raw": "6.492",
+        "kind": "currency",
+        "currency": "ARS",
+        "scale": "millones",
+        "currency_basis": "moneda homogénea al 31 de marzo de 2025",
+        "period_end": "2022-12",
+        "period_months": 12,
+        "period_type": "fiscal_year",
+        "origin": "extracted",
+        "evidence": [
+          {
+            "page": 10,
+            "quote": "Patrimonio neto",
+            "table": null,
+            "row": "Patrimonio neto",
+            "column": "2022-12 12m"
+          }
+        ]
+      }
+    ],
+    "factors": [
+      {
+        "kind": "rating_driver",
+        "category": "soporte_accionista",
+        "polarity": "positive",
+        "statement": "Pertenencia al Grupo MercadoLibre y soporte implícito de su último accionista MELI.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Pertenencia al Grupo MercadoLibre y soporte implícito",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "soporte_accionista",
+        "polarity": "positive",
+        "statement": "Elevada integración técnica y operativa con MELI Argentina y vinculadas.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Elevada integración técnica y operativa con MELI Argentina",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "posicion_competitiva",
+        "polarity": "positive",
+        "statement": "Sólida posición competitiva, líder en procesamiento de pagos electrónicos.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Sólida posición competitiva, líder en el sector",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "endeudamiento_liquidez",
+        "polarity": "positive",
+        "statement": "Elevada flexibilidad financiera por liquidez y soporte del Grupo.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Elevada flexibilidad financiera sustentada en el perfil de liquidez",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "posicion_competitiva",
+        "polarity": "negative",
+        "statement": "Exposición a la volatilidad de ventas de su único cliente (MELI Argentina).",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Exposición a la volatilidad de ventas de su único cliente",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "rating_driver",
+        "category": "riesgo_regulatorio_sectorial",
+        "polarity": "negative",
+        "statement": "Exposición a riesgo regulatorio.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Exposición a riesgo regulatorio.",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      },
+      {
+        "kind": "downgrade_trigger",
+        "category": "soporte_accionista",
+        "polarity": "negative",
+        "statement": "Menor soporte implícito del Grupo, deterioro de métricas del Grupo/MELI Argentina o cambios regulatorios.",
+        "origin": "inferred",
+        "evidence": [
+          {
+            "page": 2,
+            "quote": "Una baja de la calificación podría generarse por",
+            "table": null,
+            "row": null,
+            "column": null
+          }
+        ]
+      }
+    ],
+    "comparability_notes": [
+      "Cifras en moneda homogénea al 31 de marzo de 2025."
+    ]
+  },
+  "factor_regions": [
+    "pertenencia al grupo mercadolibre y soporte implicito de su ultimo accionista meli. (calificada por moody's ratings en ba1/estable). →",
+    "elevada integracion tecnica y operativa con meli argentina y otras empresas vinculadas, que genera eficiencias y sinergias positivas en las operaciones del grupo. →",
+    "solida posicion competitiva, lider en el sector de procesamiento de pagos electronicos. →",
+    "elevada flexibilidad financiera sustentada en el perfil de liquidez y soporte del grupo.",
+    "exposicion a la volatilidad de ventas de su unico cliente (meli argentina). →",
+    "exposicion a riesgo regulatorio.",
+    "una baja de la calificacion podria generarse por (i) un cambio de estrategia de negocios del grupo que implique un menor nivel de soporte implicito para la compania; (ii) un deterioro sostenido en las metricas crediticias del grupo, particularmente de meli argentina, su principal contraparte; o (ii) cambios en las regulaciones y/o condiciones de mercado que deteriore significativamente las operaciones de la compania. 2 10 de julio de 2025 mercado pago servicios de procesamiento s.r.l. argentina"
+  ],
+  "key_events": []
+}

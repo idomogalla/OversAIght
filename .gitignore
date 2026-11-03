@@ -56,3 +56,13 @@ Thumbs.db
 
 # Python
 .venv/
+
+# OversAIght agent
+runs/
+reports/*.json
+*.sqlite
+__pycache__/
+.pytest_cache/
+# Los PDFs del corpus no se versionan hasta revisar sus condiciones de redistribución
+# (doc de arquitectura §14). El manifiesto con hashes sí se versiona.
+data/corpus/pdf/
