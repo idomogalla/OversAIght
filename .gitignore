@@ -59,7 +59,7 @@ Thumbs.db
 
 # OversAIght agent
 runs/
-reports/*.json
+reports/**/*.json
 *.sqlite
 __pycache__/
 .pytest_cache/
