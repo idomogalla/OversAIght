@@ -11,6 +11,7 @@ from oversaight_agent.catalog import catalog_for_prompt, factor_categories_for_p
 
 AGENT_PROMPT_VERSION = "agent-0.2.0"
 ZERO_SHOT_PROMPT_VERSION = "zeroshot-0.2.0"
+ZERO_SHOT_PDF_PROMPT_VERSION = "zeroshot-pdf-0.1.0"
 NARRATIVE_PROMPT_VERSION = "narrative-0.2.0"
 
 EXTRACTION_RULES = """\
@@ -107,6 +108,16 @@ Texto del informe, con marcadores de página:
 <documento>
 {document}
 </documento>"""
+
+# B1.5: mismo system prompt que B1, pero el informe va como PDF adjunto (sin parser).
+# Las páginas son las del PDF (la primera es la 1).
+ZERO_SHOT_PDF_USER = """\
+Esquema JSON requerido:
+{schema}
+
+Archivo: {file_name}
+El informe está adjunto como PDF. Usá como número de página el de la página del PDF (la primera es 1).
+Devolvé el objeto JSON."""
 
 NARRATIVE_SYSTEM = """\
 Redactás la justificación breve (2 a 4 oraciones, en español) de una alerta sobre un emisor calificado.
