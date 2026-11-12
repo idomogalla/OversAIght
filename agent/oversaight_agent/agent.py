@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import json
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -289,6 +290,8 @@ class ExtractionAgent:
                         "ok": result.get("ok", True),
                         "errors": result.get("n_errors", 0),
                         "warnings": result.get("n_warnings", 0),
+                        # Solo para la traza (no se le muestra al modelo): qué controles fallaron.
+                        "codes": result.pop("_codes", None),
                         "ms": round((time.perf_counter() - t0) * 1000, 1),
                     })
                     messages.append({"role": "tool", "tool_call_id": call.id,
@@ -307,15 +310,17 @@ class ExtractionAgent:
 
     def _dispatch(self, handlers, call: ToolCall) -> dict[str, Any]:
         if call.parse_error:
-            return {"ok": False, "error": call.parse_error}
+            return {"ok": False, "error": call.parse_error, "_codes": {"invalid_json": 1}}
         handler = handlers.get(call.name)
         if handler is None:
-            return {"ok": False, "error": f"herramienta desconocida: {call.name}"}
+            return {"ok": False, "error": f"herramienta desconocida: {call.name}",
+                    "_codes": {"unknown_tool": 1}}
         try:
             return handler(call.arguments)
         except ValidationError as exc:
             return {"ok": False, "n_errors": len(exc.errors()),
-                    "error": "argumentos inválidos para el esquema", "details": _short(exc)}
+                    "error": "argumentos inválidos para el esquema", "details": _short(exc),
+                    "_codes": {"schema": len(exc.errors())}}
 
     def _feedback(self, issues: list[Issue], extra_errors: list[str] | None = None) -> dict[str, Any]:
         errors = [i for i in issues if i.level == "error"]
@@ -327,6 +332,7 @@ class ExtractionAgent:
         }
         if issues:
             out["validation"] = summarize(issues, self.config.issue_limit)
+            out["_codes"] = dict(Counter(i.code for i in issues))
         if extra_errors:
             out["schema_errors"] = extra_errors[: self.config.issue_limit]
         return out
@@ -352,7 +358,8 @@ class ExtractionAgent:
         table = FinancialTableArgs.model_validate(args)
         rows, errors = expand_table(table)
         state.tables[table.table_title] = rows
-        result = self._feedback(validate_metrics(doc, rows), errors)
+        agency = state.info.agency if state.info else None
+        result = self._feedback(validate_metrics(doc, rows, agency), errors)
         result["observations"] = len(rows)
         return result
 
