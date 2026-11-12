@@ -79,3 +79,25 @@ def test_narrative_grounding_rejects_invented_numbers():
     write_narratives([bad], ScriptedChatModel([text_response("Subió 2 escalones; EBITDA +35% [p. 4].")]))
     assert good.narrative.startswith("FIX subió")
     assert bad.narrative.startswith("Suba de calificación")  # se descartó y quedó la plantilla
+
+
+def test_gemini_thought_signature_is_sent_back(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    model = OpenAICompatibleChatModel(provider="gemini", model="gemini-3.5-flash-lite")
+    sig = {"google": {"thought_signature": "abc"}}
+    monkeypatch.setattr(model.client.chat.completions, "create", lambda **kw: _completion(tool_calls=[
+        {"id": "c1", "type": "function", "function": {"name": "finish", "arguments": "{}"},
+         "extra_content": sig}]))
+    resp = model.chat([{"role": "user", "content": "hola"}])
+    assert resp.assistant_message["tool_calls"][0]["extra_content"] == sig
+
+
+def test_daily_quota_is_not_retried():
+    from oversaight_agent.llm import _retry_delay, is_quota_exhausted
+
+    daily = "Error code: 429 - quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+    per_minute = "Error code: 429 - quotaId: GenerateContentInputTokensPerModelPerMinute-FreeTier, retryDelay: '27s'"
+    assert is_quota_exhausted(daily) and not is_quota_exhausted(per_minute)
+    assert not is_quota_exhausted(None)
+    assert _retry_delay(Exception(per_minute), default=30) == 29
+

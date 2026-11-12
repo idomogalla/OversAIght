@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -202,6 +203,29 @@ def sanitize_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [clean(t) for t in tools]
 
 
+RATE_LIMIT_RETRIES = 6
+NO_SEED_PROVIDERS = {"gemini"}
+
+
+def is_quota_exhausted(error: Any) -> bool:
+    """True when a 429 is a daily/free-tier quota (waiting minutes won't help).
+
+    Gemini names the exceeded quota in the error body, e.g.
+    «GenerateRequestsPerDayPerProjectPerModel-FreeTier»."""
+
+    if not error:
+        return False
+    text = str(getattr(error, "body", None) or error)
+    return "PerDay" in text or "per day" in text.lower()
+
+
+def _retry_delay(exc: Exception, default: float) -> float:
+    """Seconds suggested by the provider (Gemini sends «retryDelay: '27s'»), plus a margin."""
+
+    match = re.search(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s", str(getattr(exc, "body", "") or exc))
+    return float(match.group(1)) + 2 if match else default
+
+
 def _env(name: str | None) -> str | None:
     if not name:
         return None
@@ -220,6 +244,7 @@ class OpenAICompatibleChatModel:
         max_retries: int = 4,
         timeout: float = 300,
         temperature: float | None = None,
+        seed: int | None = None,
     ) -> None:
         from openai import OpenAI
 
@@ -237,6 +262,7 @@ class OpenAICompatibleChatModel:
         self.max_tokens_param = preset["max_tokens_param"]
         self.max_retries = max_retries
         self.temperature = temperature
+        self.seed = seed
         self.client = OpenAI(api_key=key or "not-needed", base_url=self.base_url, timeout=timeout)
 
     def chat(self, messages, *, tools=None, json_mode=False, max_tokens=16000) -> ChatResponse:
@@ -251,16 +277,29 @@ class OpenAICompatibleChatModel:
             kwargs["response_format"] = {"type": "json_object"}
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
+        # Gemini (vía OpenAI-compatible) rechaza `seed`: ahí la semilla solo numera la repetición.
+        if self.seed is not None and self.provider not in NO_SEED_PROVIDERS:
+            kwargs["seed"] = self.seed
 
-        for attempt in range(self.max_retries):
+        rate_limited = 0
+        attempt = 0
+        while True:
             start = time.perf_counter()
             try:
                 resp = self.client.chat.completions.create(**kwargs)
                 break
-            except (APIConnectionError, APITimeoutError, InternalServerError, RateLimitError):
-                if attempt + 1 == self.max_retries:
+            except RateLimitError as exc:
+                # Cuota diaria agotada: no tiene sentido esperar; se corta y se retoma otro día.
+                # Límite por minuto: se espera a que se libere la ventana.
+                if is_quota_exhausted(exc) or rate_limited + 1 >= RATE_LIMIT_RETRIES:
                     raise
-                time.sleep(2 ** (attempt + 1))
+                rate_limited += 1
+                time.sleep(_retry_delay(exc, default=30.0 * rate_limited))
+            except (APIConnectionError, APITimeoutError, InternalServerError):
+                attempt += 1
+                if attempt == self.max_retries:
+                    raise
+                time.sleep(2 ** attempt)
         latency = time.perf_counter() - start
 
         choice = resp.choices[0]
@@ -285,11 +324,15 @@ class OpenAICompatibleChatModel:
         )
         assistant: dict[str, Any] = {"role": "assistant", "content": msg.content}
         if msg.tool_calls:
-            assistant["tool_calls"] = [
-                {"id": c.id, "type": "function",
-                 "function": {"name": c.name, "arguments": c.raw_arguments}}
-                for c in calls
-            ]
+            assistant["tool_calls"] = []
+            for c, tc in zip(calls, msg.tool_calls, strict=True):
+                entry: dict[str, Any] = {"id": c.id, "type": "function",
+                                         "function": {"name": c.name, "arguments": c.raw_arguments}}
+                # Gemini 3 exige devolver la thought_signature de cada tool call en el turno siguiente.
+                extra = getattr(tc, "extra_content", None) or (tc.model_extra or {}).get("extra_content")
+                if extra:
+                    entry["extra_content"] = extra
+                assistant["tool_calls"].append(entry)
         return ChatResponse(msg.content, calls, usage, latency, assistant, choice.finish_reason)
 
 
