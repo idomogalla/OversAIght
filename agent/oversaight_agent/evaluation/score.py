@@ -319,12 +319,21 @@ def _ci(ci: tuple[float, float] | None) -> str:
     return f" [{ci[0] * 100:.0f}–{ci[1] * 100:.0f}]" if ci else ""
 
 
-LABELS = {"agent": "Agente", "zero_shot": "B1 zero-shot", "deterministic": "B2 reglas"}
+LABELS = {"agent": "Agente", "zero_shot": "B1 zero-shot", "zero_shot_pdf": "B1.5 zero-shot PDF",
+          "deterministic": "B2 reglas"}
+
+
+def _labels(sysl: list[dict[str, Any]]) -> list[str]:
+    """Column label per run; runs of the same system (repetitions, ablations) also show the run name."""
+
+    base = [LABELS.get(s["meta"]["system"], s["run"]) for s in sysl]
+    return [f"{b} ({s['run']})" if base.count(b) > 1 else b for b, s in zip(base, sysl, strict=True)]
 
 
 def render_markdown(summary: dict[str, Any]) -> str:
     sysl = summary["systems"]
-    head = "| | " + " | ".join(LABELS.get(s["meta"]["system"], s["run"]) for s in sysl) + " |"
+    labels = _labels(sysl)
+    head = "| | " + " | ".join(labels) + " |"
     sep = "|---|" + "---|" * len(sysl)
     lines = [
         "# OversAIght — resultados de evaluación",
@@ -385,15 +394,15 @@ def render_markdown(summary: dict[str, Any]) -> str:
               ""]
 
     lines += ["## Errores más frecuentes", ""]
-    for s in sysl:
+    for label, s in zip(labels, sysl, strict=True):
         errs = {}
         for g in ("metrics", "ratings", "factors"):
             for k, v in s["groups"][g]["errors"].items():
                 errs[f"{g}:{k}"] = v
         top = ", ".join(f"{k} ({v})" for k, v in sorted(errs.items(), key=lambda kv: -kv[1])[:6])
-        lines.append(f"- **{LABELS.get(s['meta']['system'], s['run'])}**: {top or 'sin errores'}")
+        lines.append(f"- **{label}**: {top or 'sin errores'}")
     lines += ["", "## Por documento (F1 métricas / ratings / factores)", "",
-              "| Documento | " + " | ".join(LABELS.get(s["meta"]["system"], s["run"]) for s in sysl) + " |",
+              "| Documento | " + " | ".join(labels) + " |",
               "|---|" + "---|" * len(sysl)]
     doc_ids = [d["doc_id"] for d in sysl[0]["per_doc"]] if sysl else []
     for i, doc_id in enumerate(doc_ids):

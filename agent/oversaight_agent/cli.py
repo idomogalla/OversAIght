@@ -1,7 +1,7 @@
 """CLI: `oversaight <comando>` (o `python -m oversaight_agent <comando>`).
 
     ingest   procesa uno o más PDFs con el pipeline completo y guarda historial y alertas
-    predict  corre un sistema (agent | zero_shot | deterministic) sobre el corpus
+    predict  corre un sistema (agent | zero_shot | zero_shot_pdf | deterministic) sobre el corpus
     score    compara corridas contra el ground truth y escribe el reporte
 """
 
@@ -9,24 +9,29 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# Las corridas pueden vivir fuera del repo (p. ej. una carpeta compartida de Drive):
+# OVERSAIGHT_RUNS_DIR=<carpeta>. Sin la variable, quedan en runs/ (ignorado por git).
+RUNS = Path(os.getenv("OVERSAIGHT_RUNS_DIR") or ROOT / "runs")
 DEFAULTS = {
     "corpus": ROOT / "data/corpus/pdf",
     "manifest": ROOT / "data/corpus/manifest.csv",
     "gt": ROOT / "data/ground_truth/reports",
     "review_log": ROOT / "data/ground_truth/review_log.csv",
-    "runs": ROOT / "runs",
-    "db": ROOT / "runs/oversaight.sqlite",
+    "runs": RUNS,
+    "db": RUNS / "oversaight.sqlite",
 }
 
 
 def _model(args):
     from oversaight_agent.llm import OpenAICompatibleChatModel
 
-    return OpenAICompatibleChatModel(provider=args.provider, model=args.model)
+    return OpenAICompatibleChatModel(provider=args.provider, model=args.model,
+                                     seed=getattr(args, "seed", None))
 
 
 def cmd_ingest(args) -> int:
@@ -50,7 +55,8 @@ def cmd_predict(args) -> int:
     model = None if args.system == "deterministic" else _model(args)
     name = args.run_name or f"{args.system}" + (f"_{model.model.replace('/', '-')}" if model else "")
     out = predict(args.system, corpus_dir=args.corpus, manifest_path=args.manifest,
-                  out_dir=args.runs / name, split=args.split, model=model, mode=args.mode)
+                  out_dir=args.runs / name, split=args.split, model=model, mode=args.mode,
+                  resume=args.resume)
     print(f"predicciones en {out}")
     return 0
 
@@ -73,11 +79,14 @@ def build_parser() -> argparse.ArgumentParser:
     def llm_args(sp):
         sp.add_argument("--provider", default=None, help="openai | openrouter | gemini | ollama")
         sp.add_argument("--model", default=None)
+        sp.add_argument("--seed", type=int, default=None,
+                        help="semilla del modelo (repeticiones de una misma corrida); "
+                             "con gemini solo numera la repetición")
 
     sp = sub.add_parser("ingest", help="procesar PDFs con el pipeline completo")
     sp.add_argument("pdfs", nargs="+", type=Path)
     sp.add_argument("--db", type=Path, default=DEFAULTS["db"])
-    sp.add_argument("--out", type=Path, default=ROOT / "runs/ingest")
+    sp.add_argument("--out", type=Path, default=RUNS / "ingest")
     sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
     sp.add_argument("--no-narrative", action="store_true")
     sp.add_argument("--force", action="store_true", help="reprocesar aunque el hash ya exista")
@@ -85,7 +94,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_ingest)
 
     sp = sub.add_parser("predict", help="correr un sistema sobre el corpus")
-    sp.add_argument("--system", choices=("agent", "zero_shot", "deterministic"), required=True)
+    sp.add_argument("--system", choices=("agent", "zero_shot", "zero_shot_pdf", "deterministic"),
+                    required=True)
+    sp.add_argument("--resume", action="store_true",
+                    help="saltear informes ya procesados sin error (p. ej. tras agotar la cuota)")
     sp.add_argument("--split", default="test", help="dev | test | all")
     sp.add_argument("--run-name", default=None)
     sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])

@@ -18,16 +18,24 @@ from pathlib import Path
 from typing import Any
 
 from oversaight_agent.baselines.deterministic import extract_deterministic
-from oversaight_agent.baselines.zero_shot import extract_zero_shot
+from oversaight_agent.baselines.zero_shot import extract_zero_shot, extract_zero_shot_pdf
 from oversaight_agent.evaluation.dataset import load_manifest, select
-from oversaight_agent.llm import ChatModel, UsageTracker
+from oversaight_agent.llm import ChatModel, UsageTracker, is_quota_exhausted
 from oversaight_agent.parsing import parse_pdf
 from oversaight_agent.pipeline import ingest
-from oversaight_agent.prompts import AGENT_PROMPT_VERSION, ZERO_SHOT_PROMPT_VERSION
+from oversaight_agent.prompts import (
+    AGENT_PROMPT_VERSION,
+    ZERO_SHOT_PDF_PROMPT_VERSION,
+    ZERO_SHOT_PROMPT_VERSION,
+)
 from oversaight_agent.schema import SCHEMA_VERSION
 from oversaight_agent.store import Store
 
-SYSTEMS = ("agent", "zero_shot", "deterministic")
+SYSTEMS = ("agent", "zero_shot", "zero_shot_pdf", "deterministic")
+
+
+class QuotaExhausted(RuntimeError):
+    """Se agotó la cuota del proveedor: la corrida se corta y se retoma con resume."""
 
 
 def predict(
@@ -39,6 +47,7 @@ def predict(
     split: str = "all",
     model: ChatModel | None = None,
     mode: str = "supervised",
+    resume: bool = False,
 ) -> Path:
     if system not in SYSTEMS:
         raise ValueError(f"sistema desconocido: {system}")
@@ -54,8 +63,10 @@ def predict(
         "system": system,
         "provider": getattr(model, "provider", None),
         "model": getattr(model, "model", None),
+        "seed": getattr(model, "seed", None),
         "schema_version": SCHEMA_VERSION,
         "prompt_version": {"agent": AGENT_PROMPT_VERSION, "zero_shot": ZERO_SHOT_PROMPT_VERSION,
+                           "zero_shot_pdf": ZERO_SHOT_PDF_PROMPT_VERSION,
                            "deterministic": None}[system],
         "split": split,
         "mode": mode if system == "agent" else None,
@@ -63,12 +74,18 @@ def predict(
         "documents": sorted(targets),
     }
     store = Store(out_dir / "history.sqlite") if system == "agent" else None
-    if store is not None:
+    # Con resume se conserva el historial: los informes ya hechos siguen siendo
+    # el «anterior» de los que faltan.
+    if store is not None and not resume:
         store.conn.executescript("DELETE FROM alert; DELETE FROM factor_obs; DELETE FROM metric_obs; "
                                  "DELETE FROM rating_obs; DELETE FROM extraction_run; DELETE FROM report;")
 
     for row in rows:
         pdf = corpus_dir / row.file_name
+        target = out_dir / "predictions" / f"{row.doc_id}.json"
+        if resume and target.exists() and not json.loads(target.read_text(encoding="utf-8")).get("error"):
+            print(f"[{system}] {row.doc_id}: ya procesado, se saltea")
+            continue
         record: dict[str, Any] = {"doc_id": row.doc_id, "system": system}
         t0 = time.perf_counter()
         if system == "deterministic":
@@ -82,6 +99,12 @@ def predict(
             record |= {"extraction": json.loads(res.extraction.model_dump_json()),
                        "usage": tracker.as_dict(), "salvage": res.salvage, "error": res.error,
                        "raw_output": res.raw}
+        elif system == "zero_shot_pdf":
+            tracker = UsageTracker(model.provider, model.model)
+            res = extract_zero_shot_pdf(pdf, model, tracker)
+            record |= {"extraction": json.loads(res.extraction.model_dump_json()),
+                       "usage": tracker.as_dict(), "salvage": res.salvage, "error": res.error,
+                       "raw_output": res.raw}
         else:
             res = ingest(pdf, model=model, store=store, mode=mode, narrative=False, force=True)
             record |= {
@@ -92,6 +115,12 @@ def predict(
                 "agent_finished": res.agent_finished, "error": res.error,
                 "alerts": res.alerts, "latency_by_stage": res.latency_s,
             }
+        if is_quota_exhausted(record.get("error")):
+            # No se guarda una predicción a medias: el informe se reintenta con resume.
+            (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2),
+                                               encoding="utf-8")
+            raise QuotaExhausted(f"cuota agotada en {row.doc_id}; retomar con --resume. "
+                                 f"Detalle: {str(record['error'])[:300]}")
         record["latency_s"] = round(time.perf_counter() - t0, 3)
         record["scored"] = row.doc_id in targets
         (out_dir / "predictions" / f"{row.doc_id}.json").write_text(

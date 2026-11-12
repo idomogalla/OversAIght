@@ -101,3 +101,15 @@ def test_daily_quota_is_not_retried():
     assert not is_quota_exhausted(None)
     assert _retry_delay(Exception(per_minute), default=30) == 29
 
+
+def test_pdf_part_depends_on_provider(tmp_path):
+    import pytest
+
+    from oversaight_agent.baselines.zero_shot import pdf_content_part
+
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    assert pdf_content_part("gemini", pdf)["type"] == "image_url"
+    assert pdf_content_part("openrouter", pdf)["file"]["filename"] == "x.pdf"
+    with pytest.raises(ValueError):
+        pdf_content_part("ollama", pdf)
