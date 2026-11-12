@@ -9,13 +9,14 @@ El LLM nunca decide si algo se aprueba: lo decide `router.py` con estos issues.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
 from oversaight_agent.catalog import BY_ID
-from oversaight_agent.numbers import fold, parse_value, tokens
+from oversaight_agent.numbers import fold, parse_period_label, parse_value, tokens
 from oversaight_agent.parsing import ParsedDocument
 from oversaight_agent.ratings import notch_change, parse_rating
 from oversaight_agent.schema import (
@@ -98,6 +99,116 @@ def value_on_page(doc: ParsedDocument, page: int, value_raw: str) -> bool:
     return re.search(pattern, doc.folded(page)) is not None
 
 
+# --------------------------------------------------------------------------- columns
+#
+# `value_on_page` solo dice que el valor está en la página. Con tablas de
+# columnas parecidas, un valor de «sep-25 año móvil» cargado en «sep-25 9 meses»
+# pasa ese control. Acá se ubica el valor en la fila de su rótulo y se mira qué
+# encabezado de período tiene encima, usando la alineación de `pdftotext -layout`.
+# Si algo no se puede ubicar con seguridad, no se opina (no hay issue).
+
+# Saldos de balance: valen lo mismo para «año móvil» y «9 meses» al mismo cierre,
+# así que para ellos solo se controla el cierre, no la duración.
+STOCK_METRICS = {"total_activos", "caja_inversiones", "deuda_total", "patrimonio"}
+HEADER_BLOCK = 4  # líneas alrededor de la fila de períodos donde puede haber duraciones
+MAX_HEADER_DISTANCE = 10  # caracteres entre el centro del valor y el del encabezado
+_LTM = re.compile(r"ano movil|ult\.?\s*12\s*meses|ultimos\s*12\s*meses|\bltm\b")
+_MONTHS = re.compile(r"\b(\d{1,2})\s*meses\b|\b(\d{1,2})m\b")
+_PERIOD_TOKEN = re.compile(r"\(?[a-z]{3,10}[-/ .]*\d{2,4}\)?|\d{1,2}/\d{1,2}/\d{4}")
+
+
+def _plain(line: str) -> str:
+    """Lowercase without accents, keeping every character position (no collapsing)."""
+
+    return "".join(c for c in unicodedata.normalize("NFD", line.lower())
+                   if unicodedata.category(c) != "Mn")
+
+
+@dataclass(frozen=True)
+class _Header:
+    center: float
+    period_end: str | None = None
+    ltm: bool = False
+    months: int | None = None
+
+
+def _periods(line: str) -> list[_Header]:
+    s = _plain(line)
+    return [_Header((m.start() + m.end()) / 2, period_end=p)
+            for m in _PERIOD_TOKEN.finditer(s) if (p := parse_period_label(m.group(0)))]
+
+
+def _headers_above(lines: list[str], row_idx: int) -> list[_Header]:
+    """Header block of the table the row belongs to: the nearest line above with two or
+    more period labels, plus the lines around it (Moody's spreads headers over 2-3 lines)."""
+
+    anchor = next((j for j in range(row_idx - 1, -1, -1) if len(_periods(lines[j])) >= 2), None)
+    if anchor is None:
+        return []
+    out: list[_Header] = []
+    for line in lines[max(0, anchor - HEADER_BLOCK):min(row_idx, anchor + HEADER_BLOCK + 1)]:
+        s = _plain(line)
+        out += _periods(line)
+        masked = s
+        for m in _LTM.finditer(s):
+            out.append(_Header((m.start() + m.end()) / 2, ltm=True))
+            masked = masked[:m.start()] + " " * (m.end() - m.start()) + masked[m.end():]
+        for m in _MONTHS.finditer(masked):
+            out.append(_Header((m.start() + m.end()) / 2, months=int(m.group(1) or m.group(2))))
+    return out
+
+
+def _nearest(headers: list[_Header], x: float, attr: str) -> _Header | None:
+    cands = [h for h in headers if getattr(h, attr)]
+    if not cands:
+        return None
+    best = min(cands, key=lambda h: abs(h.center - x))
+    return best if abs(best.center - x) <= MAX_HEADER_DISTANCE else None
+
+
+def column_mismatch(doc: ParsedDocument, m: MetricObservation) -> str | None:
+    """Why the value sits under another column's header, or None (fine or undecidable)."""
+
+    core = fold(m.value_raw).replace(" ", "").strip("()").lstrip("<>").rstrip("x%")
+    label = _plain(" ".join(m.label_original.split()))
+    if not core or not label:
+        return None
+    value_re = re.compile(r"(?<![\d.,])\(?-?" + re.escape(core.lstrip("-")) + r"\)?(?![\d]|[.,]\d)")
+    verdicts: list[str | None] = []
+    for ev in m.evidence:
+        if ev.page > doc.n_pages:
+            continue
+        lines = doc.pages[ev.page - 1].splitlines()
+        for idx, line in enumerate(lines):
+            s = _plain(line)
+            pos = len(s) - len(s.lstrip())
+            if not s.startswith(label, pos):  # el rótulo encabeza la fila
+                continue
+            headers = _headers_above(lines, idx)
+            for hit in value_re.finditer(s, pos + len(label)):
+                x = (hit.start() + hit.end()) / 2
+                period = _nearest(headers, x, "period_end")
+                if period is None:
+                    continue
+                if period.period_end != m.period_end:
+                    verdicts.append(f"bajo el encabezado {period.period_end}, no {m.period_end}")
+                    continue
+                if m.metric in STOCK_METRICS:
+                    verdicts.append(None)
+                    continue
+                ltm = _nearest(headers, x, "ltm")
+                months = _nearest(headers, x, "months")
+                if ltm and abs(ltm.center - x) <= abs((months or ltm).center - x) and m.period_type != "ltm":
+                    verdicts.append("bajo un encabezado de año móvil / últimos 12 meses")
+                elif months and not ltm and months.months != m.period_months:
+                    verdicts.append(f"bajo un encabezado de {months.months} meses, no {m.period_months}")
+                else:
+                    verdicts.append(None)
+    if not verdicts or None in verdicts:
+        return None  # sin ubicación segura, o al menos una aparición coincide
+    return verdicts[0]
+
+
 # --------------------------------------------------------------------------- sections
 
 
@@ -164,7 +275,8 @@ def validate_ratings(
     return issues
 
 
-def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation]) -> list[Issue]:
+def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation],
+                     agency: str | None = None) -> list[Issue]:
     issues: list[Issue] = []
     seen: dict[tuple, int] = {}
     columns: dict[tuple, dict[str, tuple[Decimal, int]]] = defaultdict(dict)
@@ -181,9 +293,20 @@ def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation]) -> l
         if not any(value_on_page(doc, p, m.value_raw) for p in pages):
             issues.append(Issue("error", f"{path}.value_raw", "value_not_on_page",
                                 f"el valor «{m.value_raw}» no aparece en la(s) página(s) {pages}."))
+        elif (why := column_mismatch(doc, m)) is not None:
+            issues.append(Issue("error", f"{path}.period_end", "value_wrong_column",
+                                f"el valor «{m.value_raw}» de «{m.label_original}» está {why}: "
+                                "revisá a qué columna corresponde."))
         if not any(fold(m.label_original) in doc.folded(p) for p in pages):
             issues.append(Issue("warning", f"{path}.label_original", "label_not_on_page",
                                 f"el rótulo «{m.label_original}» no aparece literal en {pages}."))
+        # Una fila con otro rótulo puede ser otro concepto (p. ej. FGO cargado como FCO).
+        # Sin alias para la agencia (formato nuevo) no se opina.
+        aliases = definition.aliases.get(agency or "")
+        if aliases and fold(m.label_original) not in {fold(a) for a in aliases}:
+            issues.append(Issue("warning", f"{path}.label_original", "label_not_alias",
+                                f"«{m.label_original}» no es un rótulo conocido de {m.metric} para {agency} "
+                                f"({' / '.join(aliases)}): ¿es la misma métrica?"))
         parsed = parse_value(m.value_raw)
         if parsed.missing:
             issues.append(Issue("warning", f"{path}.value_raw", "value_missing",
@@ -249,7 +372,7 @@ def validate_extraction(doc: ParsedDocument, ex: ReportExtraction) -> list[Issue
     return (
         validate_report_info(doc, ex.report)
         + validate_ratings(doc, ex.report.agency, ex.ratings)
-        + validate_metrics(doc, ex.metrics)
+        + validate_metrics(doc, ex.metrics, ex.report.agency)
         + validate_factors(doc, ex.factors)
     )
 
