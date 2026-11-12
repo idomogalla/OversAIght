@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Fecha de las corridas | 2026-11-12 |
-| Rama | `nico-agente` (base `agente-v0.2`, f522586) |
+| Rama | `agente-v0.3` (base `agente-v0.2`, f522586) |
 | Modelo | `gemini-3.5-flash-lite` (Gemini API, plan gratuito, vía endpoint OpenAI-compatible) |
 | Semilla | 1: una corrida por sistema. Gemini no acepta `seed`, así que el número solo identifica la repetición |
 | Esquema / prompts | esquema `0.2` · `zeroshot-0.2.0` · `zeroshot-pdf-0.1.0` · `agent-0.2.0` |
