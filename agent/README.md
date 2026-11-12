@@ -20,13 +20,13 @@ El MVP de `workflow/` (EBITDA + ratings, contrato v0.1) no se modificó: sigue c
 | `parsing.py` | PDF → texto por página con layout (pdftotext → pdfplumber → pypdf). Docling se enchufa como otro backend. |
 | `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa (`pricing.json`). |
 | `agent.py` | Agente con tool calling. Herramientas: `submit_report_info`, `get_issuer_history`, `submit_ratings`, `submit_financial_table`, `submit_factors`, `search_document`, `read_pages`, `finish`. Cada `submit_*` valida contra el PDF y devuelve los errores para que el modelo corrija. |
-| `validation.py` | Controles determinísticos: cita literal en la página, valor presente en la página, escala de rating por agencia, coherencia acción ↔ nota anterior, período, margen ≈ EBITDA/ventas, deuda neta ≤ deuda bruta. |
+| `validation.py` | Controles determinísticos: cita literal en la página, valor presente en la página, escala de rating por agencia, coherencia acción ↔ nota anterior, período, margen ≈ EBITDA/ventas, deuda neta ≤ deuda bruta, **valor bajo el encabezado de período correcto** (`value_wrong_column`, por alineación del layout) y **rótulo dentro de los alias del catálogo** (`label_not_alias`, advertencia). |
 | `router.py` | Aprobar / revisión humana / bloquear por observación; modos `calibration`, `supervised`, `autonomous`. |
 | `store.py` | Historial por emisor (CUIT del nombre de archivo CNV): informes, JSON crudo, observaciones tipadas, alertas. Sin fuga temporal. |
 | `ratings.py` | Escalas FIX (`(arg)` LP y CP) y Moody's Local (`.ar`, `ML A-x.ar`); notches. Escala desconocida = error, no se adivina. |
 | `alerts.py` | Cambio de nota (notches), de perspectiva, retiro; umbrales de apalancamiento y cobertura; caída de margen; caída real de EBITDA/ventas **dentro del mismo informe**; reexpresiones vs. discrepancias. Tolerancia según la precisión publicada. |
 | `narrative.py` | Justificación por plantilla; redacción LLM opcional que se descarta si menciona cifras o páginas que no están en la alerta. |
-| `baselines/zero_shot.py` | **B1**: mismo modelo y reglas, un único prompt, sin herramientas, validación ni historial. |
+| `baselines/zero_shot.py` | **B1**: mismo modelo y reglas, un único prompt, sin herramientas, validación ni historial. **B1.5** (`extract_zero_shot_pdf`): igual que B1 pero con el PDF adjunto y sin parser, como haría alguien que le pasa el informe a un LLM. |
 | `baselines/deterministic.py` | **B2**: reglas sobre las tablas (columnas por posición, filas por alias exacto) y regex para ratings. Sin LLM. |
 | `evaluation/` | Matching, P/R/F1 con IC bootstrap por documento, alertas derivadas, eventos clave, latencia, tokens, costo y minutos humanos. |
 
@@ -34,15 +34,20 @@ El MVP de `workflow/` (EBITDA + ratings, contrato v0.1) no se modificó: sigue c
 
 ```bash
 make setup                                  # uv sync (requiere poppler-utils para pdftotext)
-make test                                   # 30 tests del agente + tests del MVP, sin llamadas pagas
+make test                                   # 41 tests del agente + tests del MVP, sin llamadas pagas
 export OPENAI_API_KEY=...                   # o GEMINI_API_KEY / OPENROUTER_API_KEY; ollama no requiere key
-make all PROVIDER=openai MODEL=gpt-5-mini   # B2 + B1 + agente + reporte en reports/evaluacion.md
-make all PROVIDER=gemini MODEL=gemini-2.5-flash
+make all PROVIDER=openai MODEL=gpt-5-mini   # B2 + B1 + B1.5 + agente + reporte en reports/evaluacion.md
+make all PROVIDER=gemini MODEL=gemini-3.5-flash-lite   # plan gratuito de Gemini
+make agent PROVIDER=gemini MODEL=gemini-3.5-flash-lite RESUME=1   # retoma tras agotar la cuota diaria
 make ingest PDFS='data/corpus/pdf/*.pdf'    # pipeline completo con historial y alertas (runs/oversaight.sqlite)
 ```
 
 Cada corrida queda en `runs/<sistema>_<modelo>/` (`meta.json` + una predicción por informe con tokens, latencia y traza
 de herramientas). `make eval` compara todas las corridas presentes.
+
+**El `pdftotext` tiene que ser el de poppler.** En Windows, Git trae el de xpdf (`Git\ucrt64\bin`) y, si queda primero en el
+PATH, cambia el layout del texto: B2 pierde filas y la evaluación deja de ser comparable con el ground truth
+(`pdftotext -v` debe decir poppler).
 
 Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` tiene los hashes y la partición).
 
