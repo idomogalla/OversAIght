@@ -1,7 +1,6 @@
 """Escalas de calificación y cálculo determinístico de notches.
 
-Generaliza `workflow/oversaight_workflow/alerts.py` (solo «(arg)» de largo
-plazo) a las dos calificadoras del corpus. Una nota fuera de escala no se
+Cubre las dos calificadoras del corpus. Una nota fuera de escala no se
 adivina: `parse_rating` devuelve None y el validador lo reporta.
 
 Escalas soportadas:

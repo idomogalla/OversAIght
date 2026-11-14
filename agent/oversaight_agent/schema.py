@@ -1,20 +1,17 @@
 """Contrato de extracción v0.2 (Pydantic).
 
-Amplía el contrato v0.1 de `workflow/oversaight_workflow/outputs.py`
-(EBITDA + ratings) con lo que pide el Proyecto IAA:
+Es la ficha que producen el agente, B1, B1.5 y B2, y la que se anota en el
+ground truth, para que la evaluación compare lo mismo:
 
-- métricas de un catálogo cerrado (`catalog.py`), no solo EBITDA;
+- métricas de un catálogo cerrado (`catalog.py`);
 - perspectiva, acción y rating anterior en cada calificación;
 - factores cualitativos (drivers y sensibilidades de la calificación);
 - evidencia obligatoria (página + cita literal) en cada afirmación;
 - origen de cada dato: extraído, derivado o inferido.
 
-Regla de diseño heredada de v0.1: **el LLM transcribe, Python normaliza**.
-`value_raw` se copia tal como figura («(5.904)», «11,06», «>1000x») y el
-número lo calcula `numbers.parse_value`. El LLM no hace aritmética.
-
-`ReportExtraction` es lo que produce cualquier sistema (agente, B1, B2) y lo
-que se anota en el ground truth, para que la evaluación compare lo mismo.
+**El LLM transcribe, Python normaliza.** `value_raw` se copia tal como figura
+(«(5.904)», «11,06», «>1000x») y el número lo calcula `numbers.parse_value`.
+El LLM no hace aritmética.
 """
 
 from __future__ import annotations

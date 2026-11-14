@@ -18,7 +18,7 @@ RESUME_FLAG = $(if $(RESUME),--resume,)
 
 help:
 	@echo "make setup        instala el workspace (uv sync)"
-	@echo "make test         tests sin llamadas pagas (MVP + agente)"
+	@echo "make test         tests sin llamadas pagas"
 	@echo "make gt-prefill   regenera la pre-anotación del ground truth (pisa los JSON)"
 	@echo "make b2           baseline determinístico (sin LLM)"
 	@echo "make b1           baseline zero-shot        PROVIDER=... MODEL=..."
@@ -33,7 +33,6 @@ setup:
 
 test:
 	cd agent && uv run pytest -q
-	cd workflow && uv run python -m unittest discover -s tests
 
 gt-prefill:
 	cd agent && uv run python scripts/build_ground_truth_prefill.py
@@ -59,4 +58,4 @@ ingest:
 	$(RUN) ingest $(PDFS) $(LLM)
 
 clean-runs:
-	rm -rf runs reports
+	rm -rf runs

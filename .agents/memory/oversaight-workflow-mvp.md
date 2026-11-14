@@ -1,10 +1,10 @@
 ---
-name: OversAIght MVP scope
-description: Durable product boundary and validation policy for the first PDF workflow MVP.
+name: OversAIght pipeline
+description: El repositorio tiene un solo pipeline de extracción y alertas.
 ---
 
-Keep the first OversAIght MVP to two independent Python workflows that process the same rating-report PDF: structured extraction and rating-change alerts. Both outputs must match the existing Pydantic contracts in `workflow/oversaight_workflow/outputs.py`. Prefer zero-shot extraction for this stage. Compute alert direction and notch counts in Python from a supported rating scale; fail explicitly when the scale is unknown.
+El sistema que corre es `agent/` (`oversaight-agent`), contrato v0.2 en `schema.py`. B1, B1.5 y B2 son baselines de evaluación dentro de ese paquete, no otro producto.
 
-**Why:** The product owner deliberately reduced the broader agentic solution to the smallest testable stage.
+**Why:** El MVP de EBITDA y la app de Replit se retiraron para que no haya dos contratos.
 
-**How to apply:** Do not add a UI, database, agent framework, Drive ingestion, or extra output fields to this MVP unless the product owner asks. Keep both outputs independently validated and preserve the contract examples.
+**How to apply:** No recrees `workflow/`, una UI ni una API salvo que te lo pidan. Los cambios de contrato se documentan en `SPECS.md` y en la sección 6.2 de la arquitectura.

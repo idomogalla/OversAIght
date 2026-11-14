@@ -458,45 +458,66 @@ Corresponden a las tres capas lógicas: **raw / evidencia**, **observaciones** (
 
 ### 6.2 Contrato JSON del extractor
 
-Es la salida del LLM validada con Pydantic, en `workflow/oversaight_workflow/outputs.py`. Los valores son ilustrativos: la base monetaria real de Morixe hay que confirmarla contra las notas de las pp. 3–4.
+El contrato vigente es **v0.2**, en `agent/oversaight_agent/schema.py` (`ReportExtraction`). Lo llenan el agente, B1, B1.5 y B2, y con el mismo objeto se anota el ground truth. El detalle operativo está en `SPECS.md`.
 
-El contrato inicial pide solo EBITDA y ratings. Puede haber varias filas de EBITDA si el informe trae más de un período. Los factores cualitativos, la evidencia, la perspectiva, el catálogo de definiciones y la escala como campo aparte no entran en esta versión.
+Una ficha tiene `schema_version` `"0.2"`, los datos del informe, calificaciones, métricas del catálogo, factores cualitativos y notas de comparabilidad. Cada afirmación trae evidencia: página y cita literal.
 
 ```json
 {
-  "schema_version": "0.1",
-  "company": "MORIXE HNOS SA",
-  "agency": "FIX SCR",
-  "metrics": [
-    {
-      "name": "EBITDA Operativo",
-      "value": "12.036.679",
-      "unit": "miles",
-      "currency": "ARS",
-      "period": "Ejercicio 2023",
-      "duration_months": 12
-    }
-  ],
+  "schema_version": "0.2",
+  "report": {
+    "issuer_name": "Camuzzi Gas Pampeana S.A.",
+    "agency": "FIX SCR",
+    "report_date": "2025-04-21",
+    "report_type": "Informe de Actualización",
+    "evidence": [{"page": 1, "quote": "Camuzzi Gas Pampeana S.A."}]
+  },
   "ratings": [
     {
-      "rating": "A(arg)",
-      "currency": "ARS",
-      "description": "Emisor de Largo Plazo"
+      "instrument": "Emisor de Largo Plazo",
+      "instrument_type": "issuer_long_term",
+      "currency_scope": "unspecified",
+      "rating": "AA-(arg)",
+      "outlook": "estable",
+      "action": "affirmed",
+      "previous_rating": null,
+      "evidence": [{"page": 1, "quote": "Emisor de Largo Plazo"}]
     }
-  ]
+  ],
+  "metrics": [
+    {
+      "metric": "ebitda",
+      "label_original": "EBITDA Operativo",
+      "value_raw": "101.978",
+      "kind": "currency",
+      "currency": "ARS",
+      "scale": "millones",
+      "currency_basis": "moneda constante diciembre 2024",
+      "period_end": "2024-12",
+      "period_months": 12,
+      "period_type": "fiscal_year",
+      "origin": "extracted",
+      "evidence": [{"page": 3, "quote": "EBITDA Operativo", "row": "EBITDA Operativo", "column": "dic-24"}]
+    }
+  ],
+  "factors": [],
+  "comparability_notes": []
 }
 ```
 
 **Reglas de diseño:**
 
-1. **El LLM transcribe, Python normaliza.** `value`, `unit` y `currency` se registran como aparecen; el decimal (`value_num`) lo calcula el validador. Así el LLM no hace aritmética.  
-2. **Solo EBITDA.** `name` es el nombre tal como figura (`EBITDA Operativo`, por ejemplo). Otras métricas no se piden.  
-3. **Cada métrica trae período y duración.** `duration_months` es la duración de ese período.  
-4. **El rating no repite la agencia.** La agencia está en la cabecera. Cada rating trae la nota, la moneda del rating y una descripción.  
-5. **`schema_version` desde el primer día:** el esquema va a cambiar, y los JSON crudos viejos deben seguir siendo interpretables.  
-6. **Estructura plana.** No hay objetos anidados dentro de cada métrica ni de cada rating.
+1. **El LLM transcribe, Python normaliza.** `value_raw` se copia como figura (`(5.904)`, `11,06`, `>1000x`). El decimal lo calcula `numbers.parse_value`. El modelo no hace aritmética.
+2. **Catálogo cerrado.** `metric` es uno de los 13 ids de `catalog.py`. El modelo no crea conceptos. El rótulo de la fila queda en `label_original`.
+3. **Cada métrica trae período.** `period_end` es `YYYY-MM`, `period_months` la duración y `period_type` si es ejercicio, intermedio o año móvil. Un monto exige `scale`; un porcentaje o un múltiplo no.
+4. **Cada calificación trae nota, perspectiva, acción y nota anterior.** La nota anterior solo si este informe la menciona. La agencia está en la cabecera.
+5. **Los factores cualitativos entran en el contrato.** Un driver o un disparador de suba o de baja, con categoría del catálogo y polaridad.
+6. **Evidencia obligatoria.** Página y cita literal de esa página. La validación comprueba que la cita esté ahí.
+7. **`schema_version` identifica el contrato.** Los JSON crudos viejos tienen que seguir siendo interpretables.
 
 ### 6.3 Del JSON a las tablas
+
+La implementación que corre está en `agent/oversaight_agent/store.py`: SQLite, sin servidor. Guarda el JSON crudo en `extraction_run.raw_output` y una fila por calificación (`rating_obs`), métrica (`metric_obs`) y factor (`factor_obs`), más las alertas. El SQL que sigue es el boceto original en PostgreSQL; no es el esquema del programa.
 
 Cada elemento de las listas se convierte en una fila. Boceto de las tablas centrales:
 
@@ -621,7 +642,7 @@ serie = (df[df.publication_date <= corte]
 
 ### 7.1 Problema
 
-Esta sección no forma parte del contrato inicial de la sección 6.2, que pide un solo indicador. Describe el control que hace falta si más adelante el extractor pasa de EBITDA a varias métricas.
+El contrato de la sección 6.2 ya pide las 13 métricas del catálogo. Esta sección describe el control semántico que ese catálogo aplica.
 
 Un LLM puede inventar una categoría distinta por cada formulación y degradar la consistencia longitudinal. Un prompt que pida «usar siempre el mismo nombre» no alcanza; hace falta control en software.
 
@@ -733,23 +754,9 @@ Se separan para evitar que una inconsistencia documental genere una falsa alerta
 
 ### 8.4 Alertas
 
-En esta versión la única alerta es un cambio de calificación: upgrade o downgrade. No alerta por EBITDA ni por perspectiva. Una confirmación o un retiro no entran. Python compara el rating ya validado con el anterior y cuenta los notches en la escala de la agencia; el modelo no decide si hay alerta.
+El motor está en `agent/oversaight_agent/alerts.py`. Python compara observaciones ya validadas del informe nuevo contra el informe anterior del mismo emisor y agencia. El modelo no decide si hay alerta.
 
-El contrato está en `workflow/oversaight_workflow/outputs.py`. `changes` queda vacío si el rating no se movió.
-
-```json
-{
-  "schema_version": "0.1",
-  "changes": [
-    {
-      "direction": "upgrade",
-      "previous_rating": "A(arg)",
-      "new_rating": "AA-(arg)",
-      "notches": 2
-    }
-  ]
-}
-```
+Los tipos son cambio de nota (con notches), cambio de perspectiva, retiro, umbral de un ratio, variación de un indicador entre períodos comparables y reexpresión o discrepancia del mismo período. Los montos en pesos no se comparan entre informes, porque cada publicación usa otra moneda constante. Entre informes se comparan ratios.
 
 ### 8.5 Evaluación del detector
 
@@ -802,7 +809,7 @@ flowchart LR
 
 ### 9.3 Métricas
 
-- **Recall de extracción** (principal) y **Precision** (complementaria) sobre EBITDA y ratings, comparando lo tabular contra B1 y B2. Los factores cualitativos no se miden en esta versión porque el contrato no los pide.  
+- **Recall de extracción** (principal) y **Precision** (complementaria) sobre métricas del catálogo, calificaciones y factores, comparando contra B1, B1.5 y B2.  
 - **Latencia** end-to-end por informe y por etapa.  
 - **Tiempo humano de revisión y corrección** por documento.
 
@@ -1092,7 +1099,7 @@ Se verifican versiones y APIs al implementar; esta lista no garantiza compatibil
 ## Síntesis de decisiones
 
 1. **Base:** PostgreSQL (`JSONB`, `NUMERIC`, y `pgvector` al sumar retrieval); PDF y DoclingDocument como artefactos originales.  
-2. **Observaciones** append-only. El contrato inicial pide solo EBITDA (nombre, valor, unidad, moneda, período y duración) y ratings (nota, moneda y descripción).  
+2. **Observaciones** append-only. El contrato vigente (v0.2) pide las métricas del catálogo, las calificaciones y los factores, cada uno con evidencia.  
 3. **Catálogo:** definiciones versionadas, `UNKNOWN` explícito, sin creación de categorías por el LLM.  
 4. **Anomalías de datos separadas de alertas financieras;** los datos ambiguos no alimentan alertas.  
 5. **Evaluación por etapa,** con baselines B1/B2, datasets versionados, y medición de tiempo humano y costo por tarea aceptada.  

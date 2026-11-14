@@ -9,7 +9,7 @@ PDF ─► parseo (pdftotext -layout) ─► agente LLM con herramientas ─► 
                                                                           alertas determinísticas ─► justificación con grounding
 ```
 
-El MVP de `workflow/` (EBITDA + ratings, contrato v0.1) no se modificó: sigue corriendo y sus tests pasan.
+Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 
 ## Qué hay
 
@@ -34,7 +34,7 @@ El MVP de `workflow/` (EBITDA + ratings, contrato v0.1) no se modificó: sigue c
 
 ```bash
 make setup                                  # uv sync (requiere poppler-utils para pdftotext)
-make test                                   # 41 tests del agente + tests del MVP, sin llamadas pagas
+make test                                   # tests del agente, sin llamadas pagas
 export OPENAI_API_KEY=...                   # o GEMINI_API_KEY / OPENROUTER_API_KEY; ollama no requiere key
 make all PROVIDER=openai MODEL=gpt-5-mini   # B2 + B1 + B1.5 + agente + reporte en reports/evaluacion.md
 make all PROVIDER=gemini MODEL=gemini-3.5-flash-lite   # plan gratuito de Gemini
