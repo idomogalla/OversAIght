@@ -13,3 +13,4 @@
 
 - `SPECS.md` con el contrato y el recorrido que el programa implementa.
 - `AGENTS.md` con las reglas para trabajar en este repositorio.
+- El `README.md` indica cómo correr con OpenAI, OpenRouter, Gemini u Ollama.
