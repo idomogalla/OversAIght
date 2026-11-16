@@ -64,9 +64,22 @@ def main() -> None:
     print(SEP)
 
     if metrics:
-        cols = ["metric", "period_end", "value_raw", "currency", "scale", "kind", "currency_basis"]
-        df = pd.DataFrame(metrics)[cols]
-        df = df.sort_values(["metric", "period_end"], ascending=[True, False])
+        columnas_clave = [
+            "metric",
+            "period_end",
+            "period_type",
+            "period_months",
+            "value_raw",
+            "currency",
+            "scale",
+            "kind",
+            "currency_basis",
+        ]
+        df = pd.DataFrame(metrics)[columnas_clave]
+        df = df.sort_values(
+            ["metric", "period_end", "period_months"],
+            ascending=[True, False, False],
+        )
         df = df.reset_index(drop=True)
 
         pd.set_option("display.max_rows", None)
