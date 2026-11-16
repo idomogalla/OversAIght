@@ -8,9 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils m
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /uvx /bin/
 WORKDIR /app
 COPY pyproject.toml uv.lock Makefile ./
-COPY workflow ./workflow
 COPY agent ./agent
-COPY src ./src
 RUN uv sync --frozen
 COPY data ./data
 ENV PATH="/app/.venv/bin:$PATH"

@@ -1,1 +1,1 @@
-- [OversAIght MVP scope](oversaight-workflow-mvp.md) — keep the first release to two parallel Python PDF workflows with the existing output contracts.
+- [OversAIght](oversaight-workflow-mvp.md) — un solo pipeline, el de `agent/`, con el contrato v0.2.
