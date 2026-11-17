@@ -11,6 +11,14 @@ from typing import Any
 from oversaight_agent.schema import QualitativeFactor, ReportExtraction
 
 
+def rutas_evaluacion(raiz: Path) -> dict[str, Path]:
+    """Rutas predeterminadas de las anotaciones y del registro de revisión."""
+    return {
+        "gt": raiz / "data/ground_truth/reports",
+        "review_log": raiz / "data/ground_truth/review_log.csv",
+    }
+
+
 @dataclass
 class GTRecord:
     doc_id: str

@@ -13,6 +13,8 @@ import os
 import sys
 from pathlib import Path
 
+from oversaight_agent.evaluation.dataset import rutas_evaluacion
+
 ROOT = Path(__file__).resolve().parents[3]
 # Las corridas pueden vivir fuera del repo (p. ej. una carpeta compartida de Drive):
 # OVERSAIGHT_RUNS_DIR=<carpeta>. Sin la variable, quedan en runs/ (ignorado por git).
@@ -20,8 +22,7 @@ RUNS = Path(os.getenv("OVERSAIGHT_RUNS_DIR") or ROOT / "runs")
 DEFAULTS = {
     "corpus": ROOT / "data/corpus/pdf",
     "manifest": ROOT / "data/corpus/manifest.csv",
-    "gt": ROOT / "data/ground_truth/reports",
-    "review_log": ROOT / "data/ground_truth/review_log.csv",
+    **rutas_evaluacion(ROOT),
     "runs": RUNS,
     "db": RUNS / "oversaight.sqlite",
 }

@@ -6,7 +6,7 @@ aparece en cada calificadora. Los alias sirven al baseline determinístico (B2)
 y como pista en el prompt; el agente puede reconocer variantes no listadas,
 pero siempre debe mapearlas a uno de estos IDs.
 
-Decisiones de mapeo (ver data/ground_truth/GUIA_ETIQUETADO.md, sección 3):
+Decisiones de mapeo (guía de etiquetado del corpus, sección 3):
 - FIX publica «Deuda Total con Deuda Asimilable al Patrimonio / EBITDA» y
   Moody's Local «Deuda ajustada / EBITDA». Ambas se mapean a
   `deuda_total_ebitda`, pero NO son la misma definición: la comparación entre

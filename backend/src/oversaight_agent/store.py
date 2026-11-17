@@ -79,7 +79,7 @@ CREATE VIEW IF NOT EXISTS v_latest_run AS
 
 
 def issuer_key_for(file_name: str | None, issuer_name: str) -> str:
-    """CUIT from the CNV file name («30657864281_2025-...pdf») or a folded name."""
+    """CUIT del nombre de archivo CNV («<CUIT>_<fecha>_...pdf») o nombre normalizado."""
 
     if file_name:
         m = re.match(r"(\d{11})_", Path(file_name).name)

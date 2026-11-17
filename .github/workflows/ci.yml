@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v6
+      - name: Preparar uv
+        uses: astral-sh/setup-uv@v10.3.1
+        with:
+          version: "0.13.7"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Instalar Python del proyecto
+        run: uv python install
+        working-directory: backend
+      - name: Instalar dependencias bloqueadas
+        run: uv sync --project backend --frozen
+      - name: Comprobar lint
+        run: uv run --directory backend ruff check
+      - name: Ejecutar tests rápidos
+        run: uv run --directory backend pytest -q

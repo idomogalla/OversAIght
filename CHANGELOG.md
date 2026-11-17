@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### A07 · Integración continua
+
+- Se agrega `.github/workflows/ci.yml`: PR y push a `main`, un job Ubuntu con límite de tres minutos,
+  setup-uv 10.3.1, uv 0.13.7, Python según `backend/.python-version` y caché por `backend/uv.lock`.
+  Instala con `--frozen` y ejecuta lint y tests rápidos, sin secretos ni llamadas a modelos.
+- Los tests `corpus` se saltean explícitamente con `CI=true`; en local conservan la condición de PDF
+  disponibles. Los fixtures `gt` y `manifest` se saltean por recurso faltante, con rutas en los motivos;
+  los datos presentes pero malformados siguen fallando. El score end-to-end requiere ambos fixtures.
+- Se agregan pruebas aisladas de skips, ejecución local con PDF, datos malformados y disponibilidad
+  independiente de recursos. Verificación: lint pasa; suite local: 72 passed, 11 skipped; copia temporal
+  con Git, sin `data/` y con `CI=true`: 71 passed, 12 skipped. Lockfile vigente y sync frozen en dry-run
+  sin cambios. Las verificaciones locales usan el entorno existente (`uv run --no-sync`).
+- Decisiones acordadas: no se configura protección de merges; los skips son por recurso y `corpus`
+  se saltea en CI aunque existan PDF. Pendiente publicar el PR y verificar `gh pr checks` y la duración
+  real en GitHub, también con caché fría. No se hicieron commits ni push.
+
+### A06 · Reglas del repositorio (parcial hasta A13)
+
+- Se agrega `backend/tests/test_repo_rules.py`: importaciones de OpenAI, referencias al ground truth,
+  CUIT y doc_id concretos, archivos versionados y cotas de dependencias, con mensajes correctivos.
+  Sin manifiesto local se saltea solamente el control de doc_id.
+- Las rutas de evaluación se centralizan en `evaluation/dataset.py` sin cambiar los argumentos ni los
+  valores predeterminados de la CLI. Se ajusta la referencia documental del catálogo y se reemplaza
+  el CUIT concreto del ejemplo de `store.py` por un marcador descriptivo.
+- Se retiran del índice 13 archivos de `data/` y los dos detalles de EXP-001; se conservan las copias
+  locales, el README del experimento y la historia. El test impide versionarlos nuevamente.
+- Desvíos acordados: el control de capas queda explícitamente salteado hasta A13, que deberá
+  implementarlo y ejecutar A06 completo. Se amplía la regla de archivos a los datos y resultados
+  excluidos por A03. No se crean las estructuras documentales de A11 ni A14.
+
 ### Changed
 
 - Queda un solo pipeline: `agent/`, con el contrato v0.2.

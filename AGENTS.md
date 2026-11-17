@@ -8,8 +8,9 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.2. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
 - En curso: el arnés y la ingesta con Docling. Hasta que entren, todavía **no existen** `ARCHITECTURE.md`, `specs/`,
-  `docs/`, `backend/tests/test_repo_rules.py`, `backend/tests/test_docs.py`, `frontend/`, el extra `cuda`
+  `docs/`, `backend/tests/test_docs.py`, `frontend/`, el extra `cuda`
   ni la variable `OVERSAIGHT_DATA_DIR`. Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
+- A06 comprueba las reglas del repo; el test de capas queda salteado hasta completar A13.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
 ## Cómo se trabaja
