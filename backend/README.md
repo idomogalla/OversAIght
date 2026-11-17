@@ -2,11 +2,21 @@
 
 Paquete que implementa el pipeline del Proyecto IAA sobre el contrato de extracción **v0.2**:
 
-```
-PDF ─► parseo (pdftotext -layout) ─► agente LLM con herramientas ─► validación + router ─► SQLite (historial)
-                                        ▲          │                                         │
-                                        └─ errores ┘ (reintento)                             ▼
-                                                                          alertas determinísticas ─► justificación con grounding
+```mermaid
+flowchart LR
+    PDF[/"📄 PDF"/] --> Parseo["parseo<br/>(pdftotext -layout)"]
+    Parseo --> LLM["agente LLM<br/>con herramientas"]
+    LLM --> Val{"validación + router"}
+    Val -- "errores (reintento)" --> LLM
+    Val --> DB
+
+    subgraph Post[" "]
+        direction TB
+        DB[("SQLite (historial)")] --> Alertas["alertas determinísticas"]
+        Alertas --> Justificacion["justificación con grounding"]
+    end
+    
+    style Post fill:none,stroke:none
 ```
 
 Este es el único pipeline del repositorio. El contrato está en `schema.py`.
@@ -32,22 +42,24 @@ Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 
 ## Uso
 
-```bash
-make setup                                  # uv sync --project backend (requiere poppler-utils para pdftotext)
-make test                                   # tests del agente, sin llamadas pagas
-export OPENAI_API_KEY=...                   # o GEMINI_API_KEY / OPENROUTER_API_KEY; ollama no requiere key
-make all PROVIDER=openai MODEL=gpt-5-mini   # B2 + B1 + B1.5 + agente + reporte en reports/evaluacion.md
-make all PROVIDER=gemini MODEL=gemini-3.5-flash-lite   # plan gratuito de Gemini
-make agent PROVIDER=gemini MODEL=gemini-3.5-flash-lite RESUME=1   # retoma tras agotar la cuota diaria
-make ingest PDFS='data/corpus/pdf/*.pdf'    # pipeline completo con historial y alertas (runs/oversaight.sqlite)
+Desde la raíz del repositorio, en PowerShell o bash:
+
+```powershell
+uv sync --project backend --frozen
+uv run --directory backend pytest -q
+uv run --project backend oversaight --help
 ```
+
+La instalación, las claves por proveedor, los comandos de predicción, evaluación e ingesta, la reanudación y el
+recorrido Docker están en el [README principal](../README.md). No requieren make en el host.
 
 Cada corrida queda en `runs/<sistema>_<modelo>/` (`meta.json` + una predicción por informe con tokens, latencia y traza
 de herramientas). `make eval` compara todas las corridas presentes.
 
-**El `pdftotext` tiene que ser el de poppler.** En Windows, Git trae el de xpdf (`Git\ucrt64\bin`) y, si queda primero en el
-PATH, cambia el layout del texto: B2 pierde filas y la evaluación deja de ser comparable con el ground truth
-(`pdftotext -v` debe decir poppler).
+Poppler es opcional para instalar, correr tests y usar el programa. Si no encuentra `pdftotext` en PATH, el parser
+elige `pdfplumber` o `pypdf`. Si encuentra el de xpdf, también lo usa: no distingue implementaciones ni cambia de
+backend automáticamente si falla. Para reproducir EXP-001, usá el poppler 25.07 de su ficha (`pdftotext -v`);
+otros parsers cambian el layout y sus resultados no son directamente comparables.
 
 Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` tiene los hashes y la partición).
 
@@ -82,7 +94,7 @@ acciones de calificación y robustez ante formatos nuevos. Ver la sección «Pr�
    las diferencias de montos se registran como `data_restatement` informativa, no como variación económica.
 3. **Tolerancia según la precisión publicada.** FIX imprime `(1)` donde la tabla en USD dice `(0,67)`: un salto de
    apalancamiento tiene que superar el umbral descontando medio dígito impreso.
-4. **SQLite en lugar de PostgreSQL** para que el TP corra con `make` sin servicios; el esquema lógico es el de la
+4. **SQLite en lugar de PostgreSQL** para que el TP corra con `uv` sin servicios; el esquema lógico es el de la
    sección 6 del documento de arquitectura y migra cambiando el driver.
 5. **Sin framework de agentes.** El loop de tool calling tiene ~150 líneas, es auditable y corre igual contra los cuatro
    proveedores.
@@ -90,7 +102,8 @@ acciones de calificación y robustez ante formatos nuevos. Ver la sección «Pr�
 ## Próximos pasos
 
 - Revisar el ground truth (estado `prefilled_needs_review`) y adjudicar una muestra con dos anotadores.
-- Correr `make all` con el modelo elegido, y con un modelo local vía Ollama para la comparación de costo.
+- Correr la secuencia de evaluación del [README principal](../README.md) con el modelo elegido, y el agente
+  con un modelo local vía Ollama para la comparación de costo.
 - **Ampliar el corpus** con emisores de otros sectores y otras calificadoras/formatos (otras plantillas de FIX y Moody's,
   informes con cambio de cierre de ejercicio, informes abreviados) para que la comparación contra B2 sea informativa.
 - Medir minutos de revisión humana (`data/ground_truth/review_log.csv`) por sistema.

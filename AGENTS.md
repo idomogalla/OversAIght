@@ -7,10 +7,10 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.2. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- En curso: el arnés y la ingesta con Docling. Hasta que entren, todavía **no existen** `ARCHITECTURE.md`, `specs/`,
+- En curso: el arnés y la ingesta con Docling. Hasta que entren, todavía **no existen** `specs/`,
   `docs/`, `backend/tests/test_docs.py`, `frontend/`, el extra `cuda`
   ni la variable `OVERSAIGHT_DATA_DIR`. Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
-- A06 comprueba las reglas del repo; el test de capas queda salteado hasta completar A13.
+- A06 comprueba las reglas del repo, incluidas las capas y excepciones de [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
 ## Cómo se trabaja
@@ -28,16 +28,16 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Comandos
 Siempre con `uv`; nunca `pip` ni `python` suelto. No dependen de `make` (en Windows no suele estar).
 
-| Para | Comando |
-|---|---|
-| Instalar | `uv sync --project backend` |
-| Tests rápidos (sin red ni LLM) | `uv run --directory backend pytest -q` |
-| Tests lentos | `uv run --directory backend pytest -q -m slow` |
-| Un solo archivo de test | `uv run --directory backend pytest -q tests/test_units.py` |
-| Lint | `uv run --directory backend ruff check` |
-| CLI | `uv run --project backend oversaight --help` |
-| Un script | `uv run --project backend python backend/scripts/compare_manual_annotation.py --help` |
-| Dependencia nueva | `uv add --project backend <paquete>` (de desarrollo: sumar `--dev`) |
+| Para                           | Comando                                                                               |
+|--------------------------------|---------------------------------------------------------------------------------------|
+| Instalar                       | `uv sync --project backend`                                                           |
+| Tests rápidos (sin red ni LLM) | `uv run --directory backend pytest -q`                                                |
+| Tests lentos                   | `uv run --directory backend pytest -q -m slow`                                        |
+| Un solo archivo de test        | `uv run --directory backend pytest -q tests/test_units.py`                            |
+| Lint                           | `uv run --directory backend ruff check`                                               |
+| CLI                            | `uv run --project backend oversaight --help`                                          |
+| Un script                      | `uv run --project backend python backend/scripts/compare_manual_annotation.py --help` |
+| Dependencia nueva              | `uv add --project backend <paquete>` (de desarrollo: sumar `--dev`)                   |
 
 El repo se ordena por lenguaje: todo lo de Python vive en `backend/` y la raíz no tiene `pyproject.toml`; lo web, cuando
 exista, irá en `frontend/`. Por eso los comandos llevan `--project backend` (se queda en la raíz: las rutas `data/…` y
@@ -47,17 +47,12 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 ## Reglas
 Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si falla, el mensaje dice cómo corregirlo.
 
-- Un solo paquete. Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`,
-  `alerts.py`, `baselines/`). No abras un segundo paquete ni recrees `workflow/`.
+- Un solo paquete. Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete ni recrees `workflow/`.
 - No recuperes nada de Replit (`.conversation/`, `.agents/`, `.replit`), ni desde la historia de git. *(test)*
-- **Comandos largos o pagos los corre la persona**: la ingesta completa, todo lo que llame a un LLM (`oversaight
-  predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando
-  exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
+- **Comandos largos o pagos los corre la persona**: la ingesta completa, todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
 - No versiones PDF, predicciones, `runs/`, bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
-- Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no
-  los agregues. La carpeta de los PDF se indica con
-  `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
+- Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
 - De cada experimento entra a git solo el `README.md` de su ficha en `reports/experimentos/`. No borres esas fichas.
 - Solo `llm.py` importa `openai`. *(test)*
 - Solo `evaluation/` y `scripts/` leen el ground truth. *(test)*
@@ -70,21 +65,21 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - Las rutas y comandos que nombra este archivo tienen que existir. *(test: `backend/tests/test_docs.py`)*
 
 ## Dónde está cada cosa
-| Ruta | Qué es |
-|---|---|
-| [`SPECS.md`](SPECS.md) | Contrato v0.2 y recorrido que el programa implementa hoy |
-| `ARCHITECTURE.md` | Qué hace cada módulo, el recorrido del dato y las capas |
-| `specs/` | Una spec por iteración: lo único que hay que implementar |
-| `docs/` | `decisiones_pendientes.md` y los planes en `docs/planes/` |
-| [`CHANGELOG.md`](CHANGELOG.md) | Qué se hizo y qué se desvió de cada spec |
-| [`README.md`](README.md) | Cómo correr con cada proveedor y cómo definir la clave |
-| `backend/src/oversaight_agent/` | El paquete: parseo, agente, validación, router, historial, alertas, evaluación, CLI |
-| `backend/tests/` | Tests rápidos; no llaman a APIs |
-| `backend/scripts/` | Pre-anotación del ground truth y comparaciones; fuera del pipeline |
-| `data/corpus/manifest.csv` | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git |
-| `data/ground_truth/` | Local, fuera de git. Ground truth y [guía de etiquetado](data/ground_truth/GUIA_ETIQUETADO.md) |
-| `reports/experimentos/` | Una ficha por experimento (pregunta, configuración, cifras finales, comandos) |
-| `assets/` | Diseño largo, para humanos. No lo leas salvo que la spec lo pida |
+| Ruta                            | Qué es                                                                                         |
+|---------------------------------|------------------------------------------------------------------------------------------------|
+| [`SPECS.md`](SPECS.md)          | Contrato v0.2 y recorrido que el programa implementa hoy                                       |
+| `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
+| `specs/`                        | Una spec por iteración: lo único que hay que implementar                                       |
+| `docs/`                         | `decisiones_pendientes.md` y los planes en `docs/planes/`                                      |
+| [`CHANGELOG.md`](CHANGELOG.md)  | Qué se hizo y qué se desvió de cada spec                                                       |
+| [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
+| `backend/src/oversaight_agent/` | El paquete: parseo, agente, validación, router, historial, alertas, evaluación, CLI            |
+| `backend/tests/`                | Tests rápidos; no llaman a APIs                                                                |
+| `backend/scripts/`              | Pre-anotación del ground truth y comparaciones; fuera del pipeline                             |
+| `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |
+| `data/ground_truth/`            | Local, fuera de git. Ground truth y [guía de etiquetado](data/ground_truth/GUIA_ETIQUETADO.md) |
+| `reports/experimentos/`         | Una ficha por experimento (pregunta, configuración, cifras finales, comandos)                  |
+| `assets/`                       | Diseño largo, para humanos. No lo leas salvo que la spec lo pida                               |
 
 ## Gotchas
 - **`pdftotext` tiene que ser el de poppler**, no el de xpdf (`pdftotext -v` lo dice). En Windows el del PATH suele

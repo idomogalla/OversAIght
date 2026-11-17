@@ -138,9 +138,181 @@ def test_dependencias_con_version():
     )
 
 
-@pytest.mark.skip(reason="Pendiente A13: definir capas y completar su comprobación")
+def _tabla_arquitectura(texto, titulo, encabezado):
+    secciones = re.split(r"^## ", texto, flags=re.MULTILINE)
+    seccion = next((s for s in secciones if s and s.splitlines()[0] == titulo), None)
+    assert seccion is not None, f"ARCHITECTURE.md: restaurá la sección {titulo}"
+    filas = [
+        [celda.strip() for celda in linea.strip().strip("|").split("|")]
+        for linea in seccion.splitlines() if linea.startswith("|")
+    ]
+    assert len(filas) >= 2 and filas[0] == encabezado, (
+        f"ARCHITECTURE.md: restaurá las columnas {encabezado} de {titulo}"
+    )
+    assert all(re.fullmatch(r":?-+:?", celda) for celda in filas[1]), (
+        f"ARCHITECTURE.md: corregí el separador de la tabla {titulo}"
+    )
+    assert all(len(fila) == len(encabezado) and all(fila) for fila in filas[2:]), (
+        f"ARCHITECTURE.md: completá las filas de {titulo}"
+    )
+    return filas[2:]
+
+
+def _capas_documentadas(texto, modulos):
+    capas = {}
+    for capa, modulo, _ in _tabla_arquitectura(texto, "Módulos", ["Capa", "Módulo", "Responsabilidad"]):
+        assert re.fullmatch(r"[0-7]", capa), f"Capa inválida para {modulo}: usá un número de 0 a 7"
+        modulo = modulo.strip("`")
+        assert modulo not in capas, f"Módulo duplicado: {modulo}; dejá una sola capa en ARCHITECTURE.md"
+        capas[modulo] = int(capa)
+    faltantes, sobrantes = modulos - capas.keys(), capas.keys() - modulos
+    assert not faltantes and not sobrantes, (
+        "Corregí la cobertura de ARCHITECTURE.md: "
+        f"sin capa={sorted(faltantes)}, inexistentes={sorted(sobrantes)}"
+    )
+    excepciones = set()
+    for origen, destino, _ in _tabla_arquitectura(texto, "Excepciones", ["Origen", "Destino", "Motivo"]):
+        pareja = (origen.strip("`"), destino.strip("`"))
+        assert pareja not in excepciones, f"Excepción duplicada: {pareja}; eliminá la repetición"
+        assert all(modulo in capas for modulo in pareja), (
+            f"Excepción con módulo inexistente: {pareja}; corregí ARCHITECTURE.md"
+        )
+        assert capas[pareja[0]] < capas[pareja[1]], (
+            f"Excepción innecesaria: {pareja}; retirala de ARCHITECTURE.md"
+        )
+        excepciones.add(pareja)
+    return capas, excepciones
+
+
+def _importaciones_internas(texto, modulo, modulos):
+    """Resuelve módulos y símbolos sin ejecutar código, también dentro de funciones."""
+    nombres = {
+        "oversaight_agent" + ("." + nombre if nombre else ""): original
+        for original in modulos
+        for nombre in [original.removesuffix(".__init__") if original != "__init__" else ""]
+    }
+    paquete = "oversaight_agent"
+    partes = modulo.split(".")[:-1]
+    if partes:
+        paquete += "." + ".".join(partes)
+    for nodo in ast.walk(ast.parse(texto)):
+        destinos = set()
+        if isinstance(nodo, ast.Import):
+            destinos.update(alias.name for alias in nodo.names)
+        elif isinstance(nodo, ast.ImportFrom):
+            if nodo.level:
+                base = paquete.split(".")
+                assert nodo.level <= len(base), f"{modulo}:{nodo.lineno}: corregí la importación relativa"
+                base = base[:len(base) - nodo.level + 1]
+                nombre = ".".join(base + ([nodo.module] if nodo.module else []))
+            else:
+                nombre = nodo.module or ""
+            destinos.add(nombre)
+            destinos.update(f"{nombre}.{alias.name}" for alias in nodo.names
+                            if f"{nombre}.{alias.name}" in nombres)
+        for destino in sorted(destinos):
+            if destino == "oversaight_agent" or destino.startswith("oversaight_agent."):
+                assert destino in nombres, (
+                    f"{modulo}:{nodo.lineno}: módulo interno inexistente {destino}; corregí la importación"
+                )
+                yield nombres[destino], nodo.lineno
+
+
+def _comprobar_capas(fuentes, texto):
+    capas, excepciones = _capas_documentadas(texto, set(fuentes))
+    utilizadas, errores = set(), []
+    for origen, ruta in fuentes.items():
+        for destino, linea in _importaciones_internas(ruta.read_text(encoding="utf-8"), origen, fuentes):
+            if capas[destino] <= capas[origen]:
+                continue
+            if (origen, destino) in excepciones:
+                utilizadas.add((origen, destino))
+            else:
+                errores.append(
+                    f"{ruta}:{linea}: {origen} (capa {capas[origen]}) importa "
+                    f"{destino} (capa {capas[destino]}); usá una capa anterior o documentá "
+                    "la excepción con su motivo en ARCHITECTURE.md"
+                )
+    assert not errores, "Importaciones contra las capas:\n" + "\n".join(errores)
+    assert utilizadas == excepciones, (
+        f"Excepciones obsoletas: {sorted(excepciones - utilizadas)}; retiralas de ARCHITECTURE.md"
+    )
+
+
 def test_capas_arquitectura():
-    """A13 debe reemplazar este marcador por la comprobación real de importaciones."""
+    documento = ROOT / "ARCHITECTURE.md"
+    assert documento.is_file(), "Falta ARCHITECTURE.md: restaurá el mapa de capas y excepciones"
+    fuentes = {".".join(ruta.relative_to(SRC).with_suffix("").parts): ruta for ruta in _fuentes()}
+    _comprobar_capas(fuentes, documento.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("texto,modulo,esperados", [
+    ("import oversaight_agent.store as historial", "agent", {"store"}),
+    ("from oversaight_agent.store import Store as Historial", "agent", {"store"}),
+    ("from oversaight_agent import store as historial", "agent", {"__init__", "store"}),
+    ("from .store import Store", "agent", {"store"}),
+    ("from . import store", "agent", {"__init__", "store"}),
+    ("from .. import store", "evaluation.score", {"__init__", "store"}),
+    ("from ..store import Store", "evaluation.__init__", {"store"}),
+    ("from . import score", "evaluation.__init__", {"evaluation.__init__", "evaluation.score"}),
+    ("from oversaight_agent.evaluation import score", "agent", {"evaluation.__init__", "evaluation.score"}),
+    ("def consulta():\n    from .store import Store", "agent", {"store"}),
+    ("from .store import *", "agent", {"store"}),
+    ('texto = "import oversaight_agent.store"\n# from .store import Store\nimport pathlib', "agent", set()),
+])
+def test_resolucion_importaciones_capas(texto, modulo, esperados):
+    modulos = {"__init__", "agent", "store", "evaluation.__init__", "evaluation.score"}
+    resultados = list(_importaciones_internas(texto, modulo, modulos))
+    assert {destino for destino, _ in resultados} == esperados
+    assert all(linea == (2 if texto.startswith("def ") else 1) for _, linea in resultados)
+
+
+def _mapa_sintetico(filas="", excepciones=""):
+    return (
+        "## Módulos\n| Capa | Módulo | Responsabilidad |\n|---|---|---|\n"
+        "| 0 | `__init__` | Exportaciones |\n"
+        "| 3 | `agent` | Extrae |\n| 5 | `store` | Persiste |\n" + filas
+        + "## Excepciones\n| Origen | Destino | Motivo |\n|---|---|---|\n" + excepciones
+    )
+
+
+@pytest.mark.parametrize("filas,excepciones,modulos,mensaje", [
+    ("", "", {"__init__", "agent", "store", "nuevo"}, "sin capa=.*nuevo"),
+    ("", "", {"__init__", "agent"}, "inexistentes=.*store"),
+    ("| 4 | `agent` | Repetido |\n", "", {"__init__", "agent", "store"}, "Módulo duplicado"),
+    ("| 8 | `nuevo` | Inválido |\n", "", {"__init__", "agent", "store", "nuevo"}, "Capa inválida"),
+    ("", "| `agent` | `ausente` | Error |\n", {"__init__", "agent", "store"}, "módulo inexistente"),
+    ("", "| `store` | `agent` | Error |\n", {"__init__", "agent", "store"}, "Excepción innecesaria"),
+    ("", "| `agent` | `agent` | Error |\n", {"__init__", "agent", "store"}, "Excepción innecesaria"),
+    ("", "| `agent` | `store` | Uno |\n| `agent` | `store` | Dos |\n",
+     {"__init__", "agent", "store"}, "Excepción duplicada"),
+])
+def test_mapa_capas_invalido(filas, excepciones, modulos, mensaje):
+    with pytest.raises(AssertionError, match=mensaje):
+        _capas_documentadas(_mapa_sintetico(filas, excepciones), modulos)
+
+
+def test_control_capas_en_fuentes_temporales(tmp_path):
+    fuentes = {nombre: tmp_path / f"{nombre}.py" for nombre in ["__init__", "agent", "store"]}
+    for ruta in fuentes.values():
+        ruta.write_text("", encoding="utf-8")
+    fuentes["store"].write_text("from oversaight_agent.agent import extraer", encoding="utf-8")
+    _comprobar_capas(fuentes, _mapa_sintetico())  # Capa anterior.
+    fuentes["agent"].write_text("from .agent import extraer", encoding="utf-8")
+    _comprobar_capas(fuentes, _mapa_sintetico())  # Misma capa.
+    fuentes["agent"].write_text("def consulta():\n    from .store import Store", encoding="utf-8")
+    with pytest.raises(AssertionError, match=r"agent.py:2: agent \(capa 3\).*store \(capa 5\)"):
+        _comprobar_capas(fuentes, _mapa_sintetico())
+    mapa = _mapa_sintetico(excepciones="| `agent` | `store` | Consulta historial |\n")
+    _comprobar_capas(fuentes, mapa)
+    fuentes["agent"].write_text("", encoding="utf-8")
+    with pytest.raises(AssertionError, match="Excepciones obsoletas"):
+        _comprobar_capas(fuentes, mapa)
+
+
+def test_importacion_interna_inexistente():
+    with pytest.raises(AssertionError, match="módulo interno inexistente"):
+        list(_importaciones_internas("from .ausente import dato", "agent", {"agent"}))
 
 
 @pytest.mark.parametrize("texto", [
