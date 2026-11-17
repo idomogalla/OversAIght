@@ -39,6 +39,7 @@ def test_factor_quote_inside_paragraph_matches(gt):
     assert c.tp == 1
 
 
+@pytest.mark.slow
 @pytest.mark.usefixtures("manifest")
 def test_score_end_to_end(tmp_path, gt):
     run = tmp_path / "oracle"

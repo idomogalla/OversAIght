@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "data/corpus/pdf"
 GT_DIR = ROOT / "data/ground_truth"
 MANIFEST = ROOT / "data/corpus/manifest.csv"
-pytest_plugins = ["pytester"]
 
 
 def pytest_collection_modifyitems(config, items):

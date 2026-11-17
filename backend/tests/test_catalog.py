@@ -1,66 +1,20 @@
 """Catálogo B06: sentidos, alias por agencia y extracción determinística."""
 
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from conftest import CORPUS
 
-from oversaight_agent.baselines import deterministic
 from oversaight_agent.baselines.deterministic import extract_table
-from oversaight_agent.catalog import BY_ID, FIX, METRIC_IDS, METRICS, MOODYS, MetricDef, catalog_for_prompt
+from oversaight_agent.catalog import BY_ID, FIX, METRIC_IDS, METRICS, MOODYS, catalog_for_prompt
 from oversaight_agent.numbers import fold
-from oversaight_agent.parsing import ParsedDocument, parse_pdf
+from oversaight_agent.parsing import ParsedDocument
 from oversaight_agent.schema import Evidence, MetricObservation
 
-# Alias previos a B06: referencia independiente de los alias nuevos, sin copiar
-# texto de fixtures ni consultar sus rótulos para ajustar el catálogo.
-ALIAS_ANTERIORES = (
-    ("ventas", "Ventas Netas", "Ventas netas"),
-    ("ebitda", "EBITDA Operativo", "EBITDA"),
-    ("margen_ebitda", "Margen de EBITDA", "EBITDA / Ventas netas"),
-    ("resultado_neto", "Resultado Neto", "Resultado neto"),
-    ("flujo_caja_operativo", "Flujo de Caja Operativo (FCO)", "CFO"),
-    ("flujo_fondos_libre", "Flujo de Fondos Libre (FFL)", "FCF"),
-    ("caja_inversiones", "Caja e Inversiones Corrientes", "Caja y equivalentes"),
-    ("deuda_total", "Deuda Total", "Deuda total"),
-    ("total_activos", "Total Activos", "Total activos"),
-    ("patrimonio", "Total Patrimonio", "Patrimonio neto"),
-    ("deuda_total_ebitda", "Deuda Total con Deuda Asimilable al Patrimonio / EBITDA",
-     "Deuda ajustada / EBITDA"),
-    ("deuda_neta_ebitda", "Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA",
-     "Deuda neta ajustada / EBITDA"),
-    ("ebitda_intereses", "EBITDA / Intereses Financieros Brutos", "EBITDA / Gastos financieros"),
-)
 
-SENTIDOS = {
-    "ventas": "NEUTRO",
-    "ebitda": "MAYOR_ES_MEJOR",
-    "margen_ebitda": "MAYOR_ES_MEJOR",
-    "resultado_neto": "NEUTRO",
-    "flujo_caja_operativo": "MAYOR_ES_MEJOR",
-    "flujo_fondos_libre": "NEUTRO",
-    "caja_inversiones": "NEUTRO",
-    "deuda_total": "NEUTRO",
-    "total_activos": "NEUTRO",
-    "patrimonio": "NEUTRO",
-    "deuda_total_ebitda": "MENOR_ES_MEJOR",
-    "deuda_neta_ebitda": "MENOR_ES_MEJOR",
-    "ebitda_intereses": "MAYOR_ES_MEJOR",
-    "cfo_deuda": "MAYOR_ES_MEJOR",
-}
-
-
-def test_ids_y_sentidos():
+def test_ids_unicos_y_sentidos_validos():
     assert len(METRIC_IDS) == len(set(METRIC_IDS)) == 14
-    assert {m.id: m.sentido for m in METRICS} == SENTIDOS
-    for metrica, fix, moodys in ALIAS_ANTERIORES:
-        assert fix in BY_ID[metrica].aliases[FIX]
-        assert moodys in BY_ID[metrica].aliases[MOODYS]
-    # El campo nuevo no desplaza los argumentos posicionales existentes.
-    metrica = MetricDef("ejemplo", "Ejemplo", "currency", "Descripción", {}, False)
-    assert metrica.agency_specific is False
-    assert metrica.sentido == "NEUTRO"
+    assert {m.sentido for m in METRICS} <= {"MAYOR_ES_MEJOR", "MENOR_ES_MEJOR", "NEUTRO"}
+    assert BY_ID["deuda_total_ebitda"].sentido == "MENOR_ES_MEJOR"
 
 
 @pytest.mark.parametrize("agencia", [FIX, MOODYS])
@@ -127,24 +81,3 @@ def test_cfo_deuda_en_contrato_y_prompt():
     assert obs.value_raw == "12,5%"
     assert "- cfo_deuda [percent]:" in catalog_for_prompt(MOODYS)
     assert "«CFO / Deuda»" in catalog_for_prompt(MOODYS)
-
-
-@pytest.mark.corpus
-def test_b2_conserva_salida_anterior_salvo_nueva_metrica(gt, manifest, monkeypatch):
-    anteriores = tuple(
-        replace(BY_ID[metrica], aliases={FIX: (fix,), MOODYS: (moodys,)})
-        for metrica, fix, moodys in ALIAS_ANTERIORES
-    )
-    # La regresión anterior a B06 corresponde a EXP-001 (lote grupo).
-    # Los rótulos nuevos de Local son justamente una ampliación del catálogo.
-    for fila in (f for f in manifest if f.lote == "grupo"):
-        rec = gt[fila.doc_id]
-        doc = parse_pdf(CORPUS / rec.file_name)
-        actual = deterministic.extract_deterministic(doc)
-        with monkeypatch.context() as contexto:
-            contexto.setattr(deterministic, "METRICS", anteriores)
-            anterior = deterministic.extract_deterministic(doc)
-        sin_nueva = actual.model_copy(update={
-            "metrics": [obs for obs in actual.metrics if obs.metric != "cfo_deuda"],
-        })
-        assert sin_nueva == anterior

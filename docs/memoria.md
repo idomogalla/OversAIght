@@ -9,6 +9,11 @@ Fallos reales que ya tienen solución: no los vuelvas a implementar ni a propone
 `**qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide,
 la entrada se borra: el test es la memoria.
 
+- **Ground truth en 7 tablas enlazadas por `dato_id`/`orden`, con escritor e importadores en el repo** → una
+  fila por dato con su evidencia en la misma fila, y el paquete solo lee (2026-11-17, `backend/GUIA_GROUND_TRUTH.md`).
+- **410 tests que probaban a pydantic y a los propios tests** → un test por criterio de aceptación
+  (2026-11-17, `AGENTS.md`, «Cómo se trabaja»).
+
 
 ## Abierto
 

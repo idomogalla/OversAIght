@@ -101,21 +101,3 @@ def test_sin_texto_no_inventa_verificacion_y_router_pide_revision():
     for modo in ("supervised", "autonomous"):
         estados, _ = route_extraction(ficha, incidencias, modo)
         assert estados["ratings"] == estados["metrics"] == ["pending_review"]
-
-
-def test_escala_social_y_verde_salen_del_yaml():
-    from oversaight_agent.ratings import notch_change, parse_rating
-
-    for simbolo, escala in (("BS2+", "untref_bs"), ("BV2+", "untref_bv")):
-        assert parse_rating(simbolo).scale == escala
-        assert parse_rating(simbolo).index is None
-    assert notch_change("BS2+", "BS2") is None
-
-
-def test_simbolos_en_evidencia_toleran_espacios_sin_aceptar_otra_nota():
-    from oversaight_agent.ratings import simbolo_en_texto
-
-    assert simbolo_en_texto("A-(arg)", "Se confirma en categoría A- (arg).")
-    assert simbolo_en_texto("AA.ar", "Emisor AA . ar / EST")
-    assert not simbolo_en_texto("A.ar", "Emisor AA.ar")
-    assert not simbolo_en_texto("A(arg)", "Emisor A+(arg)")

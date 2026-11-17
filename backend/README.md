@@ -21,39 +21,16 @@ flowchart LR
 
 Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 
-## Importar el ground truth de Local
+## Ground truth
 
-Desde la raíz del repositorio:
-
-```powershell
-uv run --project backend python backend/scripts/convertir_gt_local.py --source ../OversAIght-Local/ground_truth --check
-uv run --project backend python backend/scripts/convertir_gt_local.py --source ../OversAIght-Local/ground_truth
-```
-
-`--check` valida en memoria sin escribir, incluidos conflictos con anotaciones existentes.
-Sin esa opción, genera las siete tablas CSV de `evaluation/dataset.py` en `data/ground_truth/` y las exclusiones en
-`data/ground_truth/filas_no_convertidas.csv`. `--manifest` y `--out` permiten cambiar las rutas.
-Solo importa filas `SI` o `CORREGIDO`, sin PDF, red ni LLM; los datos quedan fuera de git.
-Cada documento indica revisión importada, revisores y factores fuera de alcance. No completa
-duraciones, páginas ni ratings ausentes. Los ratings anteriores inferidos quedan en notas,
-sin presentarse como explícitos. Cada exclusión conserva la fila original y su motivo.
-
-Los CSV son la única fuente activa de evaluación: se editan directamente y no se regeneran
-desde Local después de corregirlos. Una importación idéntica no cambia los archivos; una diferente
-para un documento existente se detiene para proteger las correcciones. El formato y sus relaciones
-están en [la guía de CSV](GUIA_GROUND_TRUTH.md).
-
-Para migrar los antiguos JSON (se conservan como respaldo) y validar futuras ediciones:
+Cinco tablas CSV en `data/ground_truth/` (fuera de git), una fila por dato. Se editan a mano: el formato y cómo
+agregar un dato están en [la guía de CSV](GUIA_GROUND_TRUTH.md). Después de editar, desde la raíz del repositorio:
 
 ```powershell
-uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth --check
-uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth
 uv run --project backend python backend/scripts/validar_gt_csv.py
 ```
 
-`--local-source` comprueba que Local coincide con el respaldo y conserva sus `obs_id`, fechas y
-períodos originales. Sin esa opción se migra exclusivamente lo conservado en los JSON.
-El evaluador nunca consulta el respaldo; `--gt` señala la carpeta de las tablas CSV.
+No escribe nada; si algo está mal, dice el archivo y la línea. `--gt` señala la carpeta de las tablas al evaluador.
 
 El contrato v0.3 agrega `rating_watch` opcional (`positiva`, `negativa`, `en_desarrollo`),
 independiente de `outlook` (perspectiva). Un Watch Negativo sin perspectiva declarada usa
@@ -113,8 +90,8 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 
 ## Evaluación
 
-- Ground truth: `data/ground_truth/` (guía en `GUIA_ETIQUETADO.md`). 9 informes, 650 celdas, 39 calificaciones, 62 factores,
-  5 eventos clave. **Estado: pre-anotado, pendiente de revisión humana.**
+- Ground truth: `data/ground_truth/` (guía en `GUIA_ETIQUETADO.md`). 126 informes, 2.354 celdas, 152 calificaciones;
+  62 factores y 5 eventos clave, solo en los 9 del grupo, que siguen **pre-anotados, pendientes de revisión humana**.
 - Partición: `dev` = primer informe de cada emisor; `test` = 7 restantes. Todos los sistemas procesan el corpus completo en
   orden cronológico (las alertas dependen del informe anterior); la partición define qué se puntúa.
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,

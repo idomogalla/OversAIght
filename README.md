@@ -94,7 +94,6 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | `make help` | `uv run --project backend oversaight --help` (ayuda de la CLI; esta tabla describe los objetivos de make) |
 | `make setup` | `uv sync --project backend` (usar `--frozen` para instalar el lockfile como arriba) |
 | `make test` | `uv run --directory backend pytest -q` |
-| `make gt-prefill` | `uv run --project backend python backend/scripts/build_ground_truth_prefill.py` |
 | `make b2` | `uv run --project backend oversaight predict --system deterministic --split test --run-name deterministic` |
 | `make b1 PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
 | `make b15 PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |

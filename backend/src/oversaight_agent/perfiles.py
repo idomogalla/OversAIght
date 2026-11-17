@@ -3,7 +3,6 @@
 import logging
 import re
 from functools import lru_cache
-from pathlib import Path
 
 import yaml
 
@@ -16,9 +15,9 @@ _logger = logging.getLogger(__name__)
 
 
 @lru_cache
-def cargar(nombre: str, carpeta: Path = CARPETA_PERFILES) -> dict:
+def cargar(nombre: str) -> dict:
     """Carga el perfil y completa sus claves ausentes con valores vacíos."""
-    perfil = yaml.safe_load((Path(carpeta) / f"{nombre}.yaml").read_text(encoding="utf-8")) or {}
+    perfil = yaml.safe_load((CARPETA_PERFILES / f"{nombre}.yaml").read_text(encoding="utf-8")) or {}
     return {
         "nombre": nombre,
         "deteccion": perfil.get("deteccion") or [],
@@ -31,25 +30,23 @@ def _coincidencias(perfil: dict, texto: str) -> int:
     return sum(len(re.findall(patron, texto, flags=re.IGNORECASE)) for patron in perfil["deteccion"])
 
 
-def detectar(texto: str, carpeta: Path = CARPETA_PERFILES) -> tuple[str | None, dict]:
+def detectar(texto: str) -> tuple[str | None, dict]:
     """Devuelve el identificador con más coincidencias y su perfil; sin coincidencias usa GENERICO.
 
     Los empates respetan el orden de CALIFICADORAS.
     """
     mejor, maximo = None, 0
     for calificadora in CALIFICADORAS:
-        if not (Path(carpeta) / f"{calificadora}.yaml").exists():
-            continue
-        n = _coincidencias(cargar(calificadora, carpeta), texto)
+        n = _coincidencias(cargar(calificadora), texto)
         if n > maximo:
             mejor, maximo = calificadora, n
     if mejor is None:
         _logger.warning("Calificadora no reconocida; se usa el perfil GENERICO sin reglas ni escalas.")
-    return mejor, cargar(mejor or GENERICO, carpeta)
+    return mejor, cargar(mejor or GENERICO)
 
 
-def escala_de(calificadora: str | None, objeto: str, carpeta: Path = CARPETA_PERFILES) -> str | None:
+def escala_de(calificadora: str | None, objeto: str) -> str | None:
     """Devuelve la clave de escalas para el objeto, o None si no está configurada."""
-    if calificadora is None or not (Path(carpeta) / f"{calificadora}.yaml").exists():
+    if calificadora not in CALIFICADORAS:
         return None
-    return cargar(calificadora, carpeta)["escalas"].get(objeto)
+    return cargar(calificadora)["escalas"].get(objeto)

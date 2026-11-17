@@ -36,7 +36,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 5    | `narrative`               | Justifica alertas con plantillas o redacción LLM sujeta a grounding.                |
 | 5    | `pipeline`                | Orquesta ingesta, control, persistencia, alertas y escritura de resultados.         |
 | 6    | `evaluation.__init__`     | Delimita el subpaquete de evaluación.                                               |
-| 6    | `evaluation.dataset`      | Lee, valida y escribe el ground truth CSV; carga manifiesto, rutas y partición.      |
+| 6    | `evaluation.dataset`      | Lee y valida el ground truth CSV; carga manifiesto, rutas y partición.               |
 | 6    | `evaluation.matching`     | Empareja predicciones con anotaciones y calcula conteos de aciertos.                |
 | 6    | `evaluation.run`          | Ejecuta sistemas sobre el corpus y registra predicciones y uso.                     |
 | 6    | `evaluation.score`        | Puntúa corridas, agrega métricas y genera reportes comparativos.                    |

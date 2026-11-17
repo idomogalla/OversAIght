@@ -18,6 +18,7 @@ OCT = "camuzzi_fix_2025-10-13"
 JUL = "camuzzi_fix_2025-07-28"
 
 
+@pytest.mark.slow
 def test_ground_truth_passes_validation(gt):
     for doc_id, rec in gt.items():
         doc = parse_pdf(CORPUS / rec.file_name)

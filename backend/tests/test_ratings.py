@@ -5,7 +5,6 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-import yaml
 
 from oversaight_agent import ratings
 from oversaight_agent.alerts import AlertConfig, rating_alerts
@@ -23,6 +22,7 @@ from oversaight_agent.ratings import (
     normalize_rating,
     notch_change,
     parse_rating,
+    simbolo_en_texto,
     version_vigente,
 )
 from oversaight_agent.schema import RatingObservation
@@ -143,28 +143,22 @@ def test_normalizacion_y_yaml_autoritativo():
     assert motivos == [ESCALAS_NO_COMPARABLES]
 
 
-def test_fechas_opcionales(configurar, monkeypatch):
-    class FechaFija(date):
-        @classmethod
-        def today(cls):
-            return cls(2023, 6, 1)
-
-    monkeypatch.setattr(ratings, "date", FechaFija)
-    configurar[ML]["versiones"][0]["vigencia"] = {"desde": FECHA, "hasta": FECHA}
-    assert notch_change("BBB.ar", "BBB+.ar") == ("upgrade", 1)
-    assert notch_change("BBB.ar", "BBB+.ar", FECHA) == ("upgrade", 1)
-    assert notch_change("BBB.ar", "BBB+.ar", fecha_nuevo=FECHA) == ("upgrade", 1)
-    assert notch_change("BBB.ar", "BBB+.ar", "2022-01-01") is None
+def test_escalas_reconocidas_y_no_comparables():
+    assert parse_rating("AA-(arg)").scale == "fix_lt"
+    assert parse_rating("1").scale == "equity"
+    assert notch_change("A+(arg)", "AA-(arg)") == ("upgrade", 1)
+    assert notch_change("AAA.ar", "AA.ar") == ("downgrade", 2)
+    for simbolo, escala in (("BS2+", "untref_bs"), ("BV2+", "untref_bv")):
+        assert parse_rating(simbolo).scale == escala
+        assert parse_rating(simbolo).index is None
+    assert notch_change("BS2+", "BS2") is None
 
 
-def test_carga_desde_rutas_config(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    assert ML in load_escalas()
-    config = tmp_path / "configuracion"
-    config.mkdir()
-    (config / "escalas.yaml").write_text(yaml.safe_dump({"PRUEBA": {}}), encoding="utf-8")
-    monkeypatch.setattr(ratings.rutas, "CONFIG", config)
-    assert load_escalas() == {"PRUEBA": {}}
+def test_simbolos_en_evidencia_toleran_espacios_sin_aceptar_otra_nota():
+    assert simbolo_en_texto("A-(arg)", "Se confirma en categoría A- (arg).")
+    assert simbolo_en_texto("AA.ar", "Emisor AA . ar / EST")
+    assert not simbolo_en_texto("A.ar", "Emisor AA.ar")
+    assert not simbolo_en_texto("A(arg)", "Emisor A+(arg)")
 
 
 def _observacion(simbolo, **cambios):

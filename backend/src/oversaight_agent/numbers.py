@@ -49,45 +49,12 @@ def _literal_numerico(literal: str) -> tuple[str, bool]:
     return texto, negativo
 
 
-def _interpretaciones(digitos: str) -> set[Decimal]:
-    """Enumera lecturas con coma o punto decimal y miles agrupados de a tres."""
-
-    valores = set()
-    for miles, decimal in ((".", ","), (",", ".")):
-        if digitos.count(decimal) > 1:
-            continue
-        entero, separador, fraccion = digitos.partition(decimal)
-        grupos = entero.split(miles)
-        if len(grupos) > 1 and not (
-            1 <= len(grupos[0]) <= 3 and all(len(g) == 3 for g in grupos[1:])
-        ):
-            continue
-        entero = entero.replace(miles, "")
-        if not re.fullmatch(r"\d+", entero):
-            continue
-        if separador and not re.fullmatch(r"\d+", fraccion):
-            continue
-        valores.add(Decimal(entero + ("." + fraccion if separador else "")))
-    return valores
-
-
-def valores_posibles(literal: str) -> set[Decimal]:
-    """Lecturas numéricas posibles; devuelve vacío si el literal es inválido.
-
-    Por ejemplo, «1.002» admite 1002 y 1.002; «1.002.061» solo 1002061.
-    No aplica escala a porcentajes y conserva la precisión con Decimal.
-    """
-
-    texto, negativo = _literal_numerico(literal)
-    return {v.copy_negate() if negativo else v for v in _interpretaciones(texto)}
-
-
 def parse_value(raw: str) -> ParsedValue:
     """Interpreta la convención argentina; señala lecturas inseguras como ambiguas.
 
     Mantiene la lectura histórica de miles («5.904» → 5904), aunque también
-    exista una lectura decimal. Una notación ajena a esa convención requiere
-    revisión, incluso si admite una única lectura en otra convención.
+    exista una lectura decimal. Una notación ajena a esa convención («2.4885»,
+    «5,628.748») queda ambigua y sin valor: requiere revisión.
     """
 
     text = normalize_text(raw).strip()
@@ -99,9 +66,8 @@ def parse_value(raw: str) -> ParsedValue:
     if text[:1] in "<>":
         qualifier, text = text[0], text[1:]
 
-    valores = valores_posibles(text)
     digitos, negative = _literal_numerico(text)
-    if not valores or not re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d+)?|\d+(,\d+)?", digitos):
+    if not re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d+)?|\d+(,\d+)?", digitos):
         return ParsedValue(None, qualifier, ambiguo=True)
     value = Decimal(digitos.replace(".", "").replace(",", "."))
     if negative:

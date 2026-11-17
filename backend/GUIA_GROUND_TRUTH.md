@@ -1,113 +1,63 @@
 # Ground truth editable en CSV
 
-Las siete tablas de `data/ground_truth/` constituyen una sola fuente de anotaciones para evaluar
-B1, B1.5, B2 y el agente. `evaluation/dataset.py` las convierte al contrato Python v0.3 en memoria.
-Las predicciones de los sistemas conservan su formato JSON; el ground truth no interviene en su extracción.
-`data/` queda fuera de Git. Los JSON antiguos en `reports/` son solamente respaldo.
+Cinco tablas en `data/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
+B2 y el agente. **Una fila es un dato**, con su página y su cita en la misma fila. Se editan a mano;
+`evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los encabezados exactos están en `TABLAS`
+de ese módulo.
 
-## Archivos y relaciones
-
-| Archivo | Una fila representa | Clave |
+| Archivo | Una fila es | Columnas |
 |---|---|---|
-| `gt_informes.csv` | Informe y metadatos de anotación | `doc_id` |
-| `gt_ratings.csv` | Calificación de un instrumento | `doc_id`, `dato_id` |
-| `gt_observaciones.csv` | Celda de un indicador y período | `doc_id`, `dato_id` |
-| `gt_factores.csv` | Factor o condición de cambio de calificación | `doc_id`, `dato_id` |
-| `gt_evidencias.csv` | Página y cita de un informe o dato | `doc_id`, `entidad`, `dato_id`, `orden` |
-| `gt_eventos.csv` | Evento esperado de alertas | `doc_id`, `orden` |
-| `gt_textos.csv` | Elemento de una lista de textos | `doc_id`, `entidad`, `dato_id`, `campo`, `orden` |
+| `gt_informes.csv` | Un informe | `doc_id`, `archivo`, `sha256`, `emisor`, `calificadora`, `fecha_informe`, `tipo_informe`, `pagina`, `cita`, `estado_anotacion`, `anotadores`, `version_guia`, `revisado_en`, `alcance_metricas`, `alcance_ratings`, `alcance_factores`, `comparabilidad`, `notas` |
+| `gt_ratings.csv` | La calificación de un instrumento | `doc_id`, `instrumento`, `objeto`, `ambito_moneda`, `rating`, `perspectiva`, `rating_watch`, `accion`, `rating_anterior`, `perspectiva_anterior`, `pagina`, `cita`, `estado_revision`, `verificado_por` |
+| `gt_observaciones.csv` | La celda de un indicador en un período | `doc_id`, `obs_id`, `indicador`, `etiqueta_original`, `valor_literal`, `valor`, `unidad`, `moneda`, `escala`, `base_monetaria`, `fecha_cierre`, `meses`, `tipo_periodo`, `anualizado`, `pagina`, `periodo_original`, `estado_revision`, `verificado_por`, `notas` |
+| `gt_factores.csv` | Un factor o condición de cambio de nota | `doc_id`, `clase`, `categoria`, `polaridad`, `descripcion`, `pagina`, `cita`, `region`, `estado_revision`, `verificado_por` |
+| `gt_eventos.csv` | Un evento que se espera ver alertado | `doc_id`, `tipo`, `indicador`, `objeto`, `direccion`, `perspectiva_nueva`, `escalones` |
 
-Se requieren los siete archivos, incluso los que solo tienen encabezado. Los encabezados exactos están
-centralizados en `TABLAS` de `evaluation/dataset.py`: no se aceptan columnas adicionales ni repetidas.
-`doc_id` debe existir en informes. `dato_id` es estable: no cambia al editar un valor ni al agregar datos.
-Se conservan los `obs_id` importados de Local en esta columna; los demás se asignan durante la migración.
+Tienen que estar los cinco archivos, aunque alguno tenga solo el encabezado. No se aceptan columnas de más ni
+de menos. El `doc_id` de cada fila tiene que existir en `gt_informes.csv`. Dentro de un informe vale el orden
+de las filas del archivo.
 
-En evidencias y textos, `entidad` es `informe`, `rating`, `observacion` o `factor`.
-Para `informe`, `dato_id` coincide con `doc_id`. Para las demás entidades referencia su tabla.
-Puede haber varias evidencias por dato. Cada informe, rating, observación y factor requiere al menos una.
-`orden` empieza en 1 y es consecutivo dentro de cada lista. El lector usa esa columna para reconstruir
-el orden, aunque se hayan ordenado las filas físicamente por otra columna en una planilla.
+## Agregar o corregir un dato
 
-## Columnas de los datos
+1. Agregar (o editar) **una fila** en la tabla que corresponde, con el `doc_id` del informe.
+2. Completar `pagina` y la cita: en ratings, factores e informes va en `cita` (fragmento literal de esa
+   página); en observaciones la cita es `etiqueta_original` y `periodo_original` es el encabezado de la columna.
+3. Si lo revisó una persona: `estado_revision` (`confirmado` o `corregido`) y `verificado_por`.
+4. Validar:
 
-- Informes: `archivo`, `sha256`, `version_contrato`, `emisor`, `calificadora`, `fecha_informe`,
-  `tipo_informe`, `estado_anotacion`, `version_guia`, `revisado_en`, `tiene_alcance`,
-  `alcance_metricas`, `alcance_ratings`, `alcance_factores`.
-- Ratings: `instrumento`, `objeto`, `ambito_moneda`, `rating`, `perspectiva`, `rating_watch`,
-  `accion`, `rating_anterior`, `perspectiva_anterior`.
-- Observaciones: `indicador`, `etiqueta_original`, `valor_literal`, `valor`, `unidad`, `moneda`,
-  `escala`, `base_monetaria`, `fecha_cierre`, `meses`, `tipo_periodo`, `anualizado`, `origen`.
-  `fecha_cierre` es el período normalizado `AAAA-MM`; `fecha_cierre_original`, `periodo_original`
-  y `notas_locales` conservan el detalle de la fuente Local cuando está disponible.
-- Factores: `clase`, `categoria`, `polaridad`, `descripcion`, `origen`.
-- Evidencias: `pagina`, `cita`, `tabla`, `fila`, `columna`, `bloque_ref`,
-  `bbox_x0`, `bbox_y0`, `bbox_x1`, `bbox_y1`. Las coordenadas se completan todas o ninguna.
-- Eventos: `tipo`, `indicador`, `objeto`, `direccion`, `perspectiva_nueva`, `escalones`.
-  Las condiciones opcionales vacías no se aplican. Se conserva `escalones` aunque el evaluador actual
-  no lo utiliza para decidir el acierto.
+```powershell
+uv run --project backend python backend/scripts/validar_gt_csv.py
+```
 
-Ratings, observaciones y factores incluyen `orden`, `tiene_revision`, `estado_revision`,
-`verificado_por`, `revisado_en` y `metodo_extraccion`.
-Una revisión presente usa `automatico`, `pendiente`, `corregido` o `confirmado`;
-el método es `regla`, `llm`, `humano` o vacío si se desconoce.
-Con `tiene_revision=false`, las columnas de revisión deben estar vacías.
+No escribe nada. Si algo está mal, dice el archivo y la línea.
 
-Los textos del informe usan `campo=anotadores`, `notas`, `comparabilidad` o `region_factor`.
-Las regiones siguen el orden de los factores; cuando se anotan, debe haber una por factor.
-Los textos de un dato usan `campo=senales` y requieren una revisión presente.
-Las listas vacías no tienen filas; no se escriben objetos ni listas JSON en las celdas.
+## Convenciones
 
-## Valores y convenciones
+- UTF-8, separador coma, fechas ISO. Una celda vacía es `null`; `0` es un número.
+- Excel puede cambiar codificación, separadores, fechas y decimales: validar siempre después de guardar.
+- `valor_literal` se transcribe tal como figura en el PDF («(5.904)», «11,06»). `valor` es el número
+  normalizado, con punto decimal: se puede dejar vacío y lo calcula Python. Solo hay que escribirlo cuando el
+  literal es ambiguo («2.4885») o está mal impreso, y entonces exige `estado_revision` `confirmado` o `corregido`.
+- `fecha_cierre` es `AAAA-MM`. `meses` va de 1 a 12; `LTM` siempre 12. `anualizado` es `true`, `false` o vacío.
+- `obs_id` es opcional y no se repite: conserva el identificador de las filas que vinieron de Local.
+- `region` es el párrafo completo del factor, para el matching. En un informe la llevan todos sus factores o ninguno.
+- `comparabilidad` admite varias notas separadas por ` | `. `notas` y `anotadores` son texto libre.
+- No completar valores, revisores, fechas ni páginas que se desconocen.
 
-UTF-8, separador coma, encabezado obligatorio, fechas ISO, punto decimal para `valor` y
-booleanos `true/false`. Una celda opcional vacía representa `null`; `0` es un número válido.
-El escritor escapa automáticamente comas, comillas y saltos de línea: no modificar el literal para evitar comas.
-
-`valor_literal` transcribe el PDF y permite auditar la extracción. `valor` es el número normalizado
-que se compara y persiste. Se calcula automáticamente cuando el formato es seguro; una lectura ambigua
-puede quedar vacía. Un número diferente de la lectura automática requiere revisión `confirmado` o `corregido`.
-No completar valores, revisores, fechas ni páginas que se desconocen.
-
-| Columna | Valores comunes |
+| Columna | Valores |
 |---|---|
 | `objeto` | `EMISOR_LP`, `EMISOR_CP`, `INSTRUMENTO_DEUDA`, `ACCIONES`, `OTRO` |
 | `ambito_moneda` | `local`, `extranjera`, `no_declarado` |
 | `accion` | `ASIGNA`, `MANTIENE`, `SUBE`, `BAJA`, `RETIRA`, `INDETERMINADA` |
 | `perspectiva`, `rating_watch` | `estable` (solo perspectiva), `positiva`, `negativa`, `en_desarrollo`, vacío |
 | `tipo_periodo` | `ANUAL`, `PARCIAL`, `LTM` |
-| `unidad` | `monto`, `porcentaje`, `veces` |
-| `origen` | `extraido`, `derivado`, `inferido` |
+| `unidad` | `monto` (lleva `escala`), `porcentaje`, `veces` |
 | `clase` | `factor_calificacion`, `condicion_suba`, `condicion_baja` |
 | `polaridad` | `positiva`, `negativa`, `mixta` |
+| `estado_revision` | vacío, `automatico`, `pendiente`, `corregido`, `confirmado` |
+| `estado_anotacion` | `prefilled_needs_review`, `reviewed`, `adjudicated` |
+| `direccion` (eventos) | `suba`, `baja` |
 
-`indicador`, `categoria`, monedas, escalas y calificadoras usan los catálogos y el contrato comunes.
-`tipo` de eventos conserva los tipos del motor de alertas, por ejemplo `rating_change` y `metric_threshold`;
-`direccion` usa `suba` o `baja`. `estado_anotacion` conserva `reviewed` o `prefilled_needs_review`.
-La traducción del contrato interno es otra tarea: no modifica las fórmulas de evaluación en esta migración.
-
-## Editar y verificar
-
-Editar directamente los CSV, contrastando dato y evidencia con el PDF. Para agregar un dato, crear
-su fila y al menos una evidencia con la misma referencia. Mantener los identificadores y órdenes existentes.
-Excel puede cambiar codificación, separadores, fechas y decimales; verificar siempre después de guardar:
-
-```powershell
-uv run --project backend python backend/scripts/validar_gt_csv.py
-```
-
-El comando no escribe. Un archivo ausente, campo inválido, orden incorrecto o referencia inexistente
-produce un error. El lector no sustituye tablas faltantes con los JSON antiguos.
-
-## Importación y respaldo
-
-```powershell
-uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth --check
-uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth
-```
-
-La migración conserva los originales. La opción `--local-source` exige coincidencia con el respaldo
-antes de añadir los identificadores y períodos originales; no cambia las anotaciones verificadas.
-Para importar nuevos documentos se usa `convertir_gt_local.py`; para preanotar los nueve informes originales,
-`build_ground_truth_prefill.py`. Ambos escriben el mismo formato, aceptan `--check` y preservan otros documentos.
-Si un documento existente difiere, se detienen para proteger su revisión; no ofrecen una sobrescritura forzada.
-La migración y las importaciones son pasos explícitos: después, el mantenimiento se hace sobre los CSV.
+`indicador`, `categoria`, monedas, escalas y calificadoras usan los catálogos y el contrato comunes
+(`catalog.py`, `schema.py`). `tipo` de eventos usa los tipos del motor de alertas (`rating_change`,
+`outlook_change`, `metric_change`, `metric_threshold`).

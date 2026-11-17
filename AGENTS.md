@@ -18,6 +18,11 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
   registro interno: no lo leas salvo que te lo pidan.
 - Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en «Abierto»
   de `docs/memoria.md` y seguí sin hacerlo.
+- Sin parámetros, opciones ni validaciones que la spec no pida. Antes de escribir una función, buscá si ya existe.
+- Tests: uno por criterio de aceptación de la spec. No pruebes la librería (pydantic, csv, logging), los valores
+  por defecto ni los propios tests.
+- Un script de un solo uso (migración, importación) no entra al repo: correlo desde una carpeta temporal y
+  anotá en `CHANGELOG.md` qué hizo.
 - Si la spec y el código se contradicen, manda el código (firmas, nombres de campos): anotá la diferencia.
 - Terminaste cuando pasa completa la sección «Verificación» de la spec. Mostrá la salida de los comandos.
 - Cerrá con una entrada en `CHANGELOG.md`: qué se hizo y qué se desvió de la spec. Si un desvío cambia lo que
@@ -77,9 +82,9 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 | [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
 | `backend/src/oversaight_agent/` | El paquete: parseo, agente, validación, router, historial, alertas, evaluación, CLI            |
 | `backend/tests/`                | Tests rápidos; no llaman a APIs                                                                |
-| `backend/scripts/`              | Pre-anotación del ground truth y comparaciones; fuera del pipeline                             |
+| `backend/scripts/`              | Validación del ground truth y comparaciones; fuera del pipeline                                |
 | `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |
-| `data/ground_truth/`            | Local, fuera de git. Ground truth y [guía de etiquetado](data/ground_truth/GUIA_ETIQUETADO.md) |
+| `data/ground_truth/`            | Local, fuera de git. Cinco CSV editables ([formato](backend/GUIA_GROUND_TRUTH.md))             |
 | `reports/experimentos/`         | Una ficha por experimento (pregunta, configuración, cifras finales, comandos)                  |
 | `assets/`                       | Diseño largo, para humanos. No lo leas salvo que la spec lo pida                               |
 

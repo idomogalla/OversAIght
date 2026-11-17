@@ -34,9 +34,6 @@ setup:
 test:
 	uv run --directory backend pytest -q
 
-gt-prefill:
-	uv run --project backend python backend/scripts/build_ground_truth_prefill.py
-
 b2:
 	$(RUN) predict --system deterministic --split $(SPLIT) --run-name deterministic
 

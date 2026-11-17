@@ -127,3 +127,14 @@
 - Tests sintéticos cubren conservación, evaluación con predicciones fijas, conflictos, reordenamiento de planillas, formato incompleto, CLI y CI. Documentación y planes B07/B10/B11/D actualizados: B11 adaptará el mapa CSV al traducir el contrato, sin recrear JSON activos.
 - Ampliación solicitada después de B07: CSV pasan a ser la fuente mantenida directamente, no una entrada que deba regenerar JSON.
 - Verificación final: 410 tests rápidos aprobados (152,14 s), Ruff sin errores y validación CSV completa. Comparación con la planilla manual ejecutada: 39 filas comparadas, 38 coinciden y una sin dato; sin llamadas a modelos.
+
+## 2026-11-17 — Auditoría de B-bases: ground truth en cinco tablas y poda
+
+- Auditoría de B00–B10: los datos convertidos son correctos (126 informes idénticos a los JSON de respaldo y a los CSV de Local). Sobraban formato, código y tests.
+- Ground truth aplanado de siete a cinco tablas: una fila por dato, con página y cita en la misma fila. Se van `gt_evidencias.csv`, `gt_textos.csv` y las columnas `orden`, `dato_id`, `tiene_revision`, `tiene_alcance`, `version_contrato`, `origen`, `metodo_extraccion`, `revisado_en` por dato, `fecha_cierre_original`, `tabla`, `bloque_ref` y `bbox_*` (vacías o redundantes en los 2.694 datos). `obs_id` conserva los identificadores de Local. Migración con un script de un solo uso, fuera del repo; `load_ground_truth` da registros idénticos antes y después. Las siete tablas anteriores quedan en `data/ground_truth/respaldo_7_tablas/`.
+- `evaluation/dataset.py` solo lee (496 → 241 líneas): sin escritor, detección de conflictos ni diccionario intermedio. Cada error indica archivo y línea.
+- Se borran los importadores de un solo uso `convertir_gt_local.py`, `migrar_gt_csv.py` y `build_ground_truth_prefill.py` (con `make gt-prefill`); sus datos ya están en los CSV y el código en la historia de git. Queda `validar_gt_csv.py`.
+- `numbers.py`: se quitan `valores_posibles` e `_interpretaciones`, que no decidían el resultado de `parse_value`. `perfiles.py`: se quita el parámetro `carpeta`, que solo usaba un test.
+- Tests: se quitan los que probaban a pydantic, las tautologías, la regresión de un solo uso de B06 y los tests de los propios tests (`test_ci.py`, detectores de `test_repo_rules.py` y `test_docs.py`); las reglas del repo se conservan todas. Los dos tests que recorren los 126 PDF pasan a `slow`.
+- Arnés: `AGENTS.md` y `specs/README.md` fijan un test por criterio de aceptación, nada que la spec no pida y scripts de un solo uso fuera del repo. Guía de CSV reescrita.
+- Desvíos: B07 queda sin conversor en el repo; B09.1 (`valores_posibles`) se retira hasta que C07, que la usa, la vuelva a traer. B11 y la hoja de ruta D pasan a hablar de cinco tablas.

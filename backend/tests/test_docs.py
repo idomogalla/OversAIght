@@ -4,8 +4,6 @@ import argparse
 import re
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/oversaight_agent"
 DOCS = ["AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "specs/README.md", "docs/memoria.md"]
@@ -127,44 +125,3 @@ def _comprobar_memoria(texto):
 def test_memoria_corta_y_con_sus_secciones():
     assert MEMORIA.is_file(), "Falta docs/memoria.md: restauralo con las secciones «No repetir» y «Abierto»"
     _comprobar_memoria(MEMORIA.read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize("texto,es_ruta", [
-    ("backend/tests/", True), ("llm.py", True), ("Makefile", True), ("uv.lock", True),
-    ("uv run --directory backend pytest -q", False), ("data/…", False), ("<paquete>", False),
-    ("/clear", False), ("--project", False), ("schema", False), ("evaluation.dataset", False),
-    ("GIT_CONFIG_*", False), ("qwen2.5:14b", False), (".replit", False),
-])
-def test_detector_de_rutas(texto, es_ruta):
-    assert _es_ruta(texto) is es_ruta
-
-
-def test_rutas_rotas_en_texto_sintetico():
-    texto = (
-        "Ver `AGENTS.md`, `llm.py`, `uv.lock` y [guía](data/ground_truth/GUIA.md).\n"
-        "No existe `backend/ausente.py` ni [esto](docs/ausente.md); `frontend/` todavía no.\n"
-        "```\n`backend/tampoco.py`\n```\n"
-        "Enlace externo: [uv](https://docs.astral.sh/uv/).\n"
-    )
-    assert list(_rutas_rotas(texto, ROOT)) == [(2, "backend/ausente.py"), (2, "docs/ausente.md")]
-
-
-def test_menciones_en_texto_sintetico():
-    texto = (
-        "`oversaight predict` y `uv run --project backend oversaight score runs/x`\n"
-        "docker run oversaight uv run --project backend oversaight inventado\n"
-        "El comando `oversaight` (`make b2`, `make inventado X=1`) y `make`.\n"
-    )
-    assert list(_menciones(SUBCOMANDO, texto)) == [(1, "predict"), (1, "score"), (2, "inventado")]
-    assert list(_menciones(OBJETIVO, texto)) == [(3, "b2"), (3, "inventado")]
-    assert {"ingest", "predict", "score"} <= _subcomandos_cli()
-    assert {"test", "b2", "clean-runs"} <= _objetivos_make()
-
-
-def test_memoria_invalida():
-    base = "# Memoria\n\n## No repetir\n\n## Abierto\n"
-    _comprobar_memoria(base)
-    with pytest.raises(AssertionError, match="tope es 60"):
-        _comprobar_memoria(base + "- entrada\n" * TOPE_MEMORIA)
-    with pytest.raises(AssertionError, match="dejá solo"):
-        _comprobar_memoria(base + "## Historial\n")
