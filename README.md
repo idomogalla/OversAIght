@@ -4,12 +4,12 @@ Un informe de calificación crediticia entra como PDF y sale como una ficha estr
 
 Hay un solo pipeline, en `backend/`. El contrato es el v0.2 (`SPECS.md`).
 
-| Carpeta | Contenido |
-|---|---|
-| `backend/` | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`backend/README.md`](backend/README.md) |
-| `data/` | Manifiesto del corpus, ground truth y guía de etiquetado |
-| `assets/` | Documento de arquitectura y plan de evaluación |
-| `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida |
+| Carpeta                 | Contenido                                                                                     |
+|-------------------------|-----------------------------------------------------------------------------------------------|
+| `backend/`              | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`backend/README.md`](backend/README.md) |
+| `data/`                 | Manifiesto del corpus, ground truth y guía de etiquetado                                      |
+| `assets/`               | Documento de arquitectura y plan de evaluación                                                |
+| `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida                                         |
 
 ## Cómo ejecutarlo
 
@@ -22,12 +22,12 @@ make test
 
 Cada persona usa el proveedor que tenga. El default del `Makefile` es OpenAI. La clave va en el entorno y no se escribe en el código.
 
-| Proveedor | Comando | Clave |
-|---|---|---|
-| OpenAI | `make all PROVIDER=openai MODEL=gpt-5-mini` | `OPENAI_API_KEY` |
-| OpenRouter | `make all PROVIDER=openrouter MODEL=openai/gpt-5-mini` | `OPENROUTER_API_KEY` |
-| Gemini | `make all PROVIDER=gemini MODEL=gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
-| Ollama (local) | `make agent PROVIDER=ollama MODEL=qwen2.5:14b` | ninguna |
+| Proveedor      | Comando                                                | Clave                |
+|----------------|--------------------------------------------------------|----------------------|
+| OpenAI         | `make all PROVIDER=openai MODEL=gpt-5-mini`            | `OPENAI_API_KEY`     |
+| OpenRouter     | `make all PROVIDER=openrouter MODEL=openai/gpt-5-mini` | `OPENROUTER_API_KEY` |
+| Gemini         | `make all PROVIDER=gemini MODEL=gemini-3.5-flash-lite` | `GEMINI_API_KEY`     |
+| Ollama (local) | `make agent PROVIDER=ollama MODEL=qwen2.5:14b`         | ninguna              |
 
 El programa lee la clave del entorno de la terminal. No lee un archivo `.env`. En la misma terminal donde vas a correr `make`, y con la clave del proveedor que elijas:
 
