@@ -365,7 +365,7 @@ def test_rutas_cli_conservadas(tmp_path):
     from oversaight_agent import cli
 
     argumentos = cli.build_parser().parse_args(["score", "corrida"])
-    assert argumentos.gt == cli.ROOT / "data/ground_truth/reports"
+    assert argumentos.gt == cli.ROOT / "data/ground_truth"
     assert argumentos.review_log == cli.ROOT / "data/ground_truth/review_log.csv"
     argumentos = cli.build_parser().parse_args([
         "score", "corrida", "--gt", str(tmp_path / "gt"),

@@ -76,3 +76,54 @@
 - B2 usa los perfiles y conserva las reglas de extracción y el contrato v0.2: FIX y Moody’s mantienen sus nombres; UNTREF y desconocida se representan como Otra.
 - Adaptación acordada: identificadores como strings, sin importar los enums del origen. GENERICO devuelve calificadora y escala None, con advertencia en logging; se conservan los metadatos requeridos por el contrato.
 - Se documenta perfiles en la capa 1 y se agregan pruebas de detección, escalas e integración con B2.
+
+## 2026-11-17 · B08 · Registro de corridas
+
+- Se portaron registrar y log_de_corrida a oversaight_agent.runlog: JSONL acumulativo, identificadores únicos, latencia, campos extra y captura de logging con restauración del estado.
+- Las rutas predeterminadas se resuelven con rutas.carpeta_corridas() en cada llamada; se conservaron los parámetros opcionales de ruta del origen.
+- Se documentó runlog en capa 1 y se agregaron pruebas aisladas mediante OVERSAIGHT_RUNS_DIR y tmp_path. Sin desvíos de B08.
+
+## 2026-11-17 · B09: literales numéricos ambiguos
+
+- Se agregó `valores_posibles(literal) -> set[Decimal]`, adaptando las interpretaciones del normalizador local sin usar float ni perder precisión al negar valores.
+- `ParsedValue` incorpora `ambiguo`; `parse_value` devuelve valor nulo y ambigüedad para notaciones inseguras o inválidas, conserva calificadores y distingue los marcadores de ausencia.
+- Se agregaron pruebas de aceptación, lecturas alternativas, precisión, signos, calificadores y ausencia; los tests existentes quedaron sin cambios. No se modificó el router.
+- Desvío documentado en `docs/memoria.md`: se conserva la convención argentina exigida por los tests vigentes aun cuando admita otra lectura. El origen interpreta `2.4885` y `5,628.748` como lecturas únicas extranjeras; se marcan ambiguos según B09. La regla general de múltiples lecturas requiere reconciliarse en el plan.
+- Verificación: `uv run --directory backend pytest -q` → `302 passed in 32.64s`; `uv run --directory backend ruff check src/oversaight_agent/numbers.py tests/test_numbers.py` → `All checks passed!`.
+
+### B09 · Aclaración de la convención numérica (2026-11-17)
+
+- La persona confirmó que se conserva la lectura argentina; el objetivo es evitar aceptar literales mal formados como `5.628,77.4`.
+- Se agregó ese ejemplo a las pruebas de `valores_posibles` (conjunto vacío) y `parse_value` (`value=None`, `ambiguo=True`); no hizo falta cambiar el parser.
+- Se retiró de `docs/memoria.md` la duda resuelta sobre la convención.
+- Verificación: `uv run --directory backend pytest -q` → `304 passed in 32.55s`; lint de los archivos de números → `All checks passed!`.
+
+## 2026-11-17 — B10: contrato v0.3
+
+- Evidencia con bloque_ref de Docling validado por prefijo #/ y bbox opcional de cuatro coordenadas; métricas con anualizado opcional y agencia UNTREF ACR UP admitida.
+- Ratings, métricas y factores con revision opcional (estado, señales, revisor y fecha/hora validada) y metodo_extraccion; sin calcular señales ni implementar transiciones.
+- Entradas v0.2 normalizadas a v0.3 al cargar, sin modificar los archivos originales ni el diccionario de entrada. Esquema JSON público v0.3.
+- Documentación del contrato actualizada y pruebas de validación, serialización, compatibilidad y carga de todos los JSON locales.
+- Desvío acordado respecto de la spec: metodo_extraccion admite null y lo usa por defecto para no inventar la procedencia de datos antiguos. La revisión usa datetime opcional, estado automatico y lista de señales vacía por defecto.
+- Verificación: uv run --directory backend pytest -q → 338 passed in 33.19s; los nueve JSON locales cargan sin editarse. uv run --directory backend ruff check → All checks passed!
+
+## 2026-11-17 · B07: ground truth de Local y contrato común
+
+- Se agregó `backend/scripts/convertir_gt_local.py`: importa solo filas SI/CORREGIDO, valida sin escribir con `--check`, genera JSON para `load_ground_truth` e informa exclusiones con la fila original. Salidas locales, fuera de git, y escritura determinista.
+- Se importaron 117 documentos: 113 ratings y 1.704 métricas; cuatro ausencias explícitas de rating y tres períodos puntuales quedan en el informe de exclusiones. Los nueve JSON previos se conservan.
+- Ampliación acordada: `rating_watch` separado de perspectiva, migración SQLite idempotente, evaluación e historial. Las métricas comparten `value_raw` y `value` Decimal: Python normaliza lecturas seguras y una revisión confirmada/corregida resuelve literales atípicos; SQLite, evaluación y alertas usan el normalizado. La fidelidad literal se mide por separado. El esquema para LLM omite `value`.
+- Integración acordada: reconocimiento de todas las escalas desde el YAML común, símbolos completos con espacios tipográficos y advertencia de evidencia no verificable en páginas sin texto (router: revisión, no aprobación automática). No se agregó OCR. B09 no cambia.
+- Se auditaron los PDF y corrigieron 28 filas de las fuentes de Local: 24 ratings (23 páginas/dictámenes y una cita visual) y cuatro observaciones (una duración y tres literales decimales). Registro local: `data/ground_truth/auditoria_fuentes_b07.json`.
+- La regresión histórica de alias B06 se limita al lote grupo, su corpus original; la validación y la evaluación del GT abarcan los 126 JSON. Tests sintéticos del conversor no requieren data ni red.
+- Desvío respecto de B07: además del conversor se consolidaron valor normalizado, Watch y validación de las escalas/evidencias, por decisión de la persona. B11/B12 deberán contemplar los nuevos campos `value` y `rating_watch`.
+- Verificación final: `uv run --directory backend pytest -q` → 390 passed in 166.58s; `uv run --directory backend ruff check` → All checks passed. `--check` no modifica archivos; dos generaciones resultan idénticas byte a byte, los nueve JSON previos siguen intactos y cargan los 126 documentos. Las 1.704 métricas importadas tienen literal y número normalizado.
+
+## 2026-11-17 — Ground truth único en CSV
+
+- Siete tablas canónicas en español reemplazan los JSON por informe como fuente activa de evaluación. El contrato interno, las predicciones y las fórmulas de puntuación se conservan.
+- Lector/escritor centralizados con validación de encabezados, tipos, orden lógico, identificadores y referencias; múltiples evidencias, revisiones, regiones de factores y eventos conservados. Importaciones diferentes no sobrescriben anotaciones existentes.
+- Importador de Local y preanotador escriben CSV; comparación manual usa el lector común y el valor normalizado revisado. Nuevos comandos de migración explícita y validación sin escritura.
+- Migrados localmente los 126 informes: 152 ratings, 2.354 observaciones, 62 factores y cinco eventos. Conservación de todos los datos y metadatos comprobada frente a los JSON; respaldos intactos, check sin escrituras y segunda migración idéntica. Conservados obs_id y períodos originales de Local.
+- Tests sintéticos cubren conservación, evaluación con predicciones fijas, conflictos, reordenamiento de planillas, formato incompleto, CLI y CI. Documentación y planes B07/B10/B11/D actualizados: B11 adaptará el mapa CSV al traducir el contrato, sin recrear JSON activos.
+- Ampliación solicitada después de B07: CSV pasan a ser la fuente mantenida directamente, no una entrada que deba regenerar JSON.
+- Verificación final: 410 tests rápidos aprobados (152,14 s), Ruff sin errores y validación CSV completa. Comparación con la planilla manual ejecutada: 39 filas comparadas, 38 coinciden y una sin dato; sin llamadas a modelos.

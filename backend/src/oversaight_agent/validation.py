@@ -19,7 +19,7 @@ from typing import Literal
 from oversaight_agent.catalog import BY_ID
 from oversaight_agent.numbers import fold, parse_period_label, parse_value, tokens
 from oversaight_agent.parsing import ParsedDocument
-from oversaight_agent.ratings import ESCALA_NO_VERIFICADA, notch_change, parse_rating
+from oversaight_agent.ratings import ESCALA_NO_VERIFICADA, notch_change, parse_rating, simbolo_en_texto
 from oversaight_agent.schema import (
     Evidence,
     MetricObservation,
@@ -76,6 +76,9 @@ def check_evidence(doc: ParsedDocument, ev: Evidence, path: str) -> list[Issue]:
     if ev.page > doc.n_pages:
         return [Issue("error", path, "page_out_of_range",
                       f"la página {ev.page} no existe (el documento tiene {doc.n_pages}).")]
+    if not tokens(doc.pages[ev.page - 1]):
+        return [Issue("warning", path, "evidence_unverifiable",
+                      f"la página {ev.page} no tiene texto verificable; requiere OCR o revisión visual.")]
     if fold(ev.quote) in doc.folded(ev.page):
         return []
     cov = quote_coverage(doc, ev.page, ev.quote)
@@ -257,8 +260,9 @@ def validate_ratings(
             if parsed.scale.endswith("_st") and r.outlook is not None:
                 issues.append(Issue("warning", f"{path}.outlook", "st_outlook",
                                     "las notas de corto plazo normalmente no llevan perspectiva."))
-        if not any(value_on_page(doc, ev.page, r.rating) or fold(r.rating) in doc.folded(ev.page)
-                   for ev in r.evidence if ev.page <= doc.n_pages):
+        paginas = [ev.page for ev in r.evidence
+                   if ev.page <= doc.n_pages and tokens(doc.pages[ev.page - 1])]
+        if paginas and not any(simbolo_en_texto(r.rating, doc.pages[p - 1]) for p in paginas):
             issues.append(Issue("error", f"{path}.rating", "rating_not_in_evidence",
                                 f"la nota {r.rating} no figura en las páginas citadas."))
         if r.previous_rating:
@@ -294,8 +298,9 @@ def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation],
                                 f"{m.metric} es de tipo {definition.kind}, no {m.kind}."))
         for j, ev in enumerate(m.evidence):
             issues += check_evidence(doc, ev, f"{path}.evidence[{j}]")
-        pages = [ev.page for ev in m.evidence if ev.page <= doc.n_pages]
-        if not any(value_on_page(doc, p, m.value_raw) for p in pages):
+        pages = [ev.page for ev in m.evidence
+                 if ev.page <= doc.n_pages and tokens(doc.pages[ev.page - 1])]
+        if pages and not any(value_on_page(doc, p, m.value_raw) for p in pages):
             issues.append(Issue("error", f"{path}.value_raw", "value_not_on_page",
                                 f"el valor «{m.value_raw}» no aparece en la(s) página(s) {pages}."))
         elif (why := column_mismatch(doc, m)) is not None:
@@ -316,6 +321,9 @@ def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation],
         if parsed.missing:
             issues.append(Issue("warning", f"{path}.value_raw", "value_missing",
                                 f"«{m.value_raw}» no es un número (NA/-): no se usa en series."))
+        elif m.value is None:
+            issues.append(Issue("warning", f"{path}.value", "value_ambiguous",
+                                f"«{m.value_raw}» requiere revisión para asignar el número normalizado."))
         if m.period_type == "fiscal_year" and m.period_months != 12:
             issues.append(Issue("warning", f"{path}.period_months", "short_fiscal_year",
                                 "ejercicio de duración distinta de 12 meses: verificar cambio de cierre."))
@@ -327,9 +335,9 @@ def validate_metrics(doc: ParsedDocument, metrics: list[MetricObservation],
             issues.append(Issue("error", path, "duplicate",
                                 f"duplica metrics[{seen[key]}] (misma métrica, período y moneda)."))
         seen[key] = i
-        if parsed.is_numeric:
+        if m.value is not None and parsed.qualifier is None:
             columns[(m.period_end, m.period_months, m.currency, m.period_type)][m.metric] = (
-                parsed.value, i)
+                m.value, i)
 
     # Controles cruzados dentro de una misma columna: el issue se adjunta a cada
     # observación involucrada para que el router las derive juntas.

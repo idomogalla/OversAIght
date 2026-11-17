@@ -21,8 +21,9 @@ from pathlib import Path
 
 import openpyxl
 
-from oversaight_agent.evaluation.dataset import load_manifest
-from oversaight_agent.numbers import decimals_of, fold, parse_value
+from oversaight_agent.evaluation.dataset import load_ground_truth, load_manifest
+from oversaight_agent.numbers import fold, parse_value
+from oversaight_agent.schema import MetricObservation
 
 ROOT = Path(__file__).resolve().parents[2]
 XLSX = ROOT / "data/ground_truth/Reportes_anotacion_manual.xlsx"
@@ -127,25 +128,31 @@ def check(row: dict, extraction: dict | None) -> str:
     m = find(extraction["metrics"], row)
     if m is None:
         return "falta"
-    v = parse_value(m["value_raw"])
-    if v.missing or row["value"] is None:
-        return "ok" if v.missing and row["value"] is None else f"distinto ({m['value_raw']})"
-    slack = row["tol"] + Decimal(5) * Decimal(10) ** (-(decimals_of(m["value_raw"]) + 1))
-    return "ok" if abs(v.value - row["value"]) <= slack else f"distinto ({m['value_raw']})"
+    valor = MetricObservation.model_validate(m).value
+    if valor is None:
+        return ("ok" if parse_value(m["value_raw"]).missing and row["value"] is None
+                else f"distinto ({m['value_raw']})")
+    if row["value"] is None:
+        return f"distinto ({m['value_raw']})"
+    decimales = max(0, -valor.as_tuple().exponent)
+    slack = row["tol"] + Decimal(5) * Decimal(10) ** (-(decimales + 1))
+    return "ok" if abs(valor - row["value"]) <= slack else f"distinto ({m['value_raw']})"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="*", type=Path, default=[])
     ap.add_argument("--out", type=Path, default=ROOT / "reports/anotacion_manual.md")
+    ap.add_argument("--gt", type=Path, default=ROOT / "data/ground_truth")
     args = ap.parse_args()
 
     manifest = {r.file_name: r.doc_id for r in load_manifest(ROOT / "data/corpus/manifest.csv")}
     rows, skipped = load_manual(manifest)
     sources: dict[str, dict[str, dict | None]] = {"GT (Hugo)": {}}
+    anotaciones = load_ground_truth(args.gt)
     for doc_id in {r["doc_id"] for r in rows}:
-        gt = json.loads((ROOT / f"data/ground_truth/reports/{doc_id}.json").read_text(encoding="utf-8"))
-        sources["GT (Hugo)"][doc_id] = gt["extraction"]
+        registro = anotaciones.get(doc_id)
+        sources["GT (Hugo)"][doc_id] = registro.extraction.model_dump(mode="json") if registro else None
     for run in args.runs:
         sources[run.name] = {}
         for doc_id in {r["doc_id"] for r in rows}:

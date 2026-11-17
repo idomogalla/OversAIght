@@ -63,16 +63,24 @@ def _key(m: MetricObservation, strict: bool = True) -> tuple:
     return base + (m.period_type,) if strict else base
 
 
-def same_value(pred_raw: str, gt_raw: str) -> bool:
-    p, g = parse_value(pred_raw), parse_value(gt_raw)
-    if g.value is None:
+def _valor_comparable(dato: str | MetricObservation) -> tuple[Decimal | None, str | None, int]:
+    if isinstance(dato, MetricObservation):
+        decimales = max(0, -dato.value.as_tuple().exponent) if dato.value is not None else 0
+        return dato.value, parse_value(dato.value_raw).qualifier, decimales
+    lectura = parse_value(dato)
+    return lectura.value, lectura.qualifier, decimals_of(dato)
+
+
+def same_value(pred_raw: str | MetricObservation, gt_raw: str | MetricObservation) -> bool:
+    """Compara números normalizados; los literales se auditan por separado."""
+    p, pq, _ = _valor_comparable(pred_raw)
+    g, gq, decimales = _valor_comparable(gt_raw)
+    if g is None or p is None:
         return False
-    if g.qualifier or p.qualifier:
-        return p.qualifier == g.qualifier and p.value == g.value
-    if p.value is None:
-        return False
-    tol = Decimal(5) * Decimal(10) ** (-(decimals_of(gt_raw) + 1))
-    return abs(p.value - g.value) <= tol
+    if gq or pq:
+        return pq == gq and p == g
+    tol = Decimal(5) * Decimal(10) ** (-(decimales + 1))
+    return abs(p - g) <= tol
 
 
 def match_metrics(pred: list[MetricObservation], gt: list[MetricObservation],
@@ -97,9 +105,10 @@ def match_metrics(pred: list[MetricObservation], gt: list[MetricObservation],
             c.add_error("duplicado")
             continue
         used.add(k)
-        ok_value = same_value(p.value_raw, g.value_raw)
+        ok_value = same_value(p, g)
         ok_scale = p.kind != "currency" or p.scale == g.scale
         c.add_field("value", ok_value)
+        c.add_field("value_raw", p.value_raw == g.value_raw)
         c.add_field("scale", ok_scale)
         c.add_field("currency_basis_date", _basis_ok(p.currency_basis, g.currency_basis))
         if ok_value and ok_scale:
@@ -153,6 +162,7 @@ def match_ratings(pred: list[RatingObservation], gt: list[RatingObservation]) ->
             c.fp += 1
             c.add_error("nota_incorrecta")
         c.add_field("outlook", p.outlook == g.outlook)
+        c.add_field("rating_watch", p.rating_watch == g.rating_watch)
         c.add_field("action", p.action == g.action)
         c.add_field("previous_rating",
                     (p.previous_rating and normalize_rating(p.previous_rating))

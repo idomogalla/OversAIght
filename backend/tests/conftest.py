@@ -11,7 +11,7 @@ from oversaight_agent.schema import ReportExtraction
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "data/corpus/pdf"
-GT_DIR = ROOT / "data/ground_truth/reports"
+GT_DIR = ROOT / "data/ground_truth"
 MANIFEST = ROOT / "data/corpus/manifest.csv"
 pytest_plugins = ["pytester"]
 
@@ -31,8 +31,8 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(scope="session")
 def gt():
-    if not GT_DIR.is_dir() or not any(GT_DIR.glob("*.json")):
-        pytest.skip("Ground truth local no disponible en data/ground_truth/reports")
+    if not GT_DIR.is_dir() or not any(GT_DIR.glob("gt_*.csv")):
+        pytest.skip("Ground truth local no disponible en data/ground_truth")
     return load_ground_truth(GT_DIR)
 
 

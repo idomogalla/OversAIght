@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from oversaight_agent.catalog import catalog_for_prompt, factor_categories_for_prompt
 
-AGENT_PROMPT_VERSION = "agent-0.2.0"
-ZERO_SHOT_PROMPT_VERSION = "zeroshot-0.2.0"
-ZERO_SHOT_PDF_PROMPT_VERSION = "zeroshot-pdf-0.1.0"
+AGENT_PROMPT_VERSION = "agent-0.2.1"
+ZERO_SHOT_PROMPT_VERSION = "zeroshot-0.2.1"
+ZERO_SHOT_PDF_PROMPT_VERSION = "zeroshot-pdf-0.1.1"
 NARRATIVE_PROMPT_VERSION = "narrative-0.2.0"
 
 EXTRACTION_RULES = """\
@@ -24,6 +24,8 @@ QUÉ EXTRAER
    withdrawn / not_stated) y, SOLO si este mismo informe la menciona, la calificación y perspectiva anteriores.
    «confirmó» = affirmed; «asignó» = assigned; «subió» = upgraded; «bajó» = downgraded.
    Si una tabla trae columnas «Calificación anterior / Perspectiva anterior», usalas.
+   Rating Watch es una revisión especial: registralo en rating_watch (positiva / negativa / en_desarrollo).
+   No lo conviertas en perspectiva: outlook queda null si el informe no declara una perspectiva por separado.
 3. Métricas financieras del catálogo cerrado (abajo), tomadas de la TABLA RESUMEN FINANCIERO PRINCIPAL del anexo
    (la que está en pesos, ARS), TODAS sus columnas de período. No extraigas tablas duplicadas en USD, ni cifras
    sueltas del texto, ni proyecciones de la agencia.
@@ -39,6 +41,7 @@ QUÉ EXTRAER
 CÓMO REGISTRAR
 - El LLM transcribe; el sistema calcula. Copiá value_raw EXACTAMENTE como figura («(5.904)», «11,06», «-1,7x»,
   «>1000x», «NA»). No conviertas, no redondees, no calcules ratios.
+  value es el número normalizado que calcula Python o confirma la revisión; no lo completes.
 - kind según el catálogo. currency = moneda de la tabla de origen (también para %/x de esa tabla).
   scale: «$ millones»/«Millones de ARS»/«En millones de ARS» = millones; «miles de ARS» = miles. Para % y x, scale = null.
 - currency_basis: la base monetaria declarada en la tabla, p. ej. «moneda constante sep-2024» o

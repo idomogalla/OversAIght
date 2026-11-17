@@ -130,12 +130,15 @@ def test_cfo_deuda_en_contrato_y_prompt():
 
 
 @pytest.mark.corpus
-def test_b2_conserva_salida_anterior_salvo_nueva_metrica(gt, monkeypatch):
+def test_b2_conserva_salida_anterior_salvo_nueva_metrica(gt, manifest, monkeypatch):
     anteriores = tuple(
         replace(BY_ID[metrica], aliases={FIX: (fix,), MOODYS: (moodys,)})
         for metrica, fix, moodys in ALIAS_ANTERIORES
     )
-    for rec in gt.values():
+    # La regresión anterior a B06 corresponde a EXP-001 (lote grupo).
+    # Los rótulos nuevos de Local son justamente una ampliación del catálogo.
+    for fila in (f for f in manifest if f.lote == "grupo"):
+        rec = gt[fila.doc_id]
         doc = parse_pdf(CORPUS / rec.file_name)
         actual = deterministic.extract_deterministic(doc)
         with monkeypatch.context() as contexto:

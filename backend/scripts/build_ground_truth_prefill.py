@@ -11,11 +11,11 @@ catálogo, verificando que la fila tenga tantas celdas como columnas
 declaradas, (b) ubica la página de cada cita y (c) recorta el párrafo de
 cada factor (`factor_regions`) para el matching de la evaluación.
 
-Salida: data/ground_truth/reports/<doc_id>.json con estado
-«prefilled_needs_review». Cada archivo debe revisarlo una persona contra
+Salida: tablas CSV en data/ground_truth/ con estado
+«prefilled_needs_review». Cada anotación debe revisarla una persona contra
 el PDF (ver GUIA_ETIQUETADO.md) y pasar a «reviewed».
 
-Uso: uv run --project backend python backend/scripts/build_ground_truth_prefill.py [--corpus data/corpus/pdf] [--out data/ground_truth/reports]
+Uso: uv run --project backend python backend/scripts/build_ground_truth_prefill.py [--check]
 Requiere pdftotext (poppler-utils).
 """
 
@@ -28,6 +28,7 @@ import subprocess
 from pathlib import Path
 
 from oversaight_agent.catalog import BY_ID, FIX, MOODYS
+from oversaight_agent.evaluation.dataset import escribir_documentos
 from oversaight_agent.numbers import fold
 from oversaight_agent.parsing import parse_pdf
 from oversaight_agent.schema import ReportExtraction
@@ -435,16 +436,17 @@ def build(doc_id: str, spec: dict, corpus: Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--corpus", type=Path, default=ROOT / "data/corpus/pdf")
-    ap.add_argument("--out", type=Path, default=ROOT / "data/ground_truth/reports")
+    ap.add_argument("--out", type=Path, default=ROOT / "data/ground_truth")
+    ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+    documentos = {}
     for doc_id, spec in DOCS.items():
         record = build(doc_id, spec, args.corpus)
-        path = args.out / f"{doc_id}.json"
-        path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        documentos[doc_id] = record
         ex = record["extraction"]
         print(f"{doc_id}: {len(ex['metrics'])} métricas, {len(ex['ratings'])} ratings, "
               f"{len(ex['factors'])} factores, {len(record['key_events'])} eventos clave")
+    escribir_documentos(documentos, args.out, check=args.check)
 
 
 if __name__ == "__main__":

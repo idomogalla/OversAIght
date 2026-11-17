@@ -1,4 +1,4 @@
-"""Contrato de extracción v0.2 (Pydantic).
+"""Contrato de extracción v0.3 (Pydantic), compatible con entradas v0.2.
 
 Es la ficha que producen el agente, B1, B1.5 y B2, y la que se anota en el
 ground truth, para que la evaluación compare lo mismo:
@@ -17,15 +17,18 @@ El LLM no hace aritmética.
 from __future__ import annotations
 
 import re
+from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from oversaight_agent.catalog import FACTOR_CATEGORIES, METRIC_IDS
+from oversaight_agent.numbers import parse_value
 
-SCHEMA_VERSION = "0.2"
+SCHEMA_VERSION = "0.3"
 
-Agency = Literal["FIX SCR", "Moody's Local AR", "Otra"]
+Agency = Literal["FIX SCR", "Moody's Local AR", "UNTREF ACR UP", "Otra"]
 Origin = Literal["extracted", "derived", "inferred"]
 InstrumentType = Literal[
     "issuer_long_term", "issuer_short_term", "debt_instrument", "equity", "other"
@@ -64,6 +67,21 @@ class Evidence(_Strict):
     table: str | None = Field(default=None, description="Título de la tabla, si aplica.")
     row: str | None = Field(default=None, description="Rótulo de fila, si aplica.")
     column: str | None = Field(default=None, description="Encabezado de columna, si aplica.")
+    bloque_ref: str | None = Field(
+        default=None, pattern=r"^#/", description="self_ref original de Docling; nunca inventado."
+    )
+    bbox: tuple[float, float, float, float] | None = Field(
+        default=None, description="Cuatro coordenadas del bloque en el documento de origen."
+    )
+
+
+class Revision(_Strict):
+    """Estado de revisión de un dato, sin imponer transiciones entre estados."""
+
+    estado: Literal["automatico", "pendiente", "corregido", "confirmado"] = "automatico"
+    senales: list[str] = Field(default_factory=list)
+    revisor: str | None = None
+    revisado_en: datetime | None = None
 
 
 class ReportInfo(_Strict):
@@ -99,11 +117,18 @@ class RatingObservation(_Strict):
     outlook: Outlook | None = Field(
         default=None, description="Perspectiva vigente; null si no aplica (corto plazo)."
     )
+    rating_watch: Literal["positiva", "negativa", "en_desarrollo"] | None = Field(
+        default=None, description="Revisión especial de la nota, distinta de la perspectiva."
+    )
     action: RatingAction = "not_stated"
     previous_rating: str | None = Field(
         default=None, description="Solo si ESTE informe la menciona explícitamente."
     )
     previous_outlook: Outlook | None = None
+    revision: Revision | None = None
+    metodo_extraccion: Literal["regla", "llm", "humano"] | None = Field(
+        default=None, description="Método de obtención del dato; null si se desconoce."
+    )
     evidence: list[Evidence] = Field(min_length=1)
 
 
@@ -111,6 +136,10 @@ class MetricObservation(_Strict):
     metric: MetricId
     label_original: str = Field(min_length=1, description="Rótulo de fila tal como figura.")
     value_raw: str = Field(min_length=1, description="Valor literal: «(5.904)», «11,06», «-1,7x».")
+    value: Decimal | None = Field(
+        default=None, allow_inf_nan=False,
+        description="Número normalizado por Python o confirmado en revisión; null si no se resuelve.",
+    )
     kind: ValueKind
     currency: Currency | None = Field(
         default=None,
@@ -127,7 +156,12 @@ class MetricObservation(_Strict):
     period_end: str = Field(description="Mes de cierre del período, YYYY-MM.")
     period_months: int = Field(ge=1, le=12)
     period_type: PeriodType
+    anualizado: bool | None = None
     origin: Origin = "extracted"
+    revision: Revision | None = None
+    metodo_extraccion: Literal["regla", "llm", "humano"] | None = Field(
+        default=None, description="Método de obtención del dato; null si se desconoce."
+    )
     evidence: list[Evidence] = Field(min_length=1)
 
     @field_validator("period_end")
@@ -145,6 +179,15 @@ class MetricObservation(_Strict):
             raise ValueError("scale solo aplica a montos (kind=currency)")
         if self.period_type == "ltm" and self.period_months != 12:
             raise ValueError("un período ltm (año móvil) dura 12 meses")
+        calculado = parse_value(self.value_raw)
+        revisado = self.revision is not None and self.revision.estado in {"confirmado", "corregido"}
+        if self.value is None:
+            self.value = calculado.value
+        elif calculado.missing:
+            raise ValueError("un dato ausente no puede tener value normalizado")
+        elif self.value != calculado.value and not revisado:
+            raise ValueError("value distinto de la lectura automática requiere revisión "
+                             "confirmada o corregida")
         return self
 
 
@@ -156,6 +199,10 @@ class QualitativeFactor(_Strict):
         min_length=5, max_length=300, description="Síntesis breve y fiel del factor."
     )
     origin: Origin = "inferred"
+    revision: Revision | None = None
+    metodo_extraccion: Literal["regla", "llm", "humano"] | None = Field(
+        default=None, description="Método de obtención del dato; null si se desconoce."
+    )
     evidence: list[Evidence] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -170,7 +217,7 @@ class QualitativeFactor(_Strict):
 class ReportExtraction(_Strict):
     """Ficha estructurada de un informe de calificación."""
 
-    schema_version: Literal["0.2"] = SCHEMA_VERSION
+    schema_version: Literal["0.3"] = SCHEMA_VERSION
     report: ReportInfo
     ratings: list[RatingObservation] = Field(default_factory=list)
     metrics: list[MetricObservation] = Field(default_factory=list)
@@ -181,8 +228,17 @@ class ReportExtraction(_Strict):
         "(reexpresión, moneda constante, cambio de cierre, ajustes de la agencia).",
     )
 
+    @field_validator("schema_version", mode="before")
+    @classmethod
+    def _actualizar_version(cls, version: object) -> object:
+        """Normaliza la versión anterior sin modificar la entrada recibida."""
+        return SCHEMA_VERSION if version == "0.2" else version
+
 
 def llm_json_schema() -> dict:
     """JSON Schema of the full contract (used by baseline B1)."""
 
-    return ReportExtraction.model_json_schema()
+    esquema = ReportExtraction.model_json_schema()
+    # El LLM transcribe; el número lo calcula Python o lo resuelve la revisión.
+    esquema["$defs"]["MetricObservation"]["properties"].pop("value")
+    return esquema

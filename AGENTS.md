@@ -5,7 +5,7 @@ cita de cada dato, y emite alertas cuando algo cambia entre dos informes del mis
 Este archivo es un mapa: el detalle está en los archivos que enlaza.
 
 ## Estado
-- Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.2. Qué hace hoy: [`SPECS.md`](SPECS.md).
+- Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.3. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
 - En curso: la ingesta con Docling. Hasta que entre, todavía **no existen** `frontend/` ni el extra `cuda`.
   Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
@@ -69,7 +69,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 ## Dónde está cada cosa
 | Ruta                            | Qué es                                                                                         |
 |---------------------------------|------------------------------------------------------------------------------------------------|
-| [`SPECS.md`](SPECS.md)          | Contrato v0.2 y recorrido que el programa implementa hoy                                       |
+| [`SPECS.md`](SPECS.md)          | Contrato v0.3 y recorrido que el programa implementa hoy                                       |
 | `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
 | `specs/`                        | Solo las specs pendientes; cada una se borra al cerrarla                                       |
 | `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |

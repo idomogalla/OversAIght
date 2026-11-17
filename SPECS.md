@@ -13,19 +13,40 @@ Reingestar el mismo PDF, mismo hash, no lo reprocesa salvo `force`. La autonomí
 
 El comando es `oversaight` (`make ingest`, `make agent`, `make b1`, `make b15`, `make b2`, `make eval`).
 
-## Contrato v0.2
+## Contrato v0.3
 
-`ReportExtraction` en `backend/src/oversaight_agent/schema.py`. `schema_version` es `"0.2"`. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
+`ReportExtraction` en `backend/src/oversaight_agent/schema.py`. `schema_version` es `"0.3"`; las entradas v0.2 se cargan sin cambios en los archivos y se normalizan a v0.3 al cargar y serializar. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
 
 | Parte | Qué guarda |
 |---|---|
-| `report` | Razón social, agencia (`FIX SCR`, `Moody's Local AR`, `Otra`), fecha `YYYY-MM-DD`, tipo de informe |
+| `report` | Razón social, agencia (`FIX SCR`, `Moody's Local AR`, `UNTREF ACR UP`, `Otra`), fecha `YYYY-MM-DD`, tipo de informe |
 | `ratings` | Instrumento, tipo, nota literal, perspectiva, acción, nota anterior si este informe la dice |
+| `ratings[].rating_watch` | Revisión especial, distinta de `outlook`: `positiva`, `negativa`, `en_desarrollo` o `null` (predeterminado). Compatible con entradas sin el campo |
 | `metrics` | Un id del catálogo, el rótulo original, el valor literal, período `YYYY-MM`, duración y tipo (`fiscal_year`, `interim`, `ltm`) |
 | `factors` | Driver o disparador de suba o de baja, categoría, polaridad y una síntesis |
 | evidencia | En cada uno: página y cita literal de esa página |
+| `evidence[].bloque_ref` | `self_ref` original de Docling, con prefijo `#/`; nunca inventado. Predeterminado: `null` |
+| `evidence[].bbox` | Cuatro coordenadas del bloque en el documento de origen. Predeterminado: `null` |
+| `metrics[].anualizado` | Si el valor está anualizado (`true`/`false`); `null` si no se conoce, también por defecto |
+| `metrics[].value` | Decimal normalizado (serializado como texto), calculado por Python. Un valor distinto de la lectura automática exige revisión `confirmado` o `corregido`; `null` si sigue sin resolver. `value_raw` conserva el literal |
+| `revision` | Opcional en ratings, métricas y factores; predeterminado `null`. No impone transiciones ni calcula señales |
+| `revision.estado` | `automatico` (predeterminado), `pendiente`, `corregido` o `confirmado` |
+| `revision.senales` | Lista de señales; predeterminado: lista vacía independiente |
+| `revision.revisor` | Identificación del revisor; predeterminado: `null` |
+| `revision.revisado_en` | Fecha y hora validadas, serializadas en ISO 8601; predeterminado: `null` |
+| `metodo_extraccion` | En ratings, métricas y factores: `regla`, `llm` o `humano`; predeterminado `null` si se desconoce, incluidos los datos antiguos |
 
 El modelo transcribe `value_raw`. Python calcula el número. Un monto exige escala (`miles`, `millones`, …). Un porcentaje o un múltiplo no lleva escala. Un año móvil dura 12 meses.
+
+Todas las extracciones y anotaciones comparten `value_raw` y `value`: el primero permite auditar la
+transcripción y el segundo se persiste y se usa en evaluación numérica, historial y alertas. El esquema
+para el LLM omite `value`; no se le pide normalizar. Los JSON anteriores calculan el campo al cargar.
+La revisión puede resolver errores tipográficos del literal sin modificarlo. B09 sigue marcando como
+ambiguos los formatos no seguros; sin revisión, su `value` queda `null` y se deriva a revisión humana.
+La evaluación mide por separado exactitud literal (`value_raw`) y numérica (`value`).
+
+Una página sin texto verificable produce `evidence_unverifiable`: requiere OCR o revisión visual y
+no se aprueba automáticamente. Una cita ausente en una página con texto sigue siendo un error.
 
 El catálogo tiene 13 métricas en `catalog.py`, con alias distintos para FIX y para Moody's. El modelo elige un id o no reporta la fila. No inventa conceptos. Dos agencias pueden usar el mismo id con definiciones que no se comparan entre sí (`agency_specific`).
 
@@ -58,7 +79,11 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 `data/corpus/manifest.csv` fija los informes y la partición. `dev` es el primer informe de cada emisor. `test` es el resto. Todos se procesan en orden cronológico. Se puntúa la partición elegida.
 
-El ground truth está en `data/ground_truth/`. El estado de partida es `prefilled_needs_review`. La guía es `GUIA_ETIQUETADO.md`.
+El ground truth está en las siete tablas CSV de `data/ground_truth/`, con columnas en español,
+identificadores estables y evidencias relacionadas. Es la única fuente activa del evaluador, que
+reconstruye `ReportExtraction` en memoria; no se generan ni leen JSON por documento.
+El estado de partida es `prefilled_needs_review` y las filas importadas verificadas conservan
+su revisión. La guía de formato es `backend/GUIA_GROUND_TRUTH.md`; la de anotación local es `GUIA_ETIQUETADO.md`.
 
 `evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas, calificaciones y factores, más alertas, tokens y latencia.
 

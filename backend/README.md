@@ -1,6 +1,6 @@
 # OversAIght — agente de extracción, alertas y evaluación (`oversaight-agent`)
 
-Paquete que implementa el pipeline del Proyecto IAA sobre el contrato de extracción **v0.2**:
+Paquete que implementa el pipeline del Proyecto IAA sobre el contrato de extracción **v0.3**:
 
 ```mermaid
 flowchart LR
@@ -21,11 +21,59 @@ flowchart LR
 
 Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 
+## Importar el ground truth de Local
+
+Desde la raíz del repositorio:
+
+```powershell
+uv run --project backend python backend/scripts/convertir_gt_local.py --source ../OversAIght-Local/ground_truth --check
+uv run --project backend python backend/scripts/convertir_gt_local.py --source ../OversAIght-Local/ground_truth
+```
+
+`--check` valida en memoria sin escribir, incluidos conflictos con anotaciones existentes.
+Sin esa opción, genera las siete tablas CSV de `evaluation/dataset.py` en `data/ground_truth/` y las exclusiones en
+`data/ground_truth/filas_no_convertidas.csv`. `--manifest` y `--out` permiten cambiar las rutas.
+Solo importa filas `SI` o `CORREGIDO`, sin PDF, red ni LLM; los datos quedan fuera de git.
+Cada documento indica revisión importada, revisores y factores fuera de alcance. No completa
+duraciones, páginas ni ratings ausentes. Los ratings anteriores inferidos quedan en notas,
+sin presentarse como explícitos. Cada exclusión conserva la fila original y su motivo.
+
+Los CSV son la única fuente activa de evaluación: se editan directamente y no se regeneran
+desde Local después de corregirlos. Una importación idéntica no cambia los archivos; una diferente
+para un documento existente se detiene para proteger las correcciones. El formato y sus relaciones
+están en [la guía de CSV](GUIA_GROUND_TRUTH.md).
+
+Para migrar los antiguos JSON (se conservan como respaldo) y validar futuras ediciones:
+
+```powershell
+uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth --check
+uv run --project backend python backend/scripts/migrar_gt_csv.py --local-source ../OversAIght-Local/ground_truth
+uv run --project backend python backend/scripts/validar_gt_csv.py
+```
+
+`--local-source` comprueba que Local coincide con el respaldo y conserva sus `obs_id`, fechas y
+períodos originales. Sin esa opción se migra exclusivamente lo conservado en los JSON.
+El evaluador nunca consulta el respaldo; `--gt` señala la carpeta de las tablas CSV.
+
+El contrato v0.3 agrega `rating_watch` opcional (`positiva`, `negativa`, `en_desarrollo`),
+independiente de `outlook` (perspectiva). Un Watch Negativo sin perspectiva declarada usa
+`rating_watch="negativa"` y `outlook=null`. SQLite migra la columna al abrir una base anterior;
+la evaluación compara ambos campos por separado. No se agregan alertas de Watch.
+
+Las métricas conservan `value_raw` para auditar la transcripción y `value` (Decimal serializado como
+texto) como número común para persistencia, evaluación y alertas. Python calcula los formatos seguros;
+los ambiguos quedan en `null` hasta revisión. El conversor importa `valor` del CSV verificado con su
+estado y revisor, sin corregir silenciosamente el literal. El LLM solo transcribe `value_raw`.
+
+La auditoría de las fuentes quedó en `data/ground_truth/auditoria_fuentes_b07.json` (local).
+Las páginas sin texto verificable requieren OCR o revisión visual: producen una advertencia y el
+router las deriva a revisión, incluso en modo autónomo. No se incorporó un motor OCR en B07.
+
 ## Qué hay
 
 | Módulo | Rol |
 |---|---|
-| `schema.py` | Contrato v0.2 (Pydantic): calificaciones con perspectiva/acción/nota anterior, 13 métricas de catálogo con período, escala y base monetaria, factores cualitativos, evidencia obligatoria (página + cita literal), origen `extracted`/`derived`/`inferred`. |
+| `schema.py` | Contrato v0.3 (Pydantic): calificaciones con perspectiva y Watch separados, métricas con literal y valor normalizado, factores cualitativos, evidencia obligatoria y estado de revisión. |
 | `catalog.py` | Catálogo cerrado de métricas y alias por agencia; categorías de factores. El LLM no crea conceptos. |
 | `parsing.py` | PDF → texto por página con layout (pdftotext → pdfplumber → pypdf). Docling se enchufa como otro backend. |
 | `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa (`pricing.json`). |

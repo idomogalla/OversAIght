@@ -15,13 +15,14 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | Capa | Módulo                    | Responsabilidad                                                                     |
 |------|---------------------------|-------------------------------------------------------------------------------------|
 | 0    | `__init__`                | Exporta la versión del contrato y el modelo de extracción.                          |
-| 0    | `schema`                  | Define el contrato v0.2, sus restricciones y el esquema JSON.                       |
+| 0    | `schema`                  | Contrato v0.3: literal y valor normalizado, revisión y Watch; esquema para el LLM sin el valor calculado. |
 | 0    | `catalog`                 | Define indicadores, alias por agencia y categorías de factores.                     |
 | 0    | `numbers`                 | Normaliza texto, números, escalas y períodos.                                       |
 | 0    | `rutas`                   | Ubica la raíz del repo, la configuración, los PDF, las corridas y los artefactos.    |
 | 1    | `ratings`                 | Interpreta escalas de calificación y calcula cambios de nota.                       |
 | 1    | `perfiles`                | Carga perfiles, detecta calificadoras y consulta escalas por objeto.                |
 | 1    | `prompts`                 | Define pedidos y versiones de extracción y narrativa.                               |
+| 1    | `runlog`                  | Agrega registros de corridas y captura logs de texto por etapa.                     |
 | 2    | `parsing`                 | Calcula hashes y extrae texto por página conservando tablas.                        |
 | 3    | `baselines.__init__`      | Delimita el subpaquete de sistemas de comparación.                                  |
 | 3    | `baselines.deterministic` | Extrae datos mediante reglas sin LLM (B2).                                          |
@@ -35,7 +36,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 5    | `narrative`               | Justifica alertas con plantillas o redacción LLM sujeta a grounding.                |
 | 5    | `pipeline`                | Orquesta ingesta, control, persistencia, alertas y escritura de resultados.         |
 | 6    | `evaluation.__init__`     | Delimita el subpaquete de evaluación.                                               |
-| 6    | `evaluation.dataset`      | Carga manifiesto, ground truth y rutas de evaluación; selecciona la partición.      |
+| 6    | `evaluation.dataset`      | Lee, valida y escribe el ground truth CSV; carga manifiesto, rutas y partición.      |
 | 6    | `evaluation.matching`     | Empareja predicciones con anotaciones y calcula conteos de aciertos.                |
 | 6    | `evaluation.run`          | Ejecuta sistemas sobre el corpus y registra predicciones y uso.                     |
 | 6    | `evaluation.score`        | Puntúa corridas, agrega métricas y genera reportes comparativos.                    |

@@ -7,10 +7,11 @@ import pytest
 
 def _preparar(pytester, monkeypatch):
     monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
     fuente = Path(__file__).with_name("conftest.py").read_text(encoding="utf-8")
     pytester.makeconftest(fuente + '\nROOT = Path(__file__).parent\n'
                          'CORPUS = ROOT / "data/corpus/pdf"\n'
-                         'GT_DIR = ROOT / "data/ground_truth/reports"\n'
+                         'GT_DIR = ROOT / "data/ground_truth"\n'
                          'MANIFEST = ROOT / "data/corpus/manifest.csv"\n')
     pytester.makeini('[pytest]\nmarkers = corpus: requiere PDF\n')
 
@@ -43,7 +44,7 @@ def test_sin_datos_solo_saltean_dependientes(pytester, monkeypatch):
     resultado = pytester.runpytest_subprocess("-q", "-rs")
     resultado.assert_outcomes(passed=1, skipped=3)
     resultado.stdout.fnmatch_lines([
-        "*data/ground_truth/reports*", "*data/corpus/manifest.csv*", "*data/corpus/pdf*",
+        "*data/ground_truth*", "*data/corpus/manifest.csv*", "*data/corpus/pdf*",
     ])
 
 
@@ -51,8 +52,8 @@ def test_sin_datos_solo_saltean_dependientes(pytester, monkeypatch):
 def test_datos_presentes_malformados_fallan(pytester, monkeypatch, recurso):
     _preparar(pytester, monkeypatch)
     if recurso == "gt":
-        archivo = pytester.path / "data/ground_truth/reports/incorrecto.json"
-        contenido = "{"
+        archivo = pytester.path / "data/ground_truth/gt_informes.csv"
+        contenido = "columna_incorrecta\nvalor\n"
     else:
         archivo = pytester.path / "data/corpus/manifest.csv"
         contenido = "columna_incorrecta\nvalor\n"

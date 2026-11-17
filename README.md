@@ -2,7 +2,7 @@
 
 Un informe de calificación crediticia entra como PDF y sale como una ficha estructurada, con alertas trazables. Trabajo final de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (FCEN, UBA). Grupo 4.
 
-Hay un solo pipeline, en `backend/`. El contrato es el v0.2 (`SPECS.md`).
+Hay un solo pipeline, en `backend/`. El contrato es el v0.3 (`SPECS.md`).
 
 | Carpeta                 | Contenido                                                                                     |
 |-------------------------|-----------------------------------------------------------------------------------------------|
@@ -34,7 +34,8 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 ## Datos y parser
 
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/corpus/pdf/`, catálogo con hashes
-y particiones en `data/corpus/manifest.csv`, y referencia en `data/ground_truth/` (informes en `reports/`).
+y particiones en `data/corpus/manifest.csv`, y referencia en los CSV de `data/ground_truth/`.
+El formato editable está en [la guía de ground truth](backend/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 

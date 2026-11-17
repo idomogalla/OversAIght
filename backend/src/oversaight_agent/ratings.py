@@ -14,6 +14,7 @@ from pathlib import Path
 import yaml
 
 from oversaight_agent import rutas
+from oversaight_agent.numbers import normalize_text
 
 SIMBOLO_FUERA_DE_ESCALA = "SIMBOLO_FUERA_DE_ESCALA"
 ESCALA_NO_CONFIGURADA = "ESCALA_NO_CONFIGURADA"
@@ -26,6 +27,8 @@ _ESCALAS = {
     "fix_st": "FIX_SCR_CP",
     "moodys_lt": "MOODYS_LOCAL_AR",
     "moodys_st": "MOODYS_LOCAL_AR_CP",
+    "untref_bs": "UNTREF_ACR_UP_BS",
+    "untref_bv": "UNTREF_ACR_UP_BV",
 }
 
 
@@ -38,6 +41,15 @@ def load_escalas(path: Path | str | None = None) -> dict:
 def normalizar_simbolo(simbolo: str) -> str:
     """Tolera espacios y mayúsculas como el intérprete original."""
     return re.sub(r"\s+", "", simbolo).upper()
+
+
+def simbolo_en_texto(simbolo: str, texto: str) -> bool:
+    """Reconoce un símbolo completo aunque el PDF separe sus caracteres."""
+    cuerpo = r"\s*".join(re.escape(c) for c in normalizar_simbolo(simbolo))
+    if not cuerpo:
+        return False
+    return bool(re.search(rf"(?<![A-Z0-9+\-]){cuerpo}(?![A-Z0-9+\-])",
+                          normalize_text(texto), flags=re.IGNORECASE))
 
 
 def _como_fecha(fecha: date | str) -> date:
@@ -125,19 +137,20 @@ def parse_rating(text: str) -> ParsedRating | None:
     m = re.fullmatch(r"(?:CATEGOR[IÍ]A)?([1-4])", compact)
     if m:
         return ParsedRating("equity", m.group(1), None)
-    escala = _escala_crediticia(text)
-    if escala is None:
-        return None
     escalas = load_escalas()
-    # FIX comparte B/C/D entre plazos: se conserva la prioridad de largo plazo.
-    candidatas = (escala, "fix_st") if escala == "fix_lt" else (escala,)
-    for clave in candidatas:
-        nombre = _ESCALAS[clave]
-        if any(_indice_en(text, v) is not None for v in escalas.get(nombre, {}).get("versiones", [])):
-            cat = compact.removesuffix("(ARG)") if clave.startswith("fix") else compact.removesuffix(".AR")
+    # Una sola fuente de pertenencia para todas las familias: el orden del YAML.
+    # Los nombres cortos conservan la interfaz histórica del paquete.
+    nombres = {nombre: clave for clave, nombre in _ESCALAS.items()}
+    for nombre, configuracion in escalas.items():
+        if any(_indice_en(text, v) is not None for v in configuracion.get("versiones", [])):
+            clave = nombres.get(nombre, nombre)
+            sufijo = normalizar_simbolo(configuracion.get("sufijo", ""))
+            cat = compact.removesuffix(sufijo) if sufijo else compact
             if clave == "moodys_st":
                 cat = "ML " + cat[2:]
-            return ParsedRating(clave, cat, indice(text, nombre, date.today(), escalas))
+            es_crediticia = clave in {"fix_lt", "fix_st", "moodys_lt", "moodys_st"}
+            idx = indice(text, nombre, date.today(), escalas) if es_crediticia else None
+            return ParsedRating(clave, cat, idx)
     return None
 
 

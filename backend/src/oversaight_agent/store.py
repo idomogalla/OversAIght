@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS rating_obs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id INTEGER REFERENCES extraction_run(id), report_id TEXT, issuer_key TEXT,
     agency TEXT, report_date TEXT, instrument TEXT, instrument_type TEXT, currency_scope TEXT,
-    rating TEXT, outlook TEXT, action TEXT, previous_rating TEXT, previous_outlook TEXT,
+    rating TEXT, outlook TEXT, rating_watch TEXT, action TEXT, previous_rating TEXT, previous_outlook TEXT,
     evidence TEXT, status TEXT, issues TEXT
 );
 CREATE TABLE IF NOT EXISTS metric_obs (
@@ -107,6 +107,10 @@ class Store:
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA_SQL)
+        columnas = {fila["name"] for fila in self.conn.execute("PRAGMA table_info(rating_obs)")}
+        if "rating_watch" not in columnas:
+            self.conn.execute("ALTER TABLE rating_obs ADD COLUMN rating_watch TEXT")
+            self.conn.commit()
 
     # ------------------------------------------------------------------ writes
 
@@ -161,18 +165,18 @@ class Store:
         for i, r in enumerate(extraction.ratings):
             self.conn.execute(
                 """INSERT INTO rating_obs (run_id, report_id, issuer_key, agency, report_date,
-                     instrument, instrument_type, currency_scope, rating, outlook, action,
+                     instrument, instrument_type, currency_scope, rating, outlook, rating_watch, action,
                      previous_rating, previous_outlook, evidence, status, issues)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (*common, r.instrument, r.instrument_type, r.currency_scope, r.rating,
-                 r.outlook, r.action, r.previous_rating, r.previous_outlook, ev(r.evidence),
+                 r.outlook, r.rating_watch, r.action, r.previous_rating, r.previous_outlook, ev(r.evidence),
                  statuses["ratings"][i], json.dumps(issues_by_item["ratings"][i], ensure_ascii=False)),
             )
         for i, m in enumerate(extraction.metrics):
             pv = parse_value(m.value_raw)
             units = (
-                str(pv.value * SCALE_MULTIPLIER[m.scale])
-                if pv.value is not None and m.scale else (str(pv.value) if pv.value is not None else None)
+                str(m.value * SCALE_MULTIPLIER[m.scale])
+                if m.value is not None and m.scale else (str(m.value) if m.value is not None else None)
             )
             self.conn.execute(
                 """INSERT INTO metric_obs (run_id, report_id, issuer_key, agency, report_date,
@@ -181,7 +185,7 @@ class Store:
                      evidence, status, issues)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (*common, m.metric, m.label_original, m.value_raw,
-                 str(pv.value) if pv.value is not None else None, pv.qualifier, m.kind,
+                 str(m.value) if m.value is not None else None, pv.qualifier, m.kind,
                  m.currency, m.scale, units, m.currency_basis, m.period_end, m.period_months,
                  m.period_type, m.origin, ev(m.evidence), statuses["metrics"][i],
                  json.dumps(issues_by_item["metrics"][i], ensure_ascii=False)),
@@ -273,7 +277,7 @@ class Store:
                 "agency": rep.agency,
                 "ratings": [
                     {k: r[k] for k in ("instrument", "instrument_type", "currency_scope",
-                                       "rating", "outlook", "status")}
+                                       "rating", "outlook", "rating_watch", "status")}
                     for r in self.ratings(rep.id)
                 ],
                 "metric_columns": sorted({
