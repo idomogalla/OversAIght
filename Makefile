@@ -1,9 +1,9 @@
-# OversAIght — pipeline agéntico y evaluación (paquete agent/).
+# OversAIght — pipeline agéntico y evaluación (paquete en backend/).
 # Variables: PROVIDER=openai|openrouter|gemini|ollama  MODEL=<id>  SPLIT=dev|test|all
 PROVIDER ?= openai
 MODEL    ?=
 SPLIT    ?= test
-RUN      := uv run --package oversaight-agent oversaight
+RUN      := uv run --project backend oversaight
 LLM      := --provider $(PROVIDER) $(if $(MODEL),--model $(MODEL),)
 MODEL_TAG = $(if $(MODEL),$(subst /,-,$(MODEL)),default)
 # RUNS_DIR: dónde se guardan las corridas (por defecto OVERSAIGHT_RUNS_DIR o runs/).
@@ -17,7 +17,7 @@ RESUME_FLAG = $(if $(RESUME),--resume,)
 .PHONY: help setup test gt-prefill b2 b1 b15 agent eval all ingest clean-runs
 
 help:
-	@echo "make setup        instala el workspace (uv sync)"
+	@echo "make setup        instala el entorno (uv sync --project backend)"
 	@echo "make test         tests sin llamadas pagas"
 	@echo "make gt-prefill   regenera la pre-anotación del ground truth (pisa los JSON)"
 	@echo "make b2           baseline determinístico (sin LLM)"
@@ -29,13 +29,13 @@ help:
 	@echo "make ingest PDFS='data/corpus/pdf/*.pdf'   pipeline completo con historial y alertas"
 
 setup:
-	uv sync
+	uv sync --project backend
 
 test:
-	cd agent && uv run pytest -q
+	uv run --directory backend pytest -q
 
 gt-prefill:
-	cd agent && uv run python scripts/build_ground_truth_prefill.py
+	uv run --project backend python backend/scripts/build_ground_truth_prefill.py
 
 b2:
 	$(RUN) predict --system deterministic --split $(SPLIT) --run-name deterministic

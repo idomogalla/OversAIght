@@ -15,7 +15,7 @@ Salida: data/ground_truth/reports/<doc_id>.json con estado
 «prefilled_needs_review». Cada archivo debe revisarlo una persona contra
 el PDF (ver GUIA_ETIQUETADO.md) y pasar a «reviewed».
 
-Uso: python scripts/build_ground_truth_prefill.py [--corpus ../data/corpus/pdf] [--out ../data/ground_truth/reports]
+Uso: uv run --project backend python backend/scripts/build_ground_truth_prefill.py [--corpus data/corpus/pdf] [--out data/ground_truth/reports]
 Requiere pdftotext (poppler-utils).
 """
 

@@ -15,7 +15,7 @@ El comando es `oversaight` (`make ingest`, `make agent`, `make b1`, `make b15`, 
 
 ## Contrato v0.2
 
-`ReportExtraction` en `agent/oversaight_agent/schema.py`. `schema_version` es `"0.2"`. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
+`ReportExtraction` en `backend/src/oversaight_agent/schema.py`. `schema_version` es `"0.2"`. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
 
 | Parte | Qué guarda |
 |---|---|

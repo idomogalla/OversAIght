@@ -14,7 +14,7 @@ re-etiquetan los informes afectados.
 - `../corpus/manifest.csv`: hash, emisor, agencia, fecha y **partición fija** (`dev` / `test`).
 
 Estado actual: los 9 archivos están en `prefilled_needs_review`. La pre-anotación la generó
-`agent/scripts/build_ground_truth_prefill.py`: la semántica de columnas, las calificaciones, los factores y los eventos clave
+`backend/scripts/build_ground_truth_prefill.py`: la semántica de columnas, las calificaciones, los factores y los eventos clave
 se escribieron a mano en ese script a partir de la lectura de los PDFs; el script solo copió los valores de las celdas.
 Se verificaron celda por celda contra la imagen del PDF dos tablas (Mercado Pago feb-26 y Camuzzi feb-25). **Falta la
 revisión humana de todo lo demás.**

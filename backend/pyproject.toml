@@ -1,0 +1,64 @@
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+# Único pyproject de Python del repo; vive en backend/. El paquete está en src/oversaight_agent/.
+[project]
+name = "oversaight-agent"
+version = "0.2.0"
+description = "Agente de extracción (tool calling + validación), historial, alertas y evaluación contra baselines para informes de calificación crediticia."
+authors = [
+    { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = ["pydantic>=2", "pypdf>=5", "openai>=1.40", "pdfplumber>=0.11"]
+
+[project.scripts]
+oversaight = "oversaight_agent.cli:main"
+
+[dependency-groups]
+dev = [
+    "openpyxl>=3.1",
+    "pytest>=8",
+    "ruff>=0.17.5",
+]
+
+[tool.uv.build-backend]
+module-name = "oversaight_agent"
+module-root = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "corpus: requiere los PDFs en data/corpus/pdf",
+    "slow: tests lentos (uv run --directory backend pytest -q -m slow)",
+]
+addopts = "-m 'not slow'"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+# Base de errores al sumar ruff (89): se anotan por archivo y regla para no reformatear código existente.
+# Al corregir un archivo, se borra su línea. No sumar entradas nuevas.
+[tool.ruff.lint.per-file-ignores]
+"src/oversaight_agent/agent.py" = ["UP035"]
+"src/oversaight_agent/baselines/deterministic.py" = ["E501"]
+"src/oversaight_agent/evaluation/matching.py" = ["UP037"]
+"src/oversaight_agent/evaluation/run.py" = ["UP017"]
+"src/oversaight_agent/evaluation/score.py" = ["E501"]
+"src/oversaight_agent/llm.py" = ["E501", "UP035", "UP037"]
+"src/oversaight_agent/narrative.py" = ["E501"]
+"src/oversaight_agent/prompts.py" = ["E501"]
+"src/oversaight_agent/schema.py" = ["UP037"]
+"src/oversaight_agent/store.py" = ["UP017", "UP035"]
+"src/oversaight_agent/validation.py" = ["E501"]
+"scripts/build_ground_truth_prefill.py" = ["B905", "E501"]
+"scripts/compare_manual_annotation.py" = ["I001"]
+"tests/conftest.py" = ["I001"]
+"tests/test_agent_pipeline.py" = ["I001"]
+"tests/test_evaluation.py" = ["I001"]
+"tests/test_llm_client.py" = ["E501", "I001"]
+"tests/test_units.py" = ["I001"]

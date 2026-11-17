@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 # Las corridas pueden vivir fuera del repo (p. ej. una carpeta compartida de Drive):
 # OVERSAIGHT_RUNS_DIR=<carpeta>. Sin la variable, quedan en runs/ (ignorado por git).
 RUNS = Path(os.getenv("OVERSAIGHT_RUNS_DIR") or ROOT / "runs")

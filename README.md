@@ -2,11 +2,11 @@
 
 Un informe de calificación crediticia entra como PDF y sale como una ficha estructurada, con alertas trazables. Trabajo final de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (FCEN, UBA). Grupo 4.
 
-Hay un solo pipeline, en `agent/`. El contrato es el v0.2 (`SPECS.md`).
+Hay un solo pipeline, en `backend/`. El contrato es el v0.2 (`SPECS.md`).
 
 | Carpeta | Contenido |
 |---|---|
-| `agent/` | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`agent/README.md`](agent/README.md) |
+| `backend/` | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`backend/README.md`](backend/README.md) |
 | `data/` | Manifiesto del corpus, ground truth y guía de etiquetado |
 | `assets/` | Documento de arquitectura y plan de evaluación |
 | `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida |
@@ -18,7 +18,7 @@ make setup
 make test
 ```
 
-`make test` no llama a ningún modelo. `pdftotext` tiene que ser el de poppler (`pdftotext -v`). Los PDF del corpus van en `data/corpus/pdf/` y no se versionan. El manifiesto está en `data/corpus/manifest.csv`.
+`make test` no llama a ningún modelo. `pdftotext` tiene que ser el de poppler (`pdftotext -v`). Los PDF del corpus van en `data/corpus/pdf/` y el manifiesto está en `data/corpus/manifest.csv`. `data/` es local: no se versiona.
 
 Cada persona usa el proveedor que tenga. El default del `Makefile` es OpenAI. La clave va en el entorno y no se escribe en el código.
 

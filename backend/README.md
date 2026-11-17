@@ -1,6 +1,6 @@
 # OversAIght — agente de extracción, alertas y evaluación (`oversaight-agent`)
 
-Paquete del workspace `uv` que implementa el pipeline del Proyecto IAA sobre el contrato de extracción **v0.2**:
+Paquete que implementa el pipeline del Proyecto IAA sobre el contrato de extracción **v0.2**:
 
 ```
 PDF ─► parseo (pdftotext -layout) ─► agente LLM con herramientas ─► validación + router ─► SQLite (historial)
@@ -33,7 +33,7 @@ Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 ## Uso
 
 ```bash
-make setup                                  # uv sync (requiere poppler-utils para pdftotext)
+make setup                                  # uv sync --project backend (requiere poppler-utils para pdftotext)
 make test                                   # tests del agente, sin llamadas pagas
 export OPENAI_API_KEY=...                   # o GEMINI_API_KEY / OPENROUTER_API_KEY; ollama no requiere key
 make all PROVIDER=openai MODEL=gpt-5-mini   # B2 + B1 + B1.5 + agente + reporte en reports/evaluacion.md
