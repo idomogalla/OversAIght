@@ -5,7 +5,7 @@ Recorrido: CLI → `pipeline` → hash y parseo del PDF → agente y validación
 `evaluation` ejecuta corridas y las puntúa contra anotaciones humanas, sin alimentar la extracción con ellas.
 
 Las capas van de adentro hacia afuera: **0 contrato y catálogo → 1 configuración → 2 entrada → 3 extracción → 4 control → 5 salida y orquestación → 6 evaluación → 7 CLI**.
-Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas abajo. Solo `evaluation/` lee el ground truth dentro del paquete; `backend/scripts/`, fuera del pipeline, también puede leerlo según A06. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
+Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas abajo. Solo `evaluation/` lee el ground truth dentro del paquete; `backend/scripts/`, fuera del pipeline, también puede leerlo según `backend/tests/test_repo_rules.py`. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
 
 ## Módulos
 
@@ -49,7 +49,7 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 | `agent` | `validation` | Las herramientas validan propuestas y devuelven incidencias durante la extracción. |
 | `agent` | `store`      | La herramienta de historial consulta informes previos e identifica al emisor.      |
 
-## Correspondencia con A13
+## Módulos previstos que todavía no existen
 
 `perfiles`, `escalas` e `ingesta` no existen como módulos: hoy `ratings` contiene las escalas,
 `prompts` configura los pedidos y `parsing` resuelve la entrada. `pipeline` pertenece a salida y

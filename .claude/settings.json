@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run --directory backend pytest -q)",
+      "Bash(uv run --directory backend pytest -q tests/*)",
+      "Bash(uv run --directory backend ruff *)",
+      "Bash(uv run --project backend oversaight --help)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./backend/.env)"
+    ]
+  }
+}

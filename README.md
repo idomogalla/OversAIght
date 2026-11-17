@@ -28,7 +28,7 @@ Los mismos comandos sirven en bash. `--project backend` selecciona el proyecto s
 `--directory backend` cambia a esa carpeta para que pytest y ruff encuentren su configuración.
 
 Los tests rápidos no llaman a modelos ni requieren claves, make o poppler. En un clon sin datos se saltean los
-tests que necesitan PDF, manifiesto o ground truth; el control de capas queda salteado hasta A13. El resultado
+tests que necesitan PDF, manifiesto o ground truth. El resultado
 esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobados cambia al agregar tests o datos.
 
 ## Datos y parser

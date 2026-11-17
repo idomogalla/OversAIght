@@ -19,6 +19,7 @@
 - Los tests saltean el corpus en CI y los recursos locales ausentes; los datos malformados siguen fallando.
 - Tests de reglas del repositorio para importaciones, acceso al ground truth, identificadores concretos, archivos versionados y dependencias. El control de capas queda pendiente hasta definir la arquitectura.
 - Se centralizan las rutas de evaluación y se retiran del índice los datos y detalles de EXP-001, conservando las copias locales, la ficha del experimento y la historia.
+- Cierre del arnés. `AGENTS.md` deja de nombrar lo que no existe (`docs/decisiones_pendientes.md`, `docs/planes/`) y ya no manda a leer este archivo: el CHANGELOG pasa a ser un registro interno que se escribe al cerrar, y lo que el agente lee en cada sesión es `docs/memoria.md`. `CLAUDE.md` ya no nombra el subagente `spec-reviewer`. `README.md` y `ARCHITECTURE.md` dejan de citar ids del plan (A06, A13). Desvíos del plan: se descartan A09 (subagente revisor: sobreingeniería para este tamaño), A11 (no se trae el registro de decisiones del otro repo; su función pasa a «Abierto» de la memoria) y A14 (planes dentro del repo: volumen que no se mantiene); A08 se reduce a permisos, sin hook `Stop` ni bloqueo de commit y push; A10 se reduce a `specs/README.md`, con specs que se borran al cerrarlas, y `SPECS.md` no se mueve.
 
 ## Removed
 
@@ -26,6 +27,10 @@
 
 ## Added
 
+- `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas, con tope de 60 líneas. Arranca vacía.
+- `specs/README.md`: formato de una spec y la regla de borrarla al cerrarla.
+- `backend/tests/test_docs.py`: las rutas, los subcomandos `oversaight` y los objetivos de `make` que nombran `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md`, `specs/README.md` y `docs/memoria.md` tienen que existir; la memoria no pasa del tope ni suma secciones. No comprueba lo que está bajo `data/`, `runs/` y `artifacts/`.
+- `.claude/settings.json`: Claude Code no puede leer `.env` y no pide permiso para los tests rápidos, `ruff` y los comandos de git de solo lectura. Falta probarlo en una sesión nueva.
 - `SPECS.md` con el contrato y el recorrido que el programa implementa.
 - `AGENTS.md` con las reglas para trabajar en este repositorio.
 - `CLAUDE.md`, que importa `AGENTS.md` y suma solo lo propio de Claude Code (modo plan, subagente `spec-reviewer`, `/clear` entre specs).

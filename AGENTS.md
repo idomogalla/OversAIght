@@ -7,21 +7,22 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.2. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- En curso: el arnés y la ingesta con Docling. Hasta que entren, todavía **no existen** `specs/`,
-  `docs/`, `backend/tests/test_docs.py`, `frontend/`, el extra `cuda`
+- En curso: la ingesta con Docling. Hasta que entre, todavía **no existen** `frontend/`, el extra `cuda`
   ni la variable `OVERSAIGHT_DATA_DIR`. Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
-- A06 comprueba las reglas del repo, incluidas las capas y excepciones de [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
 ## Cómo se trabaja
-- Una spec por sesión. Está en `specs/`: leela entera y proponé un plan antes de editar.
-- Leé también `CHANGELOG.md` (los desvíos ya acordados mandan sobre el texto de specs anteriores) y
-  `docs/decisiones_pendientes.md`.
-- Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en
-  `docs/decisiones_pendientes.md` y seguí sin hacerlo.
+- Una spec por sesión. Te la pasa la persona o está en `specs/` (formato: `specs/README.md`): leela entera y
+  proponé un plan antes de editar.
+- Antes de empezar leé `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas. `CHANGELOG.md` es un
+  registro interno: no lo leas salvo que te lo pidan.
+- Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en «Abierto»
+  de `docs/memoria.md` y seguí sin hacerlo.
 - Si la spec y el código se contradicen, manda el código (firmas, nombres de campos): anotá la diferencia.
 - Terminaste cuando pasa completa la sección «Verificación» de la spec. Mostrá la salida de los comandos.
-- Cerrá con una entrada en `CHANGELOG.md`: qué se hizo y qué se desvió de la spec.
+- Cerrá con una entrada en `CHANGELOG.md`: qué se hizo y qué se desvió de la spec. Si un desvío cambia lo que
+  supone otra spec pendiente, avisalo en el mensaje de cierre.
+- Si algo falló de verdad y encontraste la solución, sumá una línea a «No repetir» de `docs/memoria.md`.
 - Idioma: código, comentarios, specs y documentación en español.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
 
@@ -44,6 +45,7 @@ exista, irá en `frontend/`. Por eso los comandos llevan `--project backend` (se
 `runs/…` siguen siendo relativas a ella) o `--directory backend` (pytest y ruff, que se paran en `backend/`).
 Todos se corren desde la raíz del repo y andan igual en PowerShell y en bash (sin `&&`, que PowerShell 5.1 no acepta).
 Los tests marcados `corpus` se saltean solos si no están los PDF.
+
 ## Reglas
 Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si falla, el mensaje dice cómo corregirlo.
 
@@ -62,16 +64,16 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - El contrato vive en `backend/src/oversaight_agent/schema.py`. No lo cambies salvo que la spec lo pida.
 - No cambies el pedido de extracción para que un número de evaluación quede mejor.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
-- Las rutas y comandos que nombra este archivo tienen que existir. *(test: `backend/tests/test_docs.py`)*
+- Las rutas y comandos que nombran este archivo, `CLAUDE.md`, `ARCHITECTURE.md` y `README.md` tienen que existir, y `docs/memoria.md` no pasa de 60 líneas. *(test: `backend/tests/test_docs.py`)*
 
 ## Dónde está cada cosa
 | Ruta                            | Qué es                                                                                         |
 |---------------------------------|------------------------------------------------------------------------------------------------|
 | [`SPECS.md`](SPECS.md)          | Contrato v0.2 y recorrido que el programa implementa hoy                                       |
 | `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
-| `specs/`                        | Una spec por iteración: lo único que hay que implementar                                       |
-| `docs/`                         | `decisiones_pendientes.md` y los planes en `docs/planes/`                                      |
-| [`CHANGELOG.md`](CHANGELOG.md)  | Qué se hizo y qué se desvió de cada spec                                                       |
+| `specs/`                        | Solo las specs pendientes; cada una se borra al cerrarla                                       |
+| `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |
+| [`CHANGELOG.md`](CHANGELOG.md)  | Registro interno de lo hecho y lo desviado. Se escribe al cerrar; no se lee                    |
 | [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
 | `backend/src/oversaight_agent/` | El paquete: parseo, agente, validación, router, historial, alertas, evaluación, CLI            |
 | `backend/tests/`                | Tests rápidos; no llaman a APIs                                                                |
