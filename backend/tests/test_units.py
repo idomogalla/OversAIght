@@ -5,7 +5,31 @@ import pytest
 from oversaight_agent.evaluation.matching import same_value
 from oversaight_agent.numbers import parse_period_label, parse_value
 from oversaight_agent.ratings import notch_change, parse_rating
+from oversaight_agent.rutas import RAIZ, carpeta_corridas, carpeta_pdf
 from oversaight_agent.schema import MetricObservation
+
+
+def test_carpeta_corridas_lee_entorno_en_cada_llamada(monkeypatch, tmp_path):
+    monkeypatch.delenv("OVERSAIGHT_RUNS_DIR", raising=False)
+    assert carpeta_corridas() == RAIZ / "runs"
+
+    carpeta = tmp_path / "corridas"
+    monkeypatch.setenv("OVERSAIGHT_RUNS_DIR", str(carpeta))
+    assert carpeta_corridas() == carpeta
+
+    monkeypatch.setenv("OVERSAIGHT_RUNS_DIR", "")
+    assert carpeta_corridas() == RAIZ / "runs"
+
+
+def test_carpeta_pdf_lee_entorno_en_cada_llamada(monkeypatch, tmp_path):
+    monkeypatch.delenv("OVERSAIGHT_DATA_DIR", raising=False)
+    assert carpeta_pdf() == RAIZ / "data/corpus/pdf"
+    for nombre in ("pdfs", "otros_pdfs"):
+        carpeta = tmp_path / nombre
+        monkeypatch.setenv("OVERSAIGHT_DATA_DIR", str(carpeta))
+        assert carpeta_pdf() == carpeta
+    monkeypatch.setenv("OVERSAIGHT_DATA_DIR", "")
+    assert carpeta_pdf() == RAIZ / "data/corpus/pdf"
 
 
 @pytest.mark.parametrize("raw,value,qual,missing", [

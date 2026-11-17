@@ -352,7 +352,8 @@ class ExtractionAgent:
     def _ratings(self, doc, state: _State, args) -> dict[str, Any]:
         state.ratings = RatingsArgs.model_validate(args).ratings
         agency = state.info.agency if state.info else None
-        return self._feedback(validate_ratings(doc, agency, state.ratings))
+        report_date = state.info.report_date if state.info else None
+        return self._feedback(validate_ratings(doc, agency, state.ratings, report_date))
 
     def _table(self, doc, state: _State, args) -> dict[str, Any]:
         table = FinancialTableArgs.model_validate(args)

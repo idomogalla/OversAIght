@@ -12,13 +12,14 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
 from oversaight_agent.catalog import BY_ID
 from oversaight_agent.numbers import fold, parse_period_label, parse_value, tokens
 from oversaight_agent.parsing import ParsedDocument
-from oversaight_agent.ratings import notch_change, parse_rating
+from oversaight_agent.ratings import ESCALA_NO_VERIFICADA, notch_change, parse_rating
 from oversaight_agent.schema import (
     Evidence,
     MetricObservation,
@@ -226,7 +227,8 @@ def validate_report_info(doc: ParsedDocument, info: ReportInfo) -> list[Issue]:
 
 
 def validate_ratings(
-    doc: ParsedDocument, agency: str | None, ratings: list[RatingObservation]
+    doc: ParsedDocument, agency: str | None, ratings: list[RatingObservation],
+    report_date: date | str | None = None,
 ) -> list[Issue]:
     issues: list[Issue] = []
     expected_prefix = {"FIX SCR": "fix", "Moody's Local AR": "moodys"}.get(agency or "")
@@ -260,9 +262,12 @@ def validate_ratings(
             issues.append(Issue("error", f"{path}.rating", "rating_not_in_evidence",
                                 f"la nota {r.rating} no figura en las páginas citadas."))
         if r.previous_rating:
-            change = notch_change(r.previous_rating, r.rating)
+            motivos: list[str] = []
+            change = notch_change(r.previous_rating, r.rating, report_date, report_date,
+                                  advertencias=motivos)
             implied = change[0] + "d" if change else "affirmed"
-            if r.action in ("upgraded", "downgraded", "affirmed") and r.action != implied:
+            determinable = change is not None or not motivos or motivos == [ESCALA_NO_VERIFICADA]
+            if determinable and r.action in ("upgraded", "downgraded", "affirmed") and r.action != implied:
                 issues.append(Issue("error", f"{path}.action", "action_inconsistent",
                                     f"action={r.action} pero {r.previous_rating} → {r.rating} implica {implied}."))
         elif r.action in ("upgraded", "downgraded"):
@@ -371,7 +376,7 @@ def validate_factors(doc: ParsedDocument, factors: list[QualitativeFactor]) -> l
 def validate_extraction(doc: ParsedDocument, ex: ReportExtraction) -> list[Issue]:
     return (
         validate_report_info(doc, ex.report)
-        + validate_ratings(doc, ex.report.agency, ex.ratings)
+        + validate_ratings(doc, ex.report.agency, ex.ratings, ex.report.report_date)
         + validate_metrics(doc, ex.metrics, ex.report.agency)
         + validate_factors(doc, ex.factors)
     )

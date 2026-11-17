@@ -19,11 +19,11 @@ __pycache__/
 # Resultados de experimentos: entra el resumen, no el detalle por documento y por celda
 runs/
 artifacts/
-reports/tablas/
-reports/figs/
-# De cada ficha de reports/experimentos/ solo se versiona su README.md
-reports/experimentos/*/*
-!reports/experimentos/*/README.md
+# De reports/ solo se versiona el README.md de cada ficha de reports/experimentos/
+/reports/*
+!/reports/experimentos/
+/reports/experimentos/*/*
+!/reports/experimentos/*/README.md
 
 # Replit: no tiene que volver a entrar
 .conversation/

@@ -92,10 +92,8 @@ def _ruta_prohibida(nombre):
         return True
     if partes[0] in {"data", "runs", "artifacts"}:
         return True
-    if partes[:2] in {("reports", "tablas"), ("reports", "figs")}:
-        return True
-    if partes[:2] == ("reports", "experimentos"):
-        return len(partes) != 4 or partes[-1] != "README.md"
+    if partes[0] == "reports":
+        return not (len(partes) == 4 and partes[1] == "experimentos" and partes[-1] == "README.md")
     return False
 
 
@@ -345,6 +343,8 @@ def test_manifiesto_opcional(tmp_path):
     ("data/corpus/manifest.csv", True), ("informe.PDF", True), ("backend/.env", True),
     ("base.sqlite", True), (".agents/agente.md", True), (".replit", True),
     ("runs/salida.json", True), ("artifacts/texto.txt", True), ("reports/figs/a.png", True),
+    ("reports/evaluacion.md", True), ("reports/e1_ingesta.md", True),
+    ("reports/experimentos/README.md", True),
     ("reports/experimentos/exp/README.md", False),
     ("reports/experimentos/exp/detalle.md", True), ("backend/uv.lock", False),
 ])

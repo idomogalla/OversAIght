@@ -68,7 +68,8 @@ def test_deterministic_baseline_runs(gt):
     rec = gt["mercadopago_moodys_2026-02-13"]
     ex = extract_deterministic(parse_pdf(CORPUS / rec.file_name))
     assert ex.report.agency == "Moody's Local AR"
-    assert {m.metric for m in ex.metrics} == {m.metric for m in rec.extraction.metrics}
+    # B06 incorpora CFO/deuda; el GT de estos fixtures conserva el catálogo previo.
+    assert {m.metric for m in ex.metrics} == {m.metric for m in rec.extraction.metrics} | {"cfo_deuda"}
 
 
 def test_zero_shot_salvage_keeps_valid_items(gt):

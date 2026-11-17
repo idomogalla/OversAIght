@@ -9,6 +9,7 @@ Fallos reales que ya tienen solución: no los vuelvas a implementar ni a propone
 `**qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide,
 la entrada se borra: el test es la memoria.
 
+
 ## Abierto
 
 Dudas y cosas que parecen necesarias y no están en la spec: se anotan acá y no se resuelven por cuenta propia.

@@ -27,6 +27,13 @@
 
 Hashes y fuente: `data/corpus/manifest.csv`.
 
+**Cambio de partición (B02, 2026-11-17):** el manifiesto unificado contiene 126 informes y aplica la regla
+temporal de Local: `dev` hasta 2025 inclusive y `test` en 2026 (107/19). Los nueve informes de esta ficha
+se identifican con `lote == grupo`: siete quedan en `dev` y dos en `test`
+(`mercadopago_moodys_2026-02-13` y `camuzzi_fix_2026-03-09`). La tabla y los resultados de EXP-001 conservan
+la partición histórica de siete informes `test`; no se recalcularon y no son directamente comparables con
+una evaluación que use la partición actual.
+
 ## Sistemas y corridas
 
 | Sistema | Corrida | Qué es |

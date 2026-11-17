@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from oversaight_agent.catalog import BY_ID, FIX, METRICS, MOODYS
 from oversaight_agent.numbers import fold, parse_period_label
 from oversaight_agent.parsing import ParsedDocument
-from oversaight_agent.ratings import notch_change
+from oversaight_agent.perfiles import detectar
+from oversaight_agent.ratings import ESCALA_NO_VERIFICADA, notch_change
 from oversaight_agent.schema import (
     Evidence,
     MetricObservation,
@@ -50,15 +51,6 @@ def _segments(line: str) -> list[_Seg]:
     for m in re.finditer(r"\S+(?: \S+)*", line):
         out.append(_Seg(m.group(0), m.start(), m.end()))
     return out
-
-
-def detect_agency(doc: ParsedDocument) -> str:
-    head = fold(" ".join(doc.pages[:2]) + " " + doc.pages[-1])
-    if "fix scr" in head or "fixscr" in head:
-        return FIX
-    if "moody" in head:
-        return MOODYS
-    return "Otra"
 
 
 # --------------------------------------------------------------------------- table
@@ -247,7 +239,7 @@ def _fix_ratings(doc: ParsedDocument) -> list[RatingObservation]:
     return out
 
 
-def _moodys_ratings(doc: ParsedDocument) -> list[RatingObservation]:
+def _moodys_ratings(doc: ParsedDocument, report_date: str | None = None) -> list[RatingObservation]:
     out = []
     for p in range(1, doc.n_pages + 1):
         lines = doc.pages[p - 1].splitlines()
@@ -270,8 +262,10 @@ def _moodys_ratings(doc: ParsedDocument) -> list[RatingObservation]:
             if prev is None:
                 action = "assigned"
             else:
-                ch = notch_change(prev, rating)
-                action = "affirmed" if ch is None else ch[0] + "d"
+                motivos: list[str] = []
+                ch = notch_change(prev, rating, report_date, report_date, advertencias=motivos)
+                action = ch[0] + "d" if ch else (
+                    "affirmed" if not motivos or motivos == [ESCALA_NO_VERIFICADA] else "not_stated")
             out.append(RatingObservation(
                 instrument=name, instrument_type=itype, currency_scope=scope, rating=rating,
                 outlook=_outlook(rest[0]), action=action, previous_rating=prev,
@@ -308,8 +302,10 @@ def _report_info(doc: ParsedDocument, agency: str) -> ReportInfo:
 
 
 def extract_deterministic(doc: ParsedDocument) -> ReportExtraction:
-    agency = detect_agency(doc)
+    calificadora, _ = detectar(" ".join(doc.pages[:2]) + " " + doc.pages[-1])
+    agency = {"FIX_SCR": FIX, "MOODYS_LOCAL_AR": MOODYS}.get(calificadora, "Otra")
+    report = _report_info(doc, agency)
     metrics, _ = extract_table(doc, agency) if agency != "Otra" else ([], {})
     ratings = (_fix_ratings(doc) if agency == FIX else
-               _moodys_ratings(doc) if agency == MOODYS else [])
-    return ReportExtraction(report=_report_info(doc, agency), ratings=ratings, metrics=metrics)
+               _moodys_ratings(doc, report.report_date) if agency == MOODYS else [])
+    return ReportExtraction(report=report, ratings=ratings, metrics=metrics)

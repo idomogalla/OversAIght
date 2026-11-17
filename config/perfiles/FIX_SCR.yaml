@@ -1,0 +1,11 @@
+# Perfil de FIX SCR.
+# `deteccion`: regex de Python, sin distinguir mayúsculas. Van entre comillas simples para que YAML no
+# interprete las barras invertidas.
+deteccion:
+  - 'FIX\s+SCR'
+  - 'fixscr'
+texto_para_llm: |
+  - FIX SCR: el rating de emisor es "Emisor de Largo Plazo" (a veces solo "Largo Plazo" o "Calificación del Emisor Largo Plazo") → objeto EMISOR_LP.
+  - Los símbolos tienen la forma "X(arg)" (por ejemplo "BBB+(arg)").
+escalas:
+  EMISOR_LP: FIX_SCR

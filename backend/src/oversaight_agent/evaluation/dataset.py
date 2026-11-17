@@ -43,6 +43,9 @@ class ManifestRow:
     agency: str
     report_date: str
     split: str
+    lote: str = ""
+    paginas: int | None = None
+    capa_texto: str | None = None
 
 
 def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
@@ -63,8 +66,16 @@ def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
 
 def load_manifest(path: str | Path) -> list[ManifestRow]:
     with open(path, encoding="utf-8") as fh:
-        rows = [ManifestRow(**{k: r[k] for k in ManifestRow.__dataclass_fields__})
-                for r in csv.DictReader(fh)]
+        rows = []
+        for r in csv.DictReader(fh):
+            campos = {k: r[k] for k in ManifestRow.__dataclass_fields__
+                      if k not in {"lote", "paginas", "capa_texto"}}
+            rows.append(ManifestRow(
+                **campos,
+                lote=r.get("lote") or "",
+                paginas=int(r["paginas"]) if r.get("paginas") else None,
+                capa_texto=r.get("capa_texto") or None,
+            ))
     return sorted(rows, key=lambda r: (r.report_date, r.doc_id))
 
 

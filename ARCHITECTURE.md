@@ -18,7 +18,9 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 0    | `schema`                  | Define el contrato v0.2, sus restricciones y el esquema JSON.                       |
 | 0    | `catalog`                 | Define indicadores, alias por agencia y categorías de factores.                     |
 | 0    | `numbers`                 | Normaliza texto, números, escalas y períodos.                                       |
+| 0    | `rutas`                   | Ubica la raíz del repo, la configuración, los PDF, las corridas y los artefactos.    |
 | 1    | `ratings`                 | Interpreta escalas de calificación y calcula cambios de nota.                       |
+| 1    | `perfiles`                | Carga perfiles, detecta calificadoras y consulta escalas por objeto.                |
 | 1    | `prompts`                 | Define pedidos y versiones de extracción y narrativa.                               |
 | 2    | `parsing`                 | Calcula hashes y extrae texto por página conservando tablas.                        |
 | 3    | `baselines.__init__`      | Delimita el subpaquete de sistemas de comparación.                                  |
@@ -51,6 +53,6 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 
 ## Módulos previstos que todavía no existen
 
-`perfiles`, `escalas` e `ingesta` no existen como módulos: hoy `ratings` contiene las escalas,
+`escalas` e `ingesta` no existen como módulos: hoy `ratings` lee las escalas de `config/escalas.yaml`,
 `prompts` configura los pedidos y `parsing` resuelve la entrada. `pipeline` pertenece a salida y
 orquestación porque coordina todas las etapas previas. No se crean módulos ni se reordenan dependencias.

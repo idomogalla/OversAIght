@@ -1,44 +1,119 @@
-"""Escalas de calificación y cálculo determinístico de notches.
+"""Escalas versionadas desde configuración y cálculo determinístico de notches.
 
-Cubre las dos calificadoras del corpus. Una nota fuera de escala no se
-adivina: `parse_rating` devuelve None y el validador lo reporta.
-
-Escalas soportadas:
-- FIX SCR, nacional largo plazo:  AAA(arg) … D(arg)
-- FIX SCR, nacional corto plazo:  A1+(arg), A1(arg), A2(arg), A3(arg), B(arg), C(arg), D(arg)
-- Moody's Local AR, largo plazo:  AAA.ar … C.ar
-- Moody's Local AR, corto plazo:  ML A-1.ar, ML A-2.ar, ML A-3.ar
-  (los escalones inferiores no se cargaron: verificar contra la metodología
-  vigente antes de agregarlos).
-Las categorías de acciones de FIX («Categoría 1» … «4») miden liquidez, no
-riesgo crediticio: se reconocen pero no generan notches.
+Las categorías de acciones se reconocen, pero no generan notches crediticios.
+Las escalas sociales y verdes solo se comparan mediante comparar explícito.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
 
-_LT = (
-    "AAA", "AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-",
-    "BB+", "BB", "BB-", "B+", "B", "B-", "CCC+", "CCC", "CCC-", "CC", "C", "D",
-)  # fmt: skip
-_FIX_ST = ("A1+", "A1", "A2", "A3", "B", "C", "D")
-_MOODYS_ST = ("ML A-1", "ML A-2", "ML A-3")
+import yaml
 
-SCALES: dict[str, tuple[str, ...]] = {
-    "fix_lt": _LT,
-    "fix_st": _FIX_ST,
-    "moodys_lt": _LT[:-1],  # Moody's Local no usa «D»
-    "moodys_st": _MOODYS_ST,
+from oversaight_agent import rutas
+
+SIMBOLO_FUERA_DE_ESCALA = "SIMBOLO_FUERA_DE_ESCALA"
+ESCALA_NO_CONFIGURADA = "ESCALA_NO_CONFIGURADA"
+ESCALA_NO_VERIFICADA = "ESCALA_NO_VERIFICADA"
+FECHA_FUERA_DE_VIGENCIA = "FECHA_FUERA_DE_VIGENCIA"
+ESCALAS_NO_COMPARABLES = "ESCALAS_NO_COMPARABLES"
+
+_ESCALAS = {
+    "fix_lt": "FIX_SCR",
+    "fix_st": "FIX_SCR_CP",
+    "moodys_lt": "MOODYS_LOCAL_AR",
+    "moodys_st": "MOODYS_LOCAL_AR_CP",
 }
+
+
+def load_escalas(path: Path | str | None = None) -> dict:
+    """Lee la configuración sin depender del directorio de ejecución."""
+    archivo = rutas.CONFIG / "escalas.yaml" if path is None else Path(path)
+    return yaml.safe_load(archivo.read_text(encoding="utf-8")) or {}
+
+
+def normalizar_simbolo(simbolo: str) -> str:
+    """Tolera espacios y mayúsculas como el intérprete original."""
+    return re.sub(r"\s+", "", simbolo).upper()
+
+
+def _como_fecha(fecha: date | str) -> date:
+    return fecha if isinstance(fecha, date) else date.fromisoformat(fecha)
+
+
+def version_vigente(escala: str, fecha: date | str, escalas: dict | None = None) -> dict | None:
+    """Selecciona la versión por fecha, con límites inclusivos y null abiertos."""
+    escalas = load_escalas() if escalas is None else escalas
+    fecha = _como_fecha(fecha)
+    for version in escalas.get(escala, {}).get("versiones", []):
+        vigencia = version.get("vigencia", {})
+        desde, hasta = vigencia.get("desde"), vigencia.get("hasta")
+        if ((desde is None or _como_fecha(desde) <= fecha)
+                and (hasta is None or fecha <= _como_fecha(hasta))):
+            return version
+    return None
+
+
+def _indice_en(simbolo: str, version: dict) -> int | None:
+    orden = [normalizar_simbolo(s) for s in version["orden"]]
+    simbolo = normalizar_simbolo(simbolo)
+    return orden.index(simbolo) if simbolo in orden else None
+
+
+def indice(simbolo: str, escala: str, fecha: date | str,
+           escalas: dict | None = None) -> int | None:
+    """Posición en la versión vigente (0 = mejor); None si no se determina."""
+    version = version_vigente(escala, fecha, escalas)
+    return None if version is None else _indice_en(simbolo, version)
+
+
+def comparar(anterior: str, nuevo: str, escala: str,
+             fecha_anterior: date | str, fecha_nuevo: date | str,
+             escalas: dict | None = None) -> tuple[str, int | None, list[str]]:
+    """Devuelve dirección, escalones (positivo = mejora) y motivos/advertencias."""
+    escalas = load_escalas() if escalas is None else escalas
+    if escala not in escalas:
+        return "no_determinable", None, [ESCALA_NO_CONFIGURADA]
+    advertencias: list[str] = []
+    indices: list[int] = []
+    for simbolo, fecha in ((anterior, fecha_anterior), (nuevo, fecha_nuevo)):
+        version = version_vigente(escala, fecha, escalas)
+        if version is None:
+            advertencias.append(FECHA_FUERA_DE_VIGENCIA)
+            continue
+        if not version.get("verificado", False):
+            advertencias.append(ESCALA_NO_VERIFICADA)
+        idx = _indice_en(simbolo, version)
+        if idx is None:
+            advertencias.append(SIMBOLO_FUERA_DE_ESCALA)
+        else:
+            indices.append(idx)
+    advertencias = list(dict.fromkeys(advertencias))
+    if len(indices) != 2:
+        return "no_determinable", None, advertencias
+    escalones = indices[0] - indices[1]
+    direccion = "upgrade" if escalones > 0 else "downgrade" if escalones < 0 else "sin_cambio"
+    return direccion, escalones, advertencias
+
+
+def _escala_crediticia(text: str) -> str | None:
+    """Identifica la familia por sintaxis; la pertenencia se consulta en YAML."""
+    compact = normalizar_simbolo(text)
+    if compact.endswith("(ARG)"):
+        return "fix_st" if re.fullmatch(r"A[123]\+?\(ARG\)", compact) else "fix_lt"
+    if compact.endswith(".AR"):
+        return "moodys_st" if compact.startswith("ML") else "moodys_lt"
+    return None
 
 
 @dataclass(frozen=True)
 class ParsedRating:
-    scale: str  # key of SCALES, or "equity"
+    scale: str
     category: str
-    index: int | None  # 0 = best; None for non-credit scales
+    index: int | None  # 0 = mejor; None si no hay índice vigente o no es crédito
 
     @property
     def key(self) -> str:
@@ -46,44 +121,50 @@ class ParsedRating:
 
 
 def parse_rating(text: str) -> ParsedRating | None:
-    s = re.sub(r"\s+", " ", text.strip())
-    compact = s.replace(" ", "").upper()
-
+    compact = normalizar_simbolo(text)
     m = re.fullmatch(r"(?:CATEGOR[IÍ]A)?([1-4])", compact)
     if m:
         return ParsedRating("equity", m.group(1), None)
-
-    if compact.endswith("(ARG)"):
-        cat = compact[: -len("(ARG)")]
-        if cat in _LT:
-            return ParsedRating("fix_lt", cat, _LT.index(cat))
-        if cat in _FIX_ST:
-            return ParsedRating("fix_st", cat, _FIX_ST.index(cat))
+    escala = _escala_crediticia(text)
+    if escala is None:
         return None
-
-    if compact.endswith(".AR"):
-        cat = compact[: -len(".AR")]
-        if cat.startswith("ML"):
-            st = "ML " + cat[2:]
-            if st in _MOODYS_ST:
-                return ParsedRating("moodys_st", st, _MOODYS_ST.index(st))
-            return None
-        if cat in SCALES["moodys_lt"]:
-            return ParsedRating("moodys_lt", cat, _LT.index(cat))
+    escalas = load_escalas()
+    # FIX comparte B/C/D entre plazos: se conserva la prioridad de largo plazo.
+    candidatas = (escala, "fix_st") if escala == "fix_lt" else (escala,)
+    for clave in candidatas:
+        nombre = _ESCALAS[clave]
+        if any(_indice_en(text, v) is not None for v in escalas.get(nombre, {}).get("versiones", [])):
+            cat = compact.removesuffix("(ARG)") if clave.startswith("fix") else compact.removesuffix(".AR")
+            if clave == "moodys_st":
+                cat = "ML " + cat[2:]
+            return ParsedRating(clave, cat, indice(text, nombre, date.today(), escalas))
     return None
 
 
-def notch_change(previous: str, new: str) -> tuple[str, int] | None:
-    """Return (direction, notches) or None if equal / not comparable."""
+def notch_change(previous: str, new: str,
+                 fecha_anterior: date | str | None = None, fecha_nuevo: date | str | None = None,
+                 *, advertencias: list[str] | None = None) -> tuple[str, int] | None:
+    """Cambio crediticio compatible con la interfaz original; motivos opcionales.
 
-    a, b = parse_rating(previous), parse_rating(new)
-    if a is None or b is None or a.scale != b.scale or a.index is None or b.index is None:
+    Sin fechas se usa hoy; con una sola, se aplica a ambos símbolos. Los
+    consumidores con fecha de informe deben proporcionarla explícitamente.
+    """
+    fecha_anterior = fecha_anterior or fecha_nuevo or date.today()
+    fecha_nuevo = fecha_nuevo or fecha_anterior
+    a, b = _escala_crediticia(previous), _escala_crediticia(new)
+    if a is None or b is None or a != b:
+        motivos = [SIMBOLO_FUERA_DE_ESCALA if a is None or b is None else ESCALAS_NO_COMPARABLES]
+        if advertencias is not None:
+            advertencias.extend(motivos)
         return None
-    if a.index == b.index:
+    direccion, escalones, motivos = comparar(previous, new, _ESCALAS[a], fecha_anterior, fecha_nuevo)
+    if advertencias is not None:
+        advertencias.extend(motivos)
+    if escalones is None or escalones == 0:
         return None
-    return ("upgrade" if b.index < a.index else "downgrade", abs(b.index - a.index))
+    return direccion, abs(escalones)
 
 
 def normalize_rating(text: str) -> str:
     p = parse_rating(text)
-    return p.key if p else re.sub(r"\s+", "", text).upper()
+    return p.key if p else normalizar_simbolo(text)

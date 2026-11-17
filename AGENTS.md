@@ -7,8 +7,8 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.2. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- En curso: la ingesta con Docling. Hasta que entre, todavía **no existen** `frontend/`, el extra `cuda`
-  ni la variable `OVERSAIGHT_DATA_DIR`. Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
+- En curso: la ingesta con Docling. Hasta que entre, todavía **no existen** `frontend/` ni el extra `cuda`.
+  Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
 ## Cómo se trabaja
@@ -55,7 +55,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
 - No versiones PDF, predicciones, `runs/`, bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
 - Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
-- De cada experimento entra a git solo el `README.md` de su ficha en `reports/experimentos/`. No borres esas fichas.
+- Todo `reports/` queda fuera de git salvo el `README.md` de cada ficha en `reports/experimentos/`. No borres esas fichas. *(test)*
 - Solo `llm.py` importa `openai`. *(test)*
 - Solo `evaluation/` y `scripts/` leen el ground truth. *(test)*
 - Ningún CUIT ni `doc_id` de un informe concreto escrito en `backend/src/oversaight_agent/`. *(test)*

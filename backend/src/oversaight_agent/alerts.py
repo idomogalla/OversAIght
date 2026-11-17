@@ -134,7 +134,8 @@ def rating_alerts(cur_ratings, prev_ratings, report_date, prev_date, cfg) -> lis
                                 _ev(r, report_date), unval))
             continue
         if prev_rating:
-            change = notch_change(prev_rating, r["rating"])
+            change = notch_change(prev_rating, r["rating"],
+                                  prev_date if prev else report_date, report_date)
             if change:
                 direction, notches = change
                 sev = "high" if direction == "downgrade" or notches >= 2 else "medium"
