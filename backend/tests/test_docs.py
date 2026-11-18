@@ -19,12 +19,11 @@ AUSENTES = {
     "reports/evaluacion.md",
 }
 SUFIJOS = {".md", ".py", ".toml", ".yml", ".yaml", ".json", ".csv", ".lock"}
-SIN_SUFIJO = {"Makefile", "Dockerfile"}
+SIN_SUFIJO = {"Dockerfile"}
 
 CODIGO = re.compile(r"`([^`\n]+)`")
 ENLACE = re.compile(r"\]\(([^)#\s]+)")
 SUBCOMANDO = re.compile(r"(?:run |`)oversaight\s+([a-z_][a-z0-9_-]*)")
-OBJETIVO = re.compile(r"`make ([a-z0-9][a-z0-9_-]*)")
 
 
 def _es_ruta(texto):
@@ -69,11 +68,6 @@ def _subcomandos_cli():
     return set(acciones[0].choices)
 
 
-def _objetivos_make():
-    texto = (ROOT / "Makefile").read_text(encoding="utf-8")
-    return set(re.findall(r"^([a-z0-9][a-z0-9_-]*):", texto, flags=re.MULTILINE))
-
-
 def _documentos():
     for nombre in DOCS:
         ruta = ROOT / nombre
@@ -98,16 +92,6 @@ def test_subcomandos_de_la_documentacion_existen():
         for linea, sub in _menciones(SUBCOMANDO, texto) if sub not in validos
     ]
     assert not errores, "Subcomandos documentados que la CLI no tiene:\n" + "\n".join(errores)
-
-
-def test_objetivos_make_de_la_documentacion_existen():
-    validos = _objetivos_make()
-    errores = [
-        f"{nombre}:{linea}: `make {objetivo}` no está en el Makefile; actualizá el texto o el Makefile"
-        for nombre, _, texto in _documentos()
-        for linea, objetivo in _menciones(OBJETIVO, texto) if objetivo not in validos
-    ]
-    assert not errores, "Objetivos de make documentados que no existen:\n" + "\n".join(errores)
 
 
 def _comprobar_memoria(texto):

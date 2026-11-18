@@ -48,7 +48,9 @@ def predict(
     model: ChatModel | None = None,
     mode: str = "supervised",
     resume: bool = False,
+    parser: str | None = None,
 ) -> Path:
+    """`parser` llega a `parse_pdf(..., backend=parser)`; None deja que lo elija. zero_shot_pdf no parsea."""
     if system not in SYSTEMS:
         raise ValueError(f"sistema desconocido: {system}")
     if system != "deterministic" and model is None:
@@ -89,11 +91,11 @@ def predict(
         record: dict[str, Any] = {"doc_id": row.doc_id, "system": system}
         t0 = time.perf_counter()
         if system == "deterministic":
-            doc = parse_pdf(pdf)
+            doc = parse_pdf(pdf, backend=parser)
             ex = extract_deterministic(doc)
             record |= {"extraction": json.loads(ex.model_dump_json()), "usage": None}
         elif system == "zero_shot":
-            doc = parse_pdf(pdf)
+            doc = parse_pdf(pdf, backend=parser)
             tracker = UsageTracker(model.provider, model.model)
             res = extract_zero_shot(doc, model, tracker)
             record |= {"extraction": json.loads(res.extraction.model_dump_json()),
@@ -106,7 +108,7 @@ def predict(
                        "usage": tracker.as_dict(), "salvage": res.salvage, "error": res.error,
                        "raw_output": res.raw}
         else:
-            res = ingest(pdf, model=model, store=store, mode=mode, narrative=False, force=True)
+            res = ingest(pdf, model=model, store=store, mode=mode, narrative=False, force=True, parser=parser)
             record |= {
                 "extraction": json.loads(res.extraction.model_dump_json()) if res.extraction else None,
                 "usage": res.usage, "status_counts": res.status_counts, "statuses": res.statuses,

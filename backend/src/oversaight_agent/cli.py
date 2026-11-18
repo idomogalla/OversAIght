@@ -1,6 +1,7 @@
 """CLI: `oversaight <comando>` (o `python -m oversaight_agent <comando>`).
 
     ingest   procesa uno o más PDFs con el pipeline completo y guarda historial y alertas
+    parsear  convierte PDFs del catálogo con Docling (artifacts/ingesta/<doc_id>/)
     predict  corre un sistema (agent | zero_shot | zero_shot_pdf | deterministic) sobre el corpus
     score    compara corridas contra el ground truth y escribe el reporte
 """
@@ -9,7 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from oversaight_agent.evaluation.dataset import rutas_evaluacion
@@ -26,6 +30,8 @@ DEFAULTS = {
     "runs": RUNS,
     "db": RUNS / "oversaight.sqlite",
 }
+PARSERS = ("pdftotext", "docling")
+log = logging.getLogger("oversaight_agent.cli")
 
 
 def _model(args):
@@ -43,7 +49,7 @@ def cmd_ingest(args) -> int:
     model = _model(args)
     for pdf in sorted(args.pdfs, key=lambda p: p.name):
         res = ingest(pdf, model=model, store=store, mode=args.mode, narrative=not args.no_narrative,
-                     force=args.force, output_dir=args.out)
+                     force=args.force, output_dir=args.out, parser=args.parser)
         print(json.dumps(res.summary(), ensure_ascii=False, indent=2))
         for a in res.alerts:
             print(f"  [{a['severity']}] {a['narrative'] or a['title']}")
@@ -54,12 +60,79 @@ def cmd_predict(args) -> int:
     from oversaight_agent.evaluation.run import predict
 
     model = None if args.system == "deterministic" else _model(args)
-    name = args.run_name or f"{args.system}" + (f"_{model.model.replace('/', '-')}" if model else "")
+    name = args.run_name
+    if not name:
+        name = f"{args.system}" + (f"_{model.model.replace('/', '-')}" if model else "")
+        # La semilla va siempre al final: backend/scripts/aggregate_repeats.py agrupa por `_s<n>$`.
+        if args.seed is not None:
+            name += f"_s{args.seed}"
     out = predict(args.system, corpus_dir=args.corpus, manifest_path=args.manifest,
                   out_dir=args.runs / name, split=args.split, model=model, mode=args.mode,
-                  resume=args.resume)
+                  resume=args.resume, parser=args.parser)
     print(f"predicciones en {out}")
     return 0
+
+
+def _informar(mensaje: str, nivel: int = logging.INFO) -> None:
+    """Muestra el mensaje en consola (stderr desde WARNING) y lo deja en el log de la corrida."""
+    print(mensaje, file=sys.stderr if nivel >= logging.WARNING else sys.stdout)
+    log.log(nivel, mensaje)
+
+
+def _mtime(path: Path) -> int | None:
+    return path.stat().st_mtime_ns if path.exists() else None
+
+
+def cmd_parsear(args) -> int:
+    from oversaight_agent import ingesta, runlog
+    from oversaight_agent.evaluation.dataset import load_manifest
+
+    catalogo = {r.doc_id: r.file_name for r in load_manifest(DEFAULTS["manifest"])}
+    if args.doc is not None and args.doc not in catalogo:
+        raise ValueError(f"{args.doc} no está en el catálogo {DEFAULTS['manifest']}")
+    config_path, artefactos, etapa = ingesta.CONFIG_YAML, ingesta.CARPETA_ARTEFACTOS, "ingesta"
+    if args.experimento is not None:
+        config_path, artefactos = ingesta.rutas_experimento(args.experimento)
+        etapa = f"ingesta-{args.experimento}"
+    doc_ids = list(catalogo) if args.all else [args.doc]
+    conteo = Counter()
+    with runlog.log_de_corrida(etapa) as log_path:
+        _informar(f"Log de la corrida: {log_path}")
+        if args.experimento is not None:
+            _informar(f"Experimento {args.experimento}: {config_path} -> {artefactos}")
+        _informar(f"Ingesta de {len(doc_ids)} documento(s){' con --force' if args.force else ''}")
+        cortados = ingesta.interrumpidos(doc_ids, artefactos)
+        if cortados:
+            _informar(f"AVISO: {len(cortados)} documento(s) quedaron a medio convertir en una corrida "
+                      f"anterior (el proceso se cortó sin traceback); se reprocesan: {', '.join(cortados)}",
+                      nivel=logging.WARNING)
+        for n, doc_id in enumerate(doc_ids, start=1):
+            manifest_path = Path(artefactos) / doc_id / "manifest.json"
+            antes, inicio = _mtime(manifest_path), datetime.now()
+            carpeta = ingesta.ingestar(doc_id, catalogo[doc_id], args.force, config_path=config_path,
+                                       carpeta_artefactos=artefactos)
+            manifest = ingesta.leer_manifest(carpeta)
+            reutilizado = _mtime(manifest_path) == antes
+            error = (manifest["errores"][-1].strip().splitlines()[-1]
+                     if manifest["estado"] != ingesta.OK else None)
+            runlog.registrar(etapa, inicio=inicio, error=error, doc_id=doc_id, estado=manifest["estado"],
+                             reutilizado=reutilizado, ocr_aplicado=manifest["ocr_aplicado"],
+                             segundos=manifest["segundos"], config_hash=manifest["config_hash"],
+                             corrida=log_path.stem)
+            estado = "REUTILIZADO" if reutilizado else manifest["estado"]
+            conteo[estado] += 1
+            conteo["OCR"] += bool(manifest["ocr_aplicado"])
+            detalle = f" - {error}" if error else ""
+            ocr = " - OCR" if manifest["ocr_aplicado"] else ""
+            # Un reutilizado tardó lo que tarda leer su manifest: los segundos son los de su conversión.
+            segundos = f"{'convertido en ' if reutilizado else ''}{manifest['segundos']} s"
+            _informar(f"[{n}/{len(doc_ids)}] {doc_id}: {estado} ({segundos}){ocr}{detalle}")
+            if error and not reutilizado:
+                log.error("Traceback de %s:\n%s", doc_id, "\n".join(manifest["errores"]))
+        _informar(f"Listo: {conteo[ingesta.OK]} OK, {conteo['REUTILIZADO']} reutilizados, "
+                  f"{conteo[ingesta.ERROR]} con error, {conteo['OCR']} con OCR. Log: {log_path}")
+    # Un ERROR nunca se reutiliza (esta_al_dia exige OK): el conteo cubre todos los documentos con falla.
+    return 1 if conteo[ingesta.ERROR] else 0
 
 
 def cmd_score(args) -> int:
@@ -91,8 +164,20 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
     sp.add_argument("--no-narrative", action="store_true")
     sp.add_argument("--force", action="store_true", help="reprocesar aunque el hash ya exista")
+    sp.add_argument("--parser", choices=PARSERS, default=None,
+                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf)")
     llm_args(sp)
     sp.set_defaults(func=cmd_ingest)
+
+    sp = sub.add_parser("parsear", help="convertir PDFs del catálogo con Docling")
+    cuales = sp.add_mutually_exclusive_group(required=True)
+    cuales.add_argument("--all", action="store_true", help="todos los documentos del catálogo")
+    cuales.add_argument("--doc", default=None, metavar="DOC_ID", help="un documento del catálogo")
+    sp.add_argument("--force", action="store_true", help="reconvertir aunque el manifest esté al día")
+    sp.add_argument("--experimento", default=None, metavar="NOMBRE",
+                    help="usa config/experimentos/<nombre>.yaml y escribe en "
+                         "artifacts/experimentos/<nombre>/")
+    sp.set_defaults(func=cmd_parsear)
 
     sp = sub.add_parser("predict", help="correr un sistema sobre el corpus")
     sp.add_argument("--system", choices=("agent", "zero_shot", "zero_shot_pdf", "deterministic"),
@@ -105,6 +190,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"])
     sp.add_argument("--runs", type=Path, default=DEFAULTS["runs"])
     sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
+    sp.add_argument("--parser", choices=PARSERS, default=None,
+                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf; "
+                         "zero_shot_pdf no parsea)")
     llm_args(sp)
     sp.set_defaults(func=cmd_predict)
 

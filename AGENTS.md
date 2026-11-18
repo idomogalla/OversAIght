@@ -33,7 +33,7 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
 
 ## Comandos
-Siempre con `uv`; nunca `pip` ni `python` suelto. No dependen de `make` (en Windows no suele estar).
+Siempre con `uv`; nunca `pip` ni `python` suelto. Todo se corre con `uv run`.
 
 | Para                           | Comando                                                             |
 |--------------------------------|---------------------------------------------------------------------|
@@ -57,7 +57,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 
 - Un solo paquete. Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete ni recrees `workflow/`.
 - No recuperes nada de Replit (`.conversation/`, `.agents/`, `.replit`), ni desde la historia de git. *(test)*
-- **Comandos largos o pagos los corre la persona**: la ingesta completa, todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
+- **Comandos largos o pagos los corre la persona**: la ingesta completa (`oversaight parsear --all`), todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
 - No versiones PDF, predicciones, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
 - Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
@@ -95,4 +95,3 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - **Windows:** leé y escribí archivos siempre con `encoding="utf-8"`; la consola puede no ser UTF-8.
 - **GPU:** con el extra `cuda` de torch instalado, un `uv run` o `uv sync` sin `--extra cuda` reinstala torch de
   CPU. Usá `uv run --extra cuda …`, o `uv run --no-sync …` para lo que no necesita cambiar el entorno.
-- El `Makefile` sigue funcionando, pero `make clean-runs` borra `runs/` entero: no lo uses sin que te lo pidan.

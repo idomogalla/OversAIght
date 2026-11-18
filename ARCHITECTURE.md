@@ -41,7 +41,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 6    | `evaluation.matching`     | Empareja predicciones con anotaciones y calcula conteos de aciertos.                |
 | 6    | `evaluation.run`          | Ejecuta sistemas sobre el corpus y registra predicciones y uso.                     |
 | 6    | `evaluation.score`        | Puntúa corridas, agrega métricas y genera reportes comparativos.                    |
-| 7    | `cli`                     | Expone los comandos ingest, predict y score y sus argumentos.                       |
+| 7    | `cli`                     | Expone los comandos ingest, parsear, predict y score y sus argumentos.              |
 | 7    | `__main__`                | Habilita la ejecución del paquete como módulo.                                      |
 
 ## Excepciones

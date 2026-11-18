@@ -76,10 +76,11 @@ uv run oversaight --help
 ```
 
 La instalación, las claves por proveedor, los comandos de predicción, evaluación e ingesta, la reanudación y el
-recorrido Docker están en el [README principal](../README.md). No requieren make en el host.
+recorrido Docker están en el [README principal](../README.md).
 
-Cada corrida queda en `runs/<sistema>_<modelo>/` (`meta.json` + una predicción por informe con tokens, latencia y traza
-de herramientas). `make eval` compara todas las corridas presentes.
+Cada corrida queda en `runs/<sistema>_<modelo>/` (con `_s<n>` al final si se pasó `--seed`): `meta.json` + una
+predicción por informe con tokens, latencia y traza de herramientas. `uv run oversaight score runs/<corrida> ...`
+compara las corridas que se le pasen.
 
 Poppler es opcional para instalar, correr tests y usar el programa. Si no encuentra `pdftotext` en PATH, el parser
 elige `pdfplumber` o `pypdf`. Si encuentra el de xpdf, también lo usa: no distingue implementaciones ni cambia de

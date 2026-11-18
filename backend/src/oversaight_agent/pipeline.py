@@ -68,7 +68,9 @@ def ingest(
     alert_config: AlertConfig | None = None,
     force: bool = False,
     output_dir: str | Path | None = None,
+    parser: str | None = None,
 ) -> PipelineResult:
+    """`parser` llega a `parse_pdf(..., backend=parser)`; None deja que lo elija."""
     path = Path(pdf_path)
     timings: dict[str, float] = {}
     t_all = time.perf_counter()
@@ -80,7 +82,7 @@ def ingest(
                               alerts=store.alerts(existing.id))
 
     t = time.perf_counter()
-    doc = parse_pdf(path)
+    doc = parse_pdf(path, backend=parser)
     timings["parse"] = time.perf_counter() - t
 
     tracker = UsageTracker(model.provider, model.model)

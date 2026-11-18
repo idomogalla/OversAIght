@@ -2,7 +2,7 @@
 
 Sigue el modelo lógico de la sección 6 del documento de arquitectura
 (report_version → extraction_run → observaciones append-only + JSON crudo),
-en SQLite para que el TP corra con `make` y sin Docker. Migrar a
+en SQLite, sin un servidor de base de datos. Migrar a
 PostgreSQL es cambiar el driver: las tablas usan tipos portables y los
 decimales se guardan como TEXT para no perder precisión.
 

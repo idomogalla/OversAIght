@@ -11,7 +11,7 @@ PDF → parseo (pdftotext -layout) → agente con herramientas
 
 Reingestar el mismo PDF, mismo hash, no lo reprocesa salvo `force`. La autonomía está en la extracción. Validar, rutear y alertar es Python.
 
-El comando es `oversaight` (`make ingest`, `make agent`, `make b1`, `make b15`, `make b2`, `make eval`).
+El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict` y `score`.
 
 ## Contrato v0.3
 

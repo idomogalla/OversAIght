@@ -105,3 +105,12 @@ make agent PROVIDER=gemini MODEL=gemini-3.5-flash-lite
 uv run oversaight score <corridas...> --split test --out <carpeta>/evaluacion.md
 uv run python backend/scripts/compare_manual_annotation.py --runs <corridas...> --out <carpeta>/anotacion_manual.md
 ```
+
+El Makefile se retiró el 2026-11-18. Equivalentes con la CLI:
+
+```bash
+uv run oversaight predict --system deterministic --split test --run-name deterministic
+uv run oversaight predict --system zero_shot --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_gemini-3.5-flash-lite
+uv run oversaight predict --system zero_shot_pdf --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_pdf_gemini-3.5-flash-lite
+uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite
+```
