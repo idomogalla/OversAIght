@@ -1,4 +1,4 @@
-"""Reglas de matching predicción ↔ ground truth (ver GUIA_ETIQUETADO.md §6).
+"""Reglas de matching predicción ↔ ground truth (ver backend/GUIA_GROUND_TRUTH.md §7).
 
 Métricas: un verdadero positivo exige la misma celda (métrica + cierre +
 duración + tipo de período, en la tabla ARS) Y el mismo valor publicado

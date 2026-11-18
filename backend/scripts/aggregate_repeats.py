@@ -5,7 +5,7 @@ agrupa por nombre sin el sufijo de semilla. Con `--alias viejo=nuevo` se renombr
 una corrida antes de agrupar (p. ej. una corrida previa que cuenta como la semilla 1).
 
 Uso (desde la raíz del repo):
-    uv run --project backend python backend/scripts/aggregate_repeats.py \
+    uv run python backend/scripts/aggregate_repeats.py \
         reports/evaluacion.json [--alias a=b ...] [--exclude run ...] [--out reports/repeticiones.md]
 """
 

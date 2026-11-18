@@ -9,7 +9,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /uvx /bin/
 WORKDIR /app
 COPY Makefile ./
 COPY backend ./backend
-RUN uv sync --frozen --project backend
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen
 COPY data ./data
-ENV PATH="/app/backend/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH"
 CMD ["make", "help"]

@@ -23,7 +23,7 @@ SIN_SUFIJO = {"Makefile", "Dockerfile"}
 
 CODIGO = re.compile(r"`([^`\n]+)`")
 ENLACE = re.compile(r"\]\(([^)#\s]+)")
-SUBCOMANDO = re.compile(r"(?:backend |`)oversaight\s+([a-z_][a-z0-9_-]*)")
+SUBCOMANDO = re.compile(r"(?:run |`)oversaight\s+([a-z_][a-z0-9_-]*)")
 OBJETIVO = re.compile(r"`make ([a-z0-9][a-z0-9_-]*)")
 
 

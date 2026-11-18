@@ -27,7 +27,7 @@ Cinco tablas CSV en `data/ground_truth/` (fuera de git), una fila por dato. Se e
 agregar un dato están en [la guía de CSV](GUIA_GROUND_TRUTH.md). Después de editar, desde la raíz del repositorio:
 
 ```powershell
-uv run --project backend python backend/scripts/validar_gt_csv.py
+uv run python backend/scripts/validar_gt_csv.py
 ```
 
 No escribe nada; si algo está mal, dice el archivo y la línea. `--gt` señala la carpeta de las tablas al evaluador.
@@ -70,9 +70,9 @@ router las deriva a revisión, incluso en modo autónomo. No se incorporó un mo
 Desde la raíz del repositorio, en PowerShell o bash:
 
 ```powershell
-uv sync --project backend --frozen
-uv run --directory backend pytest -q
-uv run --project backend oversaight --help
+uv sync --frozen
+uv run pytest -q
+uv run oversaight --help
 ```
 
 La instalación, las claves por proveedor, los comandos de predicción, evaluación e ingesta, la reanudación y el
@@ -90,9 +90,9 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 
 ## Evaluación
 
-- Ground truth: `data/ground_truth/` (guía en `GUIA_ETIQUETADO.md`). 126 informes, 2.354 celdas, 152 calificaciones;
-  62 factores y 5 eventos clave, solo en los 9 del grupo, que siguen **pre-anotados, pendientes de revisión humana**.
-- Partición: `dev` = primer informe de cada emisor; `test` = 7 restantes. Todos los sistemas procesan el corpus completo en
+- Ground truth: `data/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes, todos revisados
+  (`reviewed`): 2.374 celdas y 152 calificaciones; 62 factores y 11 eventos clave, solo en los 9 de Camuzzi y Mercado Pago.
+- Partición: columna `split` de `data/corpus/manifest.csv` (107 `dev`, 19 `test`). Todos los sistemas procesan el corpus completo en
   orden cronológico (las alertas dependen del informe anterior); la partición define qué se puntúa.
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,
   alertas vs. referencia, eventos clave, latencia, llamadas, tokens, costo y minutos de revisión.

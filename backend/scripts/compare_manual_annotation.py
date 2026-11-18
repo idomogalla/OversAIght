@@ -6,7 +6,7 @@ que ambos cubren. Solo se usan filas completas (empresa, métrica, valor,
 período y archivo) cuyo archivo está en el manifiesto del corpus.
 
 Uso (desde la raíz del repo):
-    uv run --project backend python backend/scripts/compare_manual_annotation.py \
+    uv run python backend/scripts/compare_manual_annotation.py \
         [--runs runs/deterministic runs/agent_...] [--out reports/anotacion_manual.md]
 """
 

@@ -128,10 +128,10 @@ def _tiene_cota(dependencia):
 
 
 def test_dependencias_con_version():
-    datos = tomllib.loads((ROOT / "backend/pyproject.toml").read_text(encoding="utf-8"))
+    datos = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     errores = [dependencia for dependencia in _dependencias(datos) if not _tiene_cota(dependencia)]
     assert not errores, (
-        "Dependencias sin cota: agregá una versión con uv add --project backend "
+        "Dependencias sin cota: agregá una versión con uv add "
         "(desarrollo: --dev; construcción: editá build-system.requires): " + repr(errores)
     )
 

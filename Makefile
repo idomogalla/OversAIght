@@ -3,7 +3,7 @@
 PROVIDER ?= openai
 MODEL    ?=
 SPLIT    ?= test
-RUN      := uv run --project backend oversaight
+RUN      := uv run oversaight
 LLM      := --provider $(PROVIDER) $(if $(MODEL),--model $(MODEL),)
 MODEL_TAG = $(if $(MODEL),$(subst /,-,$(MODEL)),default)
 # RUNS_DIR: dónde se guardan las corridas (por defecto OVERSAIGHT_RUNS_DIR o runs/).
@@ -14,12 +14,11 @@ SEED_TAG = $(if $(SEED),_s$(SEED),)
 # RESUME=1 saltea los informes ya procesados (p. ej. tras agotar la cuota del día).
 RESUME_FLAG = $(if $(RESUME),--resume,)
 
-.PHONY: help setup test gt-prefill b2 b1 b15 agent eval all ingest clean-runs
+.PHONY: help setup test b2 b1 b15 agent eval all ingest clean-runs
 
 help:
-	@echo "make setup        instala el entorno (uv sync --project backend)"
+	@echo "make setup        instala el entorno (uv sync)"
 	@echo "make test         tests sin llamadas pagas"
-	@echo "make gt-prefill   regenera la pre-anotación del ground truth (pisa los JSON)"
 	@echo "make b2           baseline determinístico (sin LLM)"
 	@echo "make b1           baseline zero-shot        PROVIDER=... MODEL=..."
 	@echo "make b15          baseline zero-shot con el PDF adjunto, sin parser   PROVIDER=... MODEL=..."
@@ -29,10 +28,10 @@ help:
 	@echo "make ingest PDFS='data/corpus/pdf/*.pdf'   pipeline completo con historial y alertas"
 
 setup:
-	uv sync --project backend
+	uv sync
 
 test:
-	uv run --directory backend pytest -q
+	uv run pytest -q
 
 b2:
 	$(RUN) predict --system deterministic --split $(SPLIT) --run-name deterministic

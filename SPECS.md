@@ -81,7 +81,7 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 El ground truth está en cinco tablas CSV de `data/ground_truth/`, con columnas en español: una fila por dato,
 con su página y su cita. Se editan a mano y son la única fuente del evaluador, que arma `ReportExtraction`
-en memoria. La guía de formato es `backend/GUIA_GROUND_TRUTH.md`; la de anotación local es `GUIA_ETIQUETADO.md`.
+en memoria. La guía de formato y de anotación es `backend/GUIA_GROUND_TRUTH.md`.
 
 `evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas, calificaciones y factores, más alertas, tokens y latencia.
 

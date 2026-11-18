@@ -1,9 +1,17 @@
-# Ground truth editable en CSV
+# Guía del ground truth
 
-Cinco tablas en `data/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
+Define qué es «correcto» para la evaluación y cómo se carga. Reglas de anotación: versión 0.1 (la que figura en
+`version_guia`). Si cambia una regla, se sube la versión y se vuelven a anotar los informes afectados.
+
+Cinco tablas CSV en `data/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
 B2 y el agente. **Una fila es un dato**, con su página y su cita en la misma fila. Se editan a mano;
-`evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los encabezados exactos están en `TABLAS`
-de ese módulo.
+`evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los JSON de `reports/` y las carpetas
+`respaldo_*` de esa misma carpeta son respaldo: no se editan ni se evalúan.
+
+Estado: los 126 informes están verificados (`reviewed`), con ratings y métricas. Solo los 9 de Camuzzi y Mercado
+Pago tienen factores y eventos.
+
+## 1. Formato
 
 | Archivo | Una fila es | Columnas |
 |---|---|---|
@@ -13,36 +21,12 @@ de ese módulo.
 | `gt_factores.csv` | Un factor o condición de cambio de nota | `doc_id`, `clase`, `categoria`, `polaridad`, `descripcion`, `pagina`, `cita`, `region`, `estado_revision`, `verificado_por` |
 | `gt_eventos.csv` | Un evento que se espera ver alertado | `doc_id`, `tipo`, `indicador`, `objeto`, `direccion`, `perspectiva_nueva`, `escalones` |
 
-Tienen que estar los cinco archivos, aunque alguno tenga solo el encabezado. No se aceptan columnas de más ni
-de menos. El `doc_id` de cada fila tiene que existir en `gt_informes.csv`. Dentro de un informe vale el orden
-de las filas del archivo.
-
-## Agregar o corregir un dato
-
-1. Agregar (o editar) **una fila** en la tabla que corresponde, con el `doc_id` del informe.
-2. Completar `pagina` y la cita: en ratings, factores e informes va en `cita` (fragmento literal de esa
-   página); en observaciones la cita es `etiqueta_original` y `periodo_original` es el encabezado de la columna.
-3. Si lo revisó una persona: `estado_revision` (`confirmado` o `corregido`) y `verificado_por`.
-4. Validar:
-
-```powershell
-uv run --project backend python backend/scripts/validar_gt_csv.py
-```
-
-No escribe nada. Si algo está mal, dice el archivo y la línea.
-
-## Convenciones
-
+- Tienen que estar los cinco archivos, aunque alguno tenga solo el encabezado. Las columnas se reconocen por
+  nombre: el orden no importa, pero no puede faltar ni sobrar ninguna.
+- El `doc_id` de cada fila tiene que existir en `gt_informes.csv`. Dentro de un informe vale el orden de las filas.
 - UTF-8, separador coma, fechas ISO. Una celda vacía es `null`; `0` es un número.
-- Excel puede cambiar codificación, separadores, fechas y decimales: validar siempre después de guardar.
-- `valor_literal` se transcribe tal como figura en el PDF («(5.904)», «11,06»). `valor` es el número
-  normalizado, con punto decimal: se puede dejar vacío y lo calcula Python. Solo hay que escribirlo cuando el
-  literal es ambiguo («2.4885») o está mal impreso, y entonces exige `estado_revision` `confirmado` o `corregido`.
-- `fecha_cierre` es `AAAA-MM`. `meses` va de 1 a 12; `LTM` siempre 12. `anualizado` es `true`, `false` o vacío.
 - `obs_id` es opcional y no se repite: conserva el identificador de las filas que vinieron de Local.
-- `region` es el párrafo completo del factor, para el matching. En un informe la llevan todos sus factores o ninguno.
 - `comparabilidad` admite varias notas separadas por ` | `. `notas` y `anotadores` son texto libre.
-- No completar valores, revisores, fechas ni páginas que se desconocen.
 
 | Columna | Valores |
 |---|---|
@@ -58,6 +42,122 @@ No escribe nada. Si algo está mal, dice el archivo y la línea.
 | `estado_anotacion` | `prefilled_needs_review`, `reviewed`, `adjudicated` |
 | `direccion` (eventos) | `suba`, `baja` |
 
-`indicador`, `categoria`, monedas, escalas y calificadoras usan los catálogos y el contrato comunes
-(`catalog.py`, `schema.py`). `tipo` de eventos usa los tipos del motor de alertas (`rating_change`,
-`outlook_change`, `metric_change`, `metric_threshold`).
+`indicador` y `categoria` salen de `catalog.py`; monedas, escalas y calificadoras, de `schema.py`. `tipo` de
+eventos usa los tipos del motor de alertas (`rating_change`, `outlook_change`, `metric_change`, `metric_threshold`).
+
+## 2. Agregar o corregir un dato
+
+1. Abrir el PDF y el CSV lado a lado. Agregar (o editar) **una fila** en la tabla que corresponde.
+2. Completar `pagina` y la cita. En ratings, factores e informes va en `cita`, un fragmento literal de esa
+   página. En observaciones la cita es `etiqueta_original` y `periodo_original` es el encabezado de la columna.
+3. Si lo revisó una persona: `estado_revision` (`confirmado`, o `corregido` si cambió algo) y `verificado_por`.
+4. Validar. No escribe nada; si algo está mal, dice el archivo y la línea:
+
+```powershell
+uv run python backend/scripts/validar_gt_csv.py
+```
+
+Excel puede cambiar codificación, separadores, fechas y decimales: validar siempre después de guardar.
+No completar valores, revisores, fechas ni páginas que se desconocen.
+
+## 3. Métricas (`gt_observaciones.csv`)
+
+**Alcance:** la tabla resumen financiero principal **en ARS** (FIX: «Anexo I. Resumen Financiero»; Moody's
+Local: «Anexo I: Información contable e indicadores…»), **todas** sus columnas de período y solo los indicadores
+del catálogo. Las tablas duplicadas en USD, las cifras del texto y las proyecciones quedan fuera: si un sistema
+las extrae, no suman ni restan. Los informes de UNTREF y los que no traen esa tabla (escaneados, planilla de una
+página) no llevan observaciones.
+
+**Qué fila es qué indicador:** los rótulos de cada calificadora están en `catalog.py` (`aliases`). No son
+definiciones idénticas entre agencias. «Deuda Total Ajustada / EBITDAR Operativo» (FIX) incluye deuda fuera de
+balance: **no** es `deuda_total_ebitda`.
+
+**Cada celda:**
+- `valor_literal`: tal como figura, con signo y formato: `(5.904)`, `11,06`, `-1,7x`, `>1000x`, `NA`, `-`.
+  Las celdas `NA` y `-` se anotan pero no se puntúan.
+- `valor`: el número normalizado, con punto decimal. Se puede dejar vacío y lo calcula Python. Solo hay que
+  escribirlo cuando el literal es ambiguo («2.4885») o está mal impreso, y entonces exige `estado_revision`
+  `confirmado` o `corregido`.
+- `unidad`, `escala` y `moneda`: `escala` (`miles`, `millones`) solo para montos; vacía para `%` y `x`.
+  `moneda` es `ARS`, también en los ratios de esa tabla.
+- `base_monetaria`: «moneda constante <mes año>» (FIX: nota «Datos actualizados a moneda de…») o «moneda
+  homogénea al <fecha>» (Moody's). Se informa como atributo; no decide el acierto.
+- `fecha_cierre` (`AAAA-MM`), `meses` y `tipo_periodo`, según el encabezado de la columna:
+
+| En el PDF | `tipo_periodo` | `meses` | `anualizado` |
+|---|---|---|---|
+| Ejercicio anual («Dic-2024», «30/06/2025 12 Meses») | `ANUAL` | 12 | vacío |
+| «Año Móvil», «Últ. 12 meses» | `LTM` | 12 | vacío |
+| «9 meses», «6M 2025», «3M 2025» | `PARCIAL` | los de la columna | `true` si la tabla o su pie dice que el indicador está anualizado; `false` si no |
+
+- El cierre es el de la columna: hay ejercicios que no cierran en diciembre. Si la columna «Año Móvil» no trae
+  fecha, lleva el cierre de la columna parcial que la acompaña.
+- Los saldos de balance (caja, deuda, activos, patrimonio) heredan el período de su columna.
+- En Moody's, los ratios de la columna parcial vienen anualizados (nota al pie): se registran como figuran, con
+  la duración de la columna y `anualizado` en `true`; los montos de esa columna, en `false`.
+- Un dato puntual o una columna cuyo período no se puede determinar no se anotan: el contrato no los representa.
+
+## 4. Calificaciones (`gt_ratings.csv`)
+
+Una fila por instrumento calificado vigente en el informe: emisor de largo plazo, emisor de corto plazo, cada
+ON, acciones, bono verde o social.
+
+- `rating`: literal (`AA-(arg)`, `AAA.ar`, `ML A-1.ar`, `1` para la categoría de acciones de FIX).
+- `ambito_moneda`: `local` o `extranjera` solo si el instrumento lo dice («en moneda local»); si no, `no_declarado`.
+  En una ON de Moody's lo dicen el párrafo «Resumen» («calificación de corto plazo en moneda local … a las ON Clase
+  1») o la columna «Moneda» del Anexo II (ARS → `local`, USD → `extranjera`).
+- `perspectiva`: solo para notas de largo plazo que la tengan (FIX: «Perspectiva» de la portada, vale para emisor
+  y ON). Un «Rating Watch» va en `rating_watch` y deja `perspectiva` vacía.
+- `accion`: FIX, desde el dictamen («asignó», «confirmó», «subió», «bajó»). Moody's, desde el cuadro
+  «Información Complementaria» (anterior «-» → `ASIGNA`; igual → `MANTIENE`) y el párrafo «Resumen» («asigna»,
+  «afirma»).
+- `rating_anterior` y `perspectiva_anterior`: solo si **este** informe las menciona (FIX: «subió … desde categoría
+  A+(arg)»; Moody's: columna «Calificación anterior»). Nunca se completan desde otro informe, ni se deducen de
+  que FIX «confirmó».
+- Si el informe no califica al emisor (solo a sus ON), no lleva fila de emisor: es un dato faltante, no un error.
+
+## 5. Factores cualitativos (`gt_factores.csv`)
+
+**Alcance:** FIX, cada factor de «Factores relevantes de la calificación» (`factor_calificacion`) y cada
+condición de «Sensibilidad de la calificación» (`condicion_suba`, `condicion_baja`). Moody's, cada viñeta de
+«Fortalezas» y «Debilidades crediticias» (`factor_calificacion`) y el párrafo de «Factores que pueden generar un
+deterioro / una mejora».
+
+- Una fila por factor (FIX: por título en negrita) o por oración o viñeta de sensibilidad.
+- `polaridad`: `positiva` (fortaleza o suba), `negativa` (debilidad o baja), `mixta` (el propio factor marca un
+  límite: «Mejor entorno operativo, limitado por vencimiento de concesión»). Una `condicion_suba` es siempre
+  `positiva` y una `condicion_baja`, `negativa`.
+- `categoria`: una de `catalog.FACTOR_CATEGORIES`. Si la condición combina varias, la del umbral cuantitativo si
+  lo hay («apalancamiento mayor a 2x» → `endeudamiento_liquidez`); si no, la primera que menciona. Los párrafos
+  que describen la acción de calificación («Suba de calificación», «Asignación de calificación») van en `otro`.
+- `cita`: la frase inicial literal del factor. `descripcion`: síntesis propia, no se puntúa.
+- `region`: el párrafo completo del factor, para el matching. En un informe la llevan todos sus factores o ninguno.
+
+## 6. Revisión de un informe
+
+1. Revisar en este orden: datos del informe → calificaciones → columnas de la tabla (cierre, duración, tipo) →
+   valores → factores → eventos.
+2. Corregir las filas, marcar `estado_revision` y validar (sección 2). No regenerar los CSV desde el
+   preanotador ni desde Local después de la revisión.
+3. Al terminar el informe, en `gt_informes.csv`: `anotadores`, `revisado_en` y `estado_anotacion` en `reviewed`.
+4. Muestra difícil: al menos 2 informes (uno por agencia) anotados por dos personas de forma independiente. Las
+   diferencias se adjudican y se registran en `notas`; el estado final es `adjudicated`.
+5. Si se mide tiempo humano, anotar en `review_log.csv` los minutos que llevó revisar cada informe para cada sistema.
+
+## 7. Cómo se puntúa
+
+Lo implementa `evaluation/matching.py`.
+
+- **Métrica correcta:** misma celda (indicador + cierre + duración + tipo de período), mismo valor dentro de la
+  precisión impresa y misma escala. Una cifra parecida o en otra columna es un error. Se informa además un recall
+  relajado, sin tipo de período.
+- **Calificación correcta:** instrumento emparejado (objeto + nombre + ámbito de moneda) y misma nota.
+  Perspectiva, watch, acción y nota anterior se informan como exactitud sobre los pares.
+- **Factor correcto:** misma clase y la cita de la predicción cae dentro de la `region` del factor (al menos 70 %
+  de sus palabras; desempata la frase contigua). Si el sistema parte un factor en dos, las dos predicciones
+  cuentan para precisión y el factor una vez para recall. Categoría y polaridad se informan como exactitud.
+- **Alertas:** el motor determinístico se aplica a las extracciones de cada sistema, en orden cronológico, y se
+  compara con lo que produce sobre el ground truth; además se mide el recall de `gt_eventos.csv`.
+
+La partición `dev`/`test` no se anota acá: está en la columna `split` de `data/corpus/manifest.csv`, junto con
+el hash, el emisor, la agencia y la fecha de cada informe.

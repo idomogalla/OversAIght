@@ -102,6 +102,6 @@ make b2
 make b1  PROVIDER=gemini MODEL=gemini-3.5-flash-lite
 make b15 PROVIDER=gemini MODEL=gemini-3.5-flash-lite
 make agent PROVIDER=gemini MODEL=gemini-3.5-flash-lite
-uv run --project backend oversaight score <corridas...> --split test --out <carpeta>/evaluacion.md
-uv run --project backend python backend/scripts/compare_manual_annotation.py --runs <corridas...> --out <carpeta>/anotacion_manual.md
+uv run oversaight score <corridas...> --split test --out <carpeta>/evaluacion.md
+uv run python backend/scripts/compare_manual_annotation.py --runs <corridas...> --out <carpeta>/anotacion_manual.md
 ```

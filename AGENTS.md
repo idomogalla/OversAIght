@@ -7,7 +7,8 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.3. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- En curso: la ingesta con Docling. Hasta que entre, todavía **no existen** `frontend/` ni el extra `cuda`.
+- En curso: la ingesta con Docling. Hasta que entre, todavía **no existe** `frontend/`.
+- Docling se instala con `--extra docling --extra cpu` (predeterminado) o `--extra docling --extra cuda` (GPU).
   Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
@@ -34,21 +35,21 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Comandos
 Siempre con `uv`; nunca `pip` ni `python` suelto. No dependen de `make` (en Windows no suele estar).
 
-| Para                           | Comando                                                                               |
-|--------------------------------|---------------------------------------------------------------------------------------|
-| Instalar                       | `uv sync --project backend`                                                           |
-| Tests rápidos (sin red ni LLM) | `uv run --directory backend pytest -q`                                                |
-| Tests lentos                   | `uv run --directory backend pytest -q -m slow`                                        |
-| Un solo archivo de test        | `uv run --directory backend pytest -q tests/test_units.py`                            |
-| Lint                           | `uv run --directory backend ruff check`                                               |
-| CLI                            | `uv run --project backend oversaight --help`                                          |
-| Un script                      | `uv run --project backend python backend/scripts/compare_manual_annotation.py --help` |
-| Dependencia nueva              | `uv add --project backend <paquete>` (de desarrollo: sumar `--dev`)                   |
+| Para                           | Comando                                                             |
+|--------------------------------|---------------------------------------------------------------------|
+| Instalar                       | `uv sync`                                                           |
+| Instalar Docling (CPU / GPU)   | `uv sync --extra docling --extra cpu` / `--extra cuda`              |
+| Tests rápidos (sin red ni LLM) | `uv run pytest -q`                                                  |
+| Tests lentos                   | `uv run pytest -q -m slow`                                          |
+| Un solo archivo de test        | `uv run pytest -q backend/tests/test_units.py`                      |
+| Lint                           | `uv run ruff check`                                                 |
+| CLI                            | `uv run oversaight --help`                                          |
+| Un script                      | `uv run python backend/scripts/compare_manual_annotation.py --help` |
+| Dependencia nueva              | `uv add <paquete>` (de desarrollo: sumar `--dev`)                   |
 
-El repo se ordena por lenguaje: todo lo de Python vive en `backend/` y la raíz no tiene `pyproject.toml`; lo web, cuando
-exista, irá en `frontend/`. Por eso los comandos llevan `--project backend` (se queda en la raíz: las rutas `data/…` y
-`runs/…` siguen siendo relativas a ella) o `--directory backend` (pytest y ruff, que se paran en `backend/`).
-Todos se corren desde la raíz del repo y andan igual en PowerShell y en bash (sin `&&`, que PowerShell 5.1 no acepta).
+El proyecto Python vive en la raíz, al lado de los datos: `pyproject.toml`, `uv.lock`, `.python-version` y `.venv`
+están acá, y el código en `backend/` (`src/`, `tests/`, `scripts/`). Lo web, cuando exista, irá en `frontend/`.
+Todos los comandos se corren desde la raíz del repo y andan igual en PowerShell y en bash (sin `&&`, que PowerShell 5.1 no acepta).
 Los tests marcados `corpus` se saltean solos si no están los PDF.
 
 ## Reglas
@@ -65,7 +66,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - Solo `evaluation/` y `scripts/` leen el ground truth. *(test)*
 - Ningún CUIT ni `doc_id` de un informe concreto escrito en `backend/src/oversaight_agent/`. *(test)*
 - Un módulo importa solo de su capa o de las anteriores; las capas están en `ARCHITECTURE.md`. *(test)*
-- Hay un solo `pyproject.toml` de Python, `backend/pyproject.toml`: no agregues otro. Cada dependencia lleva cota de versión *(test)*; `uv.lock` se versiona.
+- Hay un solo `pyproject.toml` de Python, el de la raíz: no agregues otro. Cada dependencia lleva cota de versión *(test)*; `uv.lock` se versiona.
 - El contrato vive en `backend/src/oversaight_agent/schema.py`. No lo cambies salvo que la spec lo pida.
 - No cambies el pedido de extracción para que un número de evaluación quede mejor.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.

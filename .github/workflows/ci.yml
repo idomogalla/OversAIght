@@ -20,13 +20,12 @@ jobs:
         with:
           version: "0.13.7"
           enable-cache: true
-          cache-dependency-glob: backend/uv.lock
+          cache-dependency-glob: uv.lock
       - name: Instalar Python del proyecto
         run: uv python install
-        working-directory: backend
       - name: Instalar dependencias bloqueadas
-        run: uv sync --project backend --frozen
+        run: uv sync --frozen
       - name: Comprobar lint
-        run: uv run --directory backend ruff check
+        run: uv run ruff check
       - name: Ejecutar tests rápidos
-        run: uv run --directory backend pytest -q
+        run: uv run pytest -q

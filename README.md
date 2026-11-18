@@ -14,18 +14,21 @@ Hay un solo pipeline, en `backend/`. El contrato es el v0.3 (`SPECS.md`).
 ## Instalación y tests sin make
 
 Requisitos: Git y [uv](https://docs.astral.sh/uv/getting-started/installation/). uv instala Python 3.13 según
-`backend/.python-version`; la primera instalación necesita conexión. En Windows se puede usar PowerShell 5.1
+`.python-version`; la primera instalación necesita conexión. En Windows se puede usar PowerShell 5.1
 o posterior. Abrí una terminal en la raíz del clon y ejecutá cada línea por separado:
 
 ```powershell
-uv sync --project backend --frozen
-uv run --directory backend pytest -q
-uv run --directory backend ruff check
-uv run --project backend oversaight --help
+uv sync --frozen
+uv run pytest -q
+uv run ruff check
+uv run oversaight --help
 ```
 
-Los mismos comandos sirven en bash. `--project backend` selecciona el proyecto sin cambiar el directorio actual;
-`--directory backend` cambia a esa carpeta para que pytest y ruff encuentren su configuración.
+Los mismos comandos sirven en bash. El proyecto Python (`pyproject.toml`, `uv.lock`) está en la raíz, al lado de
+los datos; el código está en `backend/`.
+
+Docling es opcional: `uv sync --extra docling --extra cpu` lo instala con torch de CPU (predeterminado) y
+`uv sync --extra docling --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
 
 Los tests rápidos no llaman a modelos ni requieren claves, make o poppler. En un clon sin datos se saltean los
 tests que necesitan PDF, manifiesto o ground truth. El resultado
@@ -91,17 +94,16 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 
 | Objetivo de make | Comando sin make |
 |---|---|
-| `make help` | `uv run --project backend oversaight --help` (ayuda de la CLI; esta tabla describe los objetivos de make) |
-| `make setup` | `uv sync --project backend` (usar `--frozen` para instalar el lockfile como arriba) |
-| `make test` | `uv run --directory backend pytest -q` |
-| `make b2` | `uv run --project backend oversaight predict --system deterministic --split test --run-name deterministic` |
-| `make b1 PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
-| `make b15 PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
-| `make agent PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
-| `make eval` | `uv run --project backend oversaight score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
-| `make ingest PDFS='ruta/al/informe.pdf' PROVIDER=openai MODEL=gpt-5-mini` | `uv run --project backend oversaight ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
+| `make help` | `uv run oversaight --help` (ayuda de la CLI; esta tabla describe los objetivos de make) |
+| `make setup` | `uv sync` (usar `--frozen` para instalar el lockfile como arriba) |
+| `make test` | `uv run pytest -q` |
+| `make b2` | `uv run oversaight predict --system deterministic --split test --run-name deterministic` |
+| `make b1 PROVIDER=openai MODEL=gpt-5-mini` | `uv run oversaight predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
+| `make b15 PROVIDER=openai MODEL=gpt-5-mini` | `uv run oversaight predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
+| `make agent PROVIDER=openai MODEL=gpt-5-mini` | `uv run oversaight predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
+| `make eval` | `uv run oversaight score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
+| `make ingest PDFS='ruta/al/informe.pdf' PROVIDER=openai MODEL=gpt-5-mini` | `uv run oversaight ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
 
-`gt-prefill` **sobrescribe los JSON de preanotación**: no lo ejecutes sobre anotaciones revisadas.
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta
 como argumento separado, entre comillas si tiene espacios. No hace falta expansión de comodines de bash.
 
@@ -121,7 +123,7 @@ la repetición. `RESUME=1` equivale a `--resume`, manteniendo el mismo modelo, c
 saltea informes ya procesados sin error y conserva el historial. Por ejemplo, tras agotar la cuota de Gemini:
 
 ```powershell
-uv run --project backend oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
+uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
 ```
 
 ## Docker para evaluadores
@@ -133,7 +135,7 @@ Python, uv, make ni poppler en el host. Desde la raíz del clon, en PowerShell:
 # El Dockerfile copia data/: crearla vacía permite construir también en un clon sin datos.
 mkdir data -Force
 docker build -t oversaight .
-docker run --rm -e CI=true -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app --mount "type=bind,source=$($PWD.Path)/.git,target=/app/.git,readonly" oversaight uv run --directory backend pytest -q
+docker run --rm -e CI=true -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app --mount "type=bind,source=$($PWD.Path)/.git,target=/app/.git,readonly" oversaight uv run pytest -q
 ```
 
 En bash usá `mkdir -p data` y reemplazá `$($PWD.Path)` por `$(pwd)` en el montaje. Los tests del contenedor no
@@ -148,8 +150,8 @@ Para ejecutar con datos locales y conservar resultados, prepará `data/` como se
 
 ```powershell
 New-Item -ItemType Directory -Force -Path runs, reports | Out-Null
-docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run --project backend oversaight predict --system deterministic --split test --run-name deterministic
-docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run --project backend oversaight score runs/deterministic --split test
+docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run oversaight predict --system deterministic --split test --run-name deterministic
+docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run oversaight score runs/deterministic --split test
 ```
 
 Para una corrida con LLM, definí primero la clave en el host y agregá `-e OPENAI_API_KEY` a `docker run`, antes
