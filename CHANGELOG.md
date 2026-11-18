@@ -46,6 +46,12 @@
     - Los tests lentos van en un archivo aparte, con un test por documento, para poder correr uno solo con `-k`.
     - Los tests rápidos reemplazan `ingesta.version`, porque `ingestar` lee la versión de `docling` fuera del `try`.
     - El caso de un ítem en varias páginas (`paginas == [1, 2]`) no se prueba: no aparece en el corpus convertido.
+- Backend `docling` en `parsing.py`: `parse_pdf(path, backend="docling")` arma `ParsedDocument` desde `artifacts/ingesta/<doc_id>/` sin convertir: texto por página de `pages/pNN.md`, `tablas` (`TablaParseada`: página, `bloque_ref`, grilla de `CeldaParseada` con encabezado de fila y de columna) desde `docling.json` e `items` (`ItemParseado`: texto, etiqueta, página, `bloque_ref`, `bbox`) desde `items.jsonl`; en los otros backends quedan vacíos. Si el PDF no se ingirió, `ParsingError` con el sha256 buscado. `pdftotext` sigue siendo el default y `docling` no entra en `available_backends`. Test nuevo: `backend/tests/test_parsing_docling.py` (`locate_quote` sobre el fixture de Moody's). `ARCHITECTURE.md` nombra el backend en la fila de `parsing`. `artifacts/` ya estaba en `.gitignore` y en `test_archivos_versionados`; ahora `.gitignore`, `AGENTS.md` y `README.md` dicen que es local y que se comparte copiando la carpeta, no por git. Desvíos de la spec:
+  - El documento se ubica por el `sha256` del PDF: se recorren los `manifest.json` de `artifacts/ingesta/` y se toma el `OK` que coincide. La spec no decía cómo pasar de la ruta al `doc_id`.
+  - El texto de `pNN.md` se desescapa (`html.unescape` y `\_` → `_`): Docling escribe `S&amp;P` y `Moody\_s`, y esas citas no se ubicaban.
+  - `parsing` no compara `VERSION_INGESTA` ni `config_hash`: acepta cualquier manifest `OK` con el mismo sha256.
+  - `bbox` queda como `(l, t, r, b)`, sin el `coord_origin` de Docling (abajo a la izquierda en PDF).
+  - Queda en «Abierto»: `pNN.md` no trae encabezados ni pies de página.
 - `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas, con tope de 60 líneas.
 - `specs/README.md`: formato de una spec y la regla de borrarla al cerrarla.
 - `backend/tests/test_docs.py`: las rutas, los subcomandos `oversaight` y los objetivos de `make` que nombran `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md`, `specs/README.md` y `docs/memoria.md` tienen que existir; la memoria no pasa del tope ni suma secciones. No comprueba lo que está bajo `data/`, `runs/` y `artifacts/`.

@@ -42,6 +42,14 @@ El formato editable está en [la guía de ground truth](backend/GUIA_GROUND_TRUT
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 
+La ingesta con Docling deja un `artifacts/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
+local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/ingesta/` entera al
+almacenamiento del grupo; quien la reciba la pone en `artifacts/ingesta/` dentro del repo. Lo mismo vale para
+`artifacts/experimentos/<nombre>/`. Copiada así no se reconvierte nada: la ingesta reutiliza cada documento si
+coinciden el `sha256` del PDF, el `config_hash` de `config/docling.yaml` y la versión de la ingesta. El parser
+`docling` (`parse_pdf(..., backend="docling")`) no convierte: busca los artefactos por el `sha256` del PDF, así
+que necesita los mismos PDF en `data/corpus/pdf/` y la carpeta de artefactos; si falta alguno, falla con un aviso.
+
 Poppler es opcional para el uso general. El parser usa `pdftotext` si lo encuentra en PATH; si no está, elige
 `pdfplumber` y, si este no está disponible, `pypdf`. No cambia automáticamente de backend cuando falla el elegido.
 En Windows puede encontrarse el `pdftotext` de xpdf: el programa no lo distingue del de poppler y su texto puede

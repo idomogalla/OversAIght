@@ -9,20 +9,25 @@ Backends, en orden de preferencia:
 3. ``pypdf``: el mismo extractor del MVP; separa palabras con espacios espurios
    («USD 9 3 MM») en los PDF de FIX, por eso queda último.
 
-Docling (propuesto en el documento de arquitectura) se puede enchufar como un
-backend más implementando ``extract_pages``; no se instala por defecto porque
-arrastra torch y modelos de visión.
+Backend ``docling``: no convierte. Lee los artefactos que dejó ``ingesta`` en
+``artifacts/ingesta/<doc_id>/`` (el documento se ubica por el sha256 del PDF):
+texto por página de ``pages/pNN.md``, tablas de ``docling.json`` e ítems de
+``items.jsonl``. No es el default ni entra en ``available_backends``; si el PDF
+no se ingirió, ``parse_pdf`` falla con ``ParsingError``.
 """
 
 from __future__ import annotations
 
 import hashlib
+import html
+import json
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from oversaight_agent import rutas
 from oversaight_agent.numbers import fold, normalize_text
 
 MAX_PAGES = 80
@@ -32,12 +37,39 @@ class ParsingError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class CeldaParseada:
+    texto: str
+    fila: int
+    columna: int
+    encabezado_fila: bool
+    encabezado_columna: bool
+
+
+@dataclass
+class TablaParseada:
+    pagina: int | None
+    bloque_ref: str
+    celdas: list[list[CeldaParseada]]  # grilla filas × columnas; una celda combinada se repite
+
+
+@dataclass(frozen=True)
+class ItemParseado:
+    texto: str | None  # las tablas traen su HTML
+    etiqueta: str
+    pagina: int | None
+    bloque_ref: str
+    bbox: tuple[float, float, float, float] | None  # (l, t, r, b) de Docling, origen abajo a la izquierda
+
+
 @dataclass
 class ParsedDocument:
     path: Path
     sha256: str
     pages: list[str]
     backend: str
+    tablas: list[TablaParseada] = field(default_factory=list)  # solo backend docling
+    items: list[ItemParseado] = field(default_factory=list)  # solo backend docling
     _folded: list[str] = field(default_factory=list, repr=False)
 
     @property
@@ -141,18 +173,77 @@ def available_backends() -> list[str]:
     return names
 
 
+def _carpeta_ingerida(path: Path, sha256: str) -> tuple[Path, dict]:
+    """Carpeta y manifest de la ingesta OK de ese PDF (mismo sha256), sin convertir."""
+    ingesta = rutas.carpeta_artefactos() / "ingesta"
+    for manifest_path in sorted(ingesta.glob("*/manifest.json")):
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("estado") == "OK" and manifest.get("sha256") == sha256:
+            return manifest_path.parent, manifest
+    raise ParsingError(
+        f"{path.name} no fue ingerido con Docling: no hay un manifest OK con sha256 {sha256} en {ingesta}. "
+        "Corré la ingesta de ese documento o copiá artifacts/ingesta/ desde la carpeta compartida.")
+
+
+def _desescapar(markdown: str) -> str:
+    """Deshace los escapes del markdown de Docling («&amp;», «&lt;», «\\_») para que las citas coincidan."""
+    return html.unescape(markdown.replace("\\_", "_"))
+
+
+def _paginas_docling(carpeta: Path, n: int) -> list[str]:
+    paginas = []
+    for i in range(1, n + 1):
+        archivo = carpeta / "pages" / f"p{i:02d}.md"
+        paginas.append(_desescapar(archivo.read_text(encoding="utf-8")) if archivo.exists() else "")
+    return paginas
+
+
+def _tablas_docling(carpeta: Path) -> list[TablaParseada]:
+    doc = json.loads((carpeta / "docling.json").read_text(encoding="utf-8"))
+    tablas = []
+    for tabla in doc.get("tables", []):
+        prov = tabla.get("prov") or []
+        celdas = [[CeldaParseada(texto=c["text"], fila=i, columna=j,
+                                 encabezado_fila=c.get("row_header", False),
+                                 encabezado_columna=c.get("column_header", False))
+                   for j, c in enumerate(fila)]
+                  for i, fila in enumerate(tabla["data"].get("grid", []))]
+        tablas.append(TablaParseada(pagina=prov[0]["page_no"] if prov else None, bloque_ref=tabla["self_ref"],
+                                    celdas=celdas))
+    return tablas
+
+
+def _items_docling(carpeta: Path) -> list[ItemParseado]:
+    items = []
+    for linea in (carpeta / "items.jsonl").read_text(encoding="utf-8").splitlines():
+        fila = json.loads(linea)
+        bbox = fila.get("bbox")
+        items.append(ItemParseado(texto=fila.get("texto"), etiqueta=fila["label"], pagina=fila.get("pagina"),
+                                  bloque_ref=fila["self_ref"],
+                                  bbox=(bbox["l"], bbox["t"], bbox["r"], bbox["b"]) if bbox else None))
+    return items
+
+
 def parse_pdf(path: str | Path, backend: str | None = None) -> ParsedDocument:
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(path)
     name = backend or available_backends()[0]
-    try:
-        raw_pages = BACKENDS[name](path)
-    except Exception as exc:  # noqa: BLE001 - surface parser name
-        raise ParsingError(f"{name} no pudo leer {path.name}: {exc}") from exc
+    sha256 = sha256_file(path)
+    tablas: list[TablaParseada] = []
+    items: list[ItemParseado] = []
+    if name == "docling":
+        carpeta, manifest = _carpeta_ingerida(path, sha256)
+        raw_pages = _paginas_docling(carpeta, manifest["paginas"])
+        tablas, items = _tablas_docling(carpeta), _items_docling(carpeta)
+    else:
+        try:
+            raw_pages = BACKENDS[name](path)
+        except Exception as exc:  # noqa: BLE001 - surface parser name
+            raise ParsingError(f"{name} no pudo leer {path.name}: {exc}") from exc
     if len(raw_pages) > MAX_PAGES:
         raise ParsingError(f"{path.name}: {len(raw_pages)} páginas (límite {MAX_PAGES}).")
     pages = [normalize_text(p, collapse_spaces=False).rstrip() for p in raw_pages]
     if not any(p.strip() for p in pages):
         raise ParsingError(f"{path.name}: sin texto extraíble (¿PDF escaneado? requiere OCR).")
-    return ParsedDocument(path=path, sha256=sha256_file(path), pages=pages, backend=name)
+    return ParsedDocument(path=path, sha256=sha256, pages=pages, backend=name, tablas=tablas, items=items)

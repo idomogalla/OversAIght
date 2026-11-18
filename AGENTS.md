@@ -59,7 +59,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 - No recuperes nada de Replit (`.conversation/`, `.agents/`, `.replit`), ni desde la historia de git. *(test)*
 - **Comandos largos o pagos los corre la persona**: la ingesta completa, todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
-- No versiones PDF, predicciones, `runs/`, bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
+- No versiones PDF, predicciones, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
 - Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
 - Todo `reports/` queda fuera de git salvo el `README.md` de cada ficha en `reports/experimentos/`. No borres esas fichas. *(test)*
 - Solo `llm.py` importa `openai`. *(test)*
