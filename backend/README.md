@@ -91,7 +91,7 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 ## Evaluación
 
 - Ground truth: `data/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes, todos revisados
-  (`reviewed`): 2.374 celdas y 152 calificaciones; 62 factores y 11 eventos clave, solo en los 9 de Camuzzi y Mercado Pago.
+  (`reviewed`): 2.374 celdas, 152 calificaciones y 84 eventos clave; 62 factores, solo en los 9 de Camuzzi y Mercado Pago.
 - Partición: columna `split` de `data/corpus/manifest.csv` (107 `dev`, 19 `test`). Todos los sistemas procesan el corpus completo en
   orden cronológico (las alertas dependen del informe anterior); la partición define qué se puntúa.
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,
@@ -103,7 +103,7 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 |---|---|
 | Métricas tabulares, F1 estricto | **100%** (501/501 en test) |
 | Calificaciones, F1 | 96,9% (no lee instrumentos con el nombre partido en dos líneas) |
-| Eventos clave | 5/5 |
+| Eventos clave | 5/5 (sobre los 5 eventos de entonces; sin volver a medir con los 84 actuales) |
 
 Con dos emisores y dos calificadoras de tablas muy regulares, **las reglas ya resuelven las variables tabulares**: la
 hipótesis (b) no se puede sostener para lo tabular con este corpus. El aporte medible del LLM está en factores cualitativos,

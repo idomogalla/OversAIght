@@ -8,8 +8,8 @@ B2 y el agente. **Una fila es un dato**, con su página y su cita en la misma fi
 `evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los JSON de `reports/` y las carpetas
 `respaldo_*` de esa misma carpeta son respaldo: no se editan ni se evalúan.
 
-Estado: los 126 informes están verificados (`reviewed`), con ratings y métricas. Solo los 9 de Camuzzi y Mercado
-Pago tienen factores y eventos.
+Estado: los 126 informes están verificados (`reviewed`), con ratings, métricas y eventos (84). Solo los 9 de
+Camuzzi y Mercado Pago tienen factores.
 
 ## 1. Formato
 
@@ -133,7 +133,25 @@ deterioro / una mejora».
 - `cita`: la frase inicial literal del factor. `descripcion`: síntesis propia, no se puntúa.
 - `region`: el párrafo completo del factor, para el matching. En un informe la llevan todos sus factores o ninguno.
 
-## 6. Revisión de un informe
+## 6. Eventos (`gt_eventos.csv`)
+
+Un evento es un cambio que un analista tiene que ver alertado en ese informe. La fila va en el informe nuevo.
+
+- **Nota y perspectiva:** se compara cada informe con el anterior del mismo emisor (CUIT del manifiesto) y la
+  misma calificadora, por `fecha_informe`, entre los informes del ground truth: la nota de emisor de largo plazo y
+  cada `INSTRUMENTO_DEUDA` con el mismo `instrumento` en los dos. Un cambio de nota es `rating_change` con
+  `direccion` y `escalones` (`ratings.notch_change`); un cambio de perspectiva, `outlook_change` con
+  `perspectiva_nueva`. La `accion` del informe no decide: si dice `MANTIENE` porque el cambio salió en un informe
+  intermedio que no está en el corpus, el evento va igual.
+- **Perspectiva vacía de un lado:** es un dato faltante, no un cambio: no lleva fila.
+- **Pares separados por años:** se comparan igual, contra el último informe conocido.
+- Un primer informe sin anterior en el corpus lleva evento solo si declara la nota anterior y el motor lo alerta.
+- **Indicadores:** las filas `metric_change` / `metric_threshold` que el motor de alertas, con `AlertConfig()`
+  sin cambios, produce sobre el ground truth, salvo las que una persona descarta por ser un artefacto del cálculo
+  (por ejemplo, apalancamiento con EBITDA negativo) o un valor sin verificar.
+- Toda fila tiene que ser detectable por el motor sobre el ground truth: el recall del oráculo es 1,0.
+
+## 7. Revisión de un informe
 
 1. Revisar en este orden: datos del informe → calificaciones → columnas de la tabla (cierre, duración, tipo) →
    valores → factores → eventos.
@@ -144,7 +162,7 @@ deterioro / una mejora».
    diferencias se adjudican y se registran en `notas`; el estado final es `adjudicated`.
 5. Si se mide tiempo humano, anotar en `review_log.csv` los minutos que llevó revisar cada informe para cada sistema.
 
-## 7. Cómo se puntúa
+## 8. Cómo se puntúa
 
 Lo implementa `evaluation/matching.py`.
 

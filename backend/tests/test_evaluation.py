@@ -1,3 +1,4 @@
+import csv
 import json
 
 import pytest
@@ -52,5 +53,7 @@ def test_score_end_to_end(tmp_path, gt):
     s = summary["systems"][0]
     assert s["groups"]["metrics"]["f1"] == 1.0
     assert s["groups"]["factors"]["recall"] == 1.0
-    assert s["alerts"]["key_events_hit"] == s["alerts"]["key_events_total"] == 5
+    with open(GT_DIR / "gt_eventos.csv", encoding="utf-8", newline="") as fh:
+        n_eventos = len(list(csv.DictReader(fh)))
+    assert s["alerts"]["key_events_hit"] == s["alerts"]["key_events_total"] == n_eventos
     assert "Agente" in render_markdown(summary)

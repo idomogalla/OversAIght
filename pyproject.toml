@@ -33,6 +33,7 @@ cuda = ["torch>=2.14", "torchvision>=0.29"]
 
 [dependency-groups]
 dev = [
+    "docling-core>=2.107",
     "openpyxl>=3.1",
     "pytest>=8",
     "ruff>=0.17.5",
