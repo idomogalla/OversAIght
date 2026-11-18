@@ -17,7 +17,7 @@ import pandas as pd
 # ──────────────────────────────────────────────────────────────────────
 # ★  CAMBIÁ ACÁ EL ARCHIVO A REVISAR
 # ──────────────────────────────────────────────────────────────────────
-GT_FILE = "data/ground_truth/reports/camuzzi_fix_2025-02-13.json"
+GT_FILE = "data/ground_truth/reports/camuzzi_fix_2026-03-09.json"
 # ──────────────────────────────────────────────────────────────────────
 
 SEP = "─" * 72

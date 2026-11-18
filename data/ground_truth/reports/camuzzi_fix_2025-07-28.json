@@ -3,10 +3,12 @@
   "file_name": "30657864281_2025-7-28_CAMUZZI_GAS_PAMPEANA_SA.pdf",
   "sha256": "36b3c7ee75d4efc6b5122fc9852b33573a97830079987d4e589101ffa306623e",
   "annotation": {
-    "status": "prefilled_needs_review",
+    "status": "reviewed",
     "guide_version": "0.1",
-    "annotators": [],
-    "reviewed_at": null,
+    "annotators": [
+      "Facundo San Martino"
+    ],
+    "reviewed_at": "2026-11-16",
     "notes": [
       "Prefill: columnas, calificaciones y factores especificados a mano; valores copiados por script.",
       "Revisar contra el PDF y completar annotators/reviewed_at; luego status=reviewed."
