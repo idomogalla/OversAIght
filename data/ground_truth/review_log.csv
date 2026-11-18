@@ -4,3 +4,7 @@ camuzzi_fix_2025-04-21,build_ground_truth_prefill.py,Facundo San Martino,20,0,"V
 camuzzi_fix_2025-07-28,build_ground_truth_prefill.py,Facundo San Martino,18,0,"Validado con revisar_gt_json.py"
 camuzzi_fix_2025-10-13,build_ground_truth_prefill.py,Facundo San Martino,17,0,"Validado con revisar_gt_json.py"
 camuzzi_fix_2026-03-09,build_ground_truth_prefill.py,Facundo San Martino,17,0,"Validado con revisar_gt_json.py"
+mercadopago_moodys_2025-07-10,build_ground_truth_prefill.py,Facundo San Martino,21,1,"Validado con revisar_gt_json.py - Corrección de texto truncado en factor downgrade_trigger"
+mercadopago_moodys_2025-09-24,build_ground_truth_prefill.py,Facundo San Martino,18,1,"Validado con revisar_gt_json.py - Corrección de texto truncado en factor downgrade_trigger"
+mercadopago_moodys_2025-10-16,build_ground_truth_prefill.py,Facundo San Martino,17,1,"Validado con revisar_gt_json.py - Corrección de texto truncado en factor downgrade_trigger"
+mercadopago_moodys_2026-02-13,build_ground_truth_prefill.py,Facundo San Martino,18,1,"Validado con revisar_gt_json.py - Corrección de texto truncado en factor downgrade_trigger"
