@@ -43,4 +43,7 @@ Una línea por entrada: `**duda** — decide: quién; bloquea: qué o nada (fech
   (capa `furniture`): una cita tomada de ahí no se ubica. ¿Sumarlos a la ingesta?** — decide: la persona; bloquea: nada (2026-11-18).
 - **El OCR automático decide por documento entero (`umbral_caracteres_ocr`): una página escaneada dentro de un PDF
   con texto no recibe OCR. En los 126 no pasó. ¿OCR por página?** — decide: la persona; bloquea: nada (2026-11-18).
-- **B2 con `pdftotext` lanza `ValidationError` en 4 HOLCIM-ML (`_moodys_ratings` arma una cita de 1 carácter) y `run.predict` no captura errores en `deterministic`: la corrida entera se corta. ¿Registrar el error por documento?** — decide: la persona; bloquea: la corrida de B2 de EXP-002 (C10) (2026-11-19).
+- **`data/corpus/manifest.csv`: `agency` mezcla `FIX_SCR` con `FIX SCR` y `MOODYS_LOCAL_AR` con `Moody's Local AR` (las 9 del
+  grupo usan la segunda). ¿Unificar en el manifest (B02)?** — decide: la persona; bloquea: nada, EXP-002 normaliza en su script (2026-11-19).
+- **`data/ground_truth/review_log.csv` tiene solo el encabezado: sin minutos de revisión humana. ¿Recuperarlos para
+  EXP-003?** — decide: la persona; bloquea: la métrica de revisión de EXP-003, no a B2 ni B2b (2026-11-19).

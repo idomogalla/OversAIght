@@ -125,3 +125,26 @@ def test_predict_con_parser_docling_lee_con_ese_backend(catalogo, monkeypatch):
 
     assert cli.main(args) == 0
     assert backends == ["docling"]
+
+
+def test_predict_deterministic_registra_el_error_y_sigue(monkeypatch, tmp_path):
+    (tmp_path / "manifest.csv").write_text(
+        CATALOGO + "DOC-2,otro.pdf,y,Emisor,FIX,2026-02-01,test\n", encoding="utf-8")
+    vistos = []
+
+    def parse_pdf(pdf, backend=None):
+        vistos.append(pdf.name)
+        if pdf.name == "informe.pdf":
+            raise ValueError("cita corta")
+        return "doc"
+
+    monkeypatch.setattr(run, "parse_pdf", parse_pdf)
+    extraccion = SimpleNamespace(model_dump_json=lambda: "{}")
+    monkeypatch.setattr(run, "extract_deterministic", lambda doc: extraccion)
+    out = run.predict("deterministic", corpus_dir=tmp_path, manifest_path=tmp_path / "manifest.csv",
+                      out_dir=tmp_path / "corrida")
+
+    fallido = json.loads((out / "predictions" / "DOC-1.json").read_text(encoding="utf-8"))
+    assert fallido["extraction"] is None and fallido["error"] == "ValueError: cita corta"
+    assert vistos == ["informe.pdf", "otro.pdf"]
+    assert (out / "meta.json").is_file()

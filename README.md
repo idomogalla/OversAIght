@@ -174,6 +174,10 @@ docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,rea
 docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run oversaight score runs/deterministic --split test
 ```
 
+B2b (`--parser docling`) necesita además los artefactos de la ingesta: sumá
+`--mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly"` y
+`--parser docling --run-name deterministic_docling`.
+
 Para una corrida con LLM, definí primero la clave en el host y agregá `-e OPENAI_API_KEY` a `docker run`, antes
 del nombre de imagen; luego usá los argumentos de predicción de la tabla. Para otro proveedor, transmití su
 variable correspondiente. Así se pasa la clave del entorno sin escribirla en el comando. En bash, creá las

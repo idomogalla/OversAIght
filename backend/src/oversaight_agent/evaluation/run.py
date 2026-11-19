@@ -91,9 +91,11 @@ def predict(
         record: dict[str, Any] = {"doc_id": row.doc_id, "system": system}
         t0 = time.perf_counter()
         if system == "deterministic":
-            doc = parse_pdf(pdf, backend=parser)
-            ex = extract_deterministic(doc)
-            record |= {"extraction": json.loads(ex.model_dump_json()), "usage": None}
+            try:  # un informe que falla queda registrado y la corrida sigue, como en los otros sistemas
+                ex = extract_deterministic(parse_pdf(pdf, backend=parser))
+                record |= {"extraction": json.loads(ex.model_dump_json()), "usage": None}
+            except Exception as exc:
+                record |= {"extraction": None, "usage": None, "error": f"{type(exc).__name__}: {exc}"}
         elif system == "zero_shot":
             doc = parse_pdf(pdf, backend=parser)
             tracker = UsageTracker(model.provider, model.model)
