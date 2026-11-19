@@ -4,7 +4,9 @@ Backends, en orden de preferencia:
 
 1. ``pdftotext -layout`` (poppler-utils): conserva columnas alineadas, que es
    lo que necesitan tanto el LLM como el baseline determinístico para asociar
-   cada valor con su encabezado de período.
+   cada valor con su encabezado de período. Se busca el de poppler en todo el
+   PATH; el ``pdftotext`` de xpdf se ignora (da otro texto en las tablas) y
+   queda un aviso en el log. Sin poppler, se sigue con el backend siguiente.
 2. ``pdfplumber``: puro Python; correcto para texto corrido.
 3. ``pypdf``: el mismo extractor del MVP; separa palabras con espacios espurios
    («USD 9 3 MM») en los PDF de FIX, por eso queda último.
@@ -18,9 +20,12 @@ no se ingirió, ``parse_pdf`` falla con ``ParsingError``.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import html
 import json
+import logging
+import os
 import re
 import shutil
 import subprocess
@@ -31,6 +36,7 @@ from oversaight_agent import rutas
 from oversaight_agent.numbers import fold, normalize_text
 
 MAX_PAGES = 80
+_logger = logging.getLogger(__name__)
 
 
 class ParsingError(RuntimeError):
@@ -128,9 +134,34 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _version_pdftotext(ruta: str) -> str:
+    """Salida de ``<ruta> -v`` (stdout + stderr): poppler la escribe en stderr."""
+    result = subprocess.run([ruta, "-v"], capture_output=True, timeout=30)
+    return (result.stdout + result.stderr).decode("utf-8", errors="replace")
+
+
+@functools.cache
+def _pdftotext_poppler() -> str | None:
+    """Ruta del primer ``pdftotext`` de poppler en el PATH; los de xpdf se descartan con un aviso."""
+    vistas = set()
+    for directorio in os.get_exec_path():
+        ruta = shutil.which("pdftotext", path=directorio)
+        if not ruta or os.path.normcase(ruta) in vistas:
+            continue
+        vistas.add(os.path.normcase(ruta))
+        version = _version_pdftotext(ruta)
+        if "poppler" in version.lower():
+            return ruta
+        primera_linea = version.strip().splitlines()[0] if version.strip() else ""
+        _logger.warning("se ignora %s: no es el pdftotext de poppler (%s)", ruta, primera_linea)
+    _logger.warning("no hay un pdftotext de poppler en el PATH: se usa el backend siguiente "
+                    "(comprobalo con `pdftotext -v`)")
+    return None
+
+
 def _pdftotext(path: Path) -> list[str]:
     result = subprocess.run(
-        ["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"],
+        [_pdftotext_poppler(), "-layout", "-enc", "UTF-8", str(path), "-"],
         capture_output=True,
         check=True,
         timeout=120,
@@ -161,7 +192,7 @@ BACKENDS = {"pdftotext": _pdftotext, "pdfplumber": _pdfplumber, "pypdf": _pypdf}
 
 def available_backends() -> list[str]:
     names = []
-    if shutil.which("pdftotext"):
+    if _pdftotext_poppler():
         names.append("pdftotext")
     try:
         import pdfplumber  # noqa: F401
@@ -229,6 +260,9 @@ def parse_pdf(path: str | Path, backend: str | None = None) -> ParsedDocument:
     if not path.is_file():
         raise FileNotFoundError(path)
     name = backend or available_backends()[0]
+    if name == "pdftotext" and _pdftotext_poppler() is None:
+        raise ParsingError("no hay un pdftotext de poppler en el PATH (el de xpdf se ignora): "
+                           "instalá poppler y comprobá con `pdftotext -v` que diga «Poppler».")
     sha256 = sha256_file(path)
     tablas: list[TablaParseada] = []
     items: list[ItemParseado] = []

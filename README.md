@@ -50,10 +50,10 @@ coinciden el `sha256` del PDF, el `config_hash` de `config/docling.yaml` y la ve
 `docling` (`parse_pdf(..., backend="docling")`) no convierte: busca los artefactos por el `sha256` del PDF, así
 que necesita los mismos PDF en `data/corpus/pdf/` y la carpeta de artefactos; si falta alguno, falla con un aviso.
 
-Poppler es opcional para el uso general. El parser usa `pdftotext` si lo encuentra en PATH; si no está, elige
-`pdfplumber` y, si este no está disponible, `pypdf`. No cambia automáticamente de backend cuando falla el elegido.
-En Windows puede encontrarse el `pdftotext` de xpdf: el programa no lo distingue del de poppler y su texto puede
-tener otro layout.
+Poppler es opcional para el uso general. El parser busca el `pdftotext` de poppler en todo el PATH e ignora el
+de xpdf, aunque aparezca primero (en Windows, Git trae uno). Por cada uno que descarta y si no encuentra ninguno
+de poppler, avisa en el log y elige `pdfplumber` y, si este no está disponible, `pypdf`. Con
+`--parser pdftotext` y sin poppler, falla. No cambia automáticamente de backend cuando falla el elegido.
 
 Para reproducir los resultados de [EXP-001](reports/experimentos/exp-001_corpus-v0.2-test7_gemini-3.5-flash-lite_s1/README.md),
 sí hace falta el `pdftotext -layout` de poppler 25.07 registrado en la ficha, además de los datos y la configuración

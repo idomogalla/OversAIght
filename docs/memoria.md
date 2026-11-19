@@ -38,8 +38,7 @@ Una línea por entrada: `**duda** — decide: quién; bloquea: qué o nada (fech
   distinta del informe previo del corpus (CGC, YPFEE, ACA, CEL, FIPLASTO): falta un informe intermedio. ¿Sumarlo?**
   — decide: la persona; bloquea: nada (2026-11-18).
 - **`backend/README.md` muestra «Eventos clave 5/5» de B2, medido con los 5 eventos viejos: volver a correr B2
-  con poppler sobre los 84 y actualizar la tabla** — decide: la persona; bloquea: nada, depende de
-  `specs/pdftotext-poppler.md` (2026-11-18).
+  con poppler sobre los 84 y actualizar la tabla** — decide: la persona; bloquea: nada (2026-11-18).
 - **El parser `docling` lee las tablas del docling.json, sin unir: el agente ve partida la tabla que la ingesta une en tables/. ¿Que lea las tablas unidas?** — decide: la persona; bloquea: nada (2026-11-18).
 - **El parser `docling` lee el markdown por página de la ingesta, que no trae encabezados ni pies de página
   (capa `furniture`): una cita tomada de ahí no se ubica. ¿Sumarlos a la ingesta?** — decide: la persona; bloquea: nada (2026-11-18).

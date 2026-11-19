@@ -82,8 +82,8 @@ Cada corrida queda en `runs/<sistema>_<modelo>/` (con `_s<n>` al final si se pas
 predicción por informe con tokens, latencia y traza de herramientas. `uv run oversaight score runs/<corrida> ...`
 compara las corridas que se le pasen.
 
-Poppler es opcional para instalar, correr tests y usar el programa. Si no encuentra `pdftotext` en PATH, el parser
-elige `pdfplumber` o `pypdf`. Si encuentra el de xpdf, también lo usa: no distingue implementaciones ni cambia de
+Poppler es opcional para instalar, correr tests y usar el programa. El parser busca el `pdftotext` de poppler en
+todo el PATH e ignora el de xpdf; si no lo encuentra, avisa en el log y elige `pdfplumber` o `pypdf`. No cambia de
 backend automáticamente si falla. Para reproducir EXP-001, usá el poppler 25.07 de su ficha (`pdftotext -v`);
 otros parsers cambian el layout y sus resultados no son directamente comparables.
 

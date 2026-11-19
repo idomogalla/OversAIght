@@ -90,8 +90,9 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 | `assets/`                       | Diseño largo, para humanos. No lo leas salvo que la spec lo pida                               |
 
 ## Gotchas
-- **`pdftotext` tiene que ser el de poppler**, no el de xpdf (`pdftotext -v` lo dice). En Windows el del PATH suele
-  ser xpdf y da otro texto: no compares resultados entre los dos.
+- **`pdftotext` tiene que ser el de poppler**, no el de xpdf (`pdftotext -v` lo dice). El programa busca poppler en
+  todo el PATH e ignora el de xpdf (en Windows, el de Git suele estar primero). Si no lo encuentra, avisa en el log
+  y usa `pdfplumber` (o `pypdf`), que da otro texto: no compares resultados entre extractores. EXP-001 se reproduce con poppler 25.07.
 - **Windows:** leé y escribí archivos siempre con `encoding="utf-8"`; la consola puede no ser UTF-8.
 - **GPU:** con el extra `cuda` de torch instalado, un `uv run` o `uv sync` sin `--extra cuda` reinstala torch de
   CPU. Usá `uv run --extra cuda …`, o `uv run --no-sync …` para lo que no necesita cambiar el entorno.
