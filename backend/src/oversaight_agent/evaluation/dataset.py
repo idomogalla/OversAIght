@@ -137,6 +137,7 @@ class GTRecord:
     extraction: ReportExtraction
     factor_regions: list[str]
     key_events: list[dict[str, Any]] = field(default_factory=list)
+    obs_ids: list[str] = field(default_factory=list)  # paralela a extraction.metrics; "" si la fila no tiene
 
     @property
     def factors(self) -> list[QualitativeFactor]:
@@ -171,8 +172,10 @@ def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
                 raise ValueError(f"obs_id duplicado: {fila['obs_id']}")
             ids_observaciones.add(fila["obs_id"])
         etiqueta = fila["etiqueta_original"]
-        registros[fila["doc_id"]].extraction.metrics.append(MetricObservation.model_validate(
+        registro = registros[fila["doc_id"]]
+        registro.extraction.metrics.append(MetricObservation.model_validate(
             _dato(fila, METRICA, etiqueta, row=etiqueta, column=fila["periodo_original"] or None)))
+        registro.obs_ids.append(fila["obs_id"])
 
     def factor(fila):
         registro = registros[fila["doc_id"]]

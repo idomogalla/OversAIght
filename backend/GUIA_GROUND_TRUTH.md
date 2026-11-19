@@ -50,6 +50,7 @@ eventos usa los tipos del motor de alertas (`rating_change`, `outlook_change`, `
 1. Abrir el PDF y el CSV lado a lado. Agregar (o editar) **una fila** en la tabla que corresponde.
 2. Completar `pagina` y la cita. En ratings, factores e informes va en `cita`, un fragmento literal de esa
    página. En observaciones la cita es `etiqueta_original` y `periodo_original` es el encabezado de la columna.
+   Si el encabezado ocupa varias filas, se copian de arriba abajo las líneas que describen el período.
 3. Si lo revisó una persona: `estado_revision` (`confirmado`, o `corregido` si cambió algo) y `verificado_por`.
 4. Validar. No escribe nada; si algo está mal, dice el archivo y la línea:
 

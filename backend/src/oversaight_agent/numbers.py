@@ -75,6 +75,40 @@ def parse_value(raw: str) -> ParsedValue:
     return ParsedValue(value, qualifier)
 
 
+def _agrupado_ok(entero: str, separador: str) -> bool:
+    """«1.002.061» con separador «.» es un agrupamiento de miles válido; «0.8» no."""
+
+    grupos = entero.split(separador)
+    return 1 <= len(grupos[0]) <= 3 and all(len(g) == 3 for g in grupos[1:])
+
+
+def _interpretaciones(digitos: str) -> set[Decimal]:
+    """Lecturas posibles de «1.234,5» según cuál sea el separador decimal."""
+
+    valores = set()
+    for miles, decimal in ((".", ","), (",", ".")):
+        if digitos.count(decimal) > 1:
+            continue
+        entero, _, fraccion = digitos.partition(decimal)
+        if miles in entero and not _agrupado_ok(entero, miles):
+            continue
+        if not entero.replace(miles, "").isdigit() or (fraccion and not fraccion.isdigit()):
+            continue
+        valores.add(Decimal(entero.replace(miles, "") + ("." + fraccion if fraccion else "")))
+    return valores
+
+
+def valores_posibles(literal: str) -> set[Decimal]:
+    """Todos los valores que puede representar un literal, con cualquiera de los dos separadores.
+
+    «(0.8)» → -0,8; «1.002.061» → 1002061; «19,0%» → 19,0; «2.4885» → 2,4885. Vacío si no es un número.
+    A diferencia de `parse_value`, no decide: sirve para buscar lo impreso en un PDF (evaluación E1).
+    """
+
+    digitos, negativo = _literal_numerico(literal)
+    return {-v if negativo else v for v in _interpretaciones(digitos)}
+
+
 def decimals_of(raw: str) -> int:
     """Number of decimals printed, used as the matching tolerance."""
 

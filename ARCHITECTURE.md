@@ -24,7 +24,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 1    | `prompts`                 | Define pedidos y versiones de extracción y narrativa.                               |
 | 1    | `runlog`                  | Agrega registros de corridas y captura logs de texto por etapa.                     |
 | 2    | `parsing`                 | Calcula hashes y extrae texto por página conservando tablas; el backend `docling` lee los artefactos de `ingesta`. |
-| 2    | `ingesta`                 | Convierte PDF con Docling en artefactos por documento, reutilizables por hash y configuración. |
+| 2    | `ingesta`                 | Convierte PDF con Docling en artefactos por documento, reutilizables por hash y configuración; une las tablas partidas entre páginas. |
 | 3    | `baselines.__init__`      | Delimita el subpaquete de sistemas de comparación.                                  |
 | 3    | `baselines.deterministic` | Extrae datos mediante reglas sin LLM (B2).                                          |
 | 3    | `baselines.zero_shot`     | Extrae con LLM desde texto (B1) o PDF (B1.5).                                       |
@@ -41,7 +41,8 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 6    | `evaluation.matching`     | Empareja predicciones con anotaciones y calcula conteos de aciertos.                |
 | 6    | `evaluation.run`          | Ejecuta sistemas sobre el corpus y registra predicciones y uso.                     |
 | 6    | `evaluation.score`        | Puntúa corridas, agrega métricas y genera reportes comparativos.                    |
-| 7    | `cli`                     | Expone los comandos ingest, parsear, predict y score y sus argumentos.              |
+| 6    | `evaluation.e1_ingesta`   | Mide qué recupera la ingesta de Docling contra el ground truth: presencia, celdas, encabezados, ratings y rendimiento. |
+| 7    | `cli`                     | Expone los comandos ingest, parsear, predict, score y eval-ingesta y sus argumentos. |
 | 7    | `__main__`                | Habilita la ejecución del paquete como módulo.                                      |
 
 ## Excepciones

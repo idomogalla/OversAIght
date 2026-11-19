@@ -4,6 +4,7 @@
     parsear  convierte PDFs del catálogo con Docling (artifacts/ingesta/<doc_id>/)
     predict  corre un sistema (agent | zero_shot | zero_shot_pdf | deterministic) sobre el corpus
     score    compara corridas contra el ground truth y escribe el reporte
+    eval-ingesta  evalúa la ingesta con Docling contra el ground truth (E1, reports/e1_ingesta.md)
 """
 
 from __future__ import annotations
@@ -115,22 +116,33 @@ def cmd_parsear(args) -> int:
             reutilizado = _mtime(manifest_path) == antes
             error = (manifest["errores"][-1].strip().splitlines()[-1]
                      if manifest["estado"] != ingesta.OK else None)
+            unidas = manifest.get("tablas_unidas") or 0   # None en un manifest con ERROR
+            union_fallida = ingesta.UNION_FALLIDA in manifest["advertencias"]
             runlog.registrar(etapa, inicio=inicio, error=error, doc_id=doc_id, estado=manifest["estado"],
                              reutilizado=reutilizado, ocr_aplicado=manifest["ocr_aplicado"],
                              segundos=manifest["segundos"], config_hash=manifest["config_hash"],
-                             corrida=log_path.stem)
+                             tablas=manifest.get("tablas"), tablas_unidas=manifest.get("tablas_unidas"),
+                             advertencias=manifest["advertencias"], corrida=log_path.stem)
             estado = "REUTILIZADO" if reutilizado else manifest["estado"]
             conteo[estado] += 1
             conteo["OCR"] += bool(manifest["ocr_aplicado"])
+            conteo["TABLAS_UNIDAS"] += unidas
+            conteo["DOCS_CON_UNIDAS"] += unidas > 0
+            conteo[ingesta.UNION_FALLIDA] += union_fallida
             detalle = f" - {error}" if error else ""
             ocr = " - OCR" if manifest["ocr_aplicado"] else ""
+            tablas = f" - {unidas} tablas unidas" if unidas else ""
+            fallida = f" - {ingesta.UNION_FALLIDA}" if union_fallida else ""
             # Un reutilizado tardó lo que tarda leer su manifest: los segundos son los de su conversión.
             segundos = f"{'convertido en ' if reutilizado else ''}{manifest['segundos']} s"
-            _informar(f"[{n}/{len(doc_ids)}] {doc_id}: {estado} ({segundos}){ocr}{detalle}")
-            if error and not reutilizado:
+            _informar(f"[{n}/{len(doc_ids)}] {doc_id}: {estado} ({segundos}){ocr}{tablas}{fallida}{detalle}",
+                      nivel=logging.WARNING if union_fallida else logging.INFO)
+            if (error or union_fallida) and not reutilizado:
                 log.error("Traceback de %s:\n%s", doc_id, "\n".join(manifest["errores"]))
         _informar(f"Listo: {conteo[ingesta.OK]} OK, {conteo['REUTILIZADO']} reutilizados, "
-                  f"{conteo[ingesta.ERROR]} con error, {conteo['OCR']} con OCR. Log: {log_path}")
+                  f"{conteo[ingesta.ERROR]} con error, {conteo['OCR']} con OCR, "
+                  f"{conteo['TABLAS_UNIDAS']} tablas unidas en {conteo['DOCS_CON_UNIDAS']} documento(s), "
+                  f"{conteo[ingesta.UNION_FALLIDA]} con la unión fallida. Log: {log_path}")
     # Un ERROR nunca se reutiliza (esta_al_dia exige OK): el conteo cubre todos los documentos con falla.
     return 1 if conteo[ingesta.ERROR] else 0
 
@@ -143,6 +155,14 @@ def cmd_score(args) -> int:
     write_report(summary, args.out)
     print(render_markdown(summary))
     print(f"reporte: {args.out} (+ .json)")
+    return 0
+
+
+def cmd_eval_ingesta(args) -> int:
+    from oversaight_agent.evaluation.e1_ingesta import evaluar
+
+    for nombre, path in evaluar(carpeta_gt=DEFAULTS["gt"], manifest=DEFAULTS["manifest"]).items():
+        print(f"{nombre}: {path}")
     return 0
 
 
@@ -205,6 +225,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--review-log", type=Path, default=DEFAULTS["review_log"])
     sp.add_argument("--out", type=Path, default=ROOT / "reports/evaluacion.md")
     sp.set_defaults(func=cmd_score)
+
+    sp = sub.add_parser("eval-ingesta", help="evaluar la ingesta con Docling contra el ground truth (E1)")
+    sp.set_defaults(func=cmd_eval_ingesta)
     return p
 
 

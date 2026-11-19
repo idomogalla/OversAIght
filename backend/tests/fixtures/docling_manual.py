@@ -5,6 +5,7 @@ Docling; los textos y los valores son inventados: el texto de los informes no se
 
 - `construir_moodys()`: informe de revisión de Moody's Local, 3 páginas, encabezado y pie en cada una.
 - `construir_fix()`: informe integral de FIX, 3 páginas, calificaciones como textos sueltos.
+- `construir_fix_partida()`: tabla que Docling parte entre dos páginas y otra de distinto ancho.
 - `construir_fix_planilla()`: planilla de puntaje del consejo de FIX, una página, casi todo en celdas.
 """
 from docling_core.types.doc import (
@@ -123,6 +124,38 @@ def construir_fix() -> DoclingDocument:
     doc.add_table(data=_tabla(FIX_OBLIGACIONES), prov=_prov(3, 720))
     for pagina in (1, 2, 3):
         _texto(doc, DocItemLabel.PAGE_FOOTER, f"Finanzas Corporativas | {pagina}", pagina, 20, FURNITURE)
+    return doc
+
+
+# --- FIX: tabla partida entre páginas ----------------------------------------------------------
+
+FIX_FLUJO = [
+    ["Resumen Financiero - Emisora Ejemplo S.A. (miles de ARS)", "dic-21", "dic-20", "dic-19"],
+    ["Flujo de Caja", "", "", ""],
+    ["EBITDA Operativo", "41.208.112", "30.115.903", "25.880.410"],
+]
+
+# Continuación en la página siguiente: mismo ancho y sin la fila de períodos.
+FIX_FLUJO_SIGUE = [
+    ["Inversiones de Capital", "(8.402.117)", "(6.950.330)", "(5.120.008)"],
+    ["Flujo de Fondos Libre", "12.774.502", "9.034.881", "7.301.226"],
+]
+
+# Primera tabla de la página siguiente a la continuación: tampoco tiene períodos, pero es más angosta.
+FIX_DEUDA = [
+    ["Deuda de corto plazo", "1.200.000", "900.000"],
+    ["Deuda de largo plazo", "5.400.000", "4.100.000"],
+]
+
+
+def construir_fix_partida() -> DoclingDocument:
+    """Resumen financiero que Docling parte entre las páginas 2 y 3; en la 4, una tabla de otro ancho."""
+    doc = _documento("fix_partida_manual", 4)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Resumen Financiero", 2, 760)
+    doc.add_table(data=_tabla(FIX_FLUJO), prov=_prov(2, 200))
+    doc.add_table(data=_tabla(FIX_FLUJO_SIGUE), prov=_prov(3, 760))
+    _texto(doc, DocItemLabel.TEXT, "Fuente: estados contables de la compañía.", 3, 600)
+    doc.add_table(data=_tabla(FIX_DEUDA), prov=_prov(4, 760))
     return doc
 
 

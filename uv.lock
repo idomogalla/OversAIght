@@ -1584,6 +1584,7 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "openai" },
+    { name = "pandas" },
     { name = "pdfplumber" },
     { name = "pydantic" },
     { name = "pypdf" },
@@ -1618,6 +1619,7 @@ dev = [
 requires-dist = [
     { name = "docling", marker = "extra == 'docling'", specifier = ">=2.147" },
     { name = "openai", specifier = ">=1.40" },
+    { name = "pandas", specifier = ">=3.1.1" },
     { name = "pdfplumber", specifier = ">=0.11" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pypdf", specifier = ">=5" },

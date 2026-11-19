@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import yaml
 
 from . import rutas
+from .numbers import parse_period_label
 from .parsing import sha256_file
 
 if TYPE_CHECKING:
@@ -38,10 +39,12 @@ ARTEFACTOS_EXPERIMENTOS = rutas.carpeta_artefactos() / "experimentos"
 MODELO_TABLAS_DEFAULT = "tableformer"
 
 # Sube cuando un cambio de código altera los artefactos o el manifest: invalida la reutilización.
-VERSION_INGESTA = 3
+VERSION_INGESTA = 4
 
 SIN_CAPA_DE_TEXTO = "SIN_CAPA_DE_TEXTO"
 CELDAS_DESCARTADAS = "CELDAS_DESCARTADAS"
+# La unión de tablas partidas falló: las tablas quedan como las entregó Docling y la conversión sigue OK.
+UNION_FALLIDA = "UNION_FALLIDA"
 # INTERRUMPIDO: el manifest se escribe así antes de convertir; si el proceso muere sin traceback (crash
 # nativo de Docling/CUDA, Ctrl+C, terminal cerrada), queda en ese estado y la próxima corrida lo detecta.
 OK, ERROR, INTERRUMPIDO = "OK", "ERROR", "INTERRUMPIDO"
@@ -228,6 +231,45 @@ def _primera_celda(tabla: TableItem) -> str | None:
     return grilla[0][0].text if grilla and grilla[0] else None
 
 
+def _continua(anterior: TableItem, tabla: TableItem) -> bool:
+    """`tabla` sigue a `anterior` (la tabla previa del documento): página siguiente, mismo ancho y ninguna
+    celda que se lea como período (la continuación no repite la fila de períodos)."""
+    pagina = _pagina(anterior)
+    return (pagina is not None and _pagina(tabla) == pagina + 1
+            and tabla.data.num_cols == anterior.data.num_cols
+            and not any(parse_period_label(c.text) for c in tabla.data.table_cells))
+
+
+def unir_tablas_partidas(doc: DoclingDocument) -> list[int]:
+    """Une en `doc` cada tabla con su continuación en la página siguiente (`_continua`), en cadena.
+
+    La tabla que queda suma las filas y la `prov` de sus fragmentos. Devuelve cuántos fragmentos forman
+    cada tabla de `doc.tables`, en orden.
+    """
+    from docling_core.types.doc import TableData
+
+    grupos: list[list[TableItem]] = []
+    for tabla in doc.tables:
+        if grupos and _continua(grupos[-1][-1], tabla):
+            grupos[-1].append(tabla)
+        else:
+            grupos.append([tabla])
+    for ancla, *continuaciones in grupos:
+        for tabla in continuaciones:
+            corrida = ancla.data.num_rows
+            celdas = [c.model_copy(update={"start_row_offset_idx": c.start_row_offset_idx + corrida,
+                                           "end_row_offset_idx": c.end_row_offset_idx + corrida,
+                                           "column_header": False})
+                      for c in tabla.data.table_cells]
+            ancla.data = TableData(num_rows=corrida + tabla.data.num_rows, num_cols=ancla.data.num_cols,
+                                   table_cells=ancla.data.table_cells + celdas)
+            ancla.prov = ancla.prov + tabla.prov
+    sobrantes = [t for _, *continuaciones in grupos for t in continuaciones]
+    if sobrantes:
+        doc.delete_items(node_items=sobrantes)
+    return [len(g) for g in grupos]
+
+
 def _escribir(path: Path, texto: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(texto, encoding="utf-8")
@@ -247,13 +289,25 @@ def escribir_artefactos(doc: DoclingDocument, carpeta: Path) -> dict:
     _escribir(carpeta / "document.html", doc.export_to_html())
     _escribir(carpeta / "document.doctags", doc.export_to_doctags())
 
+    # Las tablas salen de una copia con las tablas partidas unidas; el resto, del documento sin unir: así
+    # cada cita sigue en la página donde está impresa.
+    # Si la unión falla, las tablas salen sin unir (de una copia nueva: la anterior pudo quedar a medio unir).
+    error_union = None
+    try:
+        unido = doc.model_copy(deep=True)
+        fragmentos = unir_tablas_partidas(unido)
+    except Exception:
+        error_union = traceback.format_exc()
+        unido = doc.model_copy(deep=True)
+        fragmentos = [1] * len(unido.tables)
     indice_tablas = []
-    for i, tabla in enumerate(doc.tables, start=1):
+    for i, (tabla, n) in enumerate(zip(unido.tables, fragmentos, strict=True), start=1):
         nombre = f"t{i:02d}"
         (carpeta / "tables").mkdir(exist_ok=True)
-        tabla.export_to_dataframe(doc=doc).to_csv(carpeta / "tables" / f"{nombre}.csv", index=False)
-        _escribir(carpeta / "tables" / f"{nombre}.html", tabla.export_to_html(doc=doc))
+        tabla.export_to_dataframe(doc=unido).to_csv(carpeta / "tables" / f"{nombre}.csv", index=False)
+        _escribir(carpeta / "tables" / f"{nombre}.html", tabla.export_to_html(doc=unido))
         indice_tablas.append({"tabla": nombre, "self_ref": tabla.self_ref, "pagina": _pagina(tabla),
+                              "paginas": _paginas(tabla), "fragmentos": n,
                               "filas": tabla.data.num_rows, "columnas": tabla.data.num_cols,
                               "primera_celda": _primera_celda(tabla)})
     _escribir(carpeta / "tables_index.json", json.dumps(indice_tablas, ensure_ascii=False, indent=2))
@@ -271,6 +325,7 @@ def escribir_artefactos(doc: DoclingDocument, carpeta: Path) -> dict:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
 
     return {"paginas": len(doc.pages), "tablas": len(indice_tablas),
+            "tablas_unidas": sum(n > 1 for n in fragmentos), "error_union": error_union,
             "conteo_por_label": dict(sorted(labels.items())),
             "tokens_estimados_md": estimar_tokens(markdown)}
 
@@ -315,7 +370,7 @@ def ingestar(doc_id: str, archivo: str, force: bool = False, *, config_path: Pat
                 "version_docling": version("docling"), "version_docling_core": version("docling-core"),
                 "config": config, "config_hash": hash_config, "dispositivo": None, "segundos": None,
                 "estado": INTERRUMPIDO, "errores": [], "ocr_aplicado": False, "advertencias": [],
-                "tablas": None, "celdas_descartadas": None, "conteo_por_label": {},
+                "tablas": None, "tablas_unidas": None, "celdas_descartadas": None, "conteo_por_label": {},
                 "tokens_estimados_md": None}
     manifest_path = carpeta / "manifest.json"
     _escribir(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -325,9 +380,15 @@ def ingestar(doc_id: str, archivo: str, force: bool = False, *, config_path: Pat
             raise FileNotFoundError(f"No existe el PDF {pdf}")
         manifest["dispositivo"] = dispositivo(config)
         conversion = convertir(pdf, config)
-        manifest.update(escribir_artefactos(conversion.doc, carpeta), estado=OK,
-                        ocr_aplicado=conversion.ocr_aplicado, advertencias=conversion.advertencias,
-                        errores=conversion.errores, celdas_descartadas=conversion.celdas_descartadas)
+        derivados = escribir_artefactos(conversion.doc, carpeta)
+        error_union = derivados.pop("error_union")
+        advertencias, errores = list(conversion.advertencias), list(conversion.errores)
+        if error_union:
+            advertencias.append(UNION_FALLIDA)
+            errores.append(error_union)
+        manifest.update(derivados, estado=OK, ocr_aplicado=conversion.ocr_aplicado,
+                        advertencias=advertencias, errores=errores,
+                        celdas_descartadas=conversion.celdas_descartadas)
     except Exception:
         manifest.update(estado=ERROR, errores=[traceback.format_exc()])
     manifest["segundos"] = round(time.perf_counter() - inicio, 3)

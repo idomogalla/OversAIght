@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from fixtures.docling_manual import construir_moodys
+from fixtures.docling_manual import construir_fix_partida, construir_moodys
 
 from oversaight_agent import cli, ingesta
 from oversaight_agent.evaluation import run
@@ -97,6 +97,19 @@ def test_parsear_con_un_documento_en_error_devuelve_1(catalogo, docling_falso, m
     monkeypatch.setattr(ingesta, "convertir", falla)
 
     assert cli.main(["parsear", "--doc", "DOC-1"]) == 1
+
+
+def test_parsear_informa_y_registra_las_tablas_unidas(catalogo, docling_falso, monkeypatch, capsys):
+    monkeypatch.setattr(ingesta, "convertir",
+                        lambda pdf, config: ingesta.Conversion(construir_fix_partida(), False, [], [], 0))
+
+    assert cli.main(["parsear", "--doc", "DOC-1"]) == 0
+
+    salida = capsys.readouterr().out
+    assert "DOC-1: OK" in salida and "- 1 tablas unidas" in salida
+    assert "1 tablas unidas en 1 documento(s), 0 con la unión fallida" in salida
+    registro = _registros(catalogo)[0]["extra"]
+    assert (registro["tablas"], registro["tablas_unidas"]) == (2, 1)
 
 
 def test_predict_con_parser_docling_lee_con_ese_backend(catalogo, monkeypatch):

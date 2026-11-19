@@ -3,7 +3,12 @@ import json
 from collections import Counter
 
 import pytest
-from fixtures.docling_manual import construir_fix, construir_fix_planilla, construir_moodys
+from fixtures.docling_manual import (
+    construir_fix,
+    construir_fix_partida,
+    construir_fix_planilla,
+    construir_moodys,
+)
 
 from oversaight_agent import ingesta
 
@@ -114,3 +119,52 @@ def test_planilla_de_una_pagina_no_dispara_ocr(monkeypatch):
     assert llamadas == [False]
     assert conversion.ocr_aplicado is False
     assert ingesta.SIN_CAPA_DE_TEXTO not in conversion.advertencias
+
+
+# --- C07b: tablas partidas entre páginas -----------------------------------------------------
+
+def _indice_tablas(carpeta):
+    return json.loads((carpeta / "tables_index.json").read_text(encoding="utf-8"))
+
+
+def test_tabla_partida_queda_unida(entorno, monkeypatch):
+    kwargs, _, _ = entorno
+    monkeypatch.setattr(ingesta, "convertir",
+                        lambda pdf, config: ingesta.Conversion(construir_fix_partida(), False, [], [], 0))
+    carpeta = ingesta.ingestar("DOC-1", "informe.pdf", **kwargs)
+    unida = _indice_tablas(carpeta)[0]
+    assert (unida["paginas"], unida["fragmentos"], unida["filas"]) == ([2, 3], 2, 5)
+    assert ingesta.leer_manifest(carpeta)["tablas_unidas"] == 1
+    assert "Flujo de Fondos Libre" in (carpeta / "tables" / "t01.csv").read_text(encoding="utf-8")
+
+
+def test_distinto_ancho_no_se_une(tmp_path):
+    ingesta.escribir_artefactos(construir_fix_partida(), tmp_path)
+    angosta = _indice_tablas(tmp_path)[1]
+    assert (angosta["paginas"], angosta["fragmentos"], angosta["columnas"]) == ([4], 1, 3)
+
+
+def test_paginas_md_no_cambian_con_la_union(tmp_path):
+    doc = construir_fix_partida()
+    ingesta.escribir_artefactos(doc, tmp_path)
+    for n in (2, 3):
+        escrita = (tmp_path / "pages" / f"p{n:02d}.md").read_text(encoding="utf-8")
+        assert escrita == doc.export_to_markdown(page_no=n)
+
+
+def test_union_fallida_no_tira_la_conversion(entorno, monkeypatch):
+    kwargs, _, _ = entorno
+
+    def falla(doc):
+        raise RuntimeError("la unión falló")
+
+    monkeypatch.setattr(ingesta, "convertir",
+                        lambda pdf, config: ingesta.Conversion(construir_fix_partida(), False, [], [], 0))
+    monkeypatch.setattr(ingesta, "unir_tablas_partidas", falla)
+    carpeta = ingesta.ingestar("DOC-1", "informe.pdf", **kwargs)
+    manifest = ingesta.leer_manifest(carpeta)
+    assert manifest["estado"] == ingesta.OK
+    assert ingesta.UNION_FALLIDA in manifest["advertencias"]
+    assert "RuntimeError: la unión falló" in manifest["errores"][-1]
+    assert (manifest["tablas"], manifest["tablas_unidas"]) == (3, 0)
+    assert [t["fragmentos"] for t in _indice_tablas(carpeta)] == [1, 1, 1]
