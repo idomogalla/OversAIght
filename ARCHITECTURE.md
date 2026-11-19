@@ -23,10 +23,10 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 1    | `perfiles`                | Carga perfiles, detecta calificadoras y consulta escalas por objeto.                |
 | 1    | `prompts`                 | Define pedidos y versiones de extracción y narrativa.                               |
 | 1    | `runlog`                  | Agrega registros de corridas y captura logs de texto por etapa.                     |
-| 2    | `parsing`                 | Calcula hashes y extrae texto por página conservando tablas; el backend `docling` lee los artefactos de `ingesta`. |
+| 2    | `parsing`                 | Calcula hashes y extrae texto por página conservando tablas; el backend `docling` lee los artefactos de `ingesta`: tablas unidas entre páginas; texto por página e ítems sin unir. |
 | 2    | `ingesta`                 | Convierte PDF con Docling en artefactos por documento, reutilizables por hash y configuración; une las tablas partidas entre páginas. |
 | 3    | `baselines.__init__`      | Delimita el subpaquete de sistemas de comparación.                                  |
-| 3    | `baselines.deterministic` | Extrae datos mediante reglas sin LLM (B2).                                          |
+| 3    | `baselines.deterministic` | Extrae datos mediante reglas sin LLM (B2); con `docling`, sobre el texto con layout dibujado desde la ingesta (B2b). |
 | 3    | `baselines.zero_shot`     | Extrae con LLM desde texto (B1) o PDF (B1.5).                                       |
 | 3    | `agent`                   | Ejecuta herramientas de extracción, consulta historial y valida durante el diálogo. |
 | 3    | `llm`                     | Encapsula proveedores, llamadas, uso y costos del modelo.                           |

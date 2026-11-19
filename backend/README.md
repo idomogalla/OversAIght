@@ -52,7 +52,7 @@ router las deriva a revisión, incluso en modo autónomo. No se incorporó un mo
 |---|---|
 | `schema.py` | Contrato v0.3 (Pydantic): calificaciones con perspectiva y Watch separados, métricas con literal y valor normalizado, factores cualitativos, evidencia obligatoria y estado de revisión. |
 | `catalog.py` | Catálogo cerrado de métricas y alias por agencia; categorías de factores. El LLM no crea conceptos. |
-| `parsing.py` | PDF → texto por página con layout (pdftotext → pdfplumber → pypdf). Docling se enchufa como otro backend. |
+| `parsing.py` | PDF → texto por página con layout (`pdftotext` de poppler → pdfplumber → pypdf). El backend `docling` no convierte: lee los artefactos de `ingesta`, con las tablas unidas entre páginas; el texto por página y los ítems, sin unir. |
 | `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa (`pricing.json`). |
 | `agent.py` | Agente con tool calling. Herramientas: `submit_report_info`, `get_issuer_history`, `submit_ratings`, `submit_financial_table`, `submit_factors`, `search_document`, `read_pages`, `finish`. Cada `submit_*` valida contra el PDF y devuelve los errores para que el modelo corrija. |
 | `validation.py` | Controles determinísticos: cita literal en la página, valor presente en la página, escala de rating por agencia, coherencia acción ↔ nota anterior, período, margen ≈ EBITDA/ventas, deuda neta ≤ deuda bruta, **valor bajo el encabezado de período correcto** (`value_wrong_column`, por alineación del layout) y **rótulo dentro de los alias del catálogo** (`label_not_alias`, advertencia). |
@@ -62,7 +62,7 @@ router las deriva a revisión, incluso en modo autónomo. No se incorporó un mo
 | `alerts.py` | Cambio de nota (notches), de perspectiva, retiro; umbrales de apalancamiento y cobertura; caída de margen; caída real de EBITDA/ventas **dentro del mismo informe**; reexpresiones vs. discrepancias. Tolerancia según la precisión publicada. |
 | `narrative.py` | Justificación por plantilla; redacción LLM opcional que se descarta si menciona cifras o páginas que no están en la alerta. |
 | `baselines/zero_shot.py` | **B1**: mismo modelo y reglas, un único prompt, sin herramientas, validación ni historial. **B1.5** (`extract_zero_shot_pdf`): igual que B1 pero con el PDF adjunto y sin parser, como haría alguien que le pasa el informe a un LLM. |
-| `baselines/deterministic.py` | **B2**: reglas sobre las tablas (columnas por posición, filas por alias exacto) y regex para ratings. Sin LLM. |
+| `baselines/deterministic.py` | **B2**: reglas sobre las tablas (columnas por posición, filas por alias exacto) y regex para ratings. Sin LLM. Con `--parser docling` (**B2b**), las mismas reglas sobre un texto con layout dibujado desde la ingesta. |
 | `evaluation/` | Matching, P/R/F1 con IC bootstrap por documento, alertas derivadas, eventos clave, latencia, tokens, costo y minutos humanos. |
 
 ## Uso
@@ -98,7 +98,7 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,
   alertas vs. referencia, eventos clave, latencia, llamadas, tokens, costo y minutos de revisión.
 
-### Resultado con B2 sobre el corpus actual
+### Resultado de B2 en EXP-001 (`pdftotext`, 7 informes de test; B2 y B2b sobre los 126 quedan para EXP-002)
 
 | | B2 (reglas) |
 |---|---|

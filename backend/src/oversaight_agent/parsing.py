@@ -13,8 +13,9 @@ Backends, en orden de preferencia:
 
 Backend ``docling``: no convierte. Lee los artefactos que dejó ``ingesta`` en
 ``artifacts/ingesta/<doc_id>/`` (el documento se ubica por el sha256 del PDF):
-texto por página de ``pages/pNN.md``, tablas de ``docling.json`` e ítems de
-``items.jsonl``. No es el default ni entra en ``available_backends``; si el PDF
+texto por página de ``pages/pNN.md``, tablas de ``docling.json`` unidas entre páginas como en
+``tables_index.json`` (``TablaParseada.paginas_por_fila``) e ítems de ``items.jsonl``; el texto y los ítems
+quedan sin unir. No es el default ni entra en ``available_backends``; si el PDF
 no se ingirió, ``parse_pdf`` falla con ``ParsingError``.
 """
 
@@ -50,13 +51,16 @@ class CeldaParseada:
     columna: int
     encabezado_fila: bool
     encabezado_columna: bool
+    copia: bool = False  # la posición repite una celda combinada que empieza antes (arriba o a la izquierda)
+    abarca: int = 1  # columnas que ocupa la celda
 
 
 @dataclass
 class TablaParseada:
-    pagina: int | None
-    bloque_ref: str
+    pagina: int | None  # la del primer fragmento
+    bloque_ref: str  # el del primer fragmento
     celdas: list[list[CeldaParseada]]  # grilla filas × columnas; una celda combinada se repite
+    paginas_por_fila: list[int | None] = field(default_factory=list)  # página de origen de cada fila
 
 
 @dataclass(frozen=True)
@@ -230,17 +234,39 @@ def _paginas_docling(carpeta: Path, n: int) -> list[str]:
 
 
 def _tablas_docling(carpeta: Path) -> list[TablaParseada]:
+    """Tablas de ``docling.json``, unidas como en ``tables_index.json`` (C07b) si el índice existe.
+
+    Las entradas del índice siguen el orden de ``docling.json`` y cada una consume ``fragmentos`` tablas
+    consecutivas. El ``self_ref`` del índice no sirve para ubicarlas: al borrar las continuaciones, Docling
+    renumera las referencias del documento unido.
+    """
     doc = json.loads((carpeta / "docling.json").read_text(encoding="utf-8"))
+    crudas = doc.get("tables", [])
+    indice = carpeta / "tables_index.json"
+    largos = ([t["fragmentos"] for t in json.loads(indice.read_text(encoding="utf-8"))] if indice.exists()
+              else [1] * len(crudas))
+    inicios = [sum(largos[:k]) for k in range(len(largos))]
     tablas = []
-    for tabla in doc.get("tables", []):
-        prov = tabla.get("prov") or []
-        celdas = [[CeldaParseada(texto=c["text"], fila=i, columna=j,
-                                 encabezado_fila=c.get("row_header", False),
-                                 encabezado_columna=c.get("column_header", False))
-                   for j, c in enumerate(fila)]
-                  for i, fila in enumerate(tabla["data"].get("grid", []))]
-        tablas.append(TablaParseada(pagina=prov[0]["page_no"] if prov else None, bloque_ref=tabla["self_ref"],
-                                    celdas=celdas))
+    for inicio, fragmentos in zip(inicios, largos, strict=True):
+        celdas: list[list[CeldaParseada]] = []
+        paginas: list[int | None] = []
+        for tabla in crudas[inicio:inicio + fragmentos]:
+            prov = tabla.get("prov") or []
+            grilla = tabla["data"].get("grid", [])
+            for i, fila in enumerate(grilla):
+                n = len(celdas)
+                celdas.append([CeldaParseada(
+                    texto=c["text"], fila=n, columna=j,
+                    encabezado_fila=c.get("row_header", False),
+                    encabezado_columna=c.get("column_header", False),
+                    copia=(c.get("start_row_offset_idx", i), c.get("start_col_offset_idx", j)) != (i, j),
+                    abarca=c.get("col_span", 1))
+                    for j, c in enumerate(fila)])
+                paginas.append(prov[0]["page_no"] if prov else None)
+        primera = crudas[inicio]
+        prov = primera.get("prov") or []
+        tablas.append(TablaParseada(pagina=prov[0]["page_no"] if prov else None,
+                                    bloque_ref=primera["self_ref"], celdas=celdas, paginas_por_fila=paginas))
     return tablas
 
 

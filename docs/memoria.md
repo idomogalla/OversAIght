@@ -39,8 +39,8 @@ Una línea por entrada: `**duda** — decide: quién; bloquea: qué o nada (fech
   — decide: la persona; bloquea: nada (2026-11-18).
 - **`backend/README.md` muestra «Eventos clave 5/5» de B2, medido con los 5 eventos viejos: volver a correr B2
   con poppler sobre los 84 y actualizar la tabla** — decide: la persona; bloquea: nada (2026-11-18).
-- **El parser `docling` lee las tablas del docling.json, sin unir: el agente ve partida la tabla que la ingesta une en tables/. ¿Que lea las tablas unidas?** — decide: la persona; bloquea: nada (2026-11-18).
 - **El parser `docling` lee el markdown por página de la ingesta, que no trae encabezados ni pies de página
   (capa `furniture`): una cita tomada de ahí no se ubica. ¿Sumarlos a la ingesta?** — decide: la persona; bloquea: nada (2026-11-18).
 - **El OCR automático decide por documento entero (`umbral_caracteres_ocr`): una página escaneada dentro de un PDF
   con texto no recibe OCR. En los 126 no pasó. ¿OCR por página?** — decide: la persona; bloquea: nada (2026-11-18).
+- **B2 con `pdftotext` lanza `ValidationError` en 4 HOLCIM-ML (`_moodys_ratings` arma una cita de 1 carácter) y `run.predict` no captura errores en `deterministic`: la corrida entera se corta. ¿Registrar el error por documento?** — decide: la persona; bloquea: la corrida de B2 de EXP-002 (C10) (2026-11-19).

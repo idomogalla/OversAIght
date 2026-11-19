@@ -10,16 +10,20 @@ Mide qué parte del problema se resuelve con software convencional:
 - lee las calificaciones con expresiones regulares (portada de FIX, cuadro
   «Información Complementaria» de Moody's Local).
 No extrae factores cualitativos: no se le exige semántica narrativa.
+
+B2b: con el parser ``docling``, las mismas reglas corren sobre un texto con layout dibujado desde los
+artefactos de la ingesta (``_paginas_con_layout``: ítems en orden de lectura y filas de las tablas unidas con
+columnas alineadas), no sobre el markdown por página.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from oversaight_agent.catalog import BY_ID, FIX, METRICS, MOODYS
-from oversaight_agent.numbers import fold, parse_period_label
-from oversaight_agent.parsing import ParsedDocument
+from oversaight_agent.numbers import fold, normalize_text, parse_period_label
+from oversaight_agent.parsing import CeldaParseada, ParsedDocument
 from oversaight_agent.perfiles import detectar
 from oversaight_agent.ratings import ESCALA_NO_VERIFICADA, notch_change
 from oversaight_agent.schema import (
@@ -301,7 +305,70 @@ def _report_info(doc: ParsedDocument, agency: str) -> ReportInfo:
                       evidence=[Evidence(page=1, quote=quote)])
 
 
+# --------------------------------------------------------------------------- docling (B2b)
+
+
+def _fila_con_layout(fila: list[CeldaParseada], ancho0: int, ancho: int) -> str:
+    """Una fila de la grilla como línea de ``pdftotext -layout``: rótulo a la izquierda, valores a la derecha
+    de su columna, celda combinada una sola vez y centrada sobre las columnas que abarca."""
+    linea = ""
+    for celda in fila:
+        texto = " ".join(celda.texto.split())
+        if celda.copia or not texto:
+            continue
+        inicio = 0 if celda.columna == 0 else ancho0 + (celda.columna - 1) * ancho
+        fin = ancho0 + (celda.columna + celda.abarca - 1) * ancho
+        if celda.columna == 0 and celda.abarca == 1:
+            pos = 0
+        elif celda.abarca == 1:
+            pos = fin - len(texto)
+        else:
+            pos = inicio + (fin - inicio - len(texto)) // 2
+        if linea:
+            pos = max(pos, len(linea) + 2)  # dos espacios separan celdas, como en el texto con layout
+        linea = linea.ljust(pos) + texto
+    return linea
+
+
+def _paginas_con_layout(doc: ParsedDocument) -> list[str]:
+    """Texto con layout dibujado desde Docling, para correr B2 sin cambiar sus reglas.
+
+    Cada ítem, en orden de lectura, es una línea de su página; cada fila de una tabla (unida), una línea con
+    columnas alineadas, en la página de esa fila. Las filas de una continuación salen donde está el ítem de la
+    continuación, así quedan después de lo que la precede en su página (encabezado de página, títulos).
+    """
+    tablas = {t.bloque_ref: t for t in doc.tablas}
+    paginas: list[list[str]] = [[] for _ in range(doc.n_pages)]
+    pendientes: dict[int, list[str]] = {}  # filas de continuaciones, por página, hasta que aparezca su ítem
+    for item in doc.items:
+        if item.etiqueta == "table":
+            tabla = tablas.get(item.bloque_ref)
+            if tabla is None:  # continuación de una tabla unida
+                if item.pagina in pendientes:
+                    paginas[item.pagina - 1].extend(pendientes.pop(item.pagina))
+                continue
+            textos = [(c.columna, len(" ".join(c.texto.split()))) for f in tabla.celdas for c in f
+                      if not c.copia and c.abarca == 1]
+            ancho0 = max([n for col, n in textos if col == 0] + [0]) + 4
+            ancho = max([n for col, n in textos if col > 0] + [0]) + 4
+            for fila, pagina in zip(tabla.celdas, tabla.paginas_por_fila, strict=True):
+                if pagina is None or not 1 <= pagina <= doc.n_pages:
+                    continue
+                linea = _fila_con_layout(fila, ancho0, ancho)
+                if pagina == tabla.pagina:
+                    paginas[pagina - 1].append(linea)
+                else:
+                    pendientes.setdefault(pagina, []).append(linea)
+        elif item.texto and item.pagina is not None and 1 <= item.pagina <= doc.n_pages:
+            paginas[item.pagina - 1].append(" ".join(item.texto.split()))
+    for pagina, lineas in pendientes.items():  # continuación sin ítem propio: al final de su página
+        paginas[pagina - 1].extend(lineas)
+    return [normalize_text("\n".join(p), collapse_spaces=False) for p in paginas]
+
+
 def extract_deterministic(doc: ParsedDocument) -> ReportExtraction:
+    if doc.backend == "docling":  # B2b: las mismas reglas sobre el texto dibujado desde la ingesta
+        doc = replace(doc, pages=_paginas_con_layout(doc), _folded=[])
     calificadora, _ = detectar(" ".join(doc.pages[:2]) + " " + doc.pages[-1])
     agency = {"FIX_SCR": FIX, "MOODYS_LOCAL_AR": MOODYS}.get(calificadora, "Otra")
     report = _report_info(doc, agency)

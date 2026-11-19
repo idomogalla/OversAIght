@@ -70,7 +70,7 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 | Sistema | Módulo | Qué hace |
 |---|---|---|
-| B2 `deterministic` | `baselines/deterministic.py` | Reglas sobre la tabla en ARS y regex de calificaciones. Sin modelo. No extrae factores |
+| B2 `deterministic` | `baselines/deterministic.py` | Reglas sobre la tabla en ARS y regex de calificaciones. Sin modelo. No extrae factores. Con `--parser docling` (B2b) corre las mismas reglas sobre un texto con layout dibujado desde los ítems y las tablas unidas de la ingesta |
 | B1 `zero_shot` | `baselines/zero_shot.py` | Un prompt sobre el texto parseado. Sin herramientas ni validación |
 | B1.5 `zero_shot_pdf` | `baselines/zero_shot.py` | El mismo prompt, con el PDF adjunto y sin parser |
 | Agente | `agent.py`, `pipeline.py` | Tool calling, validación con reintento, historial y alertas |

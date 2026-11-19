@@ -108,6 +108,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Instalar | `uv sync` (usar `--frozen` para instalar el lockfile como arriba) |
 | Tests | `uv run pytest -q` |
 | B2 (determinístico, sin LLM) | `uv run oversaight predict --system deterministic --split test --run-name deterministic` |
+| B2b (B2 sobre Docling; necesita `artifacts/ingesta/`) | `uv run oversaight predict --system deterministic --parser docling --split test --run-name deterministic_docling` |
 | B1 (zero-shot) | `uv run oversaight predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
 | B1.5 (zero-shot con el PDF adjunto) | `uv run oversaight predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
 | Agente | `uv run oversaight predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
@@ -127,7 +128,10 @@ carpeta de corrida existente.
 
 `--split dev|test|all` define la partición puntuada; la predicción procesa el corpus completo en orden cronológico
 para conservar el historial. `--run-name` define la subcarpeta de resultados. Sin `--run-name`, el nombre es
-`<sistema>_<modelo>`, con `/` cambiado por `-` en el modelo.
+`<sistema>_<modelo>`, con `/` cambiado por `-` en el modelo. `deterministic` no lleva modelo en el nombre: con
+`--parser docling` pasá siempre `--run-name` (por ejemplo `deterministic_docling`), o B2b sobrescribe `runs/deterministic`.
+Hasta que `score` use el parser de cada corrida, verifica las citas de todas con el texto de `pdftotext`: en B2b,
+leé el F1, no la evidencia verificada.
 
 `--seed <n>` fija la semilla del modelo y, sin `--run-name`, suma `_s<n>` al final del nombre, así las repeticiones
 no se pisan (`backend/scripts/aggregate_repeats.py` las agrupa por ese sufijo). En Gemini la semilla solo identifica
