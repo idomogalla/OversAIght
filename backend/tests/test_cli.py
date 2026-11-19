@@ -38,7 +38,7 @@ def test_parsear_help_documenta_las_opciones(capsys):
     with pytest.raises(SystemExit):
         cli.main(["parsear", "--help"])
     ayuda = capsys.readouterr().out
-    for opcion in ("--all", "--doc", "--force", "--experimento"):
+    for opcion in ("--all", "--doc", "--force"):
         assert opcion in ayuda
 
 

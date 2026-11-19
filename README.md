@@ -44,8 +44,8 @@ esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor pr
 
 La ingesta con Docling deja un `artifacts/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
 local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/ingesta/` entera al
-almacenamiento del grupo; quien la reciba la pone en `artifacts/ingesta/` dentro del repo. Lo mismo vale para
-`artifacts/experimentos/<nombre>/`. Copiada así no se reconvierte nada: la ingesta reutiliza cada documento si
+almacenamiento del grupo; quien la reciba la pone en `artifacts/ingesta/` dentro del repo.
+Copiada así no se reconvierte nada: la ingesta reutiliza cada documento si
 coinciden el `sha256` del PDF, el `config_hash` de `config/docling.yaml` y la versión de la ingesta. El parser
 `docling` (`parse_pdf(..., backend="docling")`) no convierte: busca los artefactos por el `sha256` del PDF, así
 que necesita los mismos PDF en `data/corpus/pdf/` y la carpeta de artefactos; si falta alguno, falla con un aviso.
@@ -57,7 +57,9 @@ tener otro layout.
 
 Para reproducir los resultados de [EXP-001](reports/experimentos/exp-001_corpus-v0.2-test7_gemini-3.5-flash-lite_s1/README.md),
 sí hace falta el `pdftotext -layout` de poppler 25.07 registrado en la ficha, además de los datos y la configuración
-del experimento. Comprobá con `pdftotext -v` que sea poppler, no xpdf. Los resultados con otros parsers no son
+del experimento. Sirve también la imagen Docker: su poppler 25.03 da en los 126 informes el mismo texto que la 25.07
+(medido el 2026-11-19). Otras versiones cambian el texto, aunque no los números: la 24.04 de MiKTeX en 68 informes
+y la 26.11 en 83. Comprobá con `pdftotext -v` que sea poppler, no xpdf. Los resultados con otros parsers no son
 directamente comparables. No hace falta instalar poppler para seguir la sección de instalación y tests.
 
 ## Proveedores y claves en Windows
@@ -136,27 +138,31 @@ sin error y conserva el historial. Por ejemplo, tras agotar la cuota de Gemini:
 uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
 ```
 
-## Docker para evaluadores
+## Docker
 
-Requisito: Docker con el motor de contenedores Linux iniciado (Docker Desktop en Windows). No hace falta instalar
-Python, uv ni poppler en el host. Desde la raíz del clon, en PowerShell:
+Imagen de producción: el pipeline y la ingesta con Docling, sin tests ni dependencias de desarrollo (los tests
+corren en local y en CI). Requisito: Docker con el motor de contenedores Linux iniciado (Docker Desktop en
+Windows). No hace falta instalar Python, uv, poppler ni Docling en el host. Desde la raíz del clon:
 
 ```powershell
-# El Dockerfile copia data/: crearla vacía permite construir también en un clon sin datos.
-mkdir data -Force
 docker build -t oversaight .
-docker run --rm -e CI=true -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app --mount "type=bind,source=$($PWD.Path)/.git,target=/app/.git,readonly" oversaight uv run pytest -q
 ```
 
-En bash usá `mkdir -p data` y reemplazá `$($PWD.Path)` por `$(pwd)` en el montaje. Los tests del contenedor no
-requieren claves y saltean el corpus con `CI=true`. La imagen incluye Git; el montaje de `.git` en solo lectura
-permite comprobar los archivos versionados sin copiar el historial a la imagen. Las variables `GIT_CONFIG_*`
-autorizan únicamente `/app` para esa ejecución, por si el propietario del montaje difiere del usuario del contenedor.
-Ejecutá este comando desde un clon normal con `.git/` propio, no desde un worktree con `.git` como archivo.
-La imagen incluye también poppler; esto evita instalarlo en Windows.
-Su poppler proviene de la distribución base y no garantiza la versión 25.07 de EXP-001.
+La imagen trae Docling con torch de CPU, sus modelos (layout, TableFormer y el OCR en español) y el vocabulario de
+tiktoken: la ingesta corre sin red. Ocupa 2,5 GB sin comprimir (`docker image ls oversaight`). Trae
+también poppler 25.03, de Debian trixie, que da en los 126 el mismo texto que la 25.07 de EXP-001. `data/`, `artifacts/` y
+`runs/` no están en la imagen: se montan al correr. Para convertir sin red, con `data/` preparada y en PowerShell:
 
-Para ejecutar con datos locales y conservar resultados, prepará `data/` como se indica arriba y, en PowerShell:
+```powershell
+New-Item -ItemType Directory -Force -Path artifacts, runs | Out-Null
+docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight uv run oversaight parsear --doc <doc_id>
+```
+
+Con `artifacts/` montada, la ingesta reutiliza lo ya convertido y el parser `docling` encuentra los artefactos. Lo
+que haya que convertir se convierte en CPU, bastante más lento que en GPU. En bash, `mkdir -p artifacts runs` y
+`$(pwd)` en lugar de `$($PWD.Path)`.
+
+Para ejecutar con datos locales y conservar resultados, prepará `data/` como se indica en «Datos y parser» y, en PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path runs, reports | Out-Null

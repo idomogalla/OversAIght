@@ -91,16 +91,11 @@ def cmd_parsear(args) -> int:
     catalogo = {r.doc_id: r.file_name for r in load_manifest(DEFAULTS["manifest"])}
     if args.doc is not None and args.doc not in catalogo:
         raise ValueError(f"{args.doc} no está en el catálogo {DEFAULTS['manifest']}")
-    config_path, artefactos, etapa = ingesta.CONFIG_YAML, ingesta.CARPETA_ARTEFACTOS, "ingesta"
-    if args.experimento is not None:
-        config_path, artefactos = ingesta.rutas_experimento(args.experimento)
-        etapa = f"ingesta-{args.experimento}"
+    artefactos = ingesta.CARPETA_ARTEFACTOS
     doc_ids = list(catalogo) if args.all else [args.doc]
     conteo = Counter()
-    with runlog.log_de_corrida(etapa) as log_path:
+    with runlog.log_de_corrida("ingesta") as log_path:
         _informar(f"Log de la corrida: {log_path}")
-        if args.experimento is not None:
-            _informar(f"Experimento {args.experimento}: {config_path} -> {artefactos}")
         _informar(f"Ingesta de {len(doc_ids)} documento(s){' con --force' if args.force else ''}")
         cortados = ingesta.interrumpidos(doc_ids, artefactos)
         if cortados:
@@ -110,15 +105,14 @@ def cmd_parsear(args) -> int:
         for n, doc_id in enumerate(doc_ids, start=1):
             manifest_path = Path(artefactos) / doc_id / "manifest.json"
             antes, inicio = _mtime(manifest_path), datetime.now()
-            carpeta = ingesta.ingestar(doc_id, catalogo[doc_id], args.force, config_path=config_path,
-                                       carpeta_artefactos=artefactos)
+            carpeta = ingesta.ingestar(doc_id, catalogo[doc_id], args.force, carpeta_artefactos=artefactos)
             manifest = ingesta.leer_manifest(carpeta)
             reutilizado = _mtime(manifest_path) == antes
             error = (manifest["errores"][-1].strip().splitlines()[-1]
                      if manifest["estado"] != ingesta.OK else None)
             unidas = manifest.get("tablas_unidas") or 0   # None en un manifest con ERROR
             union_fallida = ingesta.UNION_FALLIDA in manifest["advertencias"]
-            runlog.registrar(etapa, inicio=inicio, error=error, doc_id=doc_id, estado=manifest["estado"],
+            runlog.registrar("ingesta", inicio=inicio, error=error, doc_id=doc_id, estado=manifest["estado"],
                              reutilizado=reutilizado, ocr_aplicado=manifest["ocr_aplicado"],
                              segundos=manifest["segundos"], config_hash=manifest["config_hash"],
                              tablas=manifest.get("tablas"), tablas_unidas=manifest.get("tablas_unidas"),
@@ -194,9 +188,6 @@ def build_parser() -> argparse.ArgumentParser:
     cuales.add_argument("--all", action="store_true", help="todos los documentos del catálogo")
     cuales.add_argument("--doc", default=None, metavar="DOC_ID", help="un documento del catálogo")
     sp.add_argument("--force", action="store_true", help="reconvertir aunque el manifest esté al día")
-    sp.add_argument("--experimento", default=None, metavar="NOMBRE",
-                    help="usa config/experimentos/<nombre>.yaml y escribe en "
-                         "artifacts/experimentos/<nombre>/")
     sp.set_defaults(func=cmd_parsear)
 
     sp = sub.add_parser("predict", help="correr un sistema sobre el corpus")

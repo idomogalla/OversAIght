@@ -30,13 +30,6 @@ if TYPE_CHECKING:
 
 CONFIG_YAML = rutas.CONFIG / "docling.yaml"
 CARPETA_ARTEFACTOS = rutas.carpeta_artefactos() / "ingesta"
-# Experimentos de configuración: config/experimentos/<nombre>.yaml -> artifacts/experimentos/<nombre>/.
-# No tocan la corrida base (config/docling.yaml, artifacts/ingesta/).
-CONFIG_EXPERIMENTOS = rutas.CONFIG / "experimentos"
-ARTEFACTOS_EXPERIMENTOS = rutas.carpeta_artefactos() / "experimentos"
-# Sin la clave `table_structure_model` (como config/docling.yaml) se usa TableFormer v1: el config_hash
-# de la corrida base no cambia.
-MODELO_TABLAS_DEFAULT = "tableformer"
 
 # Sube cuando un cambio de código altera los artefactos o el manifest: invalida la reutilización.
 VERSION_INGESTA = 4
@@ -60,15 +53,6 @@ def cargar_config(path: Path | str = CONFIG_YAML) -> dict:
     return yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
 
 
-def rutas_experimento(nombre: str) -> tuple[Path, Path]:
-    """(YAML de configuración, carpeta de artefactos) del experimento `nombre`."""
-    config = CONFIG_EXPERIMENTOS / f"{nombre}.yaml"
-    if not config.exists():
-        disponibles = sorted(p.stem for p in CONFIG_EXPERIMENTOS.glob("*.yaml"))
-        raise FileNotFoundError(f"No existe {config}. Experimentos: {', '.join(disponibles) or 'ninguno'}")
-    return config, ARTEFACTOS_EXPERIMENTOS / nombre
-
-
 def config_hash(config: dict) -> str:
     """SHA-256 del YAML normalizado (claves ordenadas, JSON compacto)."""
     normalizado = json.dumps(config, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
@@ -90,19 +74,12 @@ def _conversor(config_json: str, con_ocr: bool):
         PdfPipelineOptions,
         TableFormerMode,
         TableStructureOptions,
-        TableStructureV2Options,
     )
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     config = json.loads(config_json)
-    modelo = config.get("table_structure_model", MODELO_TABLAS_DEFAULT)
-    if modelo == "tableformer":
-        tablas = TableStructureOptions(mode=TableFormerMode[config["table_structure_mode"].upper()],
-                                       do_cell_matching=config["do_cell_matching"])
-    elif modelo == "tableformer_v2":   # v2 no tiene modos FAST/ACCURATE
-        tablas = TableStructureV2Options(do_cell_matching=config["do_cell_matching"])
-    else:
-        raise ValueError(f"table_structure_model desconocido: {modelo!r} (tableformer | tableformer_v2)")
+    tablas = TableStructureOptions(mode=TableFormerMode[config["table_structure_mode"].upper()],
+                                   do_cell_matching=config["do_cell_matching"])
     opciones = PdfPipelineOptions(
         do_ocr=con_ocr,
         ocr_options=OcrAutoOptions(mode=OcrMode.FULL_PAGE,
@@ -345,15 +322,14 @@ def esta_al_dia(manifest: dict | None, sha256: str | None, hash_config: str) -> 
             and manifest.get("version_ingesta") == VERSION_INGESTA)
 
 
-def ingestar(doc_id: str, archivo: str, force: bool = False, *, config_path: Path | str = CONFIG_YAML,
-             carpeta_pdfs: Path | str | None = None,
+def ingestar(doc_id: str, archivo: str, force: bool = False, *, carpeta_pdfs: Path | str | None = None,
              carpeta_artefactos: Path | str = CARPETA_ARTEFACTOS) -> Path:
     """Convierte el PDF `archivo` de `doc_id` y deja sus artefactos. Devuelve la carpeta del documento.
 
     `archivo` es el nombre del PDF dentro de `carpeta_pdfs` (por defecto, `rutas.carpeta_pdf()`).
     Si Docling falla, el manifest queda con estado ERROR y el traceback; no lanza excepción.
     """
-    config = cargar_config(config_path)
+    config = cargar_config()
     hash_config = config_hash(config)
     carpeta_pdfs = Path(carpeta_pdfs) if carpeta_pdfs is not None else rutas.carpeta_pdf()
     pdf = carpeta_pdfs / archivo

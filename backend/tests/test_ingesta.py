@@ -56,8 +56,7 @@ def entorno(tmp_path, monkeypatch):
         return ingesta.Conversion(construir_moodys(), False, [], [], 0)
 
     monkeypatch.setattr(ingesta, "convertir", convertir)
-    kwargs = {"config_path": ingesta.CONFIG_YAML, "carpeta_pdfs": tmp_path / "pdfs",
-              "carpeta_artefactos": tmp_path / "artifacts"}
+    kwargs = {"carpeta_pdfs": tmp_path / "pdfs", "carpeta_artefactos": tmp_path / "artifacts"}
     return kwargs, llamadas, tmp_path
 
 

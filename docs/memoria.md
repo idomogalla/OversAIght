@@ -15,6 +15,9 @@ la entrada se borra: el test es la memoria.
   (2026-11-17, `AGENTS.md`, «Cómo se trabaja»).
 - **ruff desde la raíz marcó `I001` en 10 tests: tomaba `oversaight_agent` como paquete de terceros** →
   `src = ["backend/src"]` en `[tool.ruff]` (2026-11-18, `pyproject.toml`).
+- **`docker build` falla al bajar RapidOCR: `CERTIFICATE_VERIFY_FAILED`, certificado `blocking.asus.hns.tm`** → es el
+  router ASUS (AiProtection) en la red de la máquina, no el `Dockerfile`: `docker build --add-host
+  cdn-lfs-cn-1.modelscope.cn=<IP del host>` con la IP que da `nslookup` en Windows (2026-11-19, `Dockerfile`).
 
 
 ## Abierto
@@ -40,3 +43,5 @@ Una línea por entrada: `**duda** — decide: quién; bloquea: qué o nada (fech
 - **El parser `docling` lee las tablas del docling.json, sin unir: el agente ve partida la tabla que la ingesta une en tables/. ¿Que lea las tablas unidas?** — decide: la persona; bloquea: nada (2026-11-18).
 - **El parser `docling` lee el markdown por página de la ingesta, que no trae encabezados ni pies de página
   (capa `furniture`): una cita tomada de ahí no se ubica. ¿Sumarlos a la ingesta?** — decide: la persona; bloquea: nada (2026-11-18).
+- **El OCR automático decide por documento entero (`umbral_caracteres_ocr`): una página escaneada dentro de un PDF
+  con texto no recibe OCR. En los 126 no pasó. ¿OCR por página?** — decide: la persona; bloquea: nada (2026-11-18).

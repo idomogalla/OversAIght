@@ -18,7 +18,7 @@ __pycache__/
 
 # Resultados de experimentos: entra el resumen, no el detalle por documento y por celda
 runs/
-# Artefactos de Docling (artifacts/ingesta/, artifacts/experimentos/): locales, traen texto de los informes.
+# Artefactos de Docling (artifacts/ingesta/): locales, traen texto de los informes.
 # Se comparten copiando la carpeta desde el almacenamiento del grupo, no por git.
 artifacts/
 # De reports/ solo se versiona el README.md de cada ficha de reports/experimentos/
