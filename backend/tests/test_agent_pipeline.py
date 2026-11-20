@@ -56,6 +56,22 @@ def test_pipeline_history_alerts_and_idempotence(gt, tmp_path):
     assert again.duplicate and again.report_id == res.report_id
 
 
+def test_run_json_registra_el_parser_y_el_config_hash(gt, tmp_path, monkeypatch):
+    import dataclasses
+
+    from oversaight_agent import pipeline
+
+    rec = gt[JUL]
+    monkeypatch.setattr(pipeline, "parse_pdf", lambda path, backend=None: dataclasses.replace(
+        parse_pdf(path), backend="docling", config_hash="abc"))
+    ingest(CORPUS / rec.file_name, model=oracle_model(rec.extraction), store=Store(), narrative=False,
+           output_dir=tmp_path, parser="docling")
+
+    carpeta = tmp_path / rec.file_name.removesuffix(".pdf")
+    run_json = json.loads((carpeta / "run.json").read_text(encoding="utf-8"))
+    assert (run_json["parser"], run_json["config_hash"]) == ("docling", "abc")
+
+
 def test_history_tool_has_no_future_leakage(gt, tmp_path):
     store = Store()
     for doc_id in (OCT, JUL):  # se ingesta primero el informe más nuevo

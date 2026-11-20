@@ -343,7 +343,7 @@ def ingestar(doc_id: str, archivo: str, force: bool = False, *, carpeta_pdfs: Pa
     carpeta.mkdir(parents=True)
     manifest = {"doc_id": doc_id, "archivo": pdf.name, "sha256": sha256, "paginas": None,
                 "version_ingesta": VERSION_INGESTA,
-                "version_docling": version("docling"), "version_docling_core": version("docling-core"),
+                "version_docling": None, "version_docling_core": None,
                 "config": config, "config_hash": hash_config, "dispositivo": None, "segundos": None,
                 "estado": INTERRUMPIDO, "errores": [], "ocr_aplicado": False, "advertencias": [],
                 "tablas": None, "tablas_unidas": None, "celdas_descartadas": None, "conteo_por_label": {},
@@ -354,6 +354,8 @@ def ingestar(doc_id: str, archivo: str, force: bool = False, *, carpeta_pdfs: Pa
     try:
         if sha256 is None:
             raise FileNotFoundError(f"No existe el PDF {pdf}")
+        # Sin los extras `cpu`/`cuda`, `version` lanza y el manifest queda ERROR como cualquier otra falla.
+        manifest.update(version_docling=version("docling"), version_docling_core=version("docling-core"))
         manifest["dispositivo"] = dispositivo(config)
         conversion = convertir(pdf, config)
         derivados = escribir_artefactos(conversion.doc, carpeta)

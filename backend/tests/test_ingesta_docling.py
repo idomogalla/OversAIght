@@ -1,7 +1,7 @@
 """Tests lentos: Docling real sobre dos PDF del corpus.
 
-Con GPU: uv run --extra docling --extra cuda pytest -q -m slow
-Uno solo: uv run --extra docling --extra cpu pytest -q -m slow -k ARCOR-ML-20260428
+Con GPU: uv run --extra cuda pytest -q -m slow
+Uno solo: uv run --extra cpu pytest -q -m slow -k ARCOR-ML-20260428
 """
 import pytest
 

@@ -58,12 +58,29 @@ def cmd_ingest(args) -> int:
 
 
 def cmd_predict(args) -> int:
+    from oversaight_agent import runlog
+
+    with runlog.log_de_corrida("predict", args.runs) as log_path:
+        _informar(f"Log de la corrida: {log_path}")
+        try:
+            return _predict(args)
+        except BaseException:
+            # Lo que corta la corrida (ParsingError, cuota, Ctrl+C) deja el traceback; el último
+            # «empieza» del log dice en qué informe fue.
+            log.exception("La corrida se cortó")
+            raise
+
+
+def _predict(args) -> int:
     from oversaight_agent.evaluation.run import predict
 
     model = None if args.system == "deterministic" else _model(args)
     name = args.run_name
     if not name:
-        name = f"{args.system}" + (f"_{model.model.replace('/', '-')}" if model else "")
+        # «/» y «:» (p. ej. `proveedor/modelo:free`) no valen en un nombre de carpeta de Windows.
+        name = f"{args.system}" + (f"_{model.model.replace('/', '-').replace(':', '-')}" if model else "")
+        if args.parser and args.system != "zero_shot_pdf":
+            name += f"_{args.parser}"
         # La semilla va siempre al final: backend/scripts/aggregate_repeats.py agrupa por `_s<n>$`.
         if args.seed is not None:
             name += f"_s{args.seed}"
@@ -194,7 +211,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--system", choices=("agent", "zero_shot", "zero_shot_pdf", "deterministic"),
                     required=True)
     sp.add_argument("--resume", action="store_true",
-                    help="saltear informes ya procesados sin error (p. ej. tras agotar la cuota)")
+                    help="saltear informes ya procesados sin error (p. ej. tras agotar la cuota); "
+                         "falla si la carpeta tiene predicciones de otro parser")
     sp.add_argument("--split", default="test", help="dev | test | all")
     sp.add_argument("--run-name", default=None)
     sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])

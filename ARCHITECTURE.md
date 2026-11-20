@@ -37,10 +37,10 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 5    | `narrative`               | Justifica alertas con plantillas o redacción LLM sujeta a grounding.                |
 | 5    | `pipeline`                | Orquesta ingesta, control, persistencia, alertas y escritura de resultados.         |
 | 6    | `evaluation.__init__`     | Delimita el subpaquete de evaluación.                                               |
-| 6    | `evaluation.dataset`      | Lee y valida el ground truth CSV; carga manifiesto, rutas y partición.               |
-| 6    | `evaluation.matching`     | Empareja predicciones con anotaciones y calcula conteos de aciertos.                |
+| 6    | `evaluation.dataset`      | Lee y valida el ground truth CSV, con el alcance de cada informe; carga manifiesto, rutas y partición. |
+| 6    | `evaluation.matching`     | Empareja predicciones con anotaciones dentro del alcance del informe y calcula conteos de aciertos y de no evaluados. |
 | 6    | `evaluation.run`          | Ejecuta sistemas sobre el corpus y registra predicciones y uso; en `deterministic`, un informe que lanza queda con `error` y la corrida sigue. |
-| 6    | `evaluation.score`        | Puntúa corridas, agrega métricas y genera reportes comparativos.                    |
+| 6    | `evaluation.score`        | Puntúa corridas, agrega métricas (con los no evaluados por grupo) y genera reportes comparativos. |
 | 6    | `evaluation.e1_ingesta`   | Mide qué recupera la ingesta de Docling contra el ground truth: presencia, celdas, encabezados, ratings y rendimiento. |
 | 7    | `cli`                     | Expone los comandos ingest, parsear, predict, score y eval-ingesta y sus argumentos. |
 | 7    | `__main__`                | Habilita la ejecución del paquete como módulo.                                      |

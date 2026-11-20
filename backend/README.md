@@ -30,7 +30,7 @@ agregar un dato están en [la guía de CSV](GUIA_GROUND_TRUTH.md). Después de e
 uv run python backend/scripts/validar_gt_csv.py
 ```
 
-No escribe nada; si algo está mal, dice el archivo y la línea. `--gt` señala la carpeta de las tablas al evaluador.
+No escribe nada; si algo está mal, dice el archivo y la línea. `--source` señala otra carpeta de tablas.
 
 El contrato v0.3 agrega `rating_watch` opcional (`positiva`, `negativa`, `en_desarrollo`),
 independiente de `outlook` (perspectiva). Un Watch Negativo sin perspectiva declarada usa
@@ -53,7 +53,7 @@ router las deriva a revisión, incluso en modo autónomo. No se incorporó un mo
 | `schema.py` | Contrato v0.3 (Pydantic): calificaciones con perspectiva y Watch separados, métricas con literal y valor normalizado, factores cualitativos, evidencia obligatoria y estado de revisión. |
 | `catalog.py` | Catálogo cerrado de métricas y alias por agencia; categorías de factores. El LLM no crea conceptos. |
 | `parsing.py` | PDF → texto por página con layout (`pdftotext` de poppler → pdfplumber → pypdf). El backend `docling` no convierte: lee los artefactos de `ingesta`, con las tablas unidas entre páginas; el texto por página y los ítems, sin unir. |
-| `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa (`pricing.json`). |
+| `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa: el que informa la API (OpenRouter) o, si no, el calculado con `config/precios.yaml`. |
 | `agent.py` | Agente con tool calling. Herramientas: `submit_report_info`, `get_issuer_history`, `submit_ratings`, `submit_financial_table`, `submit_factors`, `search_document`, `read_pages`, `finish`. Cada `submit_*` valida contra el PDF y devuelve los errores para que el modelo corrija. |
 | `validation.py` | Controles determinísticos: cita literal en la página, valor presente en la página, escala de rating por agencia, coherencia acción ↔ nota anterior, período, margen ≈ EBITDA/ventas, deuda neta ≤ deuda bruta, **valor bajo el encabezado de período correcto** (`value_wrong_column`, por alineación del layout) y **rótulo dentro de los alias del catálogo** (`label_not_alias`, advertencia). |
 | `router.py` | Aprobar / revisión humana / bloquear por observación; modos `calibration`, `supervised`, `autonomous`. |
@@ -63,7 +63,7 @@ router las deriva a revisión, incluso en modo autónomo. No se incorporó un mo
 | `narrative.py` | Justificación por plantilla; redacción LLM opcional que se descarta si menciona cifras o páginas que no están en la alerta. |
 | `baselines/zero_shot.py` | **B1**: mismo modelo y reglas, un único prompt, sin herramientas, validación ni historial. **B1.5** (`extract_zero_shot_pdf`): igual que B1 pero con el PDF adjunto y sin parser, como haría alguien que le pasa el informe a un LLM. |
 | `baselines/deterministic.py` | **B2**: reglas sobre las tablas (columnas por posición, filas por alias exacto) y regex para ratings. Sin LLM. Con `--parser docling` (**B2b**), las mismas reglas sobre un texto con layout dibujado desde la ingesta. |
-| `evaluation/` | Matching, P/R/F1 con IC bootstrap por documento, alertas derivadas, eventos clave, latencia, tokens, costo y minutos humanos. |
+| `evaluation/` | Matching dentro del alcance que anota el ground truth de cada informe (lo de afuera, «no evaluado»), P/R/F1 con IC bootstrap por documento, alertas derivadas, eventos clave, latencia, tokens, costo y minutos humanos. |
 
 ## Uso
 
@@ -78,8 +78,9 @@ uv run oversaight --help
 La instalación, las claves por proveedor, los comandos de predicción, evaluación e ingesta, la reanudación y el
 recorrido Docker están en el [README principal](../README.md).
 
-Cada corrida queda en `runs/<sistema>_<modelo>/` (con `_s<n>` al final si se pasó `--seed`): `meta.json` + una
-predicción por informe con tokens, latencia y traza de herramientas. `uv run oversaight score runs/<corrida> ...`
+Cada corrida queda en `runs/<sistema>[_<modelo>][_<parser>][_s<n>]/` (el parser, si se pasó `--parser`; la
+semilla, si se pasó `--seed`): `meta.json` + una predicción por informe con tokens, latencia, traza de herramientas
+y el parser usado (con `docling`, también el `config_hash` de la ingesta). `uv run oversaight score runs/<corrida> ...`
 compara las corridas que se le pasen.
 
 Poppler es opcional para instalar, correr tests y usar el programa. El parser busca el `pdftotext` de poppler en
@@ -91,24 +92,20 @@ Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` 
 
 ## Evaluación
 
-- Ground truth: `data/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes, todos revisados
-  (`reviewed`): 2.374 celdas, 152 calificaciones y 84 eventos clave; 62 factores, solo en los 9 de Camuzzi y Mercado Pago.
+- Ground truth: `data/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes revisados (124 `reviewed` y 2
+  `adjudicated`): 8.373 celdas, 619 calificaciones, 896 factores (en 119 informes) y 84 eventos clave. Las columnas
+  `alcance_*` de `gt_informes.csv` dicen qué se puntúa en cada informe.
 - Partición: columna `split` de `data/corpus/manifest.csv` (107 `dev`, 19 `test`). Todos los sistemas procesan el corpus completo en
   orden cronológico (las alertas dependen del informe anterior); la partición define qué se puntúa.
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,
   alertas vs. referencia, eventos clave, latencia, llamadas, tokens, costo y minutos de revisión.
 
-### Resultado de B2 en EXP-001 (`pdftotext`, 7 informes de test; B2 y B2b sobre los 126 quedan para EXP-002)
+### Resultados
 
-| | B2 (reglas) |
-|---|---|
-| Métricas tabulares, F1 estricto | **100%** (501/501 en test) |
-| Calificaciones, F1 | 96,9% (no lee instrumentos con el nombre partido en dos líneas) |
-| Eventos clave | 5/5 (sobre los 5 eventos de entonces; sin volver a medir con los 84 actuales) |
-
-Con dos emisores y dos calificadoras de tablas muy regulares, **las reglas ya resuelven las variables tabulares**: la
-hipótesis (b) no se puede sostener para lo tabular con este corpus. El aporte medible del LLM está en factores cualitativos,
-acciones de calificación y robustez ante formatos nuevos. Ver la sección «Próximos pasos».
+Las cifras vigentes están en las fichas de [EXP-002](../reports/experimentos/exp-002_parser-docling/README.md) (B2
+contra B2b) y [EXP-003](../reports/experimentos/exp-003_corpus-126_parsers/README.md) (todos los sistemas sobre los 126).
+En EXP-001, con 7 informes de dos emisores, B2 llegaba al 100% en métricas. Sobre los 126, las reglas bajan a un F1 de
+métricas de ≈ 41%, mientras que los sistemas con LLM quedan en 93–95%.
 
 ## Decisiones de diseño
 
@@ -120,17 +117,9 @@ acciones de calificación y robustez ante formatos nuevos. Ver la sección «Pr�
    las diferencias de montos se registran como `data_restatement` informativa, no como variación económica.
 3. **Tolerancia según la precisión publicada.** FIX imprime `(1)` donde la tabla en USD dice `(0,67)`: un salto de
    apalancamiento tiene que superar el umbral descontando medio dígito impreso.
-4. **SQLite en lugar de PostgreSQL** para que el TP corra con `uv` sin servicios; el esquema lógico es el de la
-   sección 6 del documento de arquitectura y migra cambiando el driver.
-5. **Sin framework de agentes.** El loop de tool calling tiene ~150 líneas, es auditable y corre igual contra los cuatro
-   proveedores.
 
 ## Próximos pasos
 
-- Revisar el ground truth (estado `prefilled_needs_review`) y adjudicar una muestra con dos anotadores.
-- Correr la secuencia de evaluación del [README principal](../README.md) con el modelo elegido, y el agente
-  con un modelo local vía Ollama para la comparación de costo.
-- **Ampliar el corpus** con emisores de otros sectores y otras calificadoras/formatos (otras plantillas de FIX y Moody's,
-  informes con cambio de cierre de ejercicio, informes abreviados) para que la comparación contra B2 sea informativa.
-- Medir minutos de revisión humana (`data/ground_truth/review_log.csv`) por sistema.
-- Ablaciones del agente: sin `get_issuer_history`, sin validación en `submit_*` (equivale a E1/E2 del documento).
+- Registrar los minutos de revisión humana por sistema en `data/ground_truth/review_log.csv`. Es un
+  registro de la revisión, no código del backend.
+

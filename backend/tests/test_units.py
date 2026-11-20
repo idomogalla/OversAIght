@@ -27,6 +27,7 @@ def test_carpetas_leen_el_entorno_en_cada_llamada(monkeypatch, tmp_path, funcion
     (">1.000%", Decimal("1000"), ">", False),
     ("55.958,2", Decimal("55958.2"), None, False),
     ("NA", None, None, True),
+    ("--", None, None, True),
     ("-", None, None, True),
 ])
 def test_parse_value(raw, value, qual, missing):

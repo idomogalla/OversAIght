@@ -1,176 +1,145 @@
-# EXP-002 · Mismas reglas, dos parsers: `pdftotext` contra Docling · corpus de 126 · sin LLM
+# EXP-002 · Mismas reglas, dos parsers · corpus de 126 · sin LLM
 
-| | |
+Las corridas son del 19 de noviembre de 2026. Los resultados usan el ground truth revisado contra los PDF.
+
+## Resumen
+
+EXP-002 compara el mismo extractor por reglas (B2) con el texto de `pdftotext` y el de Docling. Las dos corridas usan las mismas reglas.
+
+- **Métricas.** El F1 tabular es similar con ambos parsers en las dos particiones. En `test`, B2 obtiene 67,9% y B2b 67,5%. En `dev`, B2 obtiene 35,6% y B2b 36,3%.
+- **Calificaciones.** B2b obtiene un F1 de 79,6% en `test` y 46,4% en `dev`, frente a 82,5% y 51,0% de B2. La caída se concentra en FIX.
+- **Ingesta.** Docling conserva 90,5% de las observaciones numéricas en la celda esperada. Para los extractores, los falsos negativos superan ampliamente a los falsos positivos.
+
+## Ficha técnica
+
+| Elemento | Configuración |
 |---|---|
-| Fecha de las corridas | 2026-11-19 |
-| Commit | `c7eecf5` (rama `ingesta`) más el registro de errores por documento de `predict` (sin commitear al correr) |
-| Entorno | Imagen Docker `oversaight` construida desde ese commit; las dos corridas en el mismo contenedor |
-| Ground truth | `data/ground_truth/`, los 126 informes revisados |
-| Particiones | `dev` 107 y `test` 19; se procesan los 126 y cada partición se puntúa por separado |
+| Corridas puntuadas | `runs/deterministic_pdftotext` y `runs/deterministic_docling`, las mismas que en EXP-003 |
+| Entorno | Imagen Docker `oversaight` para la extracción y la puntuación |
+| Ground truth | `data/ground_truth/`, con revisión visual de los PDF |
+| Particiones | `dev` (107 informes, hasta 2025) y `test` (19 informes, de 2026) |
 
-## Qué hace el experimento
+## Qué se compara
 
-Corre el mismo extractor por reglas, sin LLM, sobre el texto de dos parsers distintos, y compara lo que extrae
-contra el ground truth. Como las reglas no cambian, la diferencia entre las dos corridas mide el efecto del parser.
-
-| Sistema | Parser | Qué es |
+| Sistema | Parser | Extracción |
 |---|---|---|
-| B2 | `pdftotext -layout` de poppler 25.03, el de la imagen. En los 126 da el mismo texto que la 25.07 de EXP-001 | Reglas sobre las tablas de resumen financiero y regex para las calificaciones de la portada. Ubica cada columna por la posición de los caracteres en el texto con layout |
-| B2b | Docling: los artefactos ya convertidos de la ingesta (`artifacts/ingesta/`, convertidos en GPU) | Las mismas reglas de B2, sin cambios, sobre un texto con layout dibujado desde Docling: cada ítem, en orden de lectura, es una línea, y cada fila de tabla, una línea con las columnas alineadas. El dibujo se fijó antes de correr y no se retocó mirando cifras |
+| **B2 · `pdftotext`** | `pdftotext -layout` de Poppler 25.03. En los 126 informes produce el mismo texto que la versión 25.07 de EXP-001. | Reglas que ubican las tablas, leen las columnas por posición en el texto y extraen las notas de la portada con expresiones regulares. |
+| **B2b · Docling** | Artefactos de Docling de `artifacts/ingesta/`, generados en GPU. | El mismo extractor aplicado al texto que se construye con los ítems de Docling en orden de lectura y con las columnas de cada fila de tabla alineadas. La representación se fijó antes de correr. |
 
-Además se mide la **calidad de las tablas de Docling** con `oversaight eval-ingesta`, sin ningún extractor. Para
-cada dato numérico del ground truth mira dónde lo dejó Docling: en la celda correcta de la tabla (`CELDA_OK`), en
-una celda mezclada con otra (`CELDA_MEZCLADA`), en otra celda o en ninguna. Es el techo de lo que cualquier
-extractor puede leer de las tablas de Docling.
+## Cómo se mide
 
-**Pregunta:** ¿cuánto cambia lo que extraen las reglas cuando leen el texto de Docling en lugar del de
-`pdftotext`, y de dónde vienen las diferencias?
+- **Alcance.** Se puntúan las tablas de resumen financiero en ARS de 119 informes y las calificaciones vigentes de los 126. Los seis informes de UNTREF carecen de tabla y de secciones de factores. La planilla `ALUAR-FIX-20221005` aporta calificaciones sin tabla de resumen financiero. Una extracción fuera de alcance se registra como no evaluada.
+- **Métricas tabulares.** Un verdadero positivo (TP) coincide en indicador, período, valor con la tolerancia que dan los decimales impresos y escala. El período estricto usa fecha de cierre, cantidad de meses y tipo. El relajado omite el tipo. Un falso positivo (FP) incluye celdas inexistentes, datos duplicados y valores o escalas incorrectos. Un falso negativo (FN) es una celda anotada sin acierto.
+- **Calificaciones.** Se emparejan por tipo de instrumento, nombre y ámbito de moneda. El F1 mide el acierto de la nota. Perspectiva, acción y nota anterior se auditan aparte.
+- **Factores.** El alcance cubre 120 informes. De ellos, 119 tienen factores anotados y la planilla de Aluar tiene alcance sin filas. El F1 queda indefinido si el extractor no predice ninguno, porque la precisión carece de denominador.
+- **Precisión, recall y F1.** La precisión es la proporción de aciertos de lo evaluado, el recall es la proporción de datos anotados recuperados y el F1 es su media armónica. Los corchetes muestran los límites del intervalo de confianza del 95% por bootstrap de 1.000 muestras de informes con reposición.
+- **Errores del extractor.** Una excepción deja la extracción vacía a efectos de puntuación.
+- **Segundos por página.** Se divide la suma de las latencias entre las páginas del corpus. La extracción con B2 incluye la llamada a `pdftotext`. Con B2b incluye leer los artefactos de ingesta y construir el texto. Se informa aparte la conversión con Docling, que se ejecuta una vez en la ingesta.
+- **Calidad de las tablas de Docling.** `oversaight eval-ingesta` busca cada observación numérica anotada en la celda identificada por su rótulo y período. `CELDA_OK` indica que el valor está en esa celda y es el único número allí. `CELDA_MEZCLADA` indica que comparte la celda con otros números. `OTRA_CELDA` indica que aparece en otra celda de las tablas evaluadas. El diagnóstico cruza ese estado con los aciertos estrictos de cada extractor.
 
-## Métricas
+## Regla de lectura fijada antes de correr
 
-- **Métricas tabulares:** los indicadores de las tablas (EBITDA, deuda/EBITDA, ventas…) en cada período.
-  - Una predicción **acierta** (TP) si coincide con un dato del ground truth en indicador y período, y además en
-    valor (con la tolerancia que dan los decimales del informe) y en escala (miles, millones).
-  - **Estricto:** el período se compara por fecha de cierre, cantidad de meses y tipo (ejercicio, parcial o
-    últimos 12 meses).
-  - **Relajado:** igual, sin el tipo de período.
-  - **Falso positivo** (FP): un dato predicho que el ground truth no tiene, o con valor o escala incorrectos, o
-    repetido. **Falso negativo** (FN): un dato del ground truth sin acierto.
-  - **Precisión** = TP / (TP + FP); **recall** = TP / (TP + FN); **F1**, la media armónica de las dos.
-- **F1 de calificaciones (nota):** cada nota predicha se empareja con la del ground truth por tipo de instrumento,
-  nombre y ámbito de moneda, y acierta si la nota coincide (por ejemplo «A+(arg)»). Perspectiva, acción y nota
-  anterior no entran en este F1.
-- **Intervalos** (entre corchetes): intervalo de confianza del 95% por bootstrap. Se remuestrean los informes con
-  reposición 1000 veces y se toman los percentiles 2,5 y 97,5 del F1 (o del recall). Muestran cuánto depende la
-  cifra de qué informes tocaron: con pocos informes son anchos.
-- **Informes con error:** el extractor lanzó una excepción. El informe puntúa como extracción vacía.
-- **Segundos por página:** la suma de las latencias de extracción sobre la suma de páginas de los 126. En B2b se
-  suma la conversión con Docling, que se hace una vez, en la ingesta.
-- **Tasa de celdas OK:** datos numéricos del ground truth en `CELDA_OK` sobre el total.
-
-## Regla de lectura (escrita antes de correr)
-
-- Si en `test` B2b iguala o supera el F1 tabular estricto de B2 y en `dev` no queda por debajo, Docling no es un
-  obstáculo para las reglas.
-- Si B2b pierde, se separa cuánto de la pérdida cae en celdas que Docling no deja en `CELDA_OK` (límite de
-  Docling) y cuánto en filas que el texto de cada parser presenta distinto, como rótulos partidos por `pdftotext` o
-  instrumento y nota en ítems separados de Docling. B2b no adapta reglas: corre las de B2.
-- El experimento no decide el parser por defecto.
-
-## Antes de correr
-
-- **Ground truth:** se puntúan los 126 informes. 118 tienen métricas tabulares. Los 8 sin métricas son los 6 de
-  UNTREF (B2 no tiene reglas para esa calificadora) y dos de `dev`, uno FIX y uno Moody's: ahí toda métrica
-  predicha sería un falso positivo. Ninguno de los dos sistemas les saca métricas.
-- **Ground truth de los 9 informes de EXP-001:** se comparó con el que usó EXP-001, en lo que se puntúa. No falta
-  ningún valor. Las diferencias son correcciones de la revisión: 20 filas de `cfo_deuda` agregadas en Moody's, el
-  ámbito de moneda de 8 notas, 5 eventos clave más y 4 regiones de factores sin restos del párrafo vecino.
+Si B2b iguala o supera el F1 tabular estricto de B2 en `test` y tampoco queda por debajo en `dev`, Docling no supone una barrera para aplicar estas reglas. Si B2b queda por debajo, se revisa qué parte de la diferencia coincide con celdas que Docling no deja en `CELDA_OK` y qué parte se observa con la celda correcta. El parser por defecto queda fuera de esta comparación.
 
 ## Resultados
 
-Los dos sistemas procesaron los 126. B2 lanzó una excepción en 4 informes de Moody's de 2022–23, al armar la cita
-de una calificación con un nombre de instrumento de 1 carácter: esos 4 puntúan como extracción vacía. B2b no tuvo
-errores. Sacaron métricas: B2 en 64 informes, B2b en 65.
+Se intentó procesar los 126 informes con cada sistema. B2 extrajo métricas en 64 y B2b en 65. B2 lanzó cuatro excepciones en informes Moody’s de 2022 y 2023 al armar citas para nombres de instrumento de un carácter. Esos informes puntúan como extracciones vacías. B2b terminó sin errores. Los reportes `reports/exp002_test.md` y `reports/exp002_dev.md` incluyen el detalle por informe.
 
-| | B2 `dev` | B2b `dev` | B2 `test` | B2b `test` |
-|---|---|---|---|---|
-| Informes | 107 | 107 | 19 | 19 |
-| F1 tabular estricto | 45,1% [30–57] | 43,6% [30–54] | 64,3% [46–76] | 62,2% [45–73] |
-| Precisión / recall | 49,3% / 41,6% | 46,9% / 40,7% | 53,7% / 80,0% | 52,2% / 76,9% |
-| TP / FP / FN | 798 / 821 / 1119 | 781 / 885 / 1136 | 356 / 307 / 89 | 342 / 313 / 103 |
-| F1 tabular relajado | 45,1% | 43,6% | 64,3% | 62,2% |
-| F1 de calificaciones (nota) | 47,4% | 42,0% | 46,7% | 40,4% |
-| Informes con error / sin predicción | 4 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Indicador | B2 · `pdftotext`, `test` | B2b · Docling, `test` | B2 · `pdftotext`, `dev` | B2b · Docling, `dev` |
+| --- | --- | --- | --- | --- |
+| Informes | 19 | 19 | 107 | 107 |
+| F1 de métricas (estricto) | 67,9% [51–81] | 67,5% [52–80] | 35,6% [28–43] | 36,3% [29–43] |
+| Precisión de métricas | 97,3% | 97,6% | 95,8% | 95,4% |
+| Recall de métricas | 52,1% | 51,7% | 21,8% | 22,4% |
+| Métricas · TP / FP / FN | 645 / 18 / 592 | 639 / 16 / 598 | 1.551 / 68 / 5.552 | 1.590 / 76 / 5.513 |
+| Métricas no evaluadas | 0 | 0 | 0 | 0 |
+| F1 de notas | 82,5% [70–91] | 79,6% [60–92] | 51,0% [43–60] | 46,4% [37–56] |
+| Precisión de notas | 98,7% | 97,4% | 87,6% | 88,4% |
+| Recall de notas | 70,9% | 67,3% | 36,0% | 31,4% |
+| Notas · TP / FP / FN | 78 / 1 / 32 | 74 / 2 / 36 | 183 / 26 / 326 | 160 / 21 / 349 |
+| Notas no evaluadas | 0 | 0 | 0 | 0 |
+| F1 de factores | — | — | — | — |
+| Precisión de factores | — | — | — | — |
+| Recall de factores | 0,0% | 0,0% | 0,0% | 0,0% |
+| Factores · TP / FP / FN | 0 / 0 / 138 | 0 / 0 / 138 | 0 / 0 / 758 | 0 / 0 / 758 |
+| Factores no evaluados | 0 | 0 | 0 | 0 |
+| Informes con alcance de factores | 18 | 18 | 102 | 102 |
+| Informes con error | 0 | 0 | 4 | 0 |
 
-El relajado coincide con el estricto: ningún sistema acierta un dato con otro tipo de período.
+El F1 tabular relajado coincide con el estricto en las cuatro mediciones. B2 y B2b dejan sin recuperar todos los factores anotados. El guion indica un valor que el evaluador deja indefinido.
 
-**Segundos por página:** B2 0,027. B2b 0,045 de extracción, más 0,539 de conversión con Docling en GPU: 0,583.
+**Segundos por página.** B2 tarda 0,029 en extracción. B2b tarda 0,048 en extracción y 0,539 en conversión de Docling una vez durante la ingesta (0,586 en total).
 
-**Tasa de celdas OK de Docling:** `dev` 98,0% (1878/1917), `test` 97,1% (432/445), total 97,8% (2362 datos).
+**Tasa de celdas OK de Docling.** En `dev`, 89,6% (6.364 de 7.103). En `test`, 95,9% (1.186 de 1.237). En total, 90,5% (7.550 de 8.340).
+
+**Evidencia literal.** La cita coincide con el texto de la página indicada en el 100% de los casos de los dos sistemas y las dos particiones.
 
 ### Por calificadora
 
-| | Informes | F1 métricas B2 | F1 métricas B2b | F1 calificaciones B2 | F1 calificaciones B2b |
-|---|---|---|---|---|---|
-| `dev` · FIX | 71 | 42,6% | 40,0% | 48,6% | 42,8% |
-| `dev` · Moody's | 31 | 48,4% | 48,4% | 47,1% | 42,4% |
-| `dev` · UNTREF | 5 | sin reglas | sin reglas | sin reglas | sin reglas |
-| `test` · FIX | 10 | 46,0% | 41,5% | 43,1% | 27,3% |
-| `test` · Moody's | 8 | 74,7% | 74,0% | 50,9% | 50,8% |
-| `test` · UNTREF | 1 | sin reglas | sin reglas | sin reglas | sin reglas |
-
-F1 métricas: tabular estricto.
+| Partición y calificadora | Informes | F1 métricas B2 | F1 métricas B2b | F1 notas B2 | F1 notas B2b |
+| --- | --- | --- | --- | --- | --- |
+| `dev`, FIX | 71 | 34,1% | 35,1% | 59,2% | 50,3% |
+| `dev`, Moody's | 31 | 39,2% | 39,2% | 32,2% | 39,3% |
+| `dev`, UNTREF | 5 | — | — | — | — |
+| `test`, FIX | 10 | 45,9% | 45,7% | 75,0% | 63,9% |
+| `test`, Moody's | 8 | 92,4% | 91,9% | 92,9% | 97,7% |
+| `test`, UNTREF | 1 | — | — | — | — |
 
 ### Por lote del corpus
 
-`grupo` son los 9 informes de EXP-001, con los que se armaron las reglas de B2. `LOTE_1` y `LOTE_2` son los
-informes que se sumaron después.
+El `grupo` reúne los 9 informes de EXP-001 con los que se escribieron las reglas de B2, 7 de `dev` y 2 de `test`. `LOTE_1` y `LOTE_2` son grupos del corpus.
 
-| | Informes | F1 métricas B2 | F1 métricas B2b | F1 calificaciones B2 | F1 calificaciones B2b |
-|---|---|---|---|---|---|
-| `grupo` | 9 | 100% (658 TP, 0 FP) | 96,2% (610 TP, 0 FP) | 97,4% | 91,7% |
-| `dev` · `LOTE_1` | 1 | — | — | — | — |
-| `dev` · `LOTE_2` | 99 | 22,7% | 23,4% | 37,5% | 31,1% |
-| `test` · `LOTE_1` | 2 | 52,6% | 52,6% | 18,2% | 15,4% |
-| `test` · `LOTE_2` | 15 | 51,5% | 50,6% | 37,3% | 33,3% |
-
-En los 9, B2 mantiene el 100% de F1 de métricas de EXP-001. Fuera de esos 9 cae a la mitad o menos: con
-cualquiera de los dos parsers, las reglas no generalizan a otros diseños de informe.
+| Lote | Informes | F1 métricas B2 | F1 métricas B2b | F1 notas B2 | F1 notas B2b |
+| --- | --- | --- | --- | --- | --- |
+| `grupo` (`dev` y `test`) | 9 | 100,0% | 96,2% | 97,4% | 91,7% |
+| `dev`, `LOTE_1` | 1 | — | — | — | — |
+| `dev`, `LOTE_2` | 99 | 27,0% | 28,6% | 47,1% | 42,5% |
+| `test`, `LOTE_1` | 2 | 92,3% | 92,3% | 85,7% | 95,7% |
+| `test`, `LOTE_2` | 15 | 59,5% | 60,1% | 80,3% | 76,4% |
 
 ### Lectura
 
-B2b queda por debajo de B2 en `test` (−2,1 puntos de F1 estricto) y en `dev` (−1,5): según la regla, la pérdida se
-separa. Los intervalos se solapan casi por completo.
+La diferencia de `test` activa la revisión prevista. Los intervalos del F1 tabular se solapan en ambas particiones. El estado de las celdas de Docling ayuda a explicar parte de los aciertos exclusivos.
 
-- **Aciertos que tiene uno solo de los dos**, cruzados con E1:
+| Acierto estricto exclusivo y estado en E1 | `dev` | `test` |
+| --- | --- | --- |
+| Solo B2 · `CELDA_MEZCLADA` | 38 | 12 |
+| Solo B2 · `OTRA_CELDA` | 4 | 0 |
+| Solo B2 · `CELDA_OK` | 0 | 6 |
+| Solo B2b · `CELDA_OK` | 71 | 12 |
+| Solo B2b · `OTRA_CELDA` | 10 | 0 |
 
-  | | `dev` | `test` |
-  |---|---|---|
-  | Solo B2, celda que E1 marca `CELDA_MEZCLADA` (límite de Docling) | 36 | 12 |
-  | Solo B2, celda `CELDA_OK` (texto distinto) | 0 | 4 |
-  | Solo B2b, celda `CELDA_OK` (texto distinto) | 19 | 2 |
+- **Celdas mezcladas.** De los 50 aciertos exclusivos de B2 en esta categoría, 48 corresponden a `patrimonio` y `flujo_fondos_libre` en informes FIX de las distribuidoras Camuzzi. Los otros corresponden a patrimonio en Molinos Río de la Plata.
 
-  - Los 48 por límite de Docling son `patrimonio` y `flujo_fondos_libre` en los FIX del grupo: Docling mezcla la
-    celda y B2b pierde la fila entera.
-  - Los 4 de `test` por texto distinto son `margen_ebitda`.
-  - Los 21 que solo acierta B2b son sobre todo `deuda_neta_ebitda` y `deuda_total_ebitda`: `pdftotext` parte el
-    rótulo largo en dos líneas y el alias de B2 no coincide (diagnóstico de C10a).
-- **Falsos positivos:** B2b suma 64 en `dev` y 6 en `test`, todos en FIX (filas que el ground truth no tiene). E1
-  no los cubre, porque mide solo las celdas del ground truth.
-- **Calificaciones:** la pérdida está en FIX. Docling deja el instrumento y la nota en ítems separados, y las regex de
-  portada de B2 los esperan en la misma línea. En Moody's casi empatan en `test` (50,9% contra 50,8%) y B2b
-  pierde en `dev` (47,1% contra 42,4%).
-- **Moody's:** en métricas, los dos parsers dan lo mismo en `dev` y casi lo mismo en `test`.
+- **Rótulos largos.** Entre las 83 celdas OK que solo acierta B2b, 72 son ratios de deuda bruta o neta sobre EBITDA. En casos revisados, `pdftotext` parte el rótulo en dos líneas y el alias de B2 deja de coincidir.
 
-En síntesis: con las mismas reglas, el parser cambia poco el F1 de métricas. Lo que pierde B2b en recall viene
-sobre todo de celdas combinadas que Docling mezcla. Lo que gana viene de rótulos que `pdftotext` parte. La
-diferencia mayor está en las notas de FIX, que dependen del orden de línea del texto. Todo esto es un insumo
-para D1 y para la fase D; no cambia el parser por defecto.
+- **Aciertos con E1 en otra celda.** B2b recupera 10 observaciones de `dev` que E1 clasifica como `OTRA_CELDA`. La verificación de una celda en Docling y el acierto estricto del extractor tienen criterios distintos.
+
+- **Falsos positivos.** En `test`, los errores de escala suman 18 para B2 y 16 para B2b. En `dev`, los respectivos conteos son 54 y 54. Los restantes provienen de celdas inexistentes o valores incorrectos.
+
+- **Notas.** Con FIX, el F1 de B2b cae a 63,9% frente a 75,0% en `test` y a 50,3% frente a 59,2% en `dev`. Docling puede separar el instrumento y la nota en ítems distintos, mientras las reglas los buscan en una línea. Con Moody’s, B2b tiene mayor F1 de notas en las dos particiones.
+
+En `dev`, `LOTE_2`, el recall tabular es 15,8% con B2 y 16,9% con B2b.
 
 ## Limitaciones
 
-- Una corrida por sistema; B2 y B2b son determinísticos.
-- `meta.json` no registra el parser: B2 y B2b se distinguen solo por el nombre de la corrida.
-- La «evidencia verificada» de `score` usa el `pdftotext` local, no el parser de la corrida: no se reporta.
-- La latencia de B2 incluye `pdftotext`. La de B2b incluye leer la ingesta y dibujar el texto, no la conversión con
-  Docling: esa se suma desde E1.
-- `data/ground_truth/review_log.csv` tiene solo el encabezado: no hay minutos de revisión. No afecta a B2 ni a B2b.
-- En `data/corpus/manifest.csv`, `agency` mezcla dos formas de cada nombre; el desglose por calificadora las
-  normaliza.
-- Las cifras de B2 por `lote` en los 9 del grupo no son comparables con EXP-001: allí la partición `test` era otra.
+- La tabla evaluada es el resumen financiero en ARS. Los períodos extraídos de otras tablas pueden contar como falsos positivos si el indicador está dentro del alcance.
+- Las reglas se escribieron con 9 informes de dos emisores. Sus resultados en ese grupo reflejan los diseños usados para desarrollarlas.
+- El experimento usa una corrida por sistema. Los dos extractores son determinísticos.
+- Las alertas tienen una referencia separada y quedan fuera de esta ficha.
 
 ## Reproducción
 
-Desde la raíz del clon, con Docker y `data/` y `artifacts/ingesta/` preparadas, en PowerShell:
+Desde la raíz del clon, en PowerShell, con Docker, `data/` y `artifacts/ingesta/` preparados. Para volver a puntuar corridas guardadas, alcanza con ejecutar los dos comandos `score`.
 
 ```powershell
 docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -t oversaight .
-docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight uv run oversaight predict --system deterministic --split all --run-name deterministic
-docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight uv run oversaight predict --system deterministic --parser docling --split all --run-name deterministic_docling
+$m = "--mount", "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly", "--mount", "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly", "--mount", "type=bind,source=$($PWD.Path)/runs,target=/app/runs", "--mount", "type=bind,source=$($PWD.Path)/reports,target=/app/reports"
+docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser pdftotext --split all
+docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser docling --split all
 uv run --no-sync oversaight eval-ingesta
-uv run --no-sync oversaight score runs/deterministic runs/deterministic_docling --split dev --out reports/exp002_dev.md
-uv run --no-sync oversaight score runs/deterministic runs/deterministic_docling --split test --out reports/exp002_test.md
+docker run --rm --network none @m oversaight uv run oversaight score runs/deterministic_pdftotext runs/deterministic_docling --split test --out reports/exp002_test.md
+docker run --rm --network none @m oversaight uv run oversaight score runs/deterministic_pdftotext runs/deterministic_docling --split dev --out reports/exp002_dev.md
 ```
 
-Los desgloses por calificadora y por `lote` salen de un script de un solo uso que llama a `score_run` y
-`_aggregate` (`evaluation/score.py`) con un manifest filtrado por grupo.
+Los desgloses agrupan los conteos por calificadora y por `lote` del manifiesto antes de calcular el F1. El cruce con E1 identifica los aciertos de cada sistema por observación y conserva los que acierta solo uno de los dos.

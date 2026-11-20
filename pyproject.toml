@@ -24,13 +24,12 @@ dependencies = [
 oversaight = "oversaight_agent.cli:main"
 
 # Docling es opcional: sin extras no se instala torch y corren los tests rápidos.
-#   uv sync --extra docling --extra cpu -> torch de CPU (predeterminado, sin GPU)
-#   uv sync --extra docling --extra cuda -> torch con CUDA 13.2 (GPU NVIDIA)
+#   uv sync --extra cpu  -> Docling con torch de CPU (predeterminado, sin GPU)
+#   uv sync --extra cuda -> Docling con torch CUDA 13.2 (GPU NVIDIA)
 # `cpu` y `cuda` son excluyentes. Docling elige el dispositivo con `device: auto` (config/docling.yaml).
 [project.optional-dependencies]
-docling = ["docling>=2.147", "tiktoken>=0.14"]
-cpu = ["torch>=2.14", "torchvision>=0.29"]
-cuda = ["torch>=2.14", "torchvision>=0.29"]
+cpu = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
+cuda = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
 
 [dependency-groups]
 dev = [

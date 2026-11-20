@@ -11,9 +11,10 @@ Todos los proveedores se hablan por la API compatible con OpenAI
 | ollama      | http://localhost:11434/v1 (OLLAMA_BASE_URL)                | no requiere       |
 
 Configuración por entorno: OVERSAIGHT_PROVIDER, OVERSAIGHT_MODEL y,
-opcionalmente, OVERSAIGHT_BASE_URL. El costo se calcula con
-`pricing.json` (USD por millón de tokens), que el equipo completa con los
-precios vigentes del proveedor; si un modelo no tiene precio, se reportan
+opcionalmente, OVERSAIGHT_BASE_URL. El costo es el que informa la API cuando
+lo manda en cada llamada (OpenRouter: `usage.cost`). Si no, se calcula con
+`config/precios.yaml` (USD por millón de tokens), que el equipo completa con
+los precios vigentes del proveedor; si un modelo no tiene precio, se reportan
 tokens y el costo queda en null (no se inventa).
 """
 
@@ -27,6 +28,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+import yaml
+
+from oversaight_agent import rutas
+
 PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {"base_url": None, "key_env": "OPENAI_API_KEY", "default_model": "gpt-5-mini",
                "max_tokens_param": "max_completion_tokens"},
@@ -39,7 +44,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                "key_env": None, "default_model": "qwen2.5:14b", "max_tokens_param": "max_tokens"},
 }  # fmt: skip
 
-PRICING_PATH = Path(__file__).with_name("pricing.json")
+PRICING_PATH = rutas.CONFIG / "precios.yaml"
 
 
 class MissingAPIKeyError(RuntimeError):
@@ -60,11 +65,19 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_input_tokens: int = 0
+    tokens_escritura_cache: int = 0  # de la entrada, los que se escribieron en la caché
+    tokens_razonamiento: int = 0  # de la salida, los de razonamiento (se cobran como salida)
+    costo_api: float = 0.0  # USD que informó la API (OpenRouter: `usage.cost`)
+    llamadas_con_costo: int = 0  # llamadas en las que la API informó el costo
 
     def __iadd__(self, other: "Usage") -> "Usage":
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
         self.cached_input_tokens += other.cached_input_tokens
+        self.tokens_escritura_cache += other.tokens_escritura_cache
+        self.tokens_razonamiento += other.tokens_razonamiento
+        self.costo_api += other.costo_api
+        self.llamadas_con_costo += other.llamadas_con_costo
         return self
 
 
@@ -126,8 +139,10 @@ class UsageTracker:
             t.latency_s += s.latency_s
         return t
 
-    def cost_usd(self, usage: Usage | None = None) -> float | None:
-        return estimate_cost(self.model, usage or self.total().usage)
+    def cost_usd(self) -> float | None:
+        """Suma de las etapas: cada una con el costo de la API o, si no lo trajo, con los precios."""
+        costos = [_costo_etapa(self.model, s) for s in self.stages.values()]
+        return None if None in costos else round(sum(costos), 6)
 
     def as_dict(self) -> dict[str, Any]:
         def one(s: StageStats) -> dict[str, Any]:
@@ -135,26 +150,36 @@ class UsageTracker:
                 "calls": s.calls,
                 "input_tokens": s.usage.input_tokens,
                 "cached_input_tokens": s.usage.cached_input_tokens,
+                "cache_write_tokens": s.usage.tokens_escritura_cache,
                 "output_tokens": s.usage.output_tokens,
+                "reasoning_tokens": s.usage.tokens_razonamiento,
                 "latency_s": round(s.latency_s, 3),
-                "cost_usd": estimate_cost(self.model, s.usage),
+                "cost_usd": _costo_etapa(self.model, s),
             }
 
         return {
             "provider": self.provider,
             "model": self.model,
             "stages": {k: one(v) for k, v in self.stages.items()},
-            "total": one(self.total()),
+            "total": one(self.total()) | {"cost_usd": self.cost_usd()},
         }
 
 
 def load_pricing(path: Path = PRICING_PATH) -> dict[str, dict[str, float | None]]:
+    """Precios por modelo de `config/precios.yaml` (u `OVERSAIGHT_PRICING`); sin el archivo, ninguno."""
     env_path = os.getenv("OVERSAIGHT_PRICING")
     p = Path(env_path) if env_path else path
     if not p.is_file():
         return {}
-    data = json.loads(p.read_text(encoding="utf-8"))
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     return {k: v for k, v in data.items() if not k.startswith("_")}
+
+
+def _costo_etapa(model: str, s: StageStats) -> float | None:
+    """El costo que informó la API si vino en todas las llamadas; si no, el calculado con los precios."""
+    if s.calls and s.usage.llamadas_con_costo == s.calls:
+        return round(s.usage.costo_api, 6)
+    return estimate_cost(model, s.usage)
 
 
 def estimate_cost(model: str, usage: Usage) -> float | None:
@@ -164,10 +189,14 @@ def estimate_cost(model: str, usage: Usage) -> float | None:
     cached_price = price.get("cached_input")
     if cached_price is None:
         cached_price = price["input"]
-    uncached = usage.input_tokens - usage.cached_input_tokens
+    write_price = price.get("cache_write")
+    if write_price is None:
+        write_price = price["input"]
+    uncached = usage.input_tokens - usage.cached_input_tokens - usage.tokens_escritura_cache
     cost = (
         uncached * price["input"]
         + usage.cached_input_tokens * cached_price
+        + usage.tokens_escritura_cache * write_price
         + usage.output_tokens * price["output"]
     ) / 1_000_000
     return round(cost, 6)
@@ -314,13 +343,20 @@ class OpenAICompatibleChatModel:
             calls.append(ToolCall(tc.id, tc.function.name, args, raw, err))
 
         u = resp.usage
-        cached = 0
-        if u is not None and getattr(u, "prompt_tokens_details", None) is not None:
-            cached = getattr(u.prompt_tokens_details, "cached_tokens", 0) or 0
+        entrada = getattr(u, "prompt_tokens_details", None) if u is not None else None
+        salida = getattr(u, "completion_tokens_details", None) if u is not None else None
+        cached = (getattr(entrada, "cached_tokens", 0) or 0) if entrada is not None else 0
+        escritura = (getattr(entrada, "cache_write_tokens", 0) or 0) if entrada is not None else 0
+        razonamiento = (getattr(salida, "reasoning_tokens", 0) or 0) if salida is not None else 0
+        costo = getattr(u, "cost", None) if u is not None else None  # OpenRouter lo suma al uso
         usage = Usage(
             input_tokens=(u.prompt_tokens if u else 0) or 0,
             output_tokens=(u.completion_tokens if u else 0) or 0,
             cached_input_tokens=cached,
+            tokens_escritura_cache=escritura,
+            tokens_razonamiento=razonamiento,
+            costo_api=float(costo) if costo is not None else 0.0,
+            llamadas_con_costo=int(costo is not None),
         )
         assistant: dict[str, Any] = {"role": "assistant", "content": msg.content}
         if msg.tool_calls:

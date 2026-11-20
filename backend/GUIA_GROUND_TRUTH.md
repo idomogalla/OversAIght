@@ -5,11 +5,11 @@ Define qué es «correcto» para la evaluación y cómo se carga. Reglas de anot
 
 Cinco tablas CSV en `data/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
 B2 y el agente. **Una fila es un dato**, con su página y su cita en la misma fila. Se editan a mano;
-`evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los JSON de `reports/` y las carpetas
-`respaldo_*` de esa misma carpeta son respaldo: no se editan ni se evalúan.
+`evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los JSON de `reports/` de esa misma
+carpeta son respaldo: no se editan ni se evalúan.
 
-Estado: los 126 informes están verificados (`reviewed`), con ratings, métricas y eventos (84). Solo los 9 de
-Camuzzi y Mercado Pago tienen factores.
+Los 126 informes están verificados (`reviewed` o `adjudicated`). Hay calificaciones en todo el corpus,
+tablas financieras en 119 informes, factores en 119 y 84 eventos clave.
 
 ## 1. Formato
 
@@ -27,6 +27,13 @@ Camuzzi y Mercado Pago tienen factores.
 - UTF-8, separador coma, fechas ISO. Una celda vacía es `null`; `0` es un número.
 - `obs_id` es opcional y no se repite: conserva el identificador de las filas que vinieron de Local.
 - `comparabilidad` admite varias notas separadas por ` | `. `notas` y `anotadores` son texto libre.
+- Las columnas `alcance_*` dicen qué anota el ground truth de ese informe (ver §8, «Alcance»):
+
+| Columna | Valores |
+|---|---|
+| `alcance_metricas` | `*`: la tabla resumen financiero principal en ARS, todas sus columnas, todo el catálogo. O ids de `catalog.py` separados por `;` (`ebitda;margen_ebitda`): solo esos indicadores, en los períodos que tengan filas. Vacío: el informe no se puntúa en métricas |
+| `alcance_ratings` | `*`: todas las calificaciones vigentes del informe. O `objeto` u `objeto:ambito_moneda` separados por `;` (`EMISOR_LP`, `EMISOR_LP:local`): solo las notas de ese objeto (y, si se indica, de ese ámbito de moneda). Vacío: no se puntúa en notas |
+| `alcance_factores` | `*`: los factores relevantes (FIX) o las fortalezas y debilidades (Moody's) y las condiciones de cambio de nota. Vacío: no se puntúa en factores |
 
 | Columna | Valores |
 |---|---|
@@ -52,7 +59,14 @@ eventos usa los tipos del motor de alertas (`rating_change`, `outlook_change`, `
    página. En observaciones la cita es `etiqueta_original` y `periodo_original` es el encabezado de la columna.
    Si el encabezado ocupa varias filas, se copian de arriba abajo las líneas que describen el período.
 3. Si lo revisó una persona: `estado_revision` (`confirmado`, o `corregido` si cambió algo) y `verificado_por`.
-4. Validar. No escribe nada; si algo está mal, dice el archivo y la línea:
+4. Si el dato queda fuera del alcance del informe, ampliar el alcance en `gt_informes.csv` para que la validación
+   acepte la fila.
+   Un indicador nuevo se suma a `alcance_metricas`. Una nota de otro objeto o de otro ámbito de moneda se suma a
+   `alcance_ratings`: por ejemplo, si un informe con `EMISOR_LP:local` suma la nota de emisor en moneda
+   extranjera, pasa a `EMISOR_LP:local;EMISOR_LP:extranjera` (o `EMISOR_LP`, si ya están todas sus notas de
+   emisor). Si se anotan los factores de un informe, `alcance_factores` pasa a `*`. Ampliar el alcance sin
+   anotar los datos hace que lo que extraiga un sistema cuente como error.
+5. Validar. No escribe nada; si algo está mal, dice el archivo y la línea:
 
 ```powershell
 uv run python backend/scripts/validar_gt_csv.py
@@ -66,8 +80,8 @@ No completar valores, revisores, fechas ni páginas que se desconocen.
 **Alcance:** la tabla resumen financiero principal **en ARS** (FIX: «Anexo I. Resumen Financiero»; Moody's
 Local: «Anexo I: Información contable e indicadores…»), **todas** sus columnas de período y solo los indicadores
 del catálogo. Las tablas duplicadas en USD, las cifras del texto y las proyecciones quedan fuera: si un sistema
-las extrae, no suman ni restan. Los informes de UNTREF y los que no traen esa tabla (escaneados, planilla de una
-página) no llevan observaciones.
+las extrae, no suman ni restan. Los informes sin esa tabla, incluidos los de UNTREF, no llevan observaciones.
+Si la tabla está en un PDF escaneado, se lee en la imagen.
 
 **Qué fila es qué indicador:** los rótulos de cada calificadora están en `catalog.py` (`aliases`). No son
 definiciones idénticas entre agencias. «Deuda Total Ajustada / EBITDAR Operativo» (FIX) incluye deuda fuera de
@@ -75,7 +89,7 @@ balance: **no** es `deuda_total_ebitda`.
 
 **Cada celda:**
 - `valor_literal`: tal como figura, con signo y formato: `(5.904)`, `11,06`, `-1,7x`, `>1000x`, `NA`, `-`.
-  Las celdas `NA` y `-` se anotan pero no se puntúan.
+  Las celdas `NA`, `-` y `--` se anotan como datos ausentes y quedan fuera del puntaje.
 - `valor`: el número normalizado, con punto decimal. Se puede dejar vacío y lo calcula Python. Solo hay que
   escribirlo cuando el literal es ambiguo («2.4885») o está mal impreso, y entonces exige `estado_revision`
   `confirmado` o `corregido`.
@@ -166,6 +180,15 @@ Un evento es un cambio que un analista tiene que ver alertado en ese informe. La
 ## 8. Cómo se puntúa
 
 Lo implementa `evaluation/matching.py`.
+
+**Alcance:** solo se puntúa lo que el ground truth de cada informe anota, según sus columnas `alcance_*`. Lo
+que un sistema extrae fuera de ese alcance (un indicador no anotado, una nota de otro objeto o de otro ámbito de
+moneda, factores de un informe sin factores anotados) es **no evaluado**: no suma ni resta, y el reporte lo
+cuenta aparte. Un período o una nota adicional dentro del alcance se puntúa como error. Los 126 informes tienen
+`*` en calificaciones. Los informes de FIX y Moody's tienen `*` en métricas y factores, con una excepción en
+métricas. Los seis UNTREF dejan vacíos ambos alcances. El informe de Aluar
+`ALUAR-FIX-20221005` es una planilla de calificaciones sin tabla financiera y deja vacío el alcance de
+métricas. Tiene `*` en factores y se esperan cero porque carece de las secciones correspondientes.
 
 - **Métrica correcta:** misma celda (indicador + cierre + duración + tipo de período), mismo valor dentro de la
   precisión impresa y misma escala. Una cifra parecida o en otra columna es un error. Se informa además un recall

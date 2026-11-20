@@ -42,11 +42,14 @@ class PipelineResult:
     agent_turns: int = 0
     agent_finished: bool = False
     error: str | None = None
+    parser: str | None = None  # backend de parse_pdf; None si no se parseó (duplicado)
+    config_hash: str | None = None  # el de la ingesta, con el parser docling
 
     def summary(self) -> dict[str, Any]:
         return {
             "file_name": self.file_name, "report_id": self.report_id,
             "duplicate": self.duplicate, "error": self.error,
+            "parser": self.parser, "config_hash": self.config_hash,
             "agent_turns": self.agent_turns, "agent_finished": self.agent_finished,
             "status_counts": self.status_counts,
             "n_issues": len(self.issues),
@@ -92,7 +95,8 @@ def ingest(
     timings["extraction"] = time.perf_counter() - t
 
     out = PipelineResult(path.name, None, trace=result.trace, agent_turns=result.turns,
-                         agent_finished=result.finished, error=result.error)
+                         agent_finished=result.finished, error=result.error,
+                         parser=doc.backend, config_hash=doc.config_hash)
     if result.extraction is None:
         timings["total"] = time.perf_counter() - t_all
         out.latency_s = {k: round(v, 3) for k, v in timings.items()}

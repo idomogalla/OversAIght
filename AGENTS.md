@@ -8,7 +8,7 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.3. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
 - En curso: la ingesta con Docling. Hasta que entre, todavía **no existe** `frontend/`.
-- Docling se instala con `--extra docling --extra cpu` (predeterminado) o `--extra docling --extra cuda` (GPU).
+- Docling se instala con `--extra cpu` (predeterminado) o `--extra cuda` (GPU).
   Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
@@ -38,7 +38,7 @@ Siempre con `uv`; nunca `pip` ni `python` suelto. Todo se corre con `uv run`.
 | Para                           | Comando                                                             |
 |--------------------------------|---------------------------------------------------------------------|
 | Instalar                       | `uv sync`                                                           |
-| Instalar Docling (CPU / GPU)   | `uv sync --extra docling --extra cpu` / `--extra cuda`              |
+| Instalar Docling (CPU / GPU)   | `uv sync --extra cpu` / `uv sync --extra cuda`                      |
 | Tests rápidos (sin red ni LLM) | `uv run pytest -q`                                                  |
 | Tests lentos                   | `uv run pytest -q -m slow`                                          |
 | Un solo archivo de test        | `uv run pytest -q backend/tests/test_units.py`                      |

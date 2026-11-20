@@ -1,6 +1,7 @@
 """Tests rápidos de la ingesta: sin Docling real, con los DoclingDocument de fixtures/docling_manual.py."""
 import json
 from collections import Counter
+from importlib.metadata import PackageNotFoundError
 
 import pytest
 from fixtures.docling_manual import (
@@ -15,7 +16,7 @@ from oversaight_agent import ingesta
 
 @pytest.fixture(autouse=True)
 def sin_docling(monkeypatch):
-    """Sin red ni el extra `docling`: tiktoken descarga su vocabulario y `version` busca docling."""
+    """Sin red ni los extras `cpu`/`cuda`: tiktoken descarga su vocabulario y `version` busca docling."""
     monkeypatch.setattr(ingesta, "estimar_tokens", lambda texto: len(texto.split()))
     monkeypatch.setattr(ingesta, "dispositivo", lambda config: "cpu")
     monkeypatch.setattr(ingesta, "version", lambda paquete: "0.0.0")
@@ -103,6 +104,18 @@ def test_error_queda_en_manifest(entorno, monkeypatch):
     manifest = ingesta.leer_manifest(ingesta.ingestar("DOC-1", "informe.pdf", **kwargs))
     assert manifest["estado"] == ingesta.ERROR
     assert "RuntimeError: docling falló" in manifest["errores"][0]
+
+
+def test_sin_docling_instalado_queda_error(entorno, monkeypatch):
+    kwargs, _, _ = entorno
+
+    def sin_paquete(paquete):
+        raise PackageNotFoundError(paquete)
+
+    monkeypatch.setattr(ingesta, "version", sin_paquete)
+    manifest = ingesta.leer_manifest(ingesta.ingestar("DOC-1", "informe.pdf", **kwargs))
+    assert manifest["estado"] == ingesta.ERROR
+    assert "PackageNotFoundError" in manifest["errores"][0]
 
 
 def test_planilla_de_una_pagina_no_dispara_ocr(monkeypatch):

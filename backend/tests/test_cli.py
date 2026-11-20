@@ -1,4 +1,4 @@
-"""CLI: nombres de corrida por defecto, subcomando parsear y opción --parser."""
+"""CLI: nombres de corrida por defecto, subcomando parsear, opción --parser y parser registrado."""
 
 import json
 from types import SimpleNamespace
@@ -32,6 +32,21 @@ def test_predict_con_semilla_suma_el_sufijo_al_nombre(monkeypatch, tmp_path):
 
     assert cli.main(["predict", "--system", "zero_shot", "--seed", "2", "--runs", str(tmp_path)]) == 0
     assert destinos == [tmp_path / "zero_shot_gpt-5-mini_s2"]
+
+
+def test_predict_con_parser_lo_suma_antes_de_la_semilla(monkeypatch, tmp_path):
+    destinos = []
+    modelo = SimpleNamespace(model="dots-studio/dots-3-note-preview:free")
+    monkeypatch.setattr(cli, "_model", lambda args: modelo)
+    monkeypatch.setattr(run, "predict", lambda *a, out_dir, **k: destinos.append(out_dir) or out_dir)
+
+    casos = (("zero_shot", "docling"), ("zero_shot", "pdftotext"), ("zero_shot_pdf", "docling"))
+    for sistema, parser in casos:
+        assert cli.main(["predict", "--system", sistema, "--parser", parser, "--seed", "2",
+                         "--runs", str(tmp_path)]) == 0
+    assert destinos == [tmp_path / "zero_shot_dots-studio-dots-3-note-preview-free_docling_s2",
+                        tmp_path / "zero_shot_dots-studio-dots-3-note-preview-free_pdftotext_s2",
+                        tmp_path / "zero_shot_pdf_dots-studio-dots-3-note-preview-free_s2"]
 
 
 def test_parsear_help_documenta_las_opciones(capsys):
@@ -117,7 +132,7 @@ def test_predict_con_parser_docling_lee_con_ese_backend(catalogo, monkeypatch):
 
     def parse_pdf(path, backend=None):
         backends.append(backend)
-        return ParsedDocument(path=path, sha256="x", pages=["texto"], backend=backend)
+        return ParsedDocument(path=path, sha256="x", pages=["texto"], backend=backend, config_hash="abc")
 
     monkeypatch.setattr(run, "parse_pdf", parse_pdf)
     args = ["predict", "--system", "deterministic", "--parser", "docling", "--corpus", str(catalogo / "pdfs"),
@@ -125,6 +140,24 @@ def test_predict_con_parser_docling_lee_con_ese_backend(catalogo, monkeypatch):
 
     assert cli.main(args) == 0
     assert backends == ["docling"]
+    corrida = catalogo / "runs" / "deterministic_docling"
+    meta = json.loads((corrida / "meta.json").read_text(encoding="utf-8"))
+    prediccion = json.loads((corrida / "predictions" / "DOC-1.json").read_text(encoding="utf-8"))
+    assert (meta["parser"], meta["config_hash"]) == ("docling", "abc")
+    assert (prediccion["parser"], prediccion["config_hash"]) == ("docling", "abc")
+
+
+@pytest.mark.parametrize("previo", [{"parser": "pdftotext"}, {}], ids=["otro parser", "sin parser"])
+def test_predict_resume_con_otro_parser_falla_sin_procesar(catalogo, monkeypatch, previo):
+    monkeypatch.setattr(run, "parse_pdf", lambda *a, **k: pytest.fail("no tenía que parsear"))
+    predicciones = catalogo / "corrida" / "predictions"
+    predicciones.mkdir(parents=True)
+    (predicciones / "DOC-1.json").write_text(json.dumps({"doc_id": "DOC-1", **previo}), encoding="utf-8")
+
+    with pytest.raises(run.ParserDistinto):
+        run.predict("deterministic", corpus_dir=catalogo / "pdfs", manifest_path=catalogo / "manifest.csv",
+                    out_dir=catalogo / "corrida", resume=True, parser="docling")
+    assert not (catalogo / "corrida" / "meta.json").exists()
 
 
 def test_predict_deterministic_registra_el_error_y_sigue(monkeypatch, tmp_path):
@@ -136,7 +169,7 @@ def test_predict_deterministic_registra_el_error_y_sigue(monkeypatch, tmp_path):
         vistos.append(pdf.name)
         if pdf.name == "informe.pdf":
             raise ValueError("cita corta")
-        return "doc"
+        return SimpleNamespace(config_hash=None)
 
     monkeypatch.setattr(run, "parse_pdf", parse_pdf)
     extraccion = SimpleNamespace(model_dump_json=lambda: "{}")
@@ -148,3 +181,27 @@ def test_predict_deterministic_registra_el_error_y_sigue(monkeypatch, tmp_path):
     assert fallido["extraction"] is None and fallido["error"] == "ValueError: cita corta"
     assert vistos == ["informe.pdf", "otro.pdf"]
     assert (out / "meta.json").is_file()
+
+
+def test_predict_cortado_deja_log_con_informe_y_traceback(monkeypatch, tmp_path):
+    (tmp_path / "manifest.csv").write_text(
+        CATALOGO + "DOC-2,otro.pdf,y,Emisor,FIX,2026-02-01,test\n", encoding="utf-8")
+
+    def parse_pdf(pdf, backend=None):
+        if pdf.name == "otro.pdf":
+            raise KeyboardInterrupt  # no es Exception: el try de deterministic no lo atrapa
+        return SimpleNamespace(config_hash=None)
+
+    monkeypatch.setattr(run, "parse_pdf", parse_pdf)
+    extraccion = SimpleNamespace(model_dump_json=lambda: "{}")
+    monkeypatch.setattr(run, "extract_deterministic", lambda doc: extraccion)
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["predict", "--system", "deterministic", "--parser", "pdftotext", "--split", "all",
+                  "--corpus", str(tmp_path), "--manifest", str(tmp_path / "manifest.csv"),
+                  "--runs", str(tmp_path)])
+
+    [log] = tmp_path.glob("predict_*.log")
+    texto = log.read_text(encoding="utf-8")
+    assert texto.rstrip().splitlines()[-1] == "KeyboardInterrupt"
+    ultimo_inicio = [linea for linea in texto.splitlines() if linea.endswith(": empieza")][-1]
+    assert "DOC-2" in ultimo_inicio and "La corrida se cortó" in texto and "Traceback" in texto

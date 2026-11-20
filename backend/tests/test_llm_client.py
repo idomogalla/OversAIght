@@ -53,6 +53,48 @@ def test_cost_uses_pricing_file():
     assert t.as_dict()["total"]["calls"] == 0
 
 
+def test_costo_de_la_api_si_vino_en_todas_las_llamadas(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    model = OpenAICompatibleChatModel(provider="openrouter", model="gpt-5-mini")
+    respuestas = []
+
+    def fake_create(**kwargs):
+        completion = _completion(content="hola")
+        if respuestas:
+            completion.usage.cost = 0.002  # OpenRouter suma el costo al uso
+        respuestas.append(completion)
+        return completion
+
+    monkeypatch.setattr(model.client.chat.completions, "create", fake_create)
+    t = UsageTracker("openrouter", "gpt-5-mini")
+    t.record("a", model.chat([{"role": "user", "content": "x"}]))  # sin costo de la API: precios
+    t.record("b", model.chat([{"role": "user", "content": "x"}]))
+    t.record("b", model.chat([{"role": "user", "content": "x"}]))
+
+    etapas = t.as_dict()["stages"]
+    assert etapas["a"]["cost_usd"] == estimate_cost("gpt-5-mini", Usage(1200, 300, 1000))
+    assert etapas["b"]["cost_usd"] == 0.004
+    assert t.as_dict()["total"]["cost_usd"] == round(etapas["a"]["cost_usd"] + 0.004, 6)
+
+
+def test_uso_registra_razonamiento_y_escritura_en_cache(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    model = OpenAICompatibleChatModel(provider="openrouter", model="gpt-5-mini")
+
+    def fake_create(**kwargs):
+        datos = _completion(content="hola").model_dump()
+        datos["usage"]["prompt_tokens_details"]["cache_write_tokens"] = 100  # campo de OpenRouter
+        datos["usage"]["completion_tokens_details"] = {"reasoning_tokens": 250}
+        return ChatCompletion.model_validate(datos)
+
+    monkeypatch.setattr(model.client.chat.completions, "create", fake_create)
+    t = UsageTracker("openrouter", "gpt-5-mini")
+    t.record("a", model.chat([{"role": "user", "content": "x"}]))
+
+    total = t.as_dict()["total"]
+    assert (total["cache_write_tokens"], total["reasoning_tokens"]) == (100, 250)
+
+
 def test_sanitize_tools_for_gemini():
     import json
 

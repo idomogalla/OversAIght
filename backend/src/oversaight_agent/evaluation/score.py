@@ -14,6 +14,8 @@ Para cada sistema (agente, B1, B2) y cada grupo de variables:
   de los eventos clave etiquetados a mano.
 - Economía: latencia por informe, tokens, costo y minutos humanos
   (data/ground_truth/review_log.csv, si existe).
+Solo se puntúa lo que el ground truth anota en cada informe (`alcance_*` de
+gt_informes.csv); lo extraído fuera de ese alcance se cuenta como no evaluado.
 Los intervalos de confianza (95%) se estiman con bootstrap por documento.
 """
 
@@ -55,6 +57,7 @@ class DocScore:
     alerts: tuple[set, set] = (set(), set())  # (system, reference)
     key_events: tuple[int, int] = (0, 0)
     extra: dict[str, Any] = field(default_factory=dict)
+    factores_puntuados: bool = True  # False si el ground truth del informe no anota factores
 
 
 # --------------------------------------------------------------------------- helpers
@@ -129,8 +132,11 @@ def _key_event_hit(event: dict[str, Any], alerts: list[dict[str, Any]]) -> bool:
 
 
 def score_run(run_dir: Path, gt: dict[str, GTRecord], manifest_path: Path, corpus_dir: Path,
-              split: str, docs_cache: dict[str, ParsedDocument]) -> dict[str, Any]:
+              split: str, docs_cache: dict[tuple[str | None, str], ParsedDocument]) -> dict[str, Any]:
+    """Las citas se verifican con el parser del `meta.json` de la corrida; sin él (corridas viejas,
+    zero_shot_pdf), con el que elige `parse_pdf`. El caché es por (parser, doc_id)."""
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
+    parser = meta.get("parser")
     rows = select(load_manifest(manifest_path), split)
     all_rows = load_manifest(manifest_path)
     preds: dict[str, dict[str, Any]] = {}
@@ -151,15 +157,20 @@ def score_run(run_dir: Path, gt: dict[str, GTRecord], manifest_path: Path, corpu
         g = gt.get(row.doc_id)
         if g is None:
             continue
-        doc = docs_cache.setdefault(row.doc_id, parse_pdf(corpus_dir / row.file_name))
+        if (parser, row.doc_id) not in docs_cache:
+            docs_cache[(parser, row.doc_id)] = parse_pdf(corpus_dir / row.file_name, backend=parser)
+        doc = docs_cache[(parser, row.doc_id)]
         pred = preds.get(row.doc_id)
         ex = extractions.get(row.doc_id) or ReportExtraction.model_validate(
             {"report": {"issuer_name": "-", "agency": "Otra", "evidence": [{"page": 1, "quote": "---"}]}})
         counts = {
-            "metrics": match_metrics(ex.metrics, g.extraction.metrics, strict=True),
-            "metrics_relaxed": match_metrics(ex.metrics, g.extraction.metrics, strict=False),
-            "ratings": match_ratings(ex.ratings, g.extraction.ratings),
-            "factors": match_factors(ex.factors, g.extraction.factors, g.factor_regions),
+            "metrics": match_metrics(ex.metrics, g.extraction.metrics, strict=True,
+                                     alcance=g.alcance_metricas),
+            "metrics_relaxed": match_metrics(ex.metrics, g.extraction.metrics, strict=False,
+                                             alcance=g.alcance_metricas),
+            "ratings": match_ratings(ex.ratings, g.extraction.ratings, alcance=g.alcance_ratings),
+            "factors": (match_factors(ex.factors, g.extraction.factors, g.factor_regions)
+                        if g.alcance_factores else Counts(no_evaluadas=len(ex.factors))),
         }
         rf = {
             "agency": ex.report.agency == g.extraction.report.agency,
@@ -177,6 +188,7 @@ def score_run(run_dir: Path, gt: dict[str, GTRecord], manifest_path: Path, corpu
              "status_counts": (pred or {}).get("status_counts"),
              "agent_turns": (pred or {}).get("agent_turns"),
              "salvage": (pred or {}).get("salvage")},
+            g.alcance_factores,
         ))
     return {"meta": meta, "docs": doc_scores}
 
@@ -191,6 +203,9 @@ def _aggregate(docs: list[DocScore], group: str) -> dict[str, Any]:
     else:
         out = prf(total)
     out["tp"], out["fp"], out["fn"] = total.tp, total.fp, total.fn
+    out["no_evaluadas"] = total.no_evaluadas
+    if group == "factors":
+        out["informes_puntuados"] = sum(d.factores_puntuados for d in docs)
     out["fields"] = {k: (v[0] / v[1] if v[1] else None) for k, v in total.field_hits.items()
                      if not k.startswith("_")}
     out["errors"] = total.errors
@@ -269,7 +284,7 @@ def summarize_runs(run_dirs: list[Path], *, gt_dir: Path, manifest_path: Path, c
                    split: str, review_log: Path | None = None) -> dict[str, Any]:
     gt = load_ground_truth(gt_dir)
     review = load_review_log(review_log) if review_log else {}
-    cache: dict[str, ParsedDocument] = {}
+    cache: dict[tuple[str | None, str], ParsedDocument] = {}
     summary: dict[str, Any] = {"split": split, "gt_status": sorted({g.status for g in gt.values()}),
                                "systems": []}
     for run_dir in run_dirs:
@@ -341,12 +356,16 @@ def render_markdown(summary: dict[str, Any]) -> str:
         f"Partición: **{summary['split']}** · documentos: {sysl[0]['n_docs'] if sysl else 0} · "
         f"estado del ground truth: {', '.join(summary['gt_status'])}",
         "",
+        "Solo se puntúa lo que el ground truth anota en cada informe (`alcance_*` de `gt_informes.csv`); "
+        "lo demás se cuenta como no evaluado.",
+        "",
     ]
     if "prefilled_needs_review" in summary["gt_status"]:
         lines += ["> ⚠️ El ground truth todavía no fue revisado por una persona: resultados preliminares.", ""]
     lines += ["## Modelos", "", head, sep,
               "| Modelo | " + " | ".join(str(s["meta"].get("model") or "—") for s in sysl) + " |",
               "| Prompt | " + " | ".join(str(s["meta"].get("prompt_version") or "—") for s in sysl) + " |",
+              "| Parser | " + " | ".join(str(s["meta"].get("parser") or "—") for s in sysl) + " |",
               ""]
 
     titles = {"metrics": "Métricas tabulares (estricto: celda + valor + escala)",
@@ -366,6 +385,11 @@ def render_markdown(summary: dict[str, Any]) -> str:
             lines.append(f"| {stat.capitalize()} | " + " | ".join(cells) + " |")
         lines.append("| TP / FP / FN | " + " | ".join(
             f"{s['groups'][g]['tp']} / {s['groups'][g]['fp']} / {s['groups'][g]['fn']}" for s in sysl) + " |")
+        lines.append("| No evaluados (fuera del alcance del ground truth) | " + " | ".join(
+            str(s["groups"][g]["no_evaluadas"]) for s in sysl) + " |")
+        if g == "factors":
+            lines.append("| Informes con factores anotados | " + " | ".join(
+                str(s["groups"][g]["informes_puntuados"]) for s in sysl) + " |")
         fields = sorted({k for s in sysl for k in s["groups"][g]["fields"]})
         for f in fields:
             lines.append(f"| exactitud `{f}` | " + " | ".join(

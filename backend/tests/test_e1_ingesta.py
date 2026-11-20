@@ -86,7 +86,8 @@ def test_evaluar_lista_lo_que_no_es_celda_ok(tmp_path, monkeypatch):
                                                          encoding="utf-8")
     informes = [{"doc_id": d, "archivo": f"{d}.pdf", "sha256": "x", "emisor": "Emisora",
                  "calificadora": "Moody's Local AR", "fecha_informe": "2022-03-01", "pagina": "1",
-                 "cita": "Emisora", "estado_anotacion": "reviewed"} for d in ("D-OK", "D-ERR")]
+                 "cita": "Emisora", "estado_anotacion": "reviewed", "alcance_metricas": "*"}
+                for d in ("D-OK", "D-ERR")]
     _csv(gt / "gt_informes.csv", TABLAS["gt_informes.csv"], informes)
     _csv(gt / "gt_observaciones.csv", TABLAS["gt_observaciones.csv"], [
         _observacion("D-OK", "O1", "EBITDA", ANUAL_21, "16.023", "2"),

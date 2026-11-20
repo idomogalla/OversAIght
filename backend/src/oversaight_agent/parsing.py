@@ -80,6 +80,7 @@ class ParsedDocument:
     backend: str
     tablas: list[TablaParseada] = field(default_factory=list)  # solo backend docling
     items: list[ItemParseado] = field(default_factory=list)  # solo backend docling
+    config_hash: str | None = None  # solo backend docling: el del manifest de la ingesta usada
     _folded: list[str] = field(default_factory=list, repr=False)
 
     @property
@@ -292,10 +293,12 @@ def parse_pdf(path: str | Path, backend: str | None = None) -> ParsedDocument:
     sha256 = sha256_file(path)
     tablas: list[TablaParseada] = []
     items: list[ItemParseado] = []
+    config_hash = None
     if name == "docling":
         carpeta, manifest = _carpeta_ingerida(path, sha256)
         raw_pages = _paginas_docling(carpeta, manifest["paginas"])
         tablas, items = _tablas_docling(carpeta), _items_docling(carpeta)
+        config_hash = manifest.get("config_hash")
     else:
         try:
             raw_pages = BACKENDS[name](path)
@@ -306,4 +309,5 @@ def parse_pdf(path: str | Path, backend: str | None = None) -> ParsedDocument:
     pages = [normalize_text(p, collapse_spaces=False).rstrip() for p in raw_pages]
     if not any(p.strip() for p in pages):
         raise ParsingError(f"{path.name}: sin texto extraíble (¿PDF escaneado? requiere OCR).")
-    return ParsedDocument(path=path, sha256=sha256, pages=pages, backend=name, tablas=tablas, items=items)
+    return ParsedDocument(path=path, sha256=sha256, pages=pages, backend=name, tablas=tablas, items=items,
+                          config_hash=config_hash)

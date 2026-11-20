@@ -7,7 +7,7 @@ Hay un solo pipeline, en `backend/`. El contrato es el v0.3 (`SPECS.md`).
 | Carpeta                 | Contenido                                                                                     |
 |-------------------------|-----------------------------------------------------------------------------------------------|
 | `backend/`              | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`backend/README.md`](backend/README.md) |
-| `data/`                 | Manifiesto del corpus, ground truth y guía de etiquetado                                      |
+| `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/GUIA_GROUND_TRUTH.md`)                 |
 | `assets/`               | Documento de arquitectura y plan de evaluación                                                |
 | `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida                                         |
 
@@ -27,8 +27,8 @@ uv run oversaight --help
 Los mismos comandos sirven en bash. El proyecto Python (`pyproject.toml`, `uv.lock`) está en la raíz, al lado de
 los datos; el código está en `backend/`.
 
-Docling es opcional: `uv sync --extra docling --extra cpu` lo instala con torch de CPU (predeterminado) y
-`uv sync --extra docling --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
+Docling es opcional: `uv sync --extra cpu` lo instala con torch de CPU (predeterminado) y
+`uv sync --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
 
 Los tests rápidos no llaman a modelos ni requieren claves ni poppler. En un clon sin datos se saltean los
 tests que necesitan PDF, manifiesto o ground truth. El resultado
@@ -114,7 +114,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Agente | `uv run oversaight predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
 | Puntuar | `uv run oversaight score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
 | Ingerir PDF | `uv run oversaight ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
-| Convertir un informe con Docling | `uv run --extra docling --extra cpu\|cuda oversaight parsear --doc <doc_id>` |
+| Convertir un informe con Docling | `uv run --extra cpu\|cuda oversaight parsear --doc <doc_id>` |
 
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta
 como argumento separado, entre comillas si tiene espacios. No hace falta expansión de comodines de bash.
@@ -128,15 +128,23 @@ carpeta de corrida existente.
 
 `--split dev|test|all` define la partición puntuada; la predicción procesa el corpus completo en orden cronológico
 para conservar el historial. `--run-name` define la subcarpeta de resultados. Sin `--run-name`, el nombre es
-`<sistema>_<modelo>`, con `/` cambiado por `-` en el modelo. `deterministic` no lleva modelo en el nombre: con
-`--parser docling` pasá siempre `--run-name` (por ejemplo `deterministic_docling`), o B2b sobrescribe `runs/deterministic`.
-Hasta que `score` use el parser de cada corrida, verifica las citas de todas con el texto de `pdftotext`: en B2b,
-leé el F1, no la evidencia verificada.
+`<sistema>[_<modelo>][_<parser>]`, con `/` y `:` cambiados por `-` en el modelo. El parser se suma solo con
+`--parser` (salvo en `zero_shot_pdf`, que no parsea): B2b sin `--run-name` queda en `runs/deterministic_docling`, y
+dos corridas del mismo sistema con distinto parser no se pisan. `runs/<corrida>/meta.json` y cada predicción
+registran el parser efectivo (el pedido o, sin la opción, el que eligió `parse_pdf`) y, con `docling`, el
+`config_hash` de la ingesta. `score` verifica las citas de cada corrida con el parser registrado; las corridas sin
+ese campo, con el que elige `parse_pdf`. El reporte suma la fila «Parser».
+
+`score` puntúa solo lo que el ground truth anota en cada informe (columnas `alcance_*` de
+`data/ground_truth/gt_informes.csv`; formato en `backend/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de
+ese alcance no suma ni resta: el reporte lo cuenta en la fila «No evaluados (fuera del alcance del ground truth)» de
+cada grupo, y en factores muestra cuántos informes tienen factores anotados. Las alertas no se limitan al alcance.
 
 `--seed <n>` fija la semilla del modelo y, sin `--run-name`, suma `_s<n>` al final del nombre, así las repeticiones
 no se pisan (`backend/scripts/aggregate_repeats.py` las agrupa por ese sufijo). En Gemini la semilla solo identifica
 la repetición. `--resume`, con el mismo modelo, configuración y nombre de corrida, saltea informes ya procesados
-sin error y conserva el historial. Por ejemplo, tras agotar la cuota de Gemini:
+sin error y conserva el historial. Si la carpeta tiene predicciones de otro parser (o anteriores a que se registrara),
+falla sin procesar nada: corré sin `--resume`, con otro `--run-name` o con el `--parser` de esa carpeta. Por ejemplo, tras agotar la cuota de Gemini:
 
 ```powershell
 uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
@@ -175,8 +183,9 @@ docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,rea
 ```
 
 B2b (`--parser docling`) necesita además los artefactos de la ingesta: sumá
-`--mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly"` y
-`--parser docling --run-name deterministic_docling`.
+`--mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly"` y `--parser docling`.
+`score` también: con ese montaje puntúa en la imagen corridas de los dos parsers, cada una con el texto de su
+parser y el `pdftotext` de poppler 25.03.
 
 Para una corrida con LLM, definí primero la clave en el host y agregá `-e OPENAI_API_KEY` a `docker run`, antes
 del nombre de imagen; luego usá los argumentos de predicción de la tabla. Para otro proveedor, transmití su

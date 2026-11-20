@@ -1,4 +1,4 @@
-"""Reglas de matching predicción ↔ ground truth (ver backend/GUIA_GROUND_TRUTH.md §7).
+"""Reglas de matching predicción ↔ ground truth (ver backend/GUIA_GROUND_TRUTH.md §8).
 
 Métricas: un verdadero positivo exige la misma celda (métrica + cierre +
 duración + tipo de período, en la tabla ARS) Y el mismo valor publicado
@@ -8,6 +8,10 @@ parecida no alcanza (sección 9.1 del documento de arquitectura).
 Calificaciones: TP si el instrumento se empareja y la nota coincide; los
 demás campos (perspectiva, acción, nota anterior) se reportan como exactitud
 sobre los pares emparejados.
+
+Alcance: lo extraído fuera de lo que el ground truth anota en ese informe
+(`alcance_*` de gt_informes.csv) no suma ni resta: se cuenta en `no_evaluadas`.
+`None` es alcance completo.
 
 Factores: una predicción empareja con el factor del GT cuyo párrafo
 contiene su cita (≥70% de los tokens) y que es del mismo tipo (driver /
@@ -32,6 +36,7 @@ class Counts:
     tp: int = 0
     fp: int = 0
     fn: int = 0
+    no_evaluadas: int = 0  # extraídas fuera del alcance del ground truth
     errors: dict[str, int] = field(default_factory=dict)
     field_hits: dict[str, list[int]] = field(default_factory=dict)  # field -> [hits, total]
 
@@ -47,6 +52,7 @@ class Counts:
         self.tp += other.tp
         self.fp += other.fp
         self.fn += other.fn
+        self.no_evaluadas += other.no_evaluadas
         for k, v in other.errors.items():
             self.errors[k] = self.errors.get(k, 0) + v
         for k, (a, b) in other.field_hits.items():
@@ -84,7 +90,7 @@ def same_value(pred_raw: str | MetricObservation, gt_raw: str | MetricObservatio
 
 
 def match_metrics(pred: list[MetricObservation], gt: list[MetricObservation],
-                  strict: bool = True) -> Counts:
+                  strict: bool = True, alcance: frozenset[str] | None = None) -> Counts:
     c = Counts()
     gt_scored = {_key(g, strict): g for g in gt if not parse_value(g.value_raw).missing}
     gt_missing = {_key(g, strict) for g in gt if parse_value(g.value_raw).missing}
@@ -92,6 +98,9 @@ def match_metrics(pred: list[MetricObservation], gt: list[MetricObservation],
     for p in pred:
         if p.currency not in (None, "ARS"):
             continue  # fuera del alcance del GT (tablas en USD)
+        if alcance is not None and p.metric not in alcance:
+            c.no_evaluadas += 1  # indicador no anotado en este informe
+            continue
         k = _key(p, strict)
         if k in gt_missing:
             continue  # celda «NA»/«-» en el GT: no se puntúa
@@ -145,8 +154,17 @@ def _rating_score(p: RatingObservation, g: RatingObservation) -> float:
     return 0.1 + jac + scope + same
 
 
-def match_ratings(pred: list[RatingObservation], gt: list[RatingObservation]) -> Counts:
+def rating_en_alcance(r: RatingObservation, alcance: frozenset[tuple[str, str | None]]) -> bool:
+    return (r.instrument_type, None) in alcance or (r.instrument_type, r.currency_scope) in alcance
+
+
+def match_ratings(pred: list[RatingObservation], gt: list[RatingObservation],
+                  alcance: frozenset[tuple[str, str | None]] | None = None) -> Counts:
     c = Counts()
+    if alcance is not None:
+        dentro = [p for p in pred if rating_en_alcance(p, alcance)]
+        c.no_evaluadas = len(pred) - len(dentro)
+        pred = dentro
     pairs = sorted(((_rating_score(p, g), i, j) for i, p in enumerate(pred) for j, g in enumerate(gt)),
                    reverse=True)
     used_p, used_g = set(), set()

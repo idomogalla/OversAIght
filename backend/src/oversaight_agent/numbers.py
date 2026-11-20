@@ -19,7 +19,7 @@ SCALE_MULTIPLIER = {
     "miles_de_millones": Decimal(1_000_000_000),
 }
 
-_MISSING = {"", "-", "–", "—", "na", "n/a", "n.a.", "nd", "n/d", "s/d", "nm"}
+_MISSING = {"", "-", "--", "–", "—", "na", "n/a", "n.a.", "nd", "n/d", "s/d", "nm"}
 
 
 @dataclass(frozen=True)

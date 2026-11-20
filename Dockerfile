@@ -13,7 +13,7 @@ WORKDIR /app
 # Dependencias primero: un cambio de código no vuelve a bajar torch ni los modelos.
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project --extra docling --extra cpu
+    uv sync --frozen --no-dev --no-install-project --extra cpu
 ENV PATH="/app/.venv/bin:$PATH" \
     DOCLING_ARTIFACTS_PATH=/opt/docling/models \
     TIKTOKEN_CACHE_DIR=/opt/tiktoken
@@ -24,7 +24,7 @@ RUN docling-tools models download layout tableformer rapidocr --rapidocr-backend
     && python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
 COPY backend ./backend
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra docling --extra cpu
+    uv sync --frozen --no-dev --extra cpu
 COPY config ./config
 # `uv run` no vuelve a sincronizar el entorno (usaría la red) y Hugging Face no intenta conectarse.
 ENV UV_NO_SYNC=1 HF_HUB_OFFLINE=1

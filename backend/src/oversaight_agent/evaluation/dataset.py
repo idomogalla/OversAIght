@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from oversaight_agent.catalog import METRIC_IDS
+from oversaight_agent.evaluation.matching import rating_en_alcance
 from oversaight_agent.schema import (
     MetricObservation,
     QualitativeFactor,
@@ -63,6 +65,7 @@ ENUMS = {
     "direction": {"upgrade": "suba", "downgrade": "baja"},
 }
 SEPARADOR = " | "  # entre las notas de una misma celda
+TODO = "*"  # alcance completo (ver §8 de la guía)
 
 
 def _columnas(campos):
@@ -138,10 +141,44 @@ class GTRecord:
     factor_regions: list[str]
     key_events: list[dict[str, Any]] = field(default_factory=list)
     obs_ids: list[str] = field(default_factory=list)  # paralela a extraction.metrics; "" si la fila no tiene
+    # Qué anota el ground truth de este informe (`alcance_*` de gt_informes.csv); None = todo («*»).
+    alcance_metricas: frozenset[str] | None = None
+    alcance_ratings: frozenset[tuple[str, str | None]] | None = None  # (instrument_type, currency_scope|None)
+    alcance_factores: bool = True
 
     @property
     def factors(self) -> list[QualitativeFactor]:
         return self.extraction.factors
+
+
+def _alcance_metricas(texto: str) -> frozenset[str] | None:
+    if texto == TODO:
+        return None
+    ids = frozenset(x.strip() for x in texto.split(";") if x.strip())
+    if desconocidos := sorted(ids - set(METRIC_IDS)):
+        raise ValueError(f"alcance_metricas: indicador desconocido {desconocidos[0]!r}")
+    return ids
+
+
+def _alcance_ratings(texto: str) -> frozenset[tuple[str, str | None]] | None:
+    if texto == TODO:
+        return None
+    salida = set()
+    for elemento in (x.strip() for x in texto.split(";") if x.strip()):
+        objeto, _, ambito = elemento.partition(":")
+        try:
+            tipo = _decodificar({"objeto": objeto}, [("instrument_type", "objeto", "str")])["instrument_type"]
+            moneda = _decodificar({"ambito_moneda": ambito}, [("currency_scope", "ambito_moneda", "str?")])
+        except ValueError as error:
+            raise ValueError(f"alcance_ratings: {error}") from error
+        salida.add((tipo, moneda["currency_scope"]))
+    return frozenset(salida)
+
+
+def _alcance_factores(texto: str) -> bool:
+    if texto not in {TODO, ""}:
+        raise ValueError(f"alcance_factores: se esperaba «{TODO}» o vacío, no {texto!r}")
+    return texto == TODO
 
 
 def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
@@ -160,11 +197,18 @@ def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
         notas = fila["comparabilidad"].split(SEPARADOR) if fila["comparabilidad"] else []
         registros[fila["doc_id"]] = GTRecord(
             fila["doc_id"], fila["archivo"], fila["sha256"], fila["estado_anotacion"],
-            ReportExtraction(report=ficha, comparability_notes=notas), [])
+            ReportExtraction(report=ficha, comparability_notes=notas), [],
+            alcance_metricas=_alcance_metricas(fila["alcance_metricas"].strip()),
+            alcance_ratings=_alcance_ratings(fila["alcance_ratings"].strip()),
+            alcance_factores=_alcance_factores(fila["alcance_factores"].strip()))
 
     def rating(fila):
-        registros[fila["doc_id"]].extraction.ratings.append(
-            RatingObservation.model_validate(_dato(fila, RATING, fila["cita"])))
+        registro = registros[fila["doc_id"]]
+        nota = RatingObservation.model_validate(_dato(fila, RATING, fila["cita"]))
+        alcance = registro.alcance_ratings
+        if alcance is not None and not rating_en_alcance(nota, alcance):
+            raise ValueError(f"alcance_ratings: {fila['objeto']}:{fila['ambito_moneda']} fuera del alcance")
+        registro.extraction.ratings.append(nota)
 
     def observacion(fila):
         if fila["obs_id"]:
@@ -173,12 +217,17 @@ def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
             ids_observaciones.add(fila["obs_id"])
         etiqueta = fila["etiqueta_original"]
         registro = registros[fila["doc_id"]]
+        alcance = registro.alcance_metricas
+        if alcance is not None and fila["indicador"] not in alcance:
+            raise ValueError(f"alcance_metricas: indicador {fila['indicador']!r} fuera del alcance")
         registro.extraction.metrics.append(MetricObservation.model_validate(
             _dato(fila, METRICA, etiqueta, row=etiqueta, column=fila["periodo_original"] or None)))
         registro.obs_ids.append(fila["obs_id"])
 
     def factor(fila):
         registro = registros[fila["doc_id"]]
+        if not registro.alcance_factores:
+            raise ValueError("alcance_factores: factor fuera del alcance")
         registro.extraction.factors.append(
             QualitativeFactor.model_validate(_dato(fila, FACTOR, fila["cita"])))
         registro.factor_regions.append(fila["region"])

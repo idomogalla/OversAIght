@@ -11,6 +11,8 @@ FILAS = {
         "doc_id": "ejemplo", "archivo": "ejemplo.pdf", "sha256": "a" * 64, "emisor": "Emisor",
         "calificadora": "FIX SCR", "fecha_informe": "2025-01-01", "pagina": "1", "cita": "Informe Integral",
         "estado_anotacion": "reviewed", "comparabilidad": "Nota 1 | Nota 2",
+        "alcance_metricas": "ventas;margen_ebitda", "alcance_ratings": "EMISOR_LP:local;INSTRUMENTO_DEUDA",
+        "alcance_factores": "*",
     }],
     "gt_ratings.csv": [{
         "doc_id": "ejemplo", "instrumento": "Emisor LP", "objeto": "EMISOR_LP", "ambito_moneda": "local",
@@ -38,11 +40,13 @@ FILAS = {
 }
 
 
-def escribir(directorio, cambios=None):
+def escribir(directorio, cambios=None, tablas=None):
     """Escribe las cinco tablas; `cambios` reemplaza celdas de la primera fila de una tabla."""
+    datos = FILAS | (tablas or {})
     for nombre, columnas in TABLAS.items():
-        filas = [dict(fila) for fila in FILAS[nombre]]
-        filas[0].update((cambios or {}).get(nombre, {}))
+        filas = [dict(fila) for fila in datos[nombre]]
+        if filas:
+            filas[0].update((cambios or {}).get(nombre, {}))
         with (directorio / nombre).open("w", encoding="utf-8", newline="") as archivo:
             escritor = csv.DictWriter(archivo, fieldnames=columnas, restval="")
             escritor.writeheader()
@@ -73,6 +77,36 @@ def test_una_fila_por_dato_con_su_evidencia(tmp_path):
                                     "direction": "upgrade", "notches": 1}]
 
 
+def test_lee_el_alcance_traducido_al_contrato(tmp_path):
+    registro = load_ground_truth(escribir(tmp_path))["ejemplo"]
+    assert registro.alcance_metricas == {"ventas", "margen_ebitda"}
+    assert registro.alcance_ratings == {("issuer_long_term", "local"), ("debt_instrument", None)}
+    assert registro.alcance_factores is True
+    vacio = {"gt_informes.csv": {"alcance_metricas": "*", "alcance_ratings": "", "alcance_factores": ""}}
+    tablas = {"gt_ratings.csv": [], "gt_factores.csv": []}
+    registro = load_ground_truth(escribir(tmp_path, vacio, tablas))["ejemplo"]
+    assert (registro.alcance_metricas, registro.alcance_ratings, registro.alcance_factores) == (
+        None, frozenset(), False)
+
+
+@pytest.mark.parametrize("campo,alcance,nombre", [
+    ("alcance_metricas", "margen_ebitda", "gt_observaciones.csv"),
+    ("alcance_ratings", "EMISOR_CP", "gt_ratings.csv"),
+    ("alcance_ratings", "EMISOR_LP:extranjera", "gt_ratings.csv"),
+    ("alcance_factores", "", "gt_factores.csv"),
+])
+def test_rechaza_fila_fuera_del_alcance(tmp_path, campo, alcance, nombre):
+    directorio = escribir(tmp_path, {"gt_informes.csv": {campo: alcance}})
+    with pytest.raises(ValueError, match=rf"{nombre}:2: {campo}: .*fuera del alcance"):
+        load_ground_truth(directorio)
+    load_ground_truth(escribir(tmp_path, {"gt_informes.csv": {campo: "*"}}))
+
+
+def test_alcance_ratings_por_objeto_incluye_todos_los_ambitos(tmp_path):
+    directorio = escribir(tmp_path, {"gt_informes.csv": {"alcance_ratings": "EMISOR_LP"}})
+    assert len(load_ground_truth(directorio)["ejemplo"].extraction.ratings) == 1
+
+
 @pytest.mark.parametrize("nombre,cambio,mensaje", [
     ("gt_ratings.csv", {"doc_id": "ajeno"}, r"gt_ratings.csv:2: doc_id ausente"),
     ("gt_observaciones.csv", {"tipo_periodo": "OTRO"}, r"gt_observaciones.csv:2: tipo_periodo"),
@@ -80,6 +114,9 @@ def test_una_fila_por_dato_con_su_evidencia(tmp_path):
     ("gt_observaciones.csv", {"estado_revision": "", "verificado_por": ""},
      r"(?s)gt_observaciones.csv:2: .*requiere revisión"),
     ("gt_factores.csv", {"pagina": ""}, r"gt_factores.csv:2: "),
+    ("gt_informes.csv", {"alcance_metricas": "ventas;ventas_netas"},
+     r"gt_informes.csv:2: alcance_metricas: indicador desconocido 'ventas_netas'"),
+    ("gt_informes.csv", {"alcance_ratings": "EMISOR_LP_ML"}, r"gt_informes.csv:2: alcance_ratings: objeto"),
 ])
 def test_error_indica_archivo_y_linea(tmp_path, nombre, cambio, mensaje):
     with pytest.raises(ValueError, match=mensaje):
