@@ -7,7 +7,13 @@ name = "oversaight-agent"
 version = "0.2.0"
 description = "Agente de extracción (tool calling + validación), historial, alertas y evaluación contra baselines para informes de calificación crediticia."
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2", "pypdf>=5", "openai>=1.40", "pdfplumber>=0.11"]
+dependencies = [
+    "pydantic>=2",
+    "pypdf>=5",
+    "openai>=1.40",
+    "pdfplumber>=0.11",
+    "typer>=0.29.2",
+]
 
 [dependency-groups]
 dev = [
