@@ -3,10 +3,12 @@
   "file_name": "30716999498_2025-10-16_MERCADO_PAGO_SERVICIOS_DE_PROCESAMIENTO_SRL.pdf",
   "sha256": "71c236de8a6c80599daf2f1f400ffb827679347775e0a94747451527fc8c0f36",
   "annotation": {
-    "status": "prefilled_needs_review",
+    "status": "reviewed",
     "guide_version": "0.1",
-    "annotators": [],
-    "reviewed_at": null,
+    "annotators": [
+      "Facundo San Martino"
+    ],
+    "reviewed_at": "2026-11-18",
     "notes": [
       "Prefill: columnas, calificaciones y factores especificados a mano; valores copiados por script.",
       "Revisar contra el PDF y completar annotators/reviewed_at; luego status=reviewed."
@@ -1707,7 +1709,7 @@
         "evidence": [
           {
             "page": 2,
-            "quote": "Una baja de la calificación podría generarse por",
+            "quote": "Una baja de la calificación podría generarse por (i) un cambio de estrategia de negocios del Grupo que implique un menor nivel de soporte implícito para la compañía; (ii) un deterioro sostenido en las métricas crediticias del Grupo, particularmente de MELI Argentina, su principal contraparte; o (ii) cambios en las regulaciones y/o condiciones de mercado que deteriore significativamente las operaciones de la compañía.",
             "table": null,
             "row": null,
             "column": null
