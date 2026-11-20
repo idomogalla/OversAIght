@@ -6,10 +6,10 @@ Hay un solo pipeline, en `backend/`. El contrato es el v0.3 (`SPECS.md`).
 
 | Carpeta                 | Contenido                                                                                     |
 |-------------------------|-----------------------------------------------------------------------------------------------|
-| `backend/`              | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`backend/README.md`](backend/README.md) |
+| `backend/`              | Ingesta, pipeline, baselines y evaluación. Ver [`backend/README.md`](backend/README.md)       |
 | `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/GUIA_GROUND_TRUTH.md`)                 |
 | `assets/`               | Documento de arquitectura y plan de evaluación                                                |
-| `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida                                         |
+| `reports/experimentos/` | Fichas de experimentos. Las cifras vigentes son las de EXP-003                                |
 
 ## Instalación y tests
 
@@ -133,7 +133,7 @@ para conservar el historial. `--run-name` define la subcarpeta de resultados. Si
 dos corridas del mismo sistema con distinto parser no se pisan. `runs/<corrida>/meta.json` y cada predicción
 registran el parser efectivo (el pedido o, sin la opción, el que eligió `parse_pdf`) y, con `docling`, el
 `config_hash` de la ingesta. `score` verifica las citas de cada corrida con el parser registrado; las corridas sin
-ese campo, con el que elige `parse_pdf`. El reporte suma la fila «Parser».
+ese campo se verifican con el que elige `parse_pdf`. El reporte suma la fila «Parser».
 
 `score` puntúa solo lo que el ground truth anota en cada informe (columnas `alcance_*` de
 `data/ground_truth/gt_informes.csv`; formato en `backend/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de

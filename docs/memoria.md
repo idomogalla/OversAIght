@@ -4,7 +4,7 @@ Lo que hay que saber antes de trabajar y no se ve en el código. Se lee en cada 
 
 ## No repetir
 
-Fallos reales que ya tienen solución: no los vuelvas a implementar ni a proponer. Una línea por entrada: **qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide, la entrada se borra: el test es la memoria.
+Fallos reales que ya tienen solución: no los vuelvas a implementar ni a proponer. Una línea por entrada: `**qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide, la entrada se borra: el test es la memoria.
 
 - **410 tests que probaban a pydantic y a los propios tests** → un test por criterio de aceptación (2026-11-17, `AGENTS.md`, «Cómo se trabaja»).
 - **ruff desde la raíz marcó `I001` en 10 tests: tomaba `oversaight_agent` como paquete de terceros** → `src = ["backend/src"]` en `[tool.ruff]` (2026-11-18, `pyproject.toml`).

@@ -235,7 +235,7 @@ def _paginas_docling(carpeta: Path, n: int) -> list[str]:
 
 
 def _tablas_docling(carpeta: Path) -> list[TablaParseada]:
-    """Tablas de ``docling.json``, unidas como en ``tables_index.json`` (C07b) si el índice existe.
+    """Tablas de ``docling.json``, unidas como en ``tables_index.json`` si el índice existe.
 
     Las entradas del índice siguen el orden de ``docling.json`` y cada una consume ``fragmentos`` tablas
     consecutivas. El ``self_ref`` del índice no sirve para ubicarlas: al borrar las continuaciones, Docling

@@ -18,7 +18,7 @@ jobs:
       - name: Preparar uv
         uses: astral-sh/setup-uv@v10.3.1
         with:
-          version: "0.13.7"
+          version: "0.13.9"
           enable-cache: true
           cache-dependency-glob: uv.lock
       - name: Instalar Python del proyecto

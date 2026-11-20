@@ -133,7 +133,7 @@ def test_planilla_de_una_pagina_no_dispara_ocr(monkeypatch):
     assert ingesta.SIN_CAPA_DE_TEXTO not in conversion.advertencias
 
 
-# --- C07b: tablas partidas entre páginas -----------------------------------------------------
+# --- Tablas partidas entre páginas -----------------------------------------------------------
 
 def _indice_tablas(carpeta):
     return json.loads((carpeta / "tables_index.json").read_text(encoding="utf-8"))

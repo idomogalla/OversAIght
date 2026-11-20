@@ -25,7 +25,7 @@ tablas financieras en 119 informes, factores en 119 y 84 eventos clave.
   nombre: el orden no importa, pero no puede faltar ni sobrar ninguna.
 - El `doc_id` de cada fila tiene que existir en `gt_informes.csv`. Dentro de un informe vale el orden de las filas.
 - UTF-8, separador coma, fechas ISO. Una celda vacía es `null`; `0` es un número.
-- `obs_id` es opcional y no se repite: conserva el identificador de las filas que vinieron de Local.
+- `obs_id` es opcional y no se repite: conserva el identificador de origen de la fila.
 - `comparabilidad` admite varias notas separadas por ` | `. `notas` y `anotadores` son texto libre.
 - Las columnas `alcance_*` dicen qué anota el ground truth de ese informe (ver §8, «Alcance»):
 
@@ -93,8 +93,8 @@ balance: **no** es `deuda_total_ebitda`.
 - `valor`: el número normalizado, con punto decimal. Se puede dejar vacío y lo calcula Python. Solo hay que
   escribirlo cuando el literal es ambiguo («2.4885») o está mal impreso, y entonces exige `estado_revision`
   `confirmado` o `corregido`.
-- `unidad`, `escala` y `moneda`: `escala` (`miles`, `millones`) solo para montos; vacía para `%` y `x`.
-  `moneda` es `ARS`, también en los ratios de esa tabla.
+- `unidad`, `escala` y `moneda`: `escala` (`unidades`, `miles`, `millones`, `miles_de_millones`) solo para
+  montos; vacía para `%` y `x`. Los montos llevan `moneda` `ARS`; en los ratios y porcentajes puede quedar vacía.
 - `base_monetaria`: «moneda constante <mes año>» (FIX: nota «Datos actualizados a moneda de…») o «moneda
   homogénea al <fecha>» (Moody's). Se informa como atributo; no decide el acierto.
 - `fecha_cierre` (`AAAA-MM`), `meses` y `tipo_periodo`, según el encabezado de la columna:
@@ -170,8 +170,8 @@ Un evento es un cambio que un analista tiene que ver alertado en ese informe. La
 
 1. Revisar en este orden: datos del informe → calificaciones → columnas de la tabla (cierre, duración, tipo) →
    valores → factores → eventos.
-2. Corregir las filas, marcar `estado_revision` y validar (sección 2). No regenerar los CSV desde el
-   preanotador ni desde Local después de la revisión.
+2. Corregir las filas, marcar `estado_revision` y validar (sección 2). Los CSV se editan a mano: no se
+   regeneran con un script después de la revisión.
 3. Al terminar el informe, en `gt_informes.csv`: `anotadores`, `revisado_en` y `estado_anotacion` en `reviewed`.
 4. Muestra difícil: al menos 2 informes (uno por agencia) anotados por dos personas de forma independiente. Las
    diferencias se adjudican y se registran en `notas`; el estado final es `adjudicated`.
@@ -199,7 +199,8 @@ métricas. Tiene `*` en factores y se esperan cero porque carece de las seccione
   de sus palabras; desempata la frase contigua). Si el sistema parte un factor en dos, las dos predicciones
   cuentan para precisión y el factor una vez para recall. Categoría y polaridad se informan como exactitud.
 - **Alertas:** el motor determinístico se aplica a las extracciones de cada sistema, en orden cronológico, y se
-  compara con lo que produce sobre el ground truth; además se mide el recall de `gt_eventos.csv`.
+  compara con lo que produce sobre el ground truth; además se mide el recall de `gt_eventos.csv`. Las alertas
+  no aplican el alcance: se comparan todas.
 
 La partición `dev`/`test` no se anota acá: está en la columna `split` de `data/corpus/manifest.csv`, junto con
 el hash, el emisor, la agencia y la fecha de cada informe.

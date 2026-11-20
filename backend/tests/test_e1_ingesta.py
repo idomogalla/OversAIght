@@ -1,4 +1,4 @@
-"""E1: un test por resultado de celda y por criterio de aceptación de C07."""
+"""E1: un test por resultado de celda y por criterio de aceptación."""
 import csv
 import json
 
@@ -47,7 +47,7 @@ def test_columna_por_clave_si_no_casa_el_texto():
 
 
 def test_tabla_unida_se_encuentra_desde_sus_dos_paginas(tmp_path, monkeypatch):
-    """C07b: la continuación (página 3) ya tiene los períodos de la página 2."""
+    """Tabla unida: la continuación (página 3) ya tiene los períodos de la página 2."""
     monkeypatch.setattr(ingesta, "estimar_tokens", lambda texto: 0)
     ingesta.escribir_artefactos(construir_fix_partida(), tmp_path)
     doc = e1.Documento(tmp_path)

@@ -1,4 +1,4 @@
-"""Catálogo cerrado de métricas financieras (v0.2).
+"""Catálogo cerrado de métricas financieras.
 
 El LLM no crea conceptos: elige un `metric_id` de esta lista o no reporta la
 fila. Cada definición declara qué tipo de valor es y los rótulos con los que
@@ -6,26 +6,14 @@ aparece en cada calificadora. Los alias sirven al baseline determinístico (B2)
 y como pista en el prompt; el agente puede reconocer variantes no listadas,
 pero siempre debe mapearlas a uno de estos IDs.
 
-Equivalencias con el catálogo de OversAIght-Local:
-    Local              | metric_id
-    margen_ebitda      | margen_ebitda
-    deuda_ebitda       | deuda_total_ebitda
-    deuda_neta_ebitda  | deuda_neta_ebitda
-    cfo_deuda          | cfo_deuda
-    ebitda_intereses   | ebitda_intereses
-    ventas_netas      | ventas
-    ebitda            | ebitda
-    deuda             | deuda_total
-    cfo               | flujo_caja_operativo
-
-Sinónimos de Local: config/indicadores.yaml; atribución por agencia y rótulos
-adicionales contrastados con observaciones verificadas de DEV, excluyendo su
-muestra de validación. No se usan rótulos de TEST. Se conservan las variantes
-de espacios del YAML porque B2 compara con fold, sin normalizar las barras.
+Los alias se atribuyen por agencia y se contrastaron con observaciones
+verificadas de DEV, excluyendo su muestra de validación. No se usan rótulos de
+TEST. Se conservan las variantes de espacios porque B2 compara con fold, sin
+normalizar las barras.
 El sentido es metadato: no cambia las reglas de alertas. Los ratios de deuda
 sobre EBITDA negativo no son interpretables aunque tengan sentido declarado.
 
-Decisiones de mapeo (guía de etiquetado del corpus, sección 3):
+Decisiones de mapeo (backend/GUIA_GROUND_TRUTH.md, sección 3):
 - FIX publica «Deuda Total con Deuda Asimilable al Patrimonio / EBITDA» y
   Moody's Local «Deuda ajustada / EBITDA». Ambas se mapean a
   `deuda_total_ebitda`, pero NO son la misma definición: la comparación entre

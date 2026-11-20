@@ -6,7 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "backend/src/oversaight_agent"
-DOCS = ["AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "specs/README.md", "docs/memoria.md"]
+DOCS = [
+    "AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "SPECS.md", "specs/README.md",
+    "docs/memoria.md",
+]
 MEMORIA = ROOT / "docs/memoria.md"
 TOPE_MEMORIA = 60
 SECCIONES_MEMORIA = ["No repetir", "Abierto"]
@@ -15,7 +18,7 @@ SECCIONES_MEMORIA = ["No repetir", "Abierto"]
 LOCALES = {"data", "runs", "artifacts"}
 # Nombradas a propósito como ausentes, prohibidas o generadas por una corrida.
 AUSENTES = {
-    "frontend/", "workflow/", ".conversation/", ".agents/", ".claude/settings.local.json",
+    "frontend/", "workflow/", ".claude/settings.local.json",
     "reports/evaluacion.md",
 }
 SUFIJOS = {".md", ".py", ".toml", ".yml", ".yaml", ".json", ".csv", ".lock"}

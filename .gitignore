@@ -27,10 +27,4 @@ artifacts/
 /reports/experimentos/*/*
 !/reports/experimentos/*/README.md
 
-# Replit: no tiene que volver a entrar
-.conversation/
-.agents/
-.replit
-replit.nix
-
 # Sí se versionan: uv.lock, config/, specs/ y la ficha README.md de cada experimento (pregunta, configuración, cifras finales y comandos).

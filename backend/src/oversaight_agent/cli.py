@@ -196,7 +196,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-narrative", action="store_true")
     sp.add_argument("--force", action="store_true", help="reprocesar aunque el hash ya exista")
     sp.add_argument("--parser", choices=PARSERS, default=None,
-                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf)")
+                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf); docling no "
+                         "convierte: lee artifacts/ingesta/, así que antes hay que correr "
+                         "`oversaight parsear`")
     llm_args(sp)
     sp.set_defaults(func=cmd_ingest)
 
@@ -220,8 +222,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--runs", type=Path, default=DEFAULTS["runs"])
     sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
     sp.add_argument("--parser", choices=PARSERS, default=None,
-                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf; "
-                         "zero_shot_pdf no parsea)")
+                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf). docling no "
+                         "convierte: lee artifacts/ingesta/, así que antes hay que correr "
+                         "`oversaight parsear`; con --system deterministic es B2b y, sin --run-name, la "
+                         "carpeta es deterministic_docling. El parser efectivo queda en meta.json y en cada "
+                         "predicción, y score verifica las citas con ese parser. zero_shot_pdf no parsea")
     llm_args(sp)
     sp.set_defaults(func=cmd_predict)
 

@@ -1,7 +1,7 @@
 """Escalas versionadas desde configuración y cálculo determinístico de notches.
 
 Las categorías de acciones se reconocen, pero no generan notches crediticios.
-Las escalas sociales y verdes solo se comparan mediante comparar explícito.
+Las escalas sociales y verdes no generan notches crediticios: solo se comparan llamando a `comparar`.
 """
 
 from __future__ import annotations

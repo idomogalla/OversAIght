@@ -54,7 +54,7 @@ def _config_hash_de(hashes: dict[str, str | None]) -> str | list[str] | None:
 
 
 def _comprobar_parser(predicciones: Path, efectivo: str | None) -> None:
-    """Con resume, falla si alguna predicción no dice su parser (anterior a C12) o dice otro."""
+    """Con resume, falla si alguna predicción no dice su parser (corridas viejas) o dice otro."""
     for p in sorted(predicciones.glob("*.json")):
         registro = json.loads(p.read_text(encoding="utf-8"))
         if "parser" not in registro or registro["parser"] != efectivo:

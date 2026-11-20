@@ -1,9 +1,8 @@
-"""Contrasta la anotación manual de Nico (Excel) con el ground truth y con las corridas.
+"""Contrasta la anotación manual (Excel) con el ground truth y con las corridas.
 
-La anotación manual es independiente del parser: sirve para verificar el GT
-pre-anotado (que comparte `pdftotext -layout` y alias con B2) en los informes
-que ambos cubren. Solo se usan filas completas (empresa, métrica, valor,
-período y archivo) cuyo archivo está en el manifiesto del corpus.
+La anotación manual es independiente del parser: sirve como control externo del
+ground truth en los informes que cubre. Solo se usan filas completas (empresa,
+métrica, valor, período y archivo) cuyo archivo está en el manifiesto del corpus.
 
 Uso (desde la raíz del repo):
     uv run python backend/scripts/compare_manual_annotation.py \

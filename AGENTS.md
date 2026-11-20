@@ -7,7 +7,7 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.3. Qué hace hoy: [`SPECS.md`](SPECS.md).
 - Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- En curso: la ingesta con Docling. Hasta que entre, todavía **no existe** `frontend/`.
+- La ingesta con Docling ya entró (`oversaight parsear`). Todavía **no existe** `frontend/`.
 - Docling se instala con `--extra cpu` (predeterminado) o `--extra cuda` (GPU).
   Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
@@ -26,8 +26,8 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
   anotá en `CHANGELOG.md` qué hizo.
 - Si la spec y el código se contradicen, manda el código (firmas, nombres de campos): anotá la diferencia.
 - Terminaste cuando pasa completa la sección «Verificación» de la spec. Mostrá la salida de los comandos.
-- Cerrá con una entrada en `CHANGELOG.md`: qué se hizo y qué se desvió de la spec. Si un desvío cambia lo que
-  supone otra spec pendiente, avisalo en el mensaje de cierre.
+- Cerrá sumando a `CHANGELOG.md`, en su sección, los cambios del ground truth, de los `.py` y de la configuración,
+  sin ids de spec. Los desvíos de la spec van en el mensaje de cierre, con aviso si cambian otra spec pendiente.
 - Si algo falló de verdad y encontraste la solución, sumá una línea a «No repetir» de `docs/memoria.md`.
 - Idioma: código, comentarios, specs y documentación en español.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
@@ -56,21 +56,20 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si falla, el mensaje dice cómo corregirlo.
 
 - Un solo paquete. Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete ni recrees `workflow/`.
-- No recuperes nada de Replit (`.conversation/`, `.agents/`, `.replit`), ni desde la historia de git. *(test)*
 - **Comandos largos o pagos los corre la persona**: la ingesta completa (`oversaight parsear --all`), todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
 - No versiones PDF, predicciones, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
 - Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
 - Todo `reports/` queda fuera de git salvo el `README.md` de cada ficha en `reports/experimentos/`. No borres esas fichas. *(test)*
 - Solo `llm.py` importa `openai`. *(test)*
-- Solo `evaluation/` y `scripts/` leen el ground truth. *(test)*
+- En el paquete, solo `evaluation/` lee el ground truth; fuera del paquete, `backend/scripts/`. *(test)*
 - Ningún CUIT ni `doc_id` de un informe concreto escrito en `backend/src/oversaight_agent/`. *(test)*
 - Un módulo importa solo de su capa o de las anteriores; las capas están en `ARCHITECTURE.md`. *(test)*
 - Hay un solo `pyproject.toml` de Python, el de la raíz: no agregues otro. Cada dependencia lleva cota de versión *(test)*; `uv.lock` se versiona.
 - El contrato vive en `backend/src/oversaight_agent/schema.py`. No lo cambies salvo que la spec lo pida.
 - No cambies el pedido de extracción para que un número de evaluación quede mejor.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
-- Las rutas y comandos que nombran este archivo, `CLAUDE.md`, `ARCHITECTURE.md` y `README.md` tienen que existir, y `docs/memoria.md` no pasa de 60 líneas. *(test: `backend/tests/test_docs.py`)*
+- Las rutas y comandos que nombran este archivo, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md` y `SPECS.md` tienen que existir, y `docs/memoria.md` no pasa de 60 líneas. *(test: `backend/tests/test_docs.py`)*
 
 ## Dónde está cada cosa
 | Ruta                            | Qué es                                                                                         |
@@ -79,9 +78,9 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 | `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
 | `specs/`                        | Solo las specs pendientes; cada una se borra al cerrarla                                       |
 | `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |
-| [`CHANGELOG.md`](CHANGELOG.md)  | Registro interno de lo hecho y lo desviado. Se escribe al cerrar; no se lee                    |
+| [`CHANGELOG.md`](CHANGELOG.md)  | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee    |
 | [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
-| `backend/src/oversaight_agent/` | El paquete: parseo, agente, validación, router, historial, alertas, evaluación, CLI            |
+| `backend/src/oversaight_agent/` | El paquete: ingesta, parseo, agente, validación, router, historial, alertas, evaluación, CLI   |
 | `backend/tests/`                | Tests rápidos; no llaman a APIs                                                                |
 | `backend/scripts/`              | Validación del ground truth y comparaciones; fuera del pipeline                                |
 | `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |

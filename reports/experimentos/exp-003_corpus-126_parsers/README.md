@@ -16,13 +16,13 @@ Se procesaron 126 informes con `openai/gpt-6-luna`. B1 y el agente leyeron el te
 | | |
 |---|---|
 | Fecha de las corridas | 2026-11-19 (B2, B2b, y B1 y agente con `pdftotext`) y 2026-11-20 (B1 y agente con Docling, y B1.5) |
-| Código | rama `ingesta`, cambios sin commitear sobre el commit `d76bc48`; las corridas y la puntuación, en la imagen Docker construida con ese código |
+| Código | rama `ingesta`, a partir del commit `d76bc48`; ese código quedó en el commit `f101b32`. Las corridas y la puntuación, en la imagen Docker construida con él |
 | Modelo | `openai/gpt-6-luna`, por OpenRouter, en los tres sistemas con LLM |
 | Semilla | 1: una sola corrida por sistema y parser |
 | Esquema / prompts | esquema `0.3` · prompts `zeroshot-0.2.1` (B1), `zeroshot-pdf-0.1.1` (B1.5) y `agent-0.2.1` (agente) |
 | Parsers | `pdftotext -layout` de poppler 25.03 (dentro de la imagen Docker; da el mismo texto que la 25.07 de EXP-001 en los 126) y Docling (artefactos en `artifacts/ingesta/`, configuración `41803b8a…`, convertidos en GPU) |
 | Ground truth | `data/ground_truth/`, cotejado contra los PDF. Calificaciones en 126 informes, métricas en 119 y alcance de factores en 120. |
-| Corpus | Los 126 informes, procesados y puntuados juntos. No se separan `dev` y `test`: ningún sistema se entrena, y los prompts y las reglas de B2 salieron de los 9 informes del grupo, 7 de `dev` y 2 de `test` |
+| Corpus | Los 126 informes, procesados y puntuados juntos. No se separan `dev` y `test`: ningún sistema se entrena, y los prompts y las reglas de B2 salieron de los 9 informes de Camuzzi y Mercado Pago (`lote` `grupo`), 7 de `dev` y 2 de `test` |
 
 ## Glosario
 
@@ -59,8 +59,8 @@ Se procesaron 126 informes con `openai/gpt-6-luna`. B1 y el agente leyeron el te
 
 **Corpus.**
 - **`lote`:** de qué tanda de anotación viene cada informe. **`grupo`** son los 9 informes de EXP-001 (2 emisores,
-  Camuzzi y Mercado Pago); con ellos se armaron las reglas de B2. `LOTE_1` y `LOTE_2` son los 117 que se sumaron
-  después.
+  Camuzzi y Mercado Pago); con ellos se armaron las reglas de B2. `LOTE_1` y `LOTE_2` son el resto del corpus,
+  que se sumó después.
 - **Ground truth.** Referencia anotada y cotejada contra los PDF.
 - **Alcance del ground truth.** Los campos `alcance_*` de `gt_informes.csv` indican si se evalúan las celdas interpretables de los indicadores del catálogo en la tabla principal en ARS, todas las calificaciones vigentes publicadas y las secciones de factores y sensibilidad.
 - Los seis informes UNTREF tienen calificaciones. Una planilla FIX carece de tabla financiera y de las secciones de factores. Tiene alcance de calificaciones y de factores, con cero factores esperados.
@@ -153,7 +153,7 @@ informe, según informa OpenRouter) y la latencia por informe.
 
 Las cinco corridas con LLM procesaron los 126 informes sin errores. Los reportes detallados están en `reports/exp003_grupo9.md`, `reports/exp003_todos126.md` y `reports/exp003_anotacion_manual.md`.
 
-### 1. EXP-001 emulado en los 9 informes del grupo y en los 126
+### 1. EXP-001 emulado en los 9 informes de Camuzzi y Mercado Pago y en los 126
 
 La emulación usa las corridas de `gpt-6-luna` sobre los nueve informes de EXP-001 y sobre todo el corpus. EXP-001 puntuó siete informes con otro modelo. La tabla del grupo muestra estimaciones puntuales y la de 126, intervalos de confianza.
 

@@ -1,4 +1,4 @@
-"""OversAIght — agente de extracción y monitoreo de informes de calificación (contrato v0.2)."""
+"""OversAIght — agente de extracción y monitoreo de informes de calificación (contrato v0.3)."""
 
 from oversaight_agent.schema import SCHEMA_VERSION, ReportExtraction
 

@@ -1,4 +1,4 @@
-"""Un literal fuera de la convención argentina no se convierte en número en silencio (B09)."""
+"""Un literal fuera de la convención argentina no se convierte en número en silencio."""
 
 from decimal import Decimal
 

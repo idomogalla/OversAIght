@@ -5,13 +5,25 @@ El programa que corre es el paquete `oversaight-agent`. Esta especificación des
 ## Recorrido
 
 ```
-PDF → parseo (pdftotext -layout) → agente con herramientas
-    → validación → router → SQLite → alertas determinísticas
+PDF → parseo (parse_pdf: pdftotext de poppler, o los artefactos de Docling con --parser docling)
+    → agente con herramientas → validación → router → SQLite → alertas determinísticas
 ```
 
-Reingestar el mismo PDF, mismo hash, no lo reprocesa salvo `force`. La autonomía está en la extracción. Validar, rutear y alertar es Python.
+`parse_pdf` (`parsing.py`) usa solo el `pdftotext` de poppler e ignora el de xpdf. Sin poppler, usa `pdfplumber` o
+`pypdf` con un WARNING, y `--parser pdftotext` falla. Con `--parser docling` no convierte nada: lee los artefactos
+que dejó la ingesta.
 
-El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict` y `score`.
+La ingesta con Docling (`oversaight parsear --all` o `--doc <doc_id>`) deja `artifacts/ingesta/<doc_id>/` con el
+texto de cada página sin unir, para que cada cita quede en su página, y las tablas que Docling parte entre páginas
+ya unidas. Un documento se reutiliza si su manifest está al día (mismo `sha256`, `config_hash` y
+`version_ingesta`), salvo `--force`.
+
+En `ingest`, reingestar el mismo PDF, mismo hash, no lo reprocesa salvo `--force`. La autonomía está en la
+extracción. Validar, rutear y alertar es Python.
+
+El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict`, `score` y `eval-ingesta`.
+`predict` e `ingest` aceptan `--parser pdftotext|docling`; `predict --system deterministic --parser docling` corre
+B2b.
 
 ## Contrato v0.3
 
@@ -25,7 +37,7 @@ El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict` y
 | `metrics` | Un id del catálogo, el rótulo original, el valor literal, período `YYYY-MM`, duración y tipo (`fiscal_year`, `interim`, `ltm`) |
 | `factors` | Driver o disparador de suba o de baja, categoría, polaridad y una síntesis |
 | evidencia | En cada uno: página y cita literal de esa página |
-| `evidence[].bloque_ref` | `self_ref` original de Docling, con prefijo `#/`; nunca inventado. Predeterminado: `null` |
+| `evidence[].bloque_ref` | `self_ref` original de Docling, con el prefijo «#/»; nunca inventado. Predeterminado: `null` |
 | `evidence[].bbox` | Cuatro coordenadas del bloque en el documento de origen. Predeterminado: `null` |
 | `metrics[].anualizado` | Si el valor está anualizado (`true`/`false`); `null` si no se conoce, también por defecto |
 | `metrics[].value` | Decimal normalizado (serializado como texto), calculado por Python. Un valor distinto de la lectura automática exige revisión `confirmado` o `corregido`; `null` si sigue sin resolver. `value_raw` conserva el literal |
@@ -38,19 +50,19 @@ El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict` y
 
 El modelo transcribe `value_raw`. Python calcula el número. Un monto exige escala (`miles`, `millones`, …). Un porcentaje o un múltiplo no lleva escala. Un año móvil dura 12 meses.
 
-Todas las extracciones y anotaciones comparten `value_raw` y `value`: el primero permite auditar la
+Todas las métricas, extraídas o anotadas, tienen `value_raw` y `value`: el primero permite auditar la
 transcripción y el segundo se persiste y se usa en evaluación numérica, historial y alertas. El esquema
 para el LLM omite `value`; no se le pide normalizar. Los JSON anteriores calculan el campo al cargar.
-La revisión puede resolver errores tipográficos del literal sin modificarlo. B09 sigue marcando como
+La revisión puede resolver errores tipográficos del literal sin modificarlo. `numbers.py` sigue marcando como
 ambiguos los formatos no seguros; sin revisión, su `value` queda `null` y se deriva a revisión humana.
 La evaluación mide por separado exactitud literal (`value_raw`) y numérica (`value`).
 
 Una página sin texto verificable produce `evidence_unverifiable`: requiere OCR o revisión visual y
 no se aprueba automáticamente. Una cita ausente en una página con texto sigue siendo un error.
 
-El catálogo tiene 13 métricas en `catalog.py`, con alias distintos para FIX y para Moody's. El modelo elige un id o no reporta la fila. No inventa conceptos. Dos agencias pueden usar el mismo id con definiciones que no se comparan entre sí (`agency_specific`).
+El catálogo tiene 14 métricas en `catalog.py`, con alias distintos para FIX y para Moody's. El modelo elige un id o no reporta la fila. No inventa conceptos. Dos agencias pueden usar el mismo id con definiciones que no se comparan entre sí (`agency_specific`).
 
-Cada dato dice si fue `extracted`, `derived` o `inferred`.
+Cada métrica y cada factor dice si fue `extracted`, `derived` o `inferred`.
 
 ## Validación y router
 
@@ -62,7 +74,7 @@ Bloquean, entre otros, una cita que no está en la página, un valor que no apar
 
 `alerts.py` compara el informe nuevo con el anterior del mismo emisor y agencia. El modelo no decide si hay alerta.
 
-Cubre cambio de nota (notches), cambio de perspectiva, retiro, umbral de un ratio, variación de un indicador comparable y reexpresión o discrepancia del mismo período. Los montos en pesos no se comparan entre informes. Entre informes se comparan ratios.
+Cubre cambio de nota (notches), cambio de perspectiva, retiro, umbral de un ratio, variación de un indicador comparable y reexpresión o discrepancia del mismo período. Las variaciones de montos en pesos se calculan dentro de un mismo informe. Entre informes se comparan ratios; los montos, solo para detectar la reexpresión de un mismo período.
 
 ## Baselines
 
@@ -77,13 +89,34 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 ## Evaluación
 
-`data/corpus/manifest.csv` fija los informes y la partición. `dev` es el primer informe de cada emisor. `test` es el resto. Todos se procesan en orden cronológico. Se puntúa la partición elegida.
+`data/corpus/manifest.csv` fija los informes y la partición, en la columna `split`. La partición es temporal:
+`dev` son los informes hasta 2025 (107) y `test` los de 2026 (19). Todos los sistemas procesan el corpus en orden
+cronológico; `--split dev|test|all` elige qué se puntúa.
+
+Cada corrida de `predict` registra el parser efectivo (`parser`) en `runs/<corrida>/meta.json` y en cada
+predicción y, con `docling`, el `config_hash` de la ingesta; `zero_shot_pdf` queda con `parser: null`. Sin
+`--run-name`, la carpeta se llama `<sistema>[_<modelo>][_<parser>][_s<n>]`: el `/` y el `:` del modelo pasan a
+`-`, y el parser no va en `zero_shot_pdf`. `--resume` sobre una carpeta con predicciones de otro parser, o sin
+`parser`, falla con `ParserDistinto` sin procesar nada.
 
 El ground truth está en cinco tablas CSV de `data/ground_truth/`, con columnas en español: una fila por dato,
 con su página y su cita. Se editan a mano y son la única fuente del evaluador, que arma `ReportExtraction`
-en memoria. La guía de formato y de anotación es `backend/GUIA_GROUND_TRUTH.md`.
+en memoria. La guía de formato y de anotación, con las cifras del ground truth, es `backend/GUIA_GROUND_TRUTH.md`.
+`load_ground_truth` rechaza, con `archivo:línea`, una fila fuera del alcance de su informe.
 
-`evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas, calificaciones y factores, más alertas, tokens y latencia.
+`evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas,
+calificaciones y factores, más alertas, tokens, llamadas, costo y latencia por informe. El costo es el que informa
+la API y, si no viene, el que sale de `config/precios.yaml`. Las citas se verifican con el parser de cada corrida
+(el de `runs/<corrida>/meta.json`; sin el campo, el de `parse_pdf`), con caché por `(parser, doc_id)`, y el
+reporte suma la fila «Parser». Sin poppler, una corrida con `parser: pdftotext` falla en vez de cambiar de backend.
+
+Solo se puntúa lo que el ground truth anota en cada informe, según `data/ground_truth/gt_informes.csv`:
+`alcance_metricas`, `alcance_ratings` (`objeto` u `objeto:ambito_moneda`) y `alcance_factores`. Lo demás se cuenta
+como «no evaluado» y el reporte lo muestra por grupo. Dentro del alcance, un período o una nota de más es un error. Los factores de un
+informe sin alcance de factores no suman TP, FP ni FN.
+
+`oversaight eval-ingesta` (E1) mide contra el ground truth qué recupera la ingesta con Docling, sin red ni LLM, y
+escribe su reporte y sus tablas en `reports/`.
 
 ## Fuera de este programa
 

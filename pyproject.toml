@@ -5,7 +5,7 @@ build-backend = "uv_build"
 # Único pyproject de Python del repo; vive en la raíz, al lado de los datos. El paquete está en backend/src/oversaight_agent/.
 [project]
 name = "oversaight-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "Agente de extracción (tool calling + validación), historial, alertas y evaluación contra baselines para informes de calificación crediticia."
 authors = [
     { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }

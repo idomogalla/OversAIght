@@ -27,8 +27,8 @@
 
 Hashes y fuente: `data/corpus/manifest.csv`.
 
-**Cambio de partición (B02, 2026-11-17):** el manifiesto unificado contiene 126 informes y aplica la regla
-temporal de Local: `dev` hasta 2025 inclusive y `test` en 2026 (107/19). Los nueve informes de esta ficha
+**Partición actual (desde el 2026-11-17):** el manifiesto contiene 126 informes con una partición
+temporal: `dev` hasta 2025 inclusive y `test` en 2026 (107/19). Los nueve informes de esta ficha
 se identifican con `lote == grupo`: siete quedan en `dev` y dos en `test`
 (`mercadopago_moodys_2026-02-13` y `camuzzi_fix_2026-03-09`). La tabla y los resultados de EXP-001 conservan
 la partición histórica de siete informes `test`; no se recalcularon y no son directamente comparables con
@@ -44,7 +44,7 @@ una evaluación que use la partición actual.
 | Agente (validación original) | `agent_gemini-3.5-flash-lite` | Tool calling con validación y reintento; controles de v0.2 |
 | Agente (validaciones nuevas) | `agent_gemini-3.5-flash-lite_valcol` | El mismo agente, con `value_wrong_column` y `label_not_alias` |
 
-Las predicciones no se versionan (contienen texto de los informes). Se guardan en la carpeta de corridas del grupo
+Las predicciones no se versionan (contienen texto de los informes). Se guardan en la carpeta de corridas del equipo
 (`OVERSAIGHT_RUNS_DIR`).
 
 ## Resultados (partición test)
@@ -114,3 +114,6 @@ uv run oversaight predict --system zero_shot --split test --provider gemini --mo
 uv run oversaight predict --system zero_shot_pdf --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_pdf_gemini-3.5-flash-lite
 uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite
 ```
+
+Con el manifiesto actual, `predict` procesa los 126 informes y `--split test` puntúa 19: estos comandos no
+reproducen la partición de siete informes de esta ficha.

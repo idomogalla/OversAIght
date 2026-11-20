@@ -1,4 +1,4 @@
-"""Catálogo B06: sentidos, alias por agencia y extracción determinística."""
+"""Catálogo: sentidos, alias por agencia y extracción determinística."""
 
 from pathlib import Path
 

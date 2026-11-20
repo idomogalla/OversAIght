@@ -7,8 +7,10 @@ Todos los proveedores se hablan por la API compatible con OpenAI
 |-------------|------------------------------------------------------------|-------------------|
 | openai      | (default de la SDK)                                        | OPENAI_API_KEY    |
 | openrouter  | https://openrouter.ai/api/v1                               | OPENROUTER_API_KEY|
-| gemini      | https://generativelanguage.googleapis.com/v1beta/openai/   | GEMINI_API_KEY    |
+| gemini      | https://generativelanguage.googleapis.com/v1beta/openai/   | GEMINI_API_KEY (*)|
 | ollama      | http://localhost:11434/v1 (OLLAMA_BASE_URL)                | no requiere       |
+
+(*) o GOOGLE_API_KEY.
 
 Configuración por entorno: OVERSAIGHT_PROVIDER, OVERSAIGHT_MODEL y,
 opcionalmente, OVERSAIGHT_BASE_URL. El costo es el que informa la API cuando

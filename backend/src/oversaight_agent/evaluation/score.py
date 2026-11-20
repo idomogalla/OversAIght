@@ -1,6 +1,6 @@
 """Puntuación de corridas contra el ground truth y reporte comparativo.
 
-Para cada sistema (agente, B1, B2) y cada grupo de variables:
+Para cada sistema (agente, B1, B1.5, B2) y cada grupo de variables:
 - Métricas tabulares: precision / recall / F1 estrictos (celda + valor +
   escala), y recall «relajado» que ignora el tipo de período.
 - Calificaciones: P/R/F1 sobre la nota y exactitud de perspectiva, acción,

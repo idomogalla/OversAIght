@@ -88,8 +88,6 @@ def _ruta_prohibida(nombre):
     partes = ruta.parts
     if ruta.suffix.lower() in {".pdf", ".sqlite"} or ruta.name.lower() == ".env":
         return True
-    if any(parte in {".conversation", ".agents", ".replit"} for parte in partes):
-        return True
     if partes[0] in {"data", "runs", "artifacts"}:
         return True
     if partes[0] == "reports":

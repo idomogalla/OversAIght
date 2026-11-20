@@ -1,7 +1,7 @@
 """Ingesta de PDFs con Docling: artefactos estables por documento en artifacts/ingesta/<doc_id>/.
 
-Docling y docling-core se importan dentro de las funciones que los usan: el módulo se puede importar sin el
-extra `docling` instalado.
+Docling y docling-core se importan dentro de las funciones que los usan: el módulo se puede importar sin los
+extras `cpu` o `cuda` instalados.
 """
 from __future__ import annotations
 
