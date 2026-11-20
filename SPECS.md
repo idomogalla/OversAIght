@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -68,7 +68,7 @@ Cada métrica y cada factor dice si fue `extracted`, `derived` o `inferred`.
 
 `validation.py` emite errores y advertencias. El modelo no se aprueba solo. `router.py` asigna `approved`, `pending_review` o `blocked`.
 
-Bloquean, entre otros, una cita que no está en la página, un valor que no aparece, una página fuera de rango y una escala de nota desconocida. `value_wrong_column` es un error: el valor está bajo otro encabezado de período. `label_not_alias` es una advertencia: el rótulo no es un alias del catálogo para esa agencia. En modo `supervised`, un error o una advertencia manda la celda a revisión humana.
+Bloquean, entre otros, una cita que no aparece en el documento (`quote_not_found`; si aparece en otra página, `quote_wrong_page` es un error que va a revisión), un valor que no aparece, una página fuera de rango y una escala de nota desconocida. `value_wrong_column` es un error: el valor está bajo otro encabezado de período. `label_not_alias` es una advertencia: el rótulo no es un alias del catálogo para esa agencia. En modo `supervised`, un error o una advertencia manda la celda a revisión humana.
 
 ## Alertas
 
