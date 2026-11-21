@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. La propuesta del 29 de octubre de 2026 está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -58,7 +58,7 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 `data/corpus/manifest.csv` fija los informes y la partición. `dev` es el primer informe de cada emisor. `test` es el resto. Todos se procesan en orden cronológico. Se puntúa la partición elegida.
 
-El ground truth está en `data/ground_truth/`. El estado de partida es `prefilled_needs_review`. La guía es `GUIA_ETIQUETADO.md`.
+El ground truth está en `data/ground_truth/`. Los 9 JSON están en `reviewed`, con un revisor. La guía es `GUIA_ETIQUETADO.md`; todavía describe el estado `prefilled_needs_review` y pide una muestra `adjudicated`.
 
 `evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas, calificaciones y factores, más alertas, tokens y latencia.
 
