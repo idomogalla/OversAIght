@@ -1,1 +1,0 @@
-- [OversAIght](oversaight-workflow-mvp.md) — un solo pipeline, el de `agent/`, con el contrato v0.2.
