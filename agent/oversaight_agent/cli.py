@@ -7,11 +7,15 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
+from contextlib import contextmanager
+from enum import Enum
 from pathlib import Path
+from typing import Annotated, Iterator, Optional
+
+import typer
 
 ROOT = Path(__file__).resolve().parents[2]
 # Las corridas pueden vivir fuera del repo (p. ej. una carpeta compartida de Drive):
@@ -27,105 +31,132 @@ DEFAULTS = {
 }
 
 
-def _model(args):
+class Mode(str, Enum):
+    calibration = "calibration"
+    supervised = "supervised"
+    autonomous = "autonomous"
+
+
+class System(str, Enum):
+    agent = "agent"
+    zero_shot = "zero_shot"
+    zero_shot_pdf = "zero_shot_pdf"
+    deterministic = "deterministic"
+
+
+def _model(provider: str | None, model: str | None, seed: int | None):
     from oversaight_agent.llm import OpenAICompatibleChatModel
 
-    return OpenAICompatibleChatModel(provider=args.provider, model=args.model,
-                                     seed=getattr(args, "seed", None))
+    return OpenAICompatibleChatModel(provider=provider, model=model, seed=seed)
 
 
-def cmd_ingest(args) -> int:
-    from oversaight_agent.pipeline import ingest
-    from oversaight_agent.store import Store
-
-    store = Store(args.db)
-    model = _model(args)
-    for pdf in sorted(args.pdfs, key=lambda p: p.name):
-        res = ingest(pdf, model=model, store=store, mode=args.mode, narrative=not args.no_narrative,
-                     force=args.force, output_dir=args.out)
-        print(json.dumps(res.summary(), ensure_ascii=False, indent=2))
-        for a in res.alerts:
-            print(f"  [{a['severity']}] {a['narrative'] or a['title']}")
-    return 0
+app = typer.Typer(
+    name="oversaight",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode=None,
+    pretty_exceptions_enable=False,
+)
 
 
-def cmd_predict(args) -> int:
-    from oversaight_agent.evaluation.run import predict
-
-    model = None if args.system == "deterministic" else _model(args)
-    name = args.run_name or f"{args.system}" + (f"_{model.model.replace('/', '-')}" if model else "")
-    out = predict(args.system, corpus_dir=args.corpus, manifest_path=args.manifest,
-                  out_dir=args.runs / name, split=args.split, model=model, mode=args.mode,
-                  resume=args.resume)
-    print(f"predicciones en {out}")
-    return 0
-
-
-def cmd_score(args) -> int:
-    from oversaight_agent.evaluation.score import render_markdown, summarize_runs, write_report
-
-    summary = summarize_runs(args.runs_dirs, gt_dir=args.gt, manifest_path=args.manifest,
-                             corpus_dir=args.corpus, split=args.split, review_log=args.review_log)
-    write_report(summary, args.out)
-    print(render_markdown(summary))
-    print(f"reporte: {args.out} (+ .json)")
-    return 0
+@contextmanager
+def _errors() -> Iterator[None]:
+    """Los errores de uso los muestra Typer. El resto queda en una línea, como antes."""
+    try:
+        yield
+    except (typer.Exit, typer.TyperException):
+        raise
+    except Exception as exc:  # noqa: BLE001
+        print(f"Error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        raise typer.Exit(code=1) from None
 
 
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="oversaight")
-    sub = p.add_subparsers(dest="command", required=True)
+@app.command()
+def ingest(
+    pdfs: Annotated[list[Path], typer.Argument(help="PDFs a procesar")],
+    db: Annotated[Path, typer.Option(help="Base SQLite del historial")] = DEFAULTS["db"],
+    out: Annotated[Path, typer.Option(help="Directorio de salida")] = RUNS / "ingest",
+    mode: Annotated[Mode, typer.Option(help="Modo del router")] = Mode.supervised,
+    no_narrative: Annotated[bool, typer.Option("--no-narrative", help="No redactar la justificación")] = False,
+    force: Annotated[bool, typer.Option("--force", help="Reprocesar aunque el hash ya exista")] = False,
+    provider: Annotated[Optional[str], typer.Option(help="openai | openrouter | gemini | ollama")] = None,
+    model: Annotated[Optional[str], typer.Option(help="Id del modelo")] = None,
+    seed: Annotated[Optional[int], typer.Option(help="Semilla del modelo (repeticiones de una misma corrida); con gemini solo numera la repetición")] = None,
+) -> None:
+    """Procesar PDFs con el pipeline completo."""
+    with _errors():
+        from oversaight_agent.pipeline import ingest as ingest_pdf
+        from oversaight_agent.store import Store
 
-    def llm_args(sp):
-        sp.add_argument("--provider", default=None, help="openai | openrouter | gemini | ollama")
-        sp.add_argument("--model", default=None)
-        sp.add_argument("--seed", type=int, default=None,
-                        help="semilla del modelo (repeticiones de una misma corrida); "
-                             "con gemini solo numera la repetición")
+        store = Store(db)
+        chat = _model(provider, model, seed)
+        for pdf in sorted(pdfs, key=lambda p: p.name):
+            res = ingest_pdf(pdf, model=chat, store=store, mode=mode.value,
+                             narrative=not no_narrative, force=force, output_dir=out)
+            print(json.dumps(res.summary(), ensure_ascii=False, indent=2))
+            for alert in res.alerts:
+                print(f"  [{alert['severity']}] {alert['narrative'] or alert['title']}")
 
-    sp = sub.add_parser("ingest", help="procesar PDFs con el pipeline completo")
-    sp.add_argument("pdfs", nargs="+", type=Path)
-    sp.add_argument("--db", type=Path, default=DEFAULTS["db"])
-    sp.add_argument("--out", type=Path, default=RUNS / "ingest")
-    sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
-    sp.add_argument("--no-narrative", action="store_true")
-    sp.add_argument("--force", action="store_true", help="reprocesar aunque el hash ya exista")
-    llm_args(sp)
-    sp.set_defaults(func=cmd_ingest)
 
-    sp = sub.add_parser("predict", help="correr un sistema sobre el corpus")
-    sp.add_argument("--system", choices=("agent", "zero_shot", "zero_shot_pdf", "deterministic"),
-                    required=True)
-    sp.add_argument("--resume", action="store_true",
-                    help="saltear informes ya procesados sin error (p. ej. tras agotar la cuota)")
-    sp.add_argument("--split", default="test", help="dev | test | all")
-    sp.add_argument("--run-name", default=None)
-    sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])
-    sp.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"])
-    sp.add_argument("--runs", type=Path, default=DEFAULTS["runs"])
-    sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
-    llm_args(sp)
-    sp.set_defaults(func=cmd_predict)
+@app.command()
+def predict(
+    system: Annotated[System, typer.Option(help="Sistema a correr")],
+    resume: Annotated[bool, typer.Option("--resume", help="Saltear informes ya procesados sin error (p. ej. tras agotar la cuota)")] = False,
+    split: Annotated[str, typer.Option(help="dev | test | all")] = "test",
+    run_name: Annotated[Optional[str], typer.Option("--run-name")] = None,
+    corpus: Annotated[Path, typer.Option()] = DEFAULTS["corpus"],
+    manifest: Annotated[Path, typer.Option()] = DEFAULTS["manifest"],
+    runs: Annotated[Path, typer.Option()] = DEFAULTS["runs"],
+    mode: Annotated[Mode, typer.Option(help="Modo del router; solo aplica al agente")] = Mode.supervised,
+    provider: Annotated[Optional[str], typer.Option(help="openai | openrouter | gemini | ollama")] = None,
+    model: Annotated[Optional[str], typer.Option(help="Id del modelo")] = None,
+    seed: Annotated[Optional[int], typer.Option(help="Semilla del modelo (repeticiones de una misma corrida); con gemini solo numera la repetición")] = None,
+) -> None:
+    """Correr un sistema sobre el corpus."""
+    with _errors():
+        from oversaight_agent.evaluation.run import predict as predict_corpus
 
-    sp = sub.add_parser("score", help="puntuar corridas contra el ground truth")
-    sp.add_argument("runs_dirs", nargs="+", type=Path)
-    sp.add_argument("--split", default="test")
-    sp.add_argument("--gt", type=Path, default=DEFAULTS["gt"])
-    sp.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"])
-    sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])
-    sp.add_argument("--review-log", type=Path, default=DEFAULTS["review_log"])
-    sp.add_argument("--out", type=Path, default=ROOT / "reports/evaluacion.md")
-    sp.set_defaults(func=cmd_score)
-    return p
+        chat = None if system is System.deterministic else _model(provider, model, seed)
+        name = run_name or f"{system.value}" + (f"_{chat.model.replace('/', '-')}" if chat else "")
+        out = predict_corpus(system.value, corpus_dir=corpus, manifest_path=manifest,
+                             out_dir=runs / name, split=split, model=chat, mode=mode.value,
+                             resume=resume)
+        print(f"predicciones en {out}")
+
+
+@app.command()
+def score(
+    runs_dirs: Annotated[list[Path], typer.Argument(help="Directorios de corridas a puntuar")],
+    split: Annotated[str, typer.Option(help="dev | test | all")] = "test",
+    gt: Annotated[Path, typer.Option()] = DEFAULTS["gt"],
+    manifest: Annotated[Path, typer.Option()] = DEFAULTS["manifest"],
+    corpus: Annotated[Path, typer.Option()] = DEFAULTS["corpus"],
+    review_log: Annotated[Path, typer.Option("--review-log")] = DEFAULTS["review_log"],
+    out: Annotated[Path, typer.Option()] = ROOT / "reports/evaluacion.md",
+) -> None:
+    """Puntuar corridas contra el ground truth."""
+    with _errors():
+        from oversaight_agent.evaluation.score import render_markdown, summarize_runs, write_report
+
+        summary = summarize_runs(runs_dirs, gt_dir=gt, manifest_path=manifest,
+                                 corpus_dir=corpus, split=split, review_log=review_log)
+        write_report(summary, out)
+        print(render_markdown(summary))
+        print(f"reporte: {out} (+ .json)")
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
+        app(args=argv)
+    except SystemExit as exc:
+        code = exc.code
+        if code is None or code == 0:
+            return 0
+        return code if isinstance(code, int) else 1
     except Exception as exc:  # noqa: BLE001
         print(f"Error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
+    return 0
 
 
 if __name__ == "__main__":
