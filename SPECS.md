@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. La propuesta del 29 de octubre de 2026 está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 

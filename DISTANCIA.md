@@ -4,11 +4,11 @@ Tres documentos, cada uno con un solo trabajo:
 
 | Documento | Qué responde |
 |---|---|
-| [`assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`](assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md) | Qué se propuso el 29 de octubre de 2026 |
+| [`assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`](assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md) | La propuesta inicial, del 29 de octubre de 2026 |
 | [`SPECS.md`](SPECS.md) | Qué hace el programa hoy |
 | Este archivo | Qué falta, qué ya está y qué quedó fuera |
 
-La arquitectura se restauró a esa propuesta: el commit que acotó el contrato inicial a EBITDA y a la alerta de cambio de nota, anterior a la reescritura que la mezcló con el código. No se edita para describir el programa. Si el grupo cambia de objetivo, una nota al inicio de ese archivo, con fecha y motivo.
+La arquitectura es el documento original (`feat: documento de arquitectura`). Los ejemplos son Morixe, ACA, CGC, Grimoldi, Sullair y Termoeléctrica. Camuzzi no figura ahí: es el corpus con el que corre el programa ahora. No se edita este archivo para describir el código. Si el grupo cambia de objetivo, una nota al inicio, con fecha y motivo.
 
 `Decisión` vale `pendiente`, `hecho`, `superado` o `fuera de alcance`. Superado: el programa ya hace más que esa versión y no se vuelve atrás. Fuera de alcance: este programa no lo construye.
 
@@ -17,9 +17,9 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 ## Ya resuelto
 
 - **Ingesta por hash.** El mismo PDF no se reprocesa salvo `force` (`pipeline.py`). Hecho.
-- **Contrato inicial (sección 6.2, `schema_version` 0.1).** Pedía solo EBITDA y ratings (nota, moneda, descripción). Hoy el contrato es el v0.2: 13 métricas, perspectiva, acción, nota anterior, factores y evidencia (`schema.py`). Superado. El vigente es el de `SPECS.md`.
-- **Alerta de esta versión (sección 8.4).** Pedía solo upgrade o downgrade, con el contrato en `workflow/oversaight_workflow/outputs.py`. Ese paquete no está. `alerts.py` cubre cambio de nota con notches, perspectiva, retiro, umbral, variación de un ratio y reexpresión. Los montos en pesos no se comparan entre informes. Superado.
-- **Baselines y métricas (sección 9).** Hay B1, B1.5 y B2 sobre el mismo contrato, con precisión, recall, F1, bootstrap por documento, tokens y latencia. Hecho, sobre el contrato v0.2 y no sobre el corte de solo EBITDA.
+- **Alcance de la primera iteración (sección 12.1).** Pedía ventas, EBITDA, margen, deuda, deuda/EBITDA, rating de emisor, perspectiva y una muestra de factores, cada uno con período, moneda, escala y evidencia. El v0.2 cubre eso y suma métricas (`schema.py`). Hecho, con otro contrato: no hay `match_status`, `confidence` ni `local_id`, y `period_end` es obligatorio.
+- **Alertas (sección 8.4).** Pedía caída de EBITDA, cambio de nota o de perspectiva y cercanía a un umbral, solo sobre series validadas. El modelo redacta y no decide. `alerts.py` cubre cambio de nota con notches, perspectiva, retiro, umbral, variación de un ratio y reexpresión. Los montos en pesos no se comparan entre informes. Hecho en los tipos. Que también entren observaciones `pending_review` queda en la fila de comparabilidad.
+- **Baselines y métricas (sección 9).** Hay B1, B1.5 y B2, con precisión, recall, F1, bootstrap por documento, tokens y latencia. Hecho. B1.5 no estaba en la propuesta.
 - **Entorno (sección 14).** Hay un `Dockerfile` que corre el pipeline. Hecho para un contenedor.
 
 ## Pendiente
@@ -33,7 +33,7 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
-- **Objetivo:** 30–50 filas de EBITDA de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
+- **Objetivo:** 30–50 observaciones de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
 - **Hoy:** 9 informes (Camuzzi / FIX y Mercado Pago / Moody's), en el contrato v0.2, con `status: reviewed` y un revisor en `review_log.csv`. Esos minutos son del armado del ground truth, no de la revisión de B1, B2 o el agente. `GUIA_ETIQUETADO.md` todavía dice que el estado es `prefilled_needs_review` y pide una muestra `adjudicated`.
 - **Distancia:** falta el segundo anotador, la adjudicación, alinear la guía con los JSON, y medir minutos por sistema.
 - **Decisión:** pendiente.
@@ -47,7 +47,7 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 ### Catálogo (sección 7)
 
-- **Objetivo:** la sección dice que no entra en el contrato inicial. Si el extractor pasa de EBITDA a varias métricas, el control es definición versionada, alias, abstención (`UNKNOWN`) y aceptación determinística. El modelo no crea conceptos.
+- **Objetivo:** definiciones versionadas, alias aprobados y abstención (`UNKNOWN`). El modelo elige un id de los que se le pasan. El backend acepta o rechaza. El modelo no crea conceptos.
 - **Hoy:** `catalog.py` tiene 13 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
 - **Distancia:** falta el catálogo versionado, la abstención y usar el flag, o sacarlo de la ficha si la misma agencia alcanza.
 - **Decisión:** pendiente.
@@ -79,4 +79,3 @@ Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y lo
 
 - **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** El historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`.
 - **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es `make` y el comando `oversaight`.
-- **`workflow/`.** La propuesta lo cita como lugar del contrato de alertas. El único pipeline es `agent/`.

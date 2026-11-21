@@ -8,7 +8,7 @@ Hay un solo pipeline, en `agent/`. El contrato es el v0.2 (`SPECS.md`). La propu
 |---|---|
 | `agent/` | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`agent/README.md`](agent/README.md) |
 | `data/` | Manifiesto del corpus, ground truth y guía de etiquetado |
-| `assets/` | Propuesta de arquitectura y plan de evaluación (29 de octubre de 2026) |
+| `assets/` | Propuesta inicial de arquitectura y plan de evaluación (29 de octubre de 2026) |
 | `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida |
 
 ## Cómo ejecutarlo
