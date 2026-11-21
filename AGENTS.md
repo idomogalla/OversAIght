@@ -13,21 +13,21 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
 
 ## Cómo se trabaja
-- Una spec por sesión. Te la pasa la persona o está en `specs/` (formato: `specs/README.md`): leela entera y
-  proponé un plan antes de editar.
-- Antes de empezar leé `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas. `CHANGELOG.md` es un
-  registro interno: no lo leas salvo que te lo pidan.
+- Una spec por sesión, en el orden de `specs/` (proceso: `specs/README.md`). Si alguna anterior no figura cerrada
+  u omitida en `specs/CHANGELOG.md`, pará y avisá. Hacé su revisión previa y proponé el plan antes de editar.
+- Antes de empezar leé `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas. El `CHANGELOG.md` de la
+  raíz es un registro interno: no lo leas salvo que te lo pidan.
 - Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en «Abierto»
   de `docs/memoria.md` y seguí sin hacerlo.
 - Sin parámetros, opciones ni validaciones que la spec no pida. Antes de escribir una función, buscá si ya existe.
-- Tests: uno por criterio de aceptación de la spec. No pruebes la librería (pydantic, csv, logging), los valores
-  por defecto ni los propios tests.
+- Tests: uno por criterio de aceptación, sin trampas ni relleno (`specs/README.md`). No pruebes la librería
+  (pydantic, csv, logging), los valores por defecto ni los propios tests.
 - Un script de un solo uso (migración, importación) no entra al repo: correlo desde una carpeta temporal y
   anotá en `CHANGELOG.md` qué hizo.
 - Si la spec y el código se contradicen, manda el código (firmas, nombres de campos): anotá la diferencia.
 - Terminaste cuando pasa completa la sección «Verificación» de la spec. Mostrá la salida de los comandos.
 - Cerrá sumando a `CHANGELOG.md`, en su sección, los cambios del ground truth, de los `.py` y de la configuración,
-  sin ids de spec. Los desvíos de la spec van en el mensaje de cierre, con aviso si cambian otra spec pendiente.
+  sin ids de spec. El cierre y los desvíos van a `specs/CHANGELOG.md`, con aviso si cambian otra spec pendiente.
 - Si algo falló de verdad y encontraste la solución, sumá una línea a «No repetir» de `docs/memoria.md`.
 - Idioma: código, comentarios, specs y documentación en español.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
@@ -76,7 +76,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 |---------------------------------|------------------------------------------------------------------------------------------------|
 | [`SPECS.md`](SPECS.md)          | Contrato v0.3 y recorrido que el programa implementa hoy                                       |
 | `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
-| `specs/`                        | Solo las specs pendientes; cada una se borra al cerrarla                                       |
+| `specs/`                        | Specs pendientes (se borran al cerrar), su proceso y su estado (`specs/CHANGELOG.md`, se lee)  |
 | `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |
 | [`CHANGELOG.md`](CHANGELOG.md)  | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee    |
 | [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
@@ -86,7 +86,7 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 | `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |
 | `data/ground_truth/`            | Local, fuera de git. Cinco CSV editables ([formato](backend/GUIA_GROUND_TRUTH.md))             |
 | `reports/experimentos/`         | Una ficha por experimento (pregunta, configuración, cifras finales, comandos)                  |
-| `assets/`                       | Diseño largo, para humanos. No lo leas salvo que la spec lo pida                               |
+| `assets/`                       | Diseño largo, para humanos. No lo leas salvo que lo pida la spec o `specs/README.md`          |
 
 ## Gotchas
 - **`pdftotext` tiene que ser el de poppler**, no el de xpdf (`pdftotext -v` lo dice). El programa busca poppler en
