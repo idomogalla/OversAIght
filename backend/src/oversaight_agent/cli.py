@@ -9,13 +9,17 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import logging
 import sys
 from collections import Counter
 from datetime import datetime
+from enum import Enum, StrEnum
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Annotated
+
+import typer
 
 from oversaight_agent.evaluation.dataset import rutas_evaluacion
 from oversaight_agent.rutas import RAIZ, carpeta_corridas, carpeta_pdf
@@ -33,6 +37,28 @@ DEFAULTS = {
 }
 PARSERS = ("pdftotext", "docling")
 log = logging.getLogger("oversaight_agent.cli")
+
+
+class Modo(StrEnum):
+    calibration = "calibration"
+    supervised = "supervised"
+    autonomous = "autonomous"
+
+
+class Sistema(StrEnum):
+    agent = "agent"
+    zero_shot = "zero_shot"
+    zero_shot_pdf = "zero_shot_pdf"
+    deterministic = "deterministic"
+
+
+class Parser(StrEnum):
+    pdftotext = "pdftotext"
+    docling = "docling"
+
+
+def _texto(valor):
+    return valor.value if isinstance(valor, Enum) else valor
 
 
 def _model(args):
@@ -177,81 +203,173 @@ def cmd_eval_ingesta(args) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="oversaight")
-    sub = p.add_subparsers(dest="command", required=True)
+app = typer.Typer(
+    name="oversaight",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode=None,
+    pretty_exceptions_enable=False,
+)
 
-    def llm_args(sp):
-        sp.add_argument("--provider", default=None, help="openai | openrouter | gemini | ollama")
-        sp.add_argument("--model", default=None)
-        sp.add_argument("--seed", type=int, default=None,
-                        help="semilla del modelo (repeticiones de una misma corrida); "
-                             "con gemini solo numera la repetición")
+_AYUDA_MODELO = "openai | openrouter | gemini | ollama"
+_AYUDA_SEMILLA = (
+    "semilla del modelo (repeticiones de una misma corrida); con gemini solo numera la repetición"
+)
+_AYUDA_PARSER_INGEST = (
+    "backend de parse_pdf (sin la opción, el que elige parse_pdf); docling no convierte: lee "
+    "artifacts/ingesta/, así que antes hay que correr `oversaight parsear`"
+)
+_AYUDA_PARSER_PREDICT = (
+    "backend de parse_pdf (sin la opción, el que elige parse_pdf). docling no convierte: lee "
+    "artifacts/ingesta/, así que antes hay que correr `oversaight parsear`; con --system deterministic es "
+    "B2b y, sin --run-name, la carpeta es deterministic_docling. El parser efectivo queda en meta.json y "
+    "en cada predicción, y score verifica las citas con ese parser. zero_shot_pdf no parsea"
+)
 
-    sp = sub.add_parser("ingest", help="procesar PDFs con el pipeline completo")
-    sp.add_argument("pdfs", nargs="+", type=Path)
-    sp.add_argument("--db", type=Path, default=DEFAULTS["db"])
-    sp.add_argument("--out", type=Path, default=RUNS / "ingest")
-    sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
-    sp.add_argument("--no-narrative", action="store_true")
-    sp.add_argument("--force", action="store_true", help="reprocesar aunque el hash ya exista")
-    sp.add_argument("--parser", choices=PARSERS, default=None,
-                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf); docling no "
-                         "convierte: lee artifacts/ingesta/, así que antes hay que correr "
-                         "`oversaight parsear`")
-    llm_args(sp)
-    sp.set_defaults(func=cmd_ingest)
 
-    sp = sub.add_parser("parsear", help="convertir PDFs del catálogo con Docling")
-    cuales = sp.add_mutually_exclusive_group(required=True)
-    cuales.add_argument("--all", action="store_true", help="todos los documentos del catálogo")
-    cuales.add_argument("--doc", default=None, metavar="DOC_ID", help="un documento del catálogo")
-    sp.add_argument("--force", action="store_true", help="reconvertir aunque el manifest esté al día")
-    sp.set_defaults(func=cmd_parsear)
+def _ejecutar(funcion, **campos) -> None:
+    codigo = funcion(SimpleNamespace(**{clave: _texto(valor) for clave, valor in campos.items()}))
+    if codigo:
+        raise typer.Exit(code=codigo)
 
-    sp = sub.add_parser("predict", help="correr un sistema sobre el corpus")
-    sp.add_argument("--system", choices=("agent", "zero_shot", "zero_shot_pdf", "deterministic"),
-                    required=True)
-    sp.add_argument("--resume", action="store_true",
-                    help="saltear informes ya procesados sin error (p. ej. tras agotar la cuota); "
-                         "falla si la carpeta tiene predicciones de otro parser")
-    sp.add_argument("--split", default="test", help="dev | test | all")
-    sp.add_argument("--run-name", default=None)
-    sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])
-    sp.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"])
-    sp.add_argument("--runs", type=Path, default=DEFAULTS["runs"])
-    sp.add_argument("--mode", choices=("calibration", "supervised", "autonomous"), default="supervised")
-    sp.add_argument("--parser", choices=PARSERS, default=None,
-                    help="backend de parse_pdf (sin la opción, el que elige parse_pdf). docling no "
-                         "convierte: lee artifacts/ingesta/, así que antes hay que correr "
-                         "`oversaight parsear`; con --system deterministic es B2b y, sin --run-name, la "
-                         "carpeta es deterministic_docling. El parser efectivo queda en meta.json y en cada "
-                         "predicción, y score verifica las citas con ese parser. zero_shot_pdf no parsea")
-    llm_args(sp)
-    sp.set_defaults(func=cmd_predict)
 
-    sp = sub.add_parser("score", help="puntuar corridas contra el ground truth")
-    sp.add_argument("runs_dirs", nargs="+", type=Path)
-    sp.add_argument("--split", default="test")
-    sp.add_argument("--gt", type=Path, default=DEFAULTS["gt"])
-    sp.add_argument("--manifest", type=Path, default=DEFAULTS["manifest"])
-    sp.add_argument("--corpus", type=Path, default=DEFAULTS["corpus"])
-    sp.add_argument("--review-log", type=Path, default=DEFAULTS["review_log"])
-    sp.add_argument("--out", type=Path, default=ROOT / "reports/evaluacion.md")
-    sp.set_defaults(func=cmd_score)
+def _exclusivo(todos: bool, doc: str | None) -> None:
+    if todos == (doc is not None):
+        raise typer.BadParameter("indicá exactamente una de --all o --doc")
 
-    sp = sub.add_parser("eval-ingesta", help="evaluar la ingesta con Docling contra el ground truth (E1)")
-    sp.set_defaults(func=cmd_eval_ingesta)
-    return p
+
+@app.command()
+def ingest(
+    pdfs: Annotated[list[Path], typer.Argument(help="PDFs a procesar")],
+    db: Annotated[Path, typer.Option(help="Base SQLite del historial")] = DEFAULTS["db"],
+    out: Annotated[Path, typer.Option(help="Directorio de salida")] = RUNS / "ingest",
+    mode: Annotated[Modo, typer.Option(help="Modo del router")] = Modo.supervised,
+    no_narrative: Annotated[bool, typer.Option("--no-narrative", help="No redactar la justificación")] = (
+        False
+    ),
+    force: Annotated[bool, typer.Option("--force", help="Reprocesar aunque el hash ya exista")] = False,
+    parser: Annotated[Parser | None, typer.Option(help=_AYUDA_PARSER_INGEST)] = None,
+    provider: Annotated[str | None, typer.Option(help=_AYUDA_MODELO)] = None,
+    model: Annotated[str | None, typer.Option(help="Id del modelo")] = None,
+    seed: Annotated[int | None, typer.Option(help=_AYUDA_SEMILLA)] = None,
+) -> None:
+    """Procesar PDFs con el pipeline completo."""
+    _ejecutar(cmd_ingest, pdfs=pdfs, db=db, out=out, mode=mode, no_narrative=no_narrative, force=force,
+              parser=parser, provider=provider, model=model, seed=seed)
+
+
+@app.command()
+def parsear(
+    all_: Annotated[bool, typer.Option("--all", help="Todos los documentos del catálogo")] = False,
+    doc: Annotated[
+        str | None, typer.Option("--doc", metavar="DOC_ID", help="Un documento del catálogo")
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Reconvertir aunque el manifest esté al día")
+    ] = False,
+) -> None:
+    """Convertir PDFs del catálogo con Docling."""
+    _exclusivo(all_, doc)
+    _ejecutar(cmd_parsear, all=all_, doc=doc, force=force)
+
+
+@app.command()
+def predict(
+    system: Annotated[Sistema, typer.Option(help="Sistema a correr")],
+    resume: Annotated[bool, typer.Option("--resume", help="Saltear informes ya procesados sin error")] = (
+        False
+    ),
+    split: Annotated[str, typer.Option(help="dev | test | all")] = "test",
+    run_name: Annotated[str | None, typer.Option("--run-name")] = None,
+    corpus: Annotated[Path, typer.Option()] = DEFAULTS["corpus"],
+    manifest: Annotated[Path, typer.Option()] = DEFAULTS["manifest"],
+    runs: Annotated[Path, typer.Option()] = DEFAULTS["runs"],
+    mode: Annotated[Modo, typer.Option(help="Modo del router; solo aplica al agente")] = Modo.supervised,
+    parser: Annotated[Parser | None, typer.Option(help=_AYUDA_PARSER_PREDICT)] = None,
+    provider: Annotated[str | None, typer.Option(help=_AYUDA_MODELO)] = None,
+    model: Annotated[str | None, typer.Option(help="Id del modelo")] = None,
+    seed: Annotated[int | None, typer.Option(help=_AYUDA_SEMILLA)] = None,
+) -> None:
+    """Correr un sistema sobre el corpus."""
+    _ejecutar(
+        cmd_predict, system=system, resume=resume, split=split, run_name=run_name, corpus=corpus,
+        manifest=manifest, runs=runs, mode=mode, parser=parser, provider=provider, model=model, seed=seed,
+    )
+
+
+@app.command()
+def score(
+    runs_dirs: Annotated[list[Path], typer.Argument(help="Directorios de corridas a puntuar")],
+    split: Annotated[str, typer.Option(help="dev | test | all")] = "test",
+    gt: Annotated[Path, typer.Option()] = DEFAULTS["gt"],
+    manifest: Annotated[Path, typer.Option()] = DEFAULTS["manifest"],
+    corpus: Annotated[Path, typer.Option()] = DEFAULTS["corpus"],
+    review_log: Annotated[Path, typer.Option("--review-log")] = DEFAULTS["review_log"],
+    out: Annotated[Path, typer.Option()] = ROOT / "reports/evaluacion.md",
+) -> None:
+    """Puntuar corridas contra el ground truth."""
+    _ejecutar(cmd_score, runs_dirs=runs_dirs, split=split, gt=gt, manifest=manifest, corpus=corpus,
+              review_log=review_log, out=out)
+
+
+@app.command("eval-ingesta")
+def eval_ingesta() -> None:
+    """Evaluar la ingesta con Docling contra el ground truth (E1)."""
+    _ejecutar(cmd_eval_ingesta)
+
+
+def analizar(argv: list[str] | None = None) -> SimpleNamespace:
+    """Parsea argv sin correr el comando. Los enums quedan como texto, igual que antes."""
+    from typer.main import get_command
+    from typer.models import TyperPath
+
+    grupo = get_command(app)
+    with grupo.make_context("oversaight", list(argv or [])) as ctx:
+        nombre, *resto = [*ctx._protected_args, *ctx.args]
+        sub = grupo.get_command(ctx, nombre)
+        with sub.make_context(nombre, resto, parent=ctx) as subctx:
+            tipos = {param.name: param.type for param in sub.params}
+            campos = {}
+            for clave, valor in subctx.params.items():
+                valor = _texto(valor)
+                if isinstance(tipos.get(clave), TyperPath) and valor is not None:
+                    if isinstance(valor, (list, tuple)):
+                        valor = [Path(item) for item in valor]
+                    else:
+                        valor = Path(valor)
+                campos[clave] = valor
+    return SimpleNamespace(**campos)
+
+
+def _interrupcion(exc: BaseException) -> KeyboardInterrupt | None:
+    visto: set[int] = set()
+    actual: BaseException | None = exc
+    while actual is not None and id(actual) not in visto:
+        visto.add(id(actual))
+        if isinstance(actual, KeyboardInterrupt):
+            return actual
+        actual = actual.__cause__ or actual.__context__
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
+        app(args=argv)
+    except SystemExit as exc:
+        if interrumpido := _interrupcion(exc):
+            raise interrumpido from None
+        code = exc.code
+        if code is None or code == 0:
+            return 0
+        return int(code) if isinstance(code, int) else 1
+    except typer.Exit as exc:
+        if interrumpido := _interrupcion(exc):
+            raise interrumpido from None
+        return exc.exit_code
     except Exception as exc:  # noqa: BLE001
         print(f"Error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
+    return 0
 
 
 if __name__ == "__main__":

@@ -1,6 +1,5 @@
 """La documentación que lee el agente nombra rutas y comandos que existen, y la memoria no crece sin tope."""
 
-import argparse
 import re
 from pathlib import Path
 
@@ -64,11 +63,13 @@ def _menciones(patron, texto):
 
 
 def _subcomandos_cli():
+    from typer.main import get_command
+
     from oversaight_agent import cli
 
-    acciones = [a for a in cli.build_parser()._actions if isinstance(a, argparse._SubParsersAction)]
-    assert acciones, "cli.build_parser() ya no define subcomandos: actualizá este test"
-    return set(acciones[0].choices)
+    nombres = set(get_command(cli.app).commands)
+    assert nombres, "la CLI no define subcomandos: actualizá este test"
+    return nombres
 
 
 def _documentos():

@@ -10,9 +10,10 @@ experimento están en su ficha de `reports/experimentos/`.
   (19). `agency` usa solo códigos (`FIX_SCR`, `MOODYS_LOCAL_AR`, `UNTREF_ACR_UP`).
 - **Formato.** El ground truth son cinco tablas CSV editables en `data/ground_truth/` (`gt_informes.csv`,
   `gt_observaciones.csv`, `gt_ratings.csv`, `gt_factores.csv`, `gt_eventos.csv`), una fila por dato; las notas y
-  los factores llevan página y cita, y las observaciones, página. Son la única fuente del evaluador: los JSON por
-  informe de `data/ground_truth/reports/` quedan como respaldo que no se lee, y las siete tablas intermedias se
-  borraron.
+  los factores llevan página y cita, y las observaciones, página. Son la única fuente del evaluador. Los JSON por
+  informe y `review_log.csv` salen del repositorio junto con `data/`: la auditoría de los 9 JSON piloto (estado
+  `reviewed`, cita completa del factor de baja en los cuatro Mercado Pago y los minutos de revisión) queda en el
+  historial de `main` y, en local, en esos archivos. Las siete tablas intermedias se borraron.
 - **Alcance.** `gt_informes.csv` suma `alcance_metricas`, `alcance_ratings` (`objeto` u `objeto:ambito_moneda`) y
   `alcance_factores`: qué anota cada informe. Todos tienen `*` en `alcance_ratings`; en `alcance_metricas`,
   todos salvo los 6 UNTREF y `ALUAR-FIX-20221005` (sin tabla financiera); en `alcance_factores`, todos salvo
@@ -72,9 +73,10 @@ experimento están en su ficha de `reports/experimentos/`.
   `--resume` con otro parser falla con `ParserDistinto`; un informe que falla en `deterministic` queda con
   `error` y la corrida sigue.
 - **`evaluation/e1_ingesta.py`** (nuevo). Evaluación E1: qué recupera la ingesta contra el ground truth.
-- **`cli.py`.** Subcomandos `parsear` y `eval-ingesta`; `--parser pdftotext|docling` en `predict` e `ingest`;
-  nombre de carpeta por defecto `<sistema>[_<modelo>][_<parser>][_s<n>]`; `predict` deja un log por corrida y
-  `parsear` devuelve 1 si algún documento quedó en `ERROR`.
+- **`cli.py`.** Typer, con los mismos subcomandos: `ingest`, `parsear`, `predict`, `score` y `eval-ingesta`.
+  `--parser pdftotext|docling` en `predict` e `ingest`; nombre de carpeta por defecto
+  `<sistema>[_<modelo>][_<parser>][_s<n>]`; `predict` deja un log por corrida y `parsear` devuelve 1 si algún
+  documento quedó en `ERROR`.
 - **`backend/scripts/`.** `validar_gt_csv.py` (nuevo) valida los CSV sin escribir;
   `compare_manual_annotation.py` lee el ground truth de los CSV. Se borraron los importadores de un solo uso.
 - **Tests.** Reglas del repo (`test_repo_rules.py`: capas, imports, ground truth, archivos versionados,
@@ -106,3 +108,4 @@ experimento están en su ficha de `reports/experimentos/`.
 - `AGENTS.md` (mapa y reglas del repo), `CLAUDE.md`, `SPECS.md` (qué hace el programa hoy), `ARCHITECTURE.md`
   (módulos por capas), `docs/memoria.md` (fallos y dudas, con tope) y `specs/README.md` (formato de spec).
 - `README.md` con instalación, proveedores (OpenAI, OpenRouter, Gemini, Ollama), cómo definir la clave y Docker.
+- La arquitectura de `assets/` iteración 1 vuelve a ser el documento original del 29 de octubre de 2026. La distancia al programa está en `DISTANCIA.md`.

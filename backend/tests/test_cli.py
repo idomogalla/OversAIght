@@ -50,8 +50,7 @@ def test_predict_con_parser_lo_suma_antes_de_la_semilla(monkeypatch, tmp_path):
 
 
 def test_parsear_help_documenta_las_opciones(capsys):
-    with pytest.raises(SystemExit):
-        cli.main(["parsear", "--help"])
+    assert cli.main(["parsear", "--help"]) == 0
     ayuda = capsys.readouterr().out
     for opcion in ("--all", "--doc", "--force"):
         assert opcion in ayuda

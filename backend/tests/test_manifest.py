@@ -45,8 +45,8 @@ def test_cli_corpus_desde_entorno(monkeypatch, tmp_path, comando):
     monkeypatch.setenv("OVERSAIGHT_DATA_DIR", str(carpeta))
     # Proceso nuevo: reproduce el entorno al iniciar la CLI sin recargar módulos compartidos.
     programa = (
-        "from oversaight_agent.cli import build_parser; "
-        "import sys; print(build_parser().parse_args(sys.argv[1:]).corpus)"
+        "from oversaight_agent.cli import analizar; "
+        "import sys; print(analizar(sys.argv[1:]).corpus)"
     )
     for argumentos, esperada in [(comando, carpeta), (comando + ["--corpus", str(explicita)], explicita)]:
         salida = subprocess.run(

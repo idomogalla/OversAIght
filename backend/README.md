@@ -125,6 +125,8 @@ métricas de ≈ 41%, mientras que los sistemas con LLM quedan en 93–95%.
 
 ## Próximos pasos
 
+La distancia a la propuesta de octubre está en [`DISTANCIA.md`](../DISTANCIA.md).
+
 - Registrar los minutos de revisión humana por sistema en `data/ground_truth/review_log.csv`. Es un
   registro de la revisión, no código del backend.
 

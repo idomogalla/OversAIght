@@ -19,6 +19,8 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
   raíz es un registro interno: no lo leas salvo que te lo pidan.
 - Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en «Abierto»
   de `docs/memoria.md` y seguí sin hacerlo.
+- Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete.
+- En ese mismo cambio, actualizá la fila de `DISTANCIA.md` y, si cambia lo que el programa hace, `SPECS.md`. La arquitectura de `assets/` es la propuesta: no la reescribas para que describa el código.
 - Sin parámetros, opciones ni validaciones que la spec no pida. Antes de escribir una función, buscá si ya existe.
 - Tests: uno por criterio de aceptación, sin trampas ni relleno (`specs/README.md`). No pruebes la librería
   (pydantic, csv, logging), los valores por defecto ni los propios tests.
