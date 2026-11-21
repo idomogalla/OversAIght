@@ -1,0 +1,11 @@
+# Perfil de Moody's Local Argentina.
+# `deteccion`: regex de Python, sin distinguir mayúsculas. Van entre comillas simples para que YAML no
+# interprete las barras invertidas (una comilla simple literal se escribe duplicada: '').
+deteccion:
+  - 'Moody[’''`´]?s\s+Local'      # Moody's Local, Moody’s Local, MOODY´S LOCAL, Moodys Local
+texto_para_llm: |
+  - Moody's Local Argentina: el rating de emisor es la fila "Calificación de emisor en moneda local" (largo plazo) → objeto EMISOR_LP_ML.
+  - No uses la calificación en moneda extranjera ni la de corto plazo ("ML A-1.ar").
+  - Los símbolos tienen la forma "X.ar" (por ejemplo "AA-.ar").
+escalas:
+  EMISOR_LP_ML: MOODYS_LOCAL_AR

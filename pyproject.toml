@@ -1,23 +1,105 @@
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+# Único pyproject de Python del repo; vive en la raíz, al lado de los datos. El paquete está en backend/src/oversaight_agent/.
 [project]
-name = "oversaight"
-version = "0.2.0"
-description = "Extracción y alertas de informes de calificación crediticia."
+name = "oversaight-agent"
+version = "0.3.0"
+description = "Agente de extracción (tool calling + validación), historial, alertas y evaluación contra baselines para informes de calificación crediticia."
 authors = [
     { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "oversaight-agent",
+    "pydantic>=2",
+    "pypdf>=5",
+    "openai>=1.40",
+    "pdfplumber>=0.11",
+    "pyyaml>=6.0.3",
+    "pandas>=3.1.1",
+    "typer>=0.19,<0.28",
 ]
 
-[tool.uv.workspace]
-members = ["agent"]
+[project.scripts]
+oversaight = "oversaight_agent.cli:main"
 
-[tool.uv.sources]
-oversaight-agent = { workspace = true }
+# Docling es opcional: sin extras no se instala torch y corren los tests rápidos.
+#   uv sync --extra cpu  -> Docling con torch de CPU (predeterminado, sin GPU)
+#   uv sync --extra cuda -> Docling con torch CUDA 13.2 (GPU NVIDIA)
+# `cpu` y `cuda` son excluyentes. Docling elige el dispositivo con `device: auto` (config/docling.yaml).
+[project.optional-dependencies]
+cpu = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
+cuda = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "docling-core>=2.107",
+    "openpyxl>=3.1",
+    "pytest>=8",
+    "ruff>=0.17.5",
+]
 
 [tool.uv]
-package = false
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.build-backend]
+module-name = "oversaight_agent"
+module-root = "backend/src"
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+markers = [
+    "corpus: requiere los PDFs en data/corpus/pdf",
+    "slow: tests lentos (uv run pytest -q -m slow)",
+]
+addopts = "-m 'not slow'"
+
+[tool.ruff]
+line-length = 110
+# El paquete está en backend/src: ruff lo necesita para ordenar sus imports como propios.
+src = ["backend/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+# Base de errores al sumar ruff (89): se anotan por archivo y regla para no reformatear código existente.
+# Al corregir un archivo, se borra su línea. No sumar entradas nuevas.
+[tool.ruff.lint.per-file-ignores]
+"backend/src/oversaight_agent/agent.py" = ["UP035"]
+"backend/src/oversaight_agent/baselines/deterministic.py" = ["E501"]
+"backend/src/oversaight_agent/evaluation/matching.py" = ["UP037"]
+"backend/src/oversaight_agent/evaluation/run.py" = ["UP017"]
+"backend/src/oversaight_agent/evaluation/score.py" = ["E501"]
+"backend/src/oversaight_agent/llm.py" = ["E501", "UP035", "UP037"]
+"backend/src/oversaight_agent/narrative.py" = ["E501"]
+"backend/src/oversaight_agent/prompts.py" = ["E501"]
+"backend/src/oversaight_agent/schema.py" = ["UP037"]
+"backend/src/oversaight_agent/store.py" = ["UP017", "UP035"]
+"backend/src/oversaight_agent/validation.py" = ["E501"]
+"backend/scripts/compare_manual_annotation.py" = ["I001"]
+"backend/tests/conftest.py" = ["I001"]
+"backend/tests/test_agent_pipeline.py" = ["I001"]
+"backend/tests/test_evaluation.py" = ["I001"]
+"backend/tests/test_llm_client.py" = ["E501", "I001"]
+"backend/tests/test_units.py" = ["I001"]

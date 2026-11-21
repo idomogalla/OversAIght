@@ -1,5 +1,7 @@
 # OversAIght — Arquitectura y plan de evaluación
 
+> **Reemplazado (20-nov-2026)** por [`OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`](OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md). Se conserva como historia: varias afirmaciones ya no coinciden con el código.
+
 **Documento de diseño técnico — versión reducida**  
 **Fecha de referencia:** 29 de octubre de 2026  
 **Proyecto:** Trabajo práctico integrador de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (UBA).

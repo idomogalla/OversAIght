@@ -1,0 +1,14 @@
+# Opciones de ingesta con Docling. Cambiar algo cambia el config_hash y fuerza a reprocesar.
+#
+# do_ocr: auto  -> primero sin OCR; si el documento entero (textos y celdas de tablas) tiene menos de
+#                  umbral_caracteres_ocr caracteres no blancos, es una imagen: reconvierte con OCR de
+#                  página completa. Si después del OCR sigue debajo del umbral: SIN_CAPA_DE_TEXTO.
+#         true  -> siempre OCR de página completa · false -> nunca OCR.
+do_ocr: auto
+ocr_lang: [es]
+do_table_structure: true
+table_structure_mode: ACCURATE
+do_cell_matching: true
+umbral_caracteres_ocr: 200
+# auto: CUDA si está disponible (requiere torch con CUDA), luego MPS, luego CPU.
+device: auto

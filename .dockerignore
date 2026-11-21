@@ -1,0 +1,15 @@
+# Fuera del contexto de build: no entran a la imagen de producción y algunos pesan (.venv trae torch).
+# data/, artifacts/ y runs/ se montan al correr. Tests y scripts corren en local y en CI.
+.venv/
+.git/
+data/
+artifacts/
+runs/
+reports/
+backend/tests/
+backend/scripts/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.claude/

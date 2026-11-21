@@ -1,68 +1,30 @@
-# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
-
-# compiled output
-dist
-tmp
-out-tsc
-*.tsbuildinfo
-.expo
-.expo-shared
-.next
-.turbo
-.svelte-kit
-.nuxt
-.output
-.vercel
-
-# dependencies
-node_modules
-
-# IDEs and editors
-/.idea
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
-
-# IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-
-# misc
-/.sass-cache
-/connect.lock
-/coverage
-/libpeerconnection.log
-npm-debug.log
-yarn-error.log
-testem.log
-/typings
-
-# System Files
-.DS_Store
-Thumbs.db
-
-.cursor/rules/nx-rules.mdc
-.github/instructions/nx.instructions.md
-
-# Replit
-.cache/
-.local/
-
-# Python
+# Entorno y cachés
 .venv/
-
-# OversAIght agent
-runs/
-reports/**/*.json
-*.sqlite
 __pycache__/
+*.py[cod]
 .pytest_cache/
-# Los PDFs del corpus no se versionan hasta revisar sus condiciones de redistribución
-# (doc de arquitectura §14). El manifiesto con hashes sí se versiona.
-data/corpus/pdf/
+.ruff_cache/
+
+# Secretos y configuración local
+.env
+.claude/settings.local.json
+
+# Bases locales
+*.sqlite
+
+# Datos: viven fuera de git; data/ puede existir en local pero no se versiona
+/data/
+*.pdf
+
+# Resultados de experimentos: entra el resumen, no el detalle por documento y por celda
+runs/
+# Artefactos de Docling (artifacts/ingesta/): locales, traen texto de los informes.
+# Se comparten copiando la carpeta desde el almacenamiento del grupo, no por git.
+artifacts/
+# De reports/ solo se versiona el README.md de cada ficha de reports/experimentos/
+/reports/*
+!/reports/experimentos/
+/reports/experimentos/*/*
+!/reports/experimentos/*/README.md
+
+# Sí se versionan: uv.lock, config/, specs/ y la ficha README.md de cada experimento (pregunta, configuración, cifras finales y comandos).

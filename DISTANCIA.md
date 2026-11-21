@@ -34,8 +34,8 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
 - **Objetivo:** 30–50 observaciones de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
-- **Hoy:** 9 informes (Camuzzi / FIX y Mercado Pago / Moody's), en el contrato v0.2, con `status: reviewed` y un revisor en `review_log.csv`. Esos minutos son del armado del ground truth, no de la revisión de B1, B2 o el agente. `GUIA_ETIQUETADO.md` todavía dice que el estado es `prefilled_needs_review` y pide una muestra `adjudicated`.
-- **Distancia:** falta el segundo anotador, la adjudicación, alinear la guía con los JSON, y medir minutos por sistema.
+- **Hoy:** 126 informes en cinco CSV de `data/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
+- **Distancia:** falta medir minutos por sistema sobre la salida. La muestra chica de la propuesta quedó atrás: el corpus actual es el de los 126.
 - **Decisión:** pendiente.
 
 ### Comparabilidad (sección 8.2)

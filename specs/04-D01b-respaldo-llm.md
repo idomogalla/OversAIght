@@ -1,0 +1,122 @@
+# D01b · Respaldo LLM acotado: los campos que las reglas dejaron `null`
+
+- **Archivos** (paquete `backend/src/oversaight/`):
+  - `llm.py`: el único módulo que importa el SDK del proveedor;
+  - `extraccion/respaldo_llm.py`;
+  - el prompt versionado;
+  - `config/precios.yaml` si hace falta (se comparte con experimentos);
+  - `pyproject.toml` (SDK con cota);
+  - tests unitarios y de funcionamiento con un LLM falso;
+  - `ARCHITECTURE.md`, `SPECS.md`.
+- **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
+- **Va después de:** 03-D01.
+- **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
+  `cerrada`.
+
+## Objetivo
+
+Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que ninguno de esos valores se apruebe
+solo.
+- **Entrada:** por informe, los campos `null` y el fragmento que D01 ubicó (la tabla o la sección, con su
+  `bloque_ref`). Si D01 no ubicó nada, la sección que indica el perfil.
+- **Salida:**
+  - el mismo contrato, con esquema estricto y cita literal obligatoria;
+  - `metodo_extraccion = "llm"` y `revision.estado = "pendiente"`, siempre;
+  - el sistema avanza, pero esos valores no entran al registro final ni a las series hasta que una persona los
+    confirma (D06).
+- **Sin evidencia, `null`:** un valor sin evidencia verificable queda `null`. Nunca un placeholder.
+
+Resultado esperado a primera vista: los `null` de un informe con tabla ubicada se completan con valores pendientes,
+cada uno con una cita que está literalmente en el fragmento.
+
+## Revisión previa
+
+Sección del diseño: 4.2 y 4.4. Qué consultar en experimentos: `llm.py` (proveedores, reintentos, `UsageTracker`, `ScriptedChatModel`), `prompts.py`,
+`baselines/zero_shot.py` y `schema.llm_json_schema`.
+
+Incongruencias que no se repiten:
+1. **Placeholder de evidencia.** Cuando falla la llamada o el JSON, `zero_shot.py` escribe una cita
+   `"(sin evidencia)"`. En el sistema no existe: un test de reglas de D00 lo impide.
+2. **Esquema que ve el LLM.** En experimentos, `llm_json_schema` y los esquemas de herramientas exponen
+   `revision`, `metodo_extraccion`, `bloque_ref` y `bbox`. El LLM podría escribirlos. En el sistema el LLM no los
+   ve: los llena Python.
+3. **Modo JSON.** En experimentos solo hay `response_format={"type": "json_object"}`. Verificar en la documentación
+   vigente si el proveedor elegido soporta un esquema estricto (`json_schema`) y cómo se simplifica para los que no.
+
+Decisiones de la persona:
+1. **Política única para una cita que no se verifica.** Vale también para D04, y D02 y D03 la toman como dada.
+   - Propuesta: el extractor descarta lo que no verifica. El valor queda `null` y el motivo va al log y a
+     `revision.senales`.
+   - Lo que llega a D02 ya pasó esa verificación. `quote_not_found` en D02 queda como defensa: si aparece, es un
+     error del extractor y bloquea.
+2. **Qué es un «campo `null`»:**
+   - la granularidad: ¿métrica por período (cierre, meses, tipo)?
+   - ¿entran los campos de calificación (perspectiva, nota anterior, fecha, emisor)?
+   - ¿qué pasa con un informe sin tabla esperada, como los UNTREF? Propuesta: si el perfil dice que la
+     calificadora no publica tabla financiera, no se piden métricas, para no invitar al LLM a inventarlas.
+3. **Tope de costo por corrida.** ¿Cuánto y qué pasa al alcanzarlo?
+4. Proveedor y modelo por defecto (EXP-003 usó `openai/gpt-6-luna` por OpenRouter).
+5. **Dónde vive lo pendiente** hasta que existan base (D07) y staging (D05). Propuesta: en la salida de la corrida,
+   marcado `pendiente`, para que D05 lo tome.
+6. ¿Se prueba ScaleDown como alternativa barata? Es una duda abierta en `docs/memoria.md`.
+7. **Medición opcional (EXP-004b):** cuánto recall agrega el respaldo sobre D01 y cuántos de sus valores la persona
+   corrige. Si se hace, la corre la persona porque tiene costo.
+
+## Cambios
+
+1. `llm.py`:
+   - la clave solo del entorno, sin aparecer en logs ni errores;
+   - salida estructurada con el esquema que se pase;
+   - reintentos acotados por límite y por conexión;
+   - tokens, costo y latencia al registro de corrida, sin el texto del informe;
+   - un modelo falso con respuestas fijas para los tests.
+2. Prompt versionado, con el patrón de pedido del documento de diseño (sección 4.4):
+   - solo los ids del catálogo que se piden;
+   - cita copiada literal;
+   - el número tal como figura;
+   - `null` si no hay evidencia clara.
+3. `respaldo_llm.py`:
+   - arma el pedido con los `null` y su fragmento;
+   - valida la respuesta con el contrato;
+   - verifica que cada cita esté literalmente en el fragmento: si no está, el valor queda `null` y se registra el
+     motivo;
+   - Python calcula el valor numérico (`numbers.py`) y completa `metodo_extraccion`, `revision`, `bloque_ref` y
+     `bbox`.
+4. Si falla la llamada o la respuesta no valida, los campos siguen `null`, el error queda en el registro y la corrida
+   sigue con el informe siguiente.
+
+## Criterios de aceptación
+
+1. El pedido al LLM contiene solo los campos `null` y su fragmento. Un campo que D01 resolvió no se pide.
+2. El esquema que recibe el LLM no tiene `revision`, `metodo_extraccion`, `bloque_ref` ni `bbox`.
+3. **Estado de lo que sale:**
+   - todo valor del respaldo sale con `metodo_extraccion="llm"` y `revision.estado="pendiente"`;
+   - ningún camino lo deja `automatico`, ni siquiera cuando el LLM falso responde con `revision.estado` en el JSON.
+4. Una cita que no está en el fragmento deja el campo `null`, con el motivo en el registro.
+5. Una respuesta inválida o una llamada fallida deja los campos `null`, sin placeholder, y la corrida sigue.
+6. El registro de corrida tiene modelo, tokens, costo y versión de prompt de cada llamada, y no tiene el texto del
+   informe ni la clave.
+7. Ante un error de límite o de conexión del modelo falso, `llm.py` reintenta hasta el tope y después falla con un
+   error que no contiene la clave.
+8. Un informe sin tabla esperada, según su perfil, no genera pedidos de métricas.
+9. Funcionamiento: D01 seguida del respaldo, sobre la fixture y con el LLM falso, deja los valores de regla como
+   estaban y los del respaldo pendientes.
+
+## Verificación
+
+```powershell
+uv run ruff check
+uv run pytest -q
+```
+La persona corre, porque tiene costo:
+```powershell
+uv run oversaight <subcomando> --doc <doc_id> --provider <proveedor> --model <modelo>
+```
+Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en la seguridad: salida del LLM
+validada antes de usarse, clave fuera de logs y ninguna ruta que apruebe un valor del LLM.
+
+## Fuera de alcance
+
+- Los factores (D04).
+- Aprobar valores: es de D03 y D06.
+- Persistir en la base (D07).

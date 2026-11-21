@@ -1,0 +1,116 @@
+# Escalas ordinales de calificación (escala nacional Argentina).
+# Orden: de MEJOR (índice 0) a PEOR. La dirección se calcula comparando índices, nunca por orden lexicográfico.
+# Cada escala tiene vigencia: el comparador elige la versión cuya vigencia contiene la fecha del informe.
+# Si la fecha no cae en ninguna versión, o el símbolo no está en la versión elegida: direccion = NO_DETERMINABLE.
+# Estado: verificación indicada por versión; ver `fuente` y `notas` de cada escala.
+
+MOODYS_LOCAL_AR:
+  objeto: EMISOR_LP_ML                   # informativo; la regla objeto -> escala está en config/perfiles/
+  sufijo: ".ar"
+  perspectivas: {EST: ESTABLE, POS: POSITIVA, NEG: NEGATIVA, DES: EN_DESARROLLO}
+  revision: {REV: EN_REVISION}           # REV reemplaza a la perspectiva
+  versiones:
+    - vigencia: {desde: null, hasta: null}
+      fuente:
+        - "Moody's Local Argentina, Escalas de calificación de Argentina, nov-2022, p. 4 y 14 (moodyslocal.com.ar/wp-content/uploads/2024/12/Rating-scale-AR.pdf)"
+        - "Moody's Local Argentina, Escalas de calificación de Argentina, 10-ene-2025, p. 4 y 15 (moodyslocal.com.ar/wp-content/uploads/2025/01/ML-AR-Rating-Symbols-SP-ENE-2025.pdf)"
+      verificado: true
+      orden: [AAA.ar,
+              AA+.ar, AA.ar, AA-.ar,
+              A+.ar, A.ar, A-.ar,
+              BBB+.ar, BBB.ar, BBB-.ar,
+              BB+.ar, BB.ar, BB-.ar,
+              B+.ar, B.ar, B-.ar,
+              CCC+.ar, CCC.ar, CCC-.ar,
+              CC.ar,
+              D.ar]
+      notas: >
+        Las dos ediciones traen la misma escala. `desde` queda abierto: nov-2022 es la fecha de edición del
+        documento, no el inicio de la escala (los informes de jul-sep 2022 del corpus ya usan estos símbolos).
+        Modificadores +/- solo de AA a CCC. CEL-MAR26 p.5 define D.ar con un texto distinto del de p.1 y del documento oficial:
+        conservar la escala oficial y registrar la discrepancia como advertencia.
+
+FIX_SCR:
+  objeto: EMISOR_LP
+  sufijo: "(arg)"
+  perspectivas: {Estable: ESTABLE, Positiva: POSITIVA, Negativa: NEGATIVA, "En evolución": EN_DESARROLLO}
+  revision: {"Rating Watch Positivo": WATCH_POS, "Rating Watch Negativo": WATCH_NEG, "Rating Watch En evolución": WATCH_EVOL}
+  # Ej.: BOLDT-FIX-20260311 "Rating Watch (Alerta) Negativo". D(arg) no lleva perspectiva (CEL-FIX-20260409).
+  versiones:
+    - vigencia: {desde: null, hasta: null}
+      fuente:
+        - "FIX SCR, Definiciones, Calificaciones Nacionales de Largo Plazo (fixscr.com/definiciones#tabs-2), consultada el 2026-11-15"
+        - "Dictámenes de AESA-JUL22 p.8, AESA-NOV22 p.7, AESA-MAR26 p.8"
+      verificado: true
+      orden: [AAA(arg),
+              AA+(arg), AA(arg), AA-(arg),
+              A+(arg), A(arg), A-(arg),
+              BBB+(arg), BBB(arg), BBB-(arg),
+              BB+(arg), BB(arg), BB-(arg),
+              B+(arg), B(arg), B-(arg),
+              CCC+(arg), CCC(arg), CCC-(arg),
+              CC(arg), C(arg), D(arg)]
+      notas: >
+        Modificadores +/- solo de AA a CCC. Perspectiva y Rating Watch son excluyentes.
+        Los PDFs escriben a veces "A2 (arg)" con espacio: normalizar quitando espacios antes de buscar.
+        FIX no publica tabla de calificación anterior; nota (*): "Siempre que se confirma una calificación, la anterior es igual".
+
+FIX_SCR_CP:
+  objeto: EMISOR_CP
+  sufijo: "(arg)"
+  versiones:
+    - vigencia: {desde: null, hasta: null}
+      fuente:
+        - "FIX SCR, Definiciones, Calificaciones Nacionales de Corto Plazo (https://www.fixscr.com/definiciones#tabs-3), consultada el 2026-11-17"
+      verificado: true
+      orden: [A1+(arg), A1(arg), A2(arg), A3(arg), B(arg), C(arg), D(arg)]
+      notas: >
+        Verificada el 2026-11-17 contra las definiciones oficiales. A1 admite el modificador +.
+        Se conserva la vigencia abierta; la fecha de consulta no determina el inicio de la escala.
+
+MOODYS_LOCAL_AR_CP:
+  objeto: EMISOR_CP_ML
+  sufijo: ".ar"
+  versiones:
+    - vigencia: {desde: null, hasta: null}
+      fuente:
+        - "Moody's Local Argentina, Escalas de calificación de Argentina, nov-2022, p. 5 (https://moodyslocal.com.ar/wp-content/uploads/2024/12/Rating-scale-AR.pdf)"
+        - "Moody's Local Argentina, Escalas de calificación de Argentina, 10-ene-2025, p. 5, tabla 2 (https://moodyslocal.com.ar/wp-content/uploads/2025/01/ML-AR-Rating-Symbols-SP-ENE-2025.pdf)"
+      verificado: true
+      orden: [ML A-1.ar, ML A-2.ar, ML A-3.ar, ML B.ar, ML C.ar, ML D.ar]
+      notas: >
+        Verificada el 2026-11-17: las dos ediciones publican las mismas seis categorías, sin modificadores.
+        Se conserva la vigencia abierta; las fechas de edición no determinan el inicio de la escala.
+
+UNTREF_ACR_UP_BS:
+  objeto: BONO_SOCIAL                    # NO es calificación de crédito (RIV-JUN25 p.6)
+  sufijo: ""
+  perspectivas: {}
+  versiones:
+    - vigencia: {desde: "2020-09-01", hasta: null}
+      fuente:
+        - "UNTREF ACR UP, Bonos Sociales, Escala de Calificación (acrup.untref.edu.ar/reportes/bonos-sociales), consultada el 2026-11-15"
+        - "UNTREF ACR UP, Metodología de evaluación de Bonos Sociales, sep-2020 (acrup.untref.edu.ar)"
+      verificado: true
+      orden: [BS1+, BS1, BS1-, BS2+, BS2, BS2-, BS3+, BS3, BS3-, BS4+, BS4, BS4-]
+      notas: >
+        El sitio confirma las categorías BS1 a BS4 y su orden. Los modificadores +/- no figuran ni en el sitio ni
+        en la metodología: salen de los informes (RIVER usa BS2+) y se ordenan por la convención habitual
+        (+ mejor que la categoría, - peor). Un cambio en esta escala genera alerta de tipo
+        CAMBIO_CALIFICACION_SOCIAL, nunca UPGRADE/DOWNGRADE crediticio.
+
+UNTREF_ACR_UP_BV:
+  objeto: BONO_VERDE                     # NO es calificación de crédito. Ej.: Termoeléctrica S.A., ON PyME Serie I y Serie II
+  sufijo: ""
+  perspectivas: {}
+  versiones:
+    - vigencia: {desde: "2021-05-15", hasta: null}   # Res. CNV 21141 citada en los informes
+      fuente:
+        - "UNTREF ACR UP, Bonos Verdes, Escala de Calificación (acrup.untref.edu.ar/reportes/bonos-verdes), consultada el 2026-11-15"
+        - "UNTREF ACR UP, Metodología para la Evaluación de Bonos Verdes, mar-2021 (Res. CNV 21141, 15/05/2021)"
+      verificado: true
+      orden: [BV1+, BV1, BV1-, BV2+, BV2, BV2-, BV3+, BV3, BV3-, BV4+, BV4, BV4-]
+      notas: >
+        El sitio confirma las categorías BV1 a BV4 y su orden. Los modificadores +/- no figuran ni en el sitio ni
+        en la metodología: salen de los informes (BV2+) y se ordenan por la convención habitual.
+        La calificación es por INSTRUMENTO: Serie I y Serie II de un mismo emisor no se comparan entre sí.

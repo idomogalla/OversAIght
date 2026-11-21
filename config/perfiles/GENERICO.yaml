@@ -1,0 +1,4 @@
+# Perfil sin calificadora reconocida: sin pistas para el LLM y sin escalas.
+deteccion: []
+texto_para_llm: ""
+escalas: {}

@@ -1,0 +1,11 @@
+# Perfil de UNTREF ACR UP.
+# `deteccion`: regex de Python, sin distinguir mayúsculas. Van entre comillas simples para que YAML no
+# interprete las barras invertidas.
+deteccion:
+  - 'UNTREF'
+texto_para_llm: |
+  - UNTREF ACR UP: califica bonos por instrumento, con símbolos "BSn±" (bono social → objeto BONO_SOCIAL) o "BVn±" (bono verde → objeto BONO_VERDE).
+  - Completá instrumento con el nombre del bono calificado.
+escalas:
+  BONO_SOCIAL: UNTREF_ACR_UP_BS
+  BONO_VERDE: UNTREF_ACR_UP_BV
