@@ -2,13 +2,13 @@
 
 Un informe de calificación crediticia entra como PDF y sale como una ficha estructurada, con alertas trazables. Trabajo final de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (FCEN, UBA). Grupo 4.
 
-Hay un solo pipeline, en `agent/`. El contrato es el v0.2 (`SPECS.md`).
+Hay un solo pipeline, en `agent/`. El contrato es el v0.2 (`SPECS.md`). La propuesta está en `assets/` y la distancia entre las dos, en [`DISTANCIA.md`](DISTANCIA.md).
 
 | Carpeta | Contenido |
 |---|---|
 | `agent/` | Pipeline, baselines B1, B1.5 y B2, y evaluación. Ver [`agent/README.md`](agent/README.md) |
 | `data/` | Manifiesto del corpus, ground truth y guía de etiquetado |
-| `assets/` | Documento de arquitectura y plan de evaluación |
+| `assets/` | Propuesta inicial de arquitectura y plan de evaluación (29 de octubre de 2026) |
 | `reports/experimentos/` | Fichas de experimentos. EXP-001 es la primera corrida |
 
 ## Cómo ejecutarlo

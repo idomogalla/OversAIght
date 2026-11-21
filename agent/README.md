@@ -89,6 +89,8 @@ acciones de calificación y robustez ante formatos nuevos. Ver la sección «Pr�
 
 ## Próximos pasos
 
+La distancia a la propuesta está en [`DISTANCIA.md`](../DISTANCIA.md).
+
 - Revisar el ground truth (estado `prefilled_needs_review`) y adjudicar una muestra con dos anotadores.
 - Correr `make all` con el modelo elegido, y con un modelo local vía Ollama para la comparación de costo.
 - **Ampliar el corpus** con emisores de otros sectores y otras calificadoras/formatos (otras plantillas de FIX y Moody's,

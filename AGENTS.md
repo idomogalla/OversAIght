@@ -5,6 +5,7 @@ OversAIght tiene un solo pipeline: `agent/`. El contrato es el v0.2 de `agent/ov
 ## Qué hacer
 
 - Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete.
+- En ese mismo cambio, actualizá la fila de `DISTANCIA.md` y, si cambia lo que el programa hace, `SPECS.md`. La arquitectura de `assets/` es la propuesta: no la reescribas para que describa el código.
 - B1 y B1.5 viven en `baselines/zero_shot.py`. B2 vive en `baselines/deterministic.py`. Se eligen con `oversaight predict --system`.
 - Corré `make test` antes de dar por cerrado un cambio. No llama a APIs.
 - La clave va en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.

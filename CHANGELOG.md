@@ -6,7 +6,7 @@
 
 - Queda un solo pipeline: `agent/`, con el contrato v0.2.
 - Se retiraron el MVP de `workflow/` (EBITDA y cambio de nota), la app de Replit y la API que no usaba ese pipeline.
-- La sección 6.2 de la arquitectura describe el contrato de `agent/oversaight_agent/schema.py`.
+- La arquitectura de `assets/` vuelve a ser el documento original del 29 de octubre de 2026. La distancia al programa está en `DISTANCIA.md`.
 - `make clean-runs` borra `runs/` y deja en su lugar las fichas de `reports/experimentos/`.
 
 ### Added
