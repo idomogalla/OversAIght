@@ -7,7 +7,11 @@
   - `ingesta/`: conversión, unión de tablas partidas y escritura de artefactos;
   - `documento.py`: lectura del `DoclingDocument` guardado (ítems y tablas con su procedencia);
   - `cli.py` y `__main__.py`: la CLI `oversaight` con el subcomando `ingestar`;
-  - `pyproject.toml`: Docling (extras `cpu`/`cuda`) y `[project.scripts] oversaight`;
+  - `pyproject.toml`: Docling (extras `cpu`/`cuda`) y `[project.scripts] oversaight`. Desde D00, las sources y
+    los índices de torch están en `backend/experimentos/pyproject.toml` (uv no acepta en la raíz una source con
+    `extra` si la raíz no declara ese extra) y el `conflicts` de la raíz nombra solo los extras de experimentos.
+    Al sumar los extras a la raíz hay que sumar sus sources (mover los índices a la raíz o duplicarlos) y
+    ampliar `conflicts` con los de `oversaight`;
   - `Dockerfile` (etapa `prod`): Docling en CPU y sus modelos, sin red;
   - la configuración propia del sistema (carpeta definida en la revisión previa, por ejemplo `config/sistema/`),
     con su copia de la configuración de Docling. Experimentos lee `config/docling.yaml`, y cambiarlo cambia su
@@ -133,7 +137,7 @@ uv run --no-sync oversaight ingestar --doc <un doc_id ya convertido>   # reutili
 ```
 La persona corre (GPU o modelos):
 ```powershell
-uv run --extra cuda oversaight ingestar --doc <doc_id> --force   # si la revisión previa define --force
+uv run --all-packages --extra cuda oversaight ingestar --doc <doc_id> --force   # si la revisión previa define --force
 docker build --target prod -t oversaight .
 ```
 Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en que no quede ningún camino que

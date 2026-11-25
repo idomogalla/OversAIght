@@ -68,6 +68,8 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 ## Verificación
 
 - Siempre: `uv run ruff check` y `uv run pytest -q`, más los comandos propios de la spec, con su salida.
+- Si la spec toca `pyproject.toml`, `uv.lock` o `config/`, también `uv run pytest -q backend/experimentos/tests`:
+  los experimentos congelados tienen que seguir pasando.
 - Revisión independiente: uno o más subagentes que no implementaron revisan el resultado con este checklist:
   - cada criterio tiene su test, y cada test, su criterio;
   - ningún test hace trampa (ver «Tests») y ningún código esquiva un test;

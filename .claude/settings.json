@@ -3,8 +3,9 @@
     "allow": [
       "Bash(uv run pytest -q)",
       "Bash(uv run pytest -q backend/tests/*)",
+      "Bash(uv run pytest -q backend/experimentos/tests*)",
       "Bash(uv run ruff *)",
-      "Bash(uv run oversaight --help)",
+      "Bash(uv run oversaight-exp --help)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)"

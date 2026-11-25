@@ -1,0 +1,18 @@
+# Contexto de build de la imagen de experimentos (la raíz del repo). Docker lo toma en lugar del .dockerignore de
+# la raíz porque está junto a backend/experimentos/Dockerfile con su nombre.
+# Fuera del contexto: no entran a la imagen y algunos pesan (.venv trae torch).
+# data/, artifacts/ y runs/ se montan al correr. Tests y scripts corren en local y en CI.
+.venv/
+.git/
+data/
+artifacts/
+runs/
+reports/
+backend/tests/
+backend/experimentos/tests/
+backend/experimentos/scripts/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.claude/

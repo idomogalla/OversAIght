@@ -1,16 +1,28 @@
 # Arquitectura de OversAIght
 
-El paquete único `backend/src/oversaight_agent/` extrae datos de informes crediticios con evidencia.
+El repo es un workspace de uv con dos miembros:
+- **Experimentos** (`backend/experimentos/`, paquete `oversaight_experimentos`, CLI `oversaight-exp`): el código
+  que produjo EXP-001 a EXP-003, **congelado**. Nada en experimentos cambia, salvo para corregir un fallo que
+  impida reproducir una ficha; ese cambio se anota en la ficha.
+- **Sistema** (`backend/src/oversaight/`, paquete `oversaight`): el sistema final. Cada spec de la fase D suma sus
+  módulos acá. Puede consultar experimentos para ver cómo se resolvió algo, pero no importa de ahí ni copia
+  archivos enteros.
+
+Las capas son las mismas en los dos paquetes y van de adentro hacia afuera: **0 contrato y catálogo → 1 configuración → 2 entrada → 3 extracción → 4 control → 5 salida y orquestación → 6 evaluación → 7 CLI**.
+Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas en las excepciones de su
+paquete. Las tablas de cada paquete son la fuente de verdad de `backend/tests/test_repo_rules.py`.
+
+## Experimentos (congelado)
+
 Recorrido: CLI → `pipeline` → hash y parseo del PDF → agente y validación → router → SQLite e historial → alertas → narrativa con grounding → archivos de salida. Los baselines permiten comparar extracciones;
 `evaluation` ejecuta corridas y las puntúa contra anotaciones humanas, sin alimentar la extracción con ellas.
+Solo `evaluation/` lee el ground truth dentro del paquete; `backend/experimentos/scripts/`, fuera del pipeline,
+también puede leerlo. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
 
-Las capas van de adentro hacia afuera: **0 contrato y catálogo → 1 configuración → 2 entrada → 3 extracción → 4 control → 5 salida y orquestación → 6 evaluación → 7 CLI**.
-Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas abajo. Solo `evaluation/` lee el ground truth dentro del paquete; `backend/scripts/`, fuera del pipeline, también puede leerlo según `backend/tests/test_repo_rules.py`. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
+## Módulos · experimentos
 
-## Módulos
-
-Los nombres son relativos a `oversaight_agent`; los inicializadores se nombran explícitamente.
-Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_repo_rules.py`.
+Los nombres son relativos a `oversaight_experimentos`; los inicializadores se nombran explícitamente.
+El paquete está congelado: no se crean módulos ni se cambian filas.
 
 | Capa | Módulo                    | Responsabilidad                                                                     |
 |------|---------------------------|-------------------------------------------------------------------------------------|
@@ -45,7 +57,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 7    | `cli`                     | Expone los comandos ingest, parsear, predict, score y eval-ingesta y sus argumentos. |
 | 7    | `__main__`                | Habilita la ejecución del paquete como módulo.                                      |
 
-## Excepciones
+## Excepciones · experimentos
 
 Son deuda actual, no permisos para capas enteras. El test exige que cada pareja siga siendo necesaria.
 
@@ -54,7 +66,48 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 | `agent` | `validation` | Las herramientas validan propuestas y devuelven incidencias durante la extracción. |
 | `agent` | `store`      | La herramienta de historial consulta informes previos e identifica al emisor.      |
 
-## Módulos previstos que todavía no existen
+### Módulos previstos que no llegaron a existir (historia)
 
 `escalas` no existe como módulo: hoy `ratings` lee las escalas de `config/escalas.yaml` y `prompts`
 configura los pedidos. `pipeline` pertenece a salida y orquestación porque coordina todas las etapas previas. No se crean módulos ni se reordenan dependencias.
+
+## Módulos · oversaight
+
+Los nombres son relativos a `oversaight`. Cada spec de la fase D suma las filas de sus módulos.
+
+| Capa | Módulo     | Responsabilidad                                   |
+|------|------------|---------------------------------------------------|
+| 0    | `__init__` | Delimita el paquete del sistema.                  |
+
+## Excepciones · oversaight
+
+Una excepción nueva se discute en su spec.
+
+| Origen | Destino | Motivo |
+|--------|---------|--------|
+
+## Reglas del paquete nuevo
+
+Las comprueban los tests de la spec que escriba el módulo correspondiente; las de tamaño, docstrings, `TODO`,
+`except: pass`, `type: ignore` e imports, `backend/tests/test_repo_rules.py`, y las de lint,
+`backend/src/oversaight/ruff.toml`.
+
+- **Salida del LLM:** es entrada no confiable y pasa por el contrato Pydantic antes de usarse.
+- **SQL:** siempre parametrizado. Las consultas de lectura usan una conexión de solo lectura.
+- **Claves:** se leen solo del entorno y nunca aparecen en logs, errores ni artefactos.
+- **Rutas de entrada:** se resuelven y se verifica que estén dentro de `data/`, `artifacts/` o `runs/`.
+- **Evidencia:** un dato sin evidencia es `null`. Nunca se inventan página ni cita.
+- **Separación de experimentos:** el sistema no escribe en las carpetas que usa experimentos (por ejemplo,
+  `artifacts/ingesta/`) ni cambia los YAML que experimentos lee. Su configuración va en una carpeta propia, que se
+  define en la spec de la ingesta del sistema.
+- **Trazabilidad:** cada corrida deja `runs/<run_id>/eventos.jsonl`, con una línea por evento.
+  - Campos: `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y `duracion_ms`.
+  - En un error: tipo, mensaje y traceback.
+  - En una llamada al LLM: modelo, tokens, costo y versión de prompt, sin el texto del informe.
+  - Además deja `runs/<run_id>/resumen.json`, con la última etapa alcanzada por documento.
+  - Los logs de consola usan `logging` con el mismo `run_id` y `doc_id`.
+- **Código:**
+  - una función hace una cosa y su nombre lo dice;
+  - antes de escribir, se busca si ya existe;
+  - un fallo se arregla en su causa;
+  - sin parámetros, opciones ni ramas «por si acaso».

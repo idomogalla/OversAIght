@@ -98,12 +98,12 @@ anotación manual: [`anotacion_manual.md`](anotacion_manual.md).
 
 ```bash
 export OVERSAIGHT_RUNS_DIR=<carpeta de corridas>   # opcional; por defecto runs/
-uv run oversaight predict --system deterministic --split test --run-name deterministic
-uv run oversaight predict --system zero_shot --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_gemini-3.5-flash-lite
-uv run oversaight predict --system zero_shot_pdf --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_pdf_gemini-3.5-flash-lite
-uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite
-uv run oversaight score <corridas...> --split test --out <carpeta>/evaluacion.md
-uv run python backend/scripts/compare_manual_annotation.py --runs <corridas...> --out <carpeta>/anotacion_manual.md
+uv run oversaight-exp predict --system deterministic --split test --run-name deterministic
+uv run oversaight-exp predict --system zero_shot --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_gemini-3.5-flash-lite
+uv run oversaight-exp predict --system zero_shot_pdf --split test --provider gemini --model gemini-3.5-flash-lite --run-name zero_shot_pdf_gemini-3.5-flash-lite
+uv run oversaight-exp predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite
+uv run oversaight-exp score <corridas...> --split test --out <carpeta>/evaluacion.md
+uv run python backend/experimentos/scripts/compare_manual_annotation.py --runs <corridas...> --out <carpeta>/anotacion_manual.md
 ```
 
 Con el manifiesto actual, `predict` procesa los 126 informes y `--split test` puntúa 19: estos comandos no

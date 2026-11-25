@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el paquete `oversaight-agent`. Esta especificación describe lo que hace hoy. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte cuando tenga algo que correr. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -13,7 +13,7 @@ PDF → parseo (parse_pdf: pdftotext de poppler, o los artefactos de Docling con
 `pypdf` con un WARNING, y `--parser pdftotext` falla. Con `--parser docling` no convierte nada: lee los artefactos
 que dejó la ingesta.
 
-La ingesta con Docling (`oversaight parsear --all` o `--doc <doc_id>`) deja `artifacts/ingesta/<doc_id>/` con el
+La ingesta con Docling (`oversaight-exp parsear --all` o `--doc <doc_id>`) deja `artifacts/ingesta/<doc_id>/` con el
 texto de cada página sin unir, para que cada cita quede en su página, y las tablas que Docling parte entre páginas
 ya unidas. Un documento se reutiliza si su manifest está al día (mismo `sha256`, `config_hash` y
 `version_ingesta`), salvo `--force`.
@@ -21,13 +21,13 @@ ya unidas. Un documento se reutiliza si su manifest está al día (mismo `sha256
 En `ingest`, reingestar el mismo PDF, mismo hash, no lo reprocesa salvo `--force`. La autonomía está en la
 extracción. Validar, rutear y alertar es Python.
 
-El comando es `oversaight`, con los subcomandos `ingest`, `parsear`, `predict`, `score` y `eval-ingesta`.
+El comando es `oversaight-exp`, con los subcomandos `ingest`, `parsear`, `predict`, `score` y `eval-ingesta`.
 `predict` e `ingest` aceptan `--parser pdftotext|docling`; `predict --system deterministic --parser docling` corre
 B2b.
 
 ## Contrato v0.3
 
-`ReportExtraction` en `backend/src/oversaight_agent/schema.py`. `schema_version` es `"0.3"`; las entradas v0.2 se cargan sin cambios en los archivos y se normalizan a v0.3 al cargar y serializar. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
+`ReportExtraction` en `backend/experimentos/src/oversaight_experimentos/schema.py`. `schema_version` es `"0.3"`; las entradas v0.2 se cargan sin cambios en los archivos y se normalizan a v0.3 al cargar y serializar. Lo producen el agente, B1, B1.5 y B2, y es el objeto del ground truth.
 
 | Parte | Qué guarda |
 |---|---|
@@ -101,7 +101,7 @@ predicción y, con `docling`, el `config_hash` de la ingesta; `zero_shot_pdf` qu
 
 El ground truth está en cinco tablas CSV de `data/ground_truth/`, con columnas en español: una fila por dato,
 con su página y su cita. Se editan a mano y son la única fuente del evaluador, que arma `ReportExtraction`
-en memoria. La guía de formato y de anotación, con las cifras del ground truth, es `backend/GUIA_GROUND_TRUTH.md`.
+en memoria. La guía de formato y de anotación, con las cifras del ground truth, es `backend/experimentos/GUIA_GROUND_TRUTH.md`.
 `load_ground_truth` rechaza, con `archivo:línea`, una fila fuera del alcance de su informe.
 
 `evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas,
@@ -115,7 +115,7 @@ Solo se puntúa lo que el ground truth anota en cada informe, según `data/groun
 como «no evaluado» y el reporte lo muestra por grupo. Dentro del alcance, un período o una nota de más es un error. Los factores de un
 informe sin alcance de factores no suman TP, FP ni FN.
 
-`oversaight eval-ingesta` (E1) mide contra el ground truth qué recupera la ingesta con Docling, sin red ni LLM, y
+`oversaight-exp eval-ingesta` (E1) mide contra el ground truth qué recupera la ingesta con Docling, sin red ni LLM, y
 escribe su reporte y sus tablas en `reports/`.
 
 ## Fuera de este programa

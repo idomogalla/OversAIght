@@ -2,12 +2,13 @@
 
 Un informe de calificación crediticia entra como PDF y sale como una ficha estructurada, con alertas trazables. Trabajo final de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (FCEN, UBA). Grupo 4.
 
-Hay un solo pipeline, en `backend/`. El contrato es el v0.3 (`SPECS.md`). La propuesta de octubre de 2026 está en `assets/` y la distancia entre las dos, en [`DISTANCIA.md`](DISTANCIA.md).
+El pipeline que corre es el de experimentos, congelado en `backend/experimentos/`; el paquete del sistema, en `backend/src/oversaight/`, está vacío. El contrato es el v0.3 (`SPECS.md`). La propuesta de octubre de 2026 está en `assets/` y la distancia entre las dos, en [`DISTANCIA.md`](DISTANCIA.md).
 
 | Carpeta                 | Contenido                                                                                     |
 |-------------------------|-----------------------------------------------------------------------------------------------|
-| `backend/`              | Ingesta, pipeline, baselines y evaluación. Ver [`backend/README.md`](backend/README.md)       |
-| `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/GUIA_GROUND_TRUTH.md`)                 |
+| `backend/experimentos/` | Ingesta, pipeline, baselines y evaluación (congelados). Ver [`README.md`](backend/experimentos/README.md) |
+| `backend/src/oversaight/` | Paquete del sistema, vacío; `backend/tests/` tiene las reglas del repo                      |
+| `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/experimentos/GUIA_GROUND_TRUTH.md`)    |
 | `assets/`               | Propuesta inicial de arquitectura y plan de evaluación (29 de octubre de 2026)                |
 | `reports/experimentos/` | Fichas de experimentos. Las cifras vigentes son las de EXP-003                                |
 
@@ -18,17 +19,20 @@ Requisitos: Git y [uv](https://docs.astral.sh/uv/getting-started/installation/).
 o posterior. Abrí una terminal en la raíz del clon y ejecutá cada línea por separado:
 
 ```powershell
-uv sync --frozen
+uv sync --frozen --all-packages
 uv run pytest -q
+uv run pytest -q backend/experimentos/tests
 uv run ruff check
-uv run oversaight --help
+uv run oversaight-exp --help
 ```
 
-Los mismos comandos sirven en bash. El proyecto Python (`pyproject.toml`, `uv.lock`) está en la raíz, al lado de
-los datos; el código está en `backend/`.
+Los mismos comandos sirven en bash. El repo es un workspace de uv con dos miembros: el paquete del sistema
+(`backend/src/oversaight/`, vacío por ahora) y los experimentos congelados (`backend/experimentos/`, CLI
+`oversaight-exp`), con un solo entorno. `uv run pytest -q` corre las reglas del repo; la segunda línea, los tests
+de experimentos. Cada `uv sync` lleva `--all-packages`: sin esa bandera desinstala experimentos.
 
-Docling es opcional: `uv sync --extra cpu` lo instala con torch de CPU (predeterminado) y
-`uv sync --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
+Docling es opcional: `uv sync --all-packages --extra cpu` lo instala con torch de CPU (predeterminado) y
+`uv sync --all-packages --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
 
 Los tests rápidos no llaman a modelos ni requieren claves ni poppler. En un clon sin datos se saltean los
 tests que necesitan PDF, manifiesto o ground truth. El resultado
@@ -38,7 +42,7 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/corpus/pdf/`, catálogo con hashes
 y particiones en `data/corpus/manifest.csv`, y referencia en los CSV de `data/ground_truth/`.
-El formato editable está en [la guía de ground truth](backend/GUIA_GROUND_TRUTH.md).
+El formato editable está en [la guía de ground truth](backend/experimentos/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 
@@ -104,17 +108,17 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 
 | Para qué | Comando |
 |---|---|
-| Ayuda de la CLI | `uv run oversaight --help` |
-| Instalar | `uv sync` (usar `--frozen` para instalar el lockfile como arriba) |
-| Tests | `uv run pytest -q` |
-| B2 (determinístico, sin LLM) | `uv run oversaight predict --system deterministic --split test --run-name deterministic` |
-| B2b (B2 sobre Docling; necesita `artifacts/ingesta/`) | `uv run oversaight predict --system deterministic --parser docling --split test --run-name deterministic_docling` |
-| B1 (zero-shot) | `uv run oversaight predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
-| B1.5 (zero-shot con el PDF adjunto) | `uv run oversaight predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
-| Agente | `uv run oversaight predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
-| Puntuar | `uv run oversaight score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
-| Ingerir PDF | `uv run oversaight ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
-| Convertir un informe con Docling | `uv run --extra cpu\|cuda oversaight parsear --doc <doc_id>` |
+| Ayuda de la CLI | `uv run oversaight-exp --help` |
+| Instalar | `uv sync --all-packages` (usar `--frozen` para instalar el lockfile como arriba) |
+| Tests | `uv run pytest -q` y `uv run pytest -q backend/experimentos/tests` |
+| B2 (determinístico, sin LLM) | `uv run oversaight-exp predict --system deterministic --split test --run-name deterministic` |
+| B2b (B2 sobre Docling; necesita `artifacts/ingesta/`) | `uv run oversaight-exp predict --system deterministic --parser docling --split test --run-name deterministic_docling` |
+| B1 (zero-shot) | `uv run oversaight-exp predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
+| B1.5 (zero-shot con el PDF adjunto) | `uv run oversaight-exp predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
+| Agente | `uv run oversaight-exp predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
+| Puntuar | `uv run oversaight-exp score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
+| Ingerir PDF | `uv run oversaight-exp ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
+| Convertir un informe con Docling | `uv run --all-packages --extra cpu\|cuda oversaight-exp parsear --doc <doc_id>` |
 
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta
 como argumento separado, entre comillas si tiene espacios. No hace falta expansión de comodines de bash.
@@ -136,38 +140,46 @@ registran el parser efectivo (el pedido o, sin la opción, el que eligió `parse
 ese campo se verifican con el que elige `parse_pdf`. El reporte suma la fila «Parser».
 
 `score` puntúa solo lo que el ground truth anota en cada informe (columnas `alcance_*` de
-`data/ground_truth/gt_informes.csv`; formato en `backend/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de
+`data/ground_truth/gt_informes.csv`; formato en `backend/experimentos/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de
 ese alcance no suma ni resta: el reporte lo cuenta en la fila «No evaluados (fuera del alcance del ground truth)» de
 cada grupo, y en factores muestra cuántos informes tienen factores anotados. Las alertas no se limitan al alcance.
 
 `--seed <n>` fija la semilla del modelo y, sin `--run-name`, suma `_s<n>` al final del nombre, así las repeticiones
-no se pisan (`backend/scripts/aggregate_repeats.py` las agrupa por ese sufijo). En Gemini la semilla solo identifica
+no se pisan (`backend/experimentos/scripts/aggregate_repeats.py` las agrupa por ese sufijo). En Gemini la semilla solo identifica
 la repetición. `--resume`, con el mismo modelo, configuración y nombre de corrida, saltea informes ya procesados
 sin error y conserva el historial. Si la carpeta tiene predicciones de otro parser (o anteriores a que se registrara),
 falla sin procesar nada: corré sin `--resume`, con otro `--run-name` o con el `--parser` de esa carpeta. Por ejemplo, tras agotar la cuota de Gemini:
 
 ```powershell
-uv run oversaight predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
+uv run oversaight-exp predict --system agent --split test --provider gemini --model gemini-3.5-flash-lite --run-name agent_gemini-3.5-flash-lite --resume
 ```
 
 ## Docker
 
-Imagen de producción: el pipeline y la ingesta con Docling, sin tests ni dependencias de desarrollo (los tests
-corren en local y en CI). Requisito: Docker con el motor de contenedores Linux iniciado (Docker Desktop en
-Windows). No hace falta instalar Python, uv, poppler ni Docling en el host. Desde la raíz del clon:
+Hay dos imágenes. Requisito: Docker con el motor de contenedores Linux iniciado (Docker Desktop en Windows). No
+hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se construyen desde la raíz del clon.
+
+- **Experimentos** (`backend/experimentos/Dockerfile`): reproduce las fichas de `reports/experimentos/` con el
+  pipeline y la ingesta con Docling, sin tests ni dependencias de desarrollo.
+- **Sistema** (`Dockerfile` de la raíz): el paquete `oversaight`, sin nada de experimentos. El target `prod` solo
+  comprueba que el paquete se importa, porque todavía no tiene CLI; `dev` le suma las dependencias de desarrollo
+  para trabajar con el repo montado.
 
 ```powershell
-docker build -t oversaight .
+docker build -f backend/experimentos/Dockerfile -t oversaight-exp .
+docker build --target prod -t oversaight .
+docker build --target dev -t oversaight-dev .
 ```
 
-La imagen trae Docling con torch de CPU, sus modelos (layout, TableFormer y el OCR en español) y el vocabulario de
-tiktoken: la ingesta corre sin red. Ocupa 2,5 GB sin comprimir (`docker image ls oversaight`). Trae
+El resto de esta sección usa la de experimentos. Trae Docling con torch de CPU, sus modelos (layout, TableFormer y
+el OCR en español) y el vocabulario de tiktoken: la ingesta corre sin red. Ocupa 2,5 GB sin comprimir
+(`docker image ls oversaight-exp`). Trae
 también poppler 25.03, de Debian trixie, que da en los 126 el mismo texto que la 25.07 de EXP-001. `data/`, `artifacts/` y
 `runs/` no están en la imagen: se montan al correr. Para convertir sin red, con `data/` preparada y en PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force -Path artifacts, runs | Out-Null
-docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight uv run oversaight parsear --doc <doc_id>
+docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight-exp uv run oversaight-exp parsear --doc <doc_id>
 ```
 
 Con `artifacts/` montada, la ingesta reutiliza lo ya convertido y el parser `docling` encuentra los artefactos. Lo
@@ -178,8 +190,8 @@ Para ejecutar con datos locales y conservar resultados, prepará `data/` como se
 
 ```powershell
 New-Item -ItemType Directory -Force -Path runs, reports | Out-Null
-docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run oversaight predict --system deterministic --split test --run-name deterministic
-docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight uv run oversaight score runs/deterministic --split test
+docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight-exp uv run oversaight-exp predict --system deterministic --split test --run-name deterministic
+docker run --rm --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" --mount "type=bind,source=$($PWD.Path)/reports,target=/app/reports" oversaight-exp uv run oversaight-exp score runs/deterministic --split test
 ```
 
 B2b (`--parser docling`) necesita además los artefactos de la ingesta: sumá

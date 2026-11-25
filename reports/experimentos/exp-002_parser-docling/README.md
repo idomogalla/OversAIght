@@ -15,7 +15,7 @@ EXP-002 compara el mismo extractor por reglas (B2) con el texto de `pdftotext` y
 | Elemento | Configuración |
 |---|---|
 | Corridas puntuadas | `runs/deterministic_pdftotext` y `runs/deterministic_docling`, las mismas que en EXP-003 |
-| Entorno | Imagen Docker `oversaight` para la extracción y la puntuación |
+| Entorno | Imagen Docker `oversaight-exp` (`backend/experimentos/Dockerfile`) para la extracción y la puntuación |
 | Ground truth | `data/ground_truth/`, con revisión visual de los PDF |
 | Particiones | `dev` (107 informes, hasta 2025) y `test` (19 informes, de 2026) |
 
@@ -35,7 +35,7 @@ EXP-002 compara el mismo extractor por reglas (B2) con el texto de `pdftotext` y
 - **Precisión, recall y F1.** La precisión es la proporción de aciertos de lo evaluado, el recall es la proporción de datos anotados recuperados y el F1 es su media armónica. Los corchetes muestran los límites del intervalo de confianza del 95% por bootstrap de 1.000 muestras de informes con reposición.
 - **Errores del extractor.** Una excepción deja la extracción vacía a efectos de puntuación.
 - **Segundos por página.** Se divide la suma de las latencias entre las páginas del corpus. La extracción con B2 incluye la llamada a `pdftotext`. Con B2b incluye leer los artefactos de ingesta y construir el texto. Se informa aparte la conversión con Docling, que se ejecuta una vez en la ingesta.
-- **Calidad de las tablas de Docling.** `oversaight eval-ingesta` busca cada observación numérica anotada en la celda identificada por su rótulo y período. `CELDA_OK` indica que el valor está en esa celda y es el único número allí. `CELDA_MEZCLADA` indica que comparte la celda con otros números. `OTRA_CELDA` indica que aparece en otra celda de las tablas evaluadas. El diagnóstico cruza ese estado con los aciertos estrictos de cada extractor.
+- **Calidad de las tablas de Docling.** `oversaight-exp eval-ingesta` busca cada observación numérica anotada en la celda identificada por su rótulo y período. `CELDA_OK` indica que el valor está en esa celda y es el único número allí. `CELDA_MEZCLADA` indica que comparte la celda con otros números. `OTRA_CELDA` indica que aparece en otra celda de las tablas evaluadas. El diagnóstico cruza ese estado con los aciertos estrictos de cada extractor.
 
 ## Regla de lectura fijada antes de correr
 
@@ -133,13 +133,15 @@ En `dev`, `LOTE_2`, el recall tabular es 15,8% con B2 y 16,9% con B2b.
 Desde la raíz del clon, en PowerShell, con Docker, `data/` y `artifacts/ingesta/` preparados. Para volver a puntuar corridas guardadas, alcanza con ejecutar los dos comandos `score`.
 
 ```powershell
-docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -t oversaight .
+docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -f backend/experimentos/Dockerfile -t oversaight-exp .
 $m = "--mount", "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly", "--mount", "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly", "--mount", "type=bind,source=$($PWD.Path)/runs,target=/app/runs", "--mount", "type=bind,source=$($PWD.Path)/reports,target=/app/reports"
-docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser pdftotext --split all
-docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser docling --split all
-uv run --no-sync oversaight eval-ingesta
-docker run --rm --network none @m oversaight uv run oversaight score runs/deterministic_pdftotext runs/deterministic_docling --split test --out reports/exp002_test.md
-docker run --rm --network none @m oversaight uv run oversaight score runs/deterministic_pdftotext runs/deterministic_docling --split dev --out reports/exp002_dev.md
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp predict --system deterministic --parser pdftotext --split all
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp predict --system deterministic --parser docling --split all
+uv run --no-sync oversaight-exp eval-ingesta
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp score runs/deterministic_pdftotext runs/deterministic_docling --split test --out reports/exp002_test.md
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp score runs/deterministic_pdftotext runs/deterministic_docling --split dev --out reports/exp002_dev.md
 ```
+
+Desde que el código quedó congelado en `backend/experimentos/`, `eval-ingesta` escribe en `reports/e1_ingesta.md` la ruta nueva de sus definiciones (`backend/experimentos/src/oversaight_experimentos/evaluation/e1_ingesta.py`): esa línea difiere del informe original; las cifras no cambian.
 
 Los desgloses agrupan los conteos por calificadora y por `lote` del manifiesto antes de calcular el F1. El cruce con E1 identifica los aciertos de cada sistema por observación y conserva los que acierta solo uno de los dos.

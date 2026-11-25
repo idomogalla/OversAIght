@@ -1,0 +1,22 @@
+# Reglas de calidad y seguridad del paquete del sistema, además de las de la raíz.
+# Sin per-file-ignores: una regla que molesta se discute en su spec, no se silencia.
+extend = "../../../pyproject.toml"
+
+[lint]
+extend-select = [
+    "C901",                                  # complejidad ciclomática
+    "PLR0912", "PLR0913", "PLR0915",         # ramas, argumentos y enunciados por función
+    "S",                                     # bandit: eval, shell, SQL armado con strings, assert, temporales
+    "N",                                     # nombres
+    "SIM",                                   # simplificaciones
+    "T20",                                   # sin print
+    "ERA",                                   # sin código comentado
+]
+
+[lint.mccabe]
+max-complexity = 8
+
+[lint.pylint]
+max-args = 5
+max-branches = 10
+max-statements = 30

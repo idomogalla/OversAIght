@@ -85,6 +85,16 @@ experimento están en su ficha de `reports/experimentos/`.
   con un `DoclingDocument` armado a mano, B2b, CLI, alcance, lectura de los CSV, E1); los de Docling real
   son `slow`, y los que necesitan los PDF del corpus se saltean si no están.
 
+- **Experimentos congelados y paquete del sistema.** El paquete que produjo EXP-001 a EXP-003 pasó, sin cambiar la
+  lógica, a `backend/experimentos/` como `oversaight_experimentos` (CLI `oversaight-exp`), con sus tests y scripts.
+  Cambió solo lo que nombra el paquete, la CLI o las rutas: imports, logger, profundidad de `RAIZ`/`ROOT` y la
+  línea de `eval-ingesta` que cita la ruta de sus definiciones. `backend/src/oversaight/` nace vacío, con
+  `ruff.toml` propio (complejidad, bandit, nombres, sin `print` ni código comentado).
+- **Reglas del repo.** `backend/tests/` queda con `test_repo_rules.py` y `test_docs.py`, que cubren los dos
+  paquetes: las reglas son funciones sobre una carpeta, probadas con archivos malos y buenos. Para el sistema,
+  además: 250 líneas por archivo, 40 por función, docstrings, sin `except: pass`, `TODO`, `type: ignore` sin motivo
+  ni cita fija, e imports cruzados prohibidos en los dos sentidos. `test_docs.py` comprueba `oversaight-exp X`.
+
 ## Configuración y entorno
 
 - `config/escalas.yaml` (escalas de calificación con vigencia y fuente), `config/perfiles/` (FIX, Moody's Local,
@@ -101,6 +111,15 @@ experimento están en su ficha de `reports/experimentos/`.
 - `.gitignore` de Python. Fuera de git: `data/` entera, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y todo
   `reports/` salvo el `README.md` de cada ficha.
 
+- **Workspace de uv.** La raíz es el proyecto `oversaight` (0.1.0, sin dependencias) y el workspace; el miembro
+  `backend/experimentos/` (`oversaight-experimentos` 0.3.0) declara las dependencias de hoy y los extras
+  `cpu`/`cuda` con sus índices de torch; el conflicto entre extras está en la raíz. Todo `uv sync` lleva
+  `--all-packages`. `uv.lock` regenerado sin cambiar versiones.
+- **Docker y CI.** `backend/experimentos/Dockerfile` (con su `Dockerfile.dockerignore`) es la imagen de hoy, que
+  reproduce las fichas, con CMD `oversaight-exp --help`. El `Dockerfile` de la raíz es nuevo: `prod` instala solo
+  `oversaight` y comprueba que se importa; `dev` suma el grupo dev. El CI comprueba el lock, sincroniza
+  `--all-packages` y corre las reglas y los tests de experimentos en pasos separados.
+
 ## Repositorio
 
 - Un solo pipeline, el paquete `oversaight-agent`. Se retiraron el MVP de `workflow/`, una app web previa y
@@ -109,3 +128,6 @@ experimento están en su ficha de `reports/experimentos/`.
   (módulos por capas), `docs/memoria.md` (fallos y dudas, con tope) y `specs/README.md` (formato de spec).
 - `README.md` con instalación, proveedores (OpenAI, OpenRouter, Gemini, Ollama), cómo definir la clave y Docker.
 - La arquitectura de `assets/` iteración 1 vuelve a ser el documento original del 29 de octubre de 2026. La distancia al programa está en `DISTANCIA.md`.
+- La documentación (`AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md`, los README, la guía de ground truth, las fichas
+  y el documento de iteración 2) nombra las rutas y la CLI nuevas. `ARCHITECTURE.md` separa las tablas de capas
+  por paquete y suma las reglas del paquete nuevo.

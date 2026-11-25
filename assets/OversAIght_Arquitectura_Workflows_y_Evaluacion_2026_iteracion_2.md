@@ -6,7 +6,7 @@
 
 > **Estado.** Reemplaza a la iteración 1 (29-oct). Describe la arquitectura objetivo, lo que ya está construido y los
 > tres experimentos hechos (EXP-001, EXP-002 y EXP-003). Lo que falta construir y los experimentos que siguen están
-> en la hoja de ruta de la fase D (`plan/D-hoja-de-ruta.md`, fuera del repo). Las cifras salen de las fichas de
+> en las specs de la fase D (`specs/`). Las cifras salen de las fichas de
 > `reports/experimentos/`.
 
 ## Índice
@@ -172,7 +172,7 @@ flowchart TD
 
 | Pieza | Estado al 20-nov | Dónde |
 |---|---|---|
-| Ingesta Docling | Hecha, con los 126 convertidos y tablas partidas unidas | `ingesta.py`, `oversaight parsear` |
+| Ingesta Docling | Hecha, con los 126 convertidos y tablas partidas unidas | `ingesta.py`, `oversaight-exp parsear` |
 | Orquestador | Hay un agente de extracción con 8 herramientas y validación de cada envío | `agent.py` |
 | Reglas | B2 / B2b: alias exactos y columnas por posición en el texto | `baselines/deterministic.py` |
 | Respaldo LLM acotado y LLM solo texto | No existen como piezas separadas; los factores los extraen B1 y el agente | — |
@@ -310,7 +310,7 @@ Las decisiones tomadas en modo calibración ajustan el umbral, así que no cuent
 
 ### 6.1 Contrato v0.3
 
-Vive en `backend/src/oversaight_agent/schema.py` (`ReportExtraction`, `schema_version = "0.3"`). Lo llenan todos los
+Vive en `backend/experimentos/src/oversaight_experimentos/schema.py` (`ReportExtraction`, `schema_version = "0.3"`). Lo llenan todos los
 sistemas, y el evaluador reconstruye el ground truth con el mismo modelo. El detalle está en `SPECS.md`.
 
 Contiene los datos del informe, las calificaciones, las métricas del catálogo, los factores cualitativos y las notas
@@ -459,7 +459,7 @@ inversión ni predicción de calificación.
 | Agente | Varias llamadas con herramientas; el programa valida cada envío y el router decide | Sí | Texto parseado |
 
 **E1** es la evaluación de la ingesta: mide cuántas observaciones anotadas encuentra Docling en la celda esperada
-(`oversaight eval-ingesta`). Es el techo de lo que pueden leer las reglas sobre las tablas de Docling.
+(`oversaight-exp eval-ingesta`). Es el techo de lo que pueden leer las reglas sobre las tablas de Docling.
 
 ### 10.3 EXP-001 · Línea de base (12-nov)
 

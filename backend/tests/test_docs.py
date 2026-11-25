@@ -4,7 +4,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "backend/src/oversaight_agent"
+# Una ruta nombrada en un documento existe si existe desde su carpeta o desde alguna de estas bases.
+BASES = [
+    ROOT, ROOT / "backend", ROOT / "backend/experimentos",
+    ROOT / "backend/experimentos/src/oversaight_experimentos", ROOT / "backend/src/oversaight",
+]
 DOCS = [
     "AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "SPECS.md", "specs/README.md",
     "docs/memoria.md",
@@ -25,7 +29,9 @@ SIN_SUFIJO = {"Dockerfile"}
 
 CODIGO = re.compile(r"`([^`\n]+)`")
 ENLACE = re.compile(r"\]\(([^)#\s]+)")
-SUBCOMANDO = re.compile(r"(?:run |`)oversaight\s+([a-z_][a-z0-9_-]*)")
+SUBCOMANDO_EXP = re.compile(r"(?:run |`)oversaight-exp\s+([a-z_][a-z0-9_-]*)")
+# El sistema todavía no tiene CLI: la documentación no puede nombrar sus comandos.
+SUBCOMANDO_SISTEMA = re.compile(r"(?:run |`)oversaight\s+([a-z_][a-z0-9_-]*)")
 
 
 def _es_ruta(texto):
@@ -37,7 +43,7 @@ def _es_ruta(texto):
 def _existe(ruta, carpeta_doc):
     if ruta in AUSENTES or Path(ruta).parts[0] in LOCALES:
         return True
-    return any((base / ruta).exists() for base in (carpeta_doc, ROOT, ROOT / "backend", SRC))
+    return any((base / ruta).exists() for base in (carpeta_doc, *BASES))
 
 
 def _rutas_rotas(texto, carpeta_doc):
@@ -65,7 +71,7 @@ def _menciones(patron, texto):
 def _subcomandos_cli():
     from typer.main import get_command
 
-    from oversaight_agent import cli
+    from oversaight_experimentos import cli
 
     nombres = set(get_command(cli.app).commands)
     assert nombres, "la CLI no define subcomandos: actualizá este test"
@@ -91,9 +97,14 @@ def test_rutas_de_la_documentacion_existen():
 def test_subcomandos_de_la_documentacion_existen():
     validos = _subcomandos_cli()
     errores = [
-        f"{nombre}:{linea}: `oversaight {sub}` no existe en cli.py ({sorted(validos)}); actualizá el texto"
+        f"{nombre}:{linea}: `oversaight-exp {sub}` no existe en la CLI de experimentos ({sorted(validos)}); "
+        "actualizá el texto"
         for nombre, _, texto in _documentos()
-        for linea, sub in _menciones(SUBCOMANDO, texto) if sub not in validos
+        for linea, sub in _menciones(SUBCOMANDO_EXP, texto) if sub not in validos
+    ] + [
+        f"{nombre}:{linea}: `oversaight {sub}`: el sistema todavía no tiene CLI; usá `oversaight-exp {sub}`"
+        for nombre, _, texto in _documentos()
+        for linea, sub in _menciones(SUBCOMANDO_SISTEMA, texto)
     ]
     assert not errores, "Subcomandos documentados que la CLI no tiene:\n" + "\n".join(errores)
 

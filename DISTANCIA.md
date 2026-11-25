@@ -78,4 +78,4 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac√
 Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y los PDF no se versionan.
 
 - **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** El historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`.
-- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es `make` y el comando `oversaight`.
+- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es `make` y el comando `oversaight-exp`.
