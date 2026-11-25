@@ -21,7 +21,7 @@ Validar cada dato y devolver la lista de sus **señales determinísticas** y un 
     - `tabla_sospechosa`: dos números en una celda, fila corrida o encabezado vacío;
     - `celdas_descartadas`;
     - `tabla_partida_entre_paginas`;
-    - `ocr_aplicado`;
+    - `ocr_aplicado`: el dato está en una página de `Documento.paginas_ocr` (D0b dice qué páginas dispararon el OCR);
   - de coherencia, desde D10:
     - `coincide_resumen_y_anexo`;
     - `margen_consistente`;

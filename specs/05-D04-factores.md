@@ -39,7 +39,8 @@ Decisiones de la persona:
 3. **Informes sin factores.** El ground truth de factores tiene alcance en 120 informes, sin los 6 UNTREF.
    `ALUAR-FIX-20221005` tiene alcance y cero factores esperados. ¿Qué debe devolver el sistema en un informe sin
    sección de factores: vacío sin error?
-4. **Furniture:** si un factor puede citar texto de encabezados o pies, según lo que se decidió en D0b.
+4. **Furniture:** si un factor puede citar texto de encabezados o pies. D0b los conserva: cada `Item` trae su `capa`
+   (`body` o `furniture`), y D04 decide si los filtra.
 5. **Medición opcional (EXP-005):** ¿D04 iguala en factores a B1 y al agente con menos fichas? Si se hace, la corre
    la persona.
 

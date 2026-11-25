@@ -75,9 +75,22 @@ configura los pedidos. `pipeline` pertenece a salida y orquestación porque coor
 
 Los nombres son relativos a `oversaight`. Cada spec de la fase D suma las filas de sus módulos.
 
-| Capa | Módulo     | Responsabilidad                                   |
-|------|------------|---------------------------------------------------|
-| 0    | `__init__` | Delimita el paquete del sistema.                  |
+Recorrido de la ingesta: CLI `ingestar` → hash del PDF y de la configuración → conversión con Docling (o
+reutilización del artefacto) → escritura del artefacto → `documento.leer`, que es lo único que leen las etapas
+siguientes. Cada paso deja su evento en `runs/<run_id>/eventos.jsonl`.
+
+| Capa | Módulo                | Responsabilidad                                                                    |
+|------|-----------------------|------------------------------------------------------------------------------------|
+| 0    | `__init__`            | Delimita el paquete del sistema.                                                   |
+| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos y la configuración; lee el catálogo y rechaza rutas de entrada fuera de `data/`, `artifacts/`, `runs/` o las carpetas de `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`. |
+| 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
+| 2    | `ingesta.__init__`    | Ingesta un PDF: carpeta por hash del PDF y de la configuración (con su versión), reutilización si el manifest coincide. |
+| 2    | `ingesta.conversion`  | Convierte con Docling en CPU, CUDA o MPS, con OCR de zonas si alguna página queda sin texto. |
+| 2    | `ingesta.tablas`      | Agrupa los fragmentos de las tablas que Docling parte entre páginas.               |
+| 2    | `ingesta.artefactos`  | Escribe docling.json, imagenes/, documento.md, tablas/*.csv y, al final, manifest.json. |
+| 2    | `documento`           | Lee el artefacto: ítems y tablas (unidas) con página, `bloque_ref`, `bbox` y capa, y las páginas con OCR. |
+| 7    | `cli`                 | Expone `oversaight ingestar`: `--doc <doc_id>` o `--all`, y `--force`.             |
+| 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight
 
@@ -95,11 +108,12 @@ Las comprueban los tests de la spec que escriba el módulo correspondiente; las 
 - **Salida del LLM:** es entrada no confiable y pasa por el contrato Pydantic antes de usarse.
 - **SQL:** siempre parametrizado. Las consultas de lectura usan una conexión de solo lectura.
 - **Claves:** se leen solo del entorno y nunca aparecen en logs, errores ni artefactos.
-- **Rutas de entrada:** se resuelven y se verifica que estén dentro de `data/`, `artifacts/` o `runs/`.
+- **Rutas de entrada:** se resuelven y se verifica que estén dentro de `data/`, `artifacts/` o `runs/` (o de las
+  carpetas que fijen `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`).
 - **Evidencia:** un dato sin evidencia es `null`. Nunca se inventan página ni cita.
 - **Separación de experimentos:** el sistema no escribe en las carpetas que usa experimentos (por ejemplo,
-  `artifacts/ingesta/`) ni cambia los YAML que experimentos lee. Su configuración va en una carpeta propia, que se
-  define en la spec de la ingesta del sistema.
+  `artifacts/ingesta/`) ni cambia los YAML que experimentos lee. Su configuración va en su propia carpeta,
+  `config/sistema/`, y sus artefactos en `artifacts/sistema/`.
 - **Trazabilidad:** cada corrida deja `runs/<run_id>/eventos.jsonl`, con una línea por evento.
   - Campos: `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y `duracion_ms`.
   - En un error: tipo, mensaje y traceback.

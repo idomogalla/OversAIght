@@ -1,0 +1,244 @@
+"""Informes falsos para los tests: `DoclingDocument` armados a mano, sin PDF ni Docling.
+
+Copian la forma de los informes del corpus (labels, capas, páginas, forma de las tablas); los textos y los
+valores son inventados, porque el texto de los informes no se versiona. Cada constructor devuelve un
+documento nuevo, y las specs siguientes los citan por nombre:
+
+- `moodys_portada()`: Moody's Local con los indicadores en la portada; encabezado y pie en cada página.
+- `moodys_anexo()`: Moody's Local con la tabla de indicadores en el Anexo I, al final.
+- `fix_integral()`: informe integral de FIX; calificaciones en textos sueltos y resumen financiero en tabla.
+- `untref_sin_tabla()`: UNTREF ACR UP, sin ninguna tabla financiera.
+- `mismo_emisor_2023()` y `mismo_emisor_2024()`: el mismo emisor en dos fechas, con otra nota y otros valores.
+- `tabla_partida()`: un resumen que Docling parte entre las páginas 2 y 3, y en la 4 otra tabla de otro ancho.
+- `escaneado()`: lo que deja el OCR de una página escaneada; va con `ConvertidorFalso(..., paginas_ocr=(1,))`.
+
+`ConvertidorFalso` reemplaza a Docling: devuelve el documento de un constructor y cuenta las llamadas.
+"""
+from collections.abc import Callable
+from pathlib import Path
+
+from docling_core.types.doc import (
+    BoundingBox,
+    ContentLayer,
+    CoordOrigin,
+    DocItemLabel,
+    DoclingDocument,
+    ProvenanceItem,
+    Size,
+    TableCell,
+    TableData,
+)
+
+from oversaight.ingesta.conversion import Conversion
+
+FURNITURE = ContentLayer.FURNITURE
+ALTO_PAGINA = 800
+# Configuración de prueba: el convertidor falso no la lee, pero entra en el hash del artefacto.
+CONFIG = {"umbral_caracteres_pagina": 50, "table_structure_mode": "ACCURATE"}
+
+
+def _prov(pagina: int, top: float, alto: float = 20) -> ProvenanceItem:
+    """Procedencia como la da Docling para un PDF: origen abajo a la izquierda."""
+    bbox = BoundingBox(l=50, t=top, r=550, b=top - alto, coord_origin=CoordOrigin.BOTTOMLEFT)
+    return ProvenanceItem(page_no=pagina, bbox=bbox, charspan=(0, 0))
+
+
+def _tabla(filas: list[list[str]], encabezado: bool = True) -> TableData:
+    """Primera fila como encabezado de columnas (si `encabezado`) y primera columna, de filas."""
+    data = TableData(num_rows=len(filas), num_cols=len(filas[0]))
+    for i, fila in enumerate(filas):
+        for j, texto in enumerate(fila):
+            data.table_cells.append(TableCell(
+                text=texto, start_row_offset_idx=i, end_row_offset_idx=i + 1,
+                start_col_offset_idx=j, end_col_offset_idx=j + 1,
+                column_header=encabezado and i == 0, row_header=j == 0 and (i > 0 or not encabezado)))
+    return data
+
+
+def _documento(nombre: str, paginas: int) -> DoclingDocument:
+    doc = DoclingDocument(name=nombre)
+    for pagina in range(1, paginas + 1):
+        doc.add_page(page_no=pagina, size=Size(width=600, height=ALTO_PAGINA))
+    return doc
+
+
+def _texto(doc: DoclingDocument, label: DocItemLabel, texto: str, pagina: int, top: float,
+           capa: ContentLayer = ContentLayer.BODY) -> None:
+    doc.add_text(label=label, text=texto, prov=_prov(pagina, top), content_layer=capa)
+
+
+def _encabezados_y_pies(doc: DoclingDocument, encabezado: str) -> None:
+    for pagina in doc.pages:
+        _texto(doc, DocItemLabel.PAGE_HEADER, encabezado, pagina, 790, FURNITURE)
+        _texto(doc, DocItemLabel.PAGE_FOOTER, f"Página {pagina}", pagina, 30, FURNITURE)
+
+
+# --- Moody's Local ------------------------------------------------------------------------------------------
+
+MOODYS_CALIFICACIONES = [
+    ["Calificación", "Actual", "Anterior"],
+    ["Emisor en moneda local", "AA+.ar", "AA.ar"],
+    ["Perspectiva", "Estable", "Positiva"],
+]
+
+MOODYS_INDICADORES = [
+    ["", "31/12/23 12 Meses", "31/12/22 12 Meses", "30/06/23 6 Meses"],
+    ["Ventas (millones de ARS)", "84.512", "61.207", "39.884"],
+    ["EBITDA", "16.023", "10.716", "7.540"],
+    ["Margen EBITDA (%)", "19,0%", "17,5%", "18,9%"],
+    ["Deuda Total/EBITDA", "0,8x", "1,2x", "0,9x"],
+]
+
+
+def moodys_portada() -> DoclingDocument:
+    """Portada con calificaciones e indicadores; fundamentos en la 2 y factores de cambio en la 3."""
+    doc = _documento("moodys_portada", 3)
+    _encabezados_y_pies(doc, "CORPORATIVOS - EMISORA EJEMPLO S.A.")
+    doc.add_table(data=_tabla(MOODYS_CALIFICACIONES), prov=_prov(1, 740, 60))
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Indicadores relevantes", 1, 640)
+    doc.add_table(data=_tabla(MOODYS_INDICADORES), prov=_prov(1, 610, 100))
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Fundamentos de la calificación", 2, 740)
+    _texto(doc, DocItemLabel.TEXT, "La calificación refleja la posición competitiva de la compañía y su "
+           "adecuada flexibilidad financiera.", 2, 700)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Factores que podrían generar una suba", 3, 740)
+    _texto(doc, DocItemLabel.TEXT, "Una mejora sostenida de los márgenes con menor endeudamiento.", 3, 700)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Factores que podrían generar una baja", 3, 640)
+    _texto(doc, DocItemLabel.TEXT, "Un deterioro sostenido de la liquidez podría presionar la nota.", 3, 600)
+    return doc
+
+
+def moodys_anexo() -> DoclingDocument:
+    """Calificaciones en la portada y los indicadores en el «Anexo I» de la última página."""
+    doc = _documento("moodys_anexo", 4)
+    _encabezados_y_pies(doc, "FINANZAS CORPORATIVAS - EMISORA ANEXO S.A.")
+    doc.add_table(data=_tabla(MOODYS_CALIFICACIONES), prov=_prov(1, 740, 60))
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Fundamentos de la calificación", 1, 640)
+    _texto(doc, DocItemLabel.TEXT, "La compañía mantiene una estructura de capital conservadora.", 1, 600)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Factores que podrían generar una baja", 2, 740)
+    _texto(doc, DocItemLabel.TEXT, "Un aumento del endeudamiento por encima de 3,0x.", 2, 700)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Anexo I - Información financiera", 4, 740)
+    doc.add_table(data=_tabla(MOODYS_INDICADORES), prov=_prov(4, 700, 100))
+    return doc
+
+
+# --- FIX ----------------------------------------------------------------------------------------------------
+
+FIX_RESUMEN = [
+    ["Resumen Financiero (miles de ARS)", "dic-23", "dic-22", "dic-21"],
+    ["EBITDA Operativo", "41.208.112", "30.115.903", "25.880.410"],
+    ["Margen de EBITDA", "14,2", "13,1", "12,8"],
+    ["Deuda Total Ajustada / EBITDA Operativo", "1,6", "2,0", "2,3"],
+]
+
+
+def fix_integral() -> DoclingDocument:
+    """Calificaciones en textos sueltos (instrumento y nota en ítems distintos) y una figura en la portada."""
+    doc = _documento("fix_integral", 3)
+    doc.add_picture(prov=_prov(1, 790))
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Factores relevantes de la calificación", 1, 720)
+    _texto(doc, DocItemLabel.TEXT, "Sólida posición de negocio: la compañía lidera su mercado local.", 1, 690)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Calificaciones", 1, 600)
+    for n, texto in enumerate(["Emisor de Largo Plazo", "AAA(arg)", "Perspectiva Estable"]):
+        _texto(doc, DocItemLabel.TEXT, texto, 1, 570 - 30 * n)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Resumen Financiero", 2, 760)
+    doc.add_table(data=_tabla(FIX_RESUMEN), prov=_prov(2, 720, 80))
+    for pagina in doc.pages:
+        _texto(doc, DocItemLabel.PAGE_FOOTER, f"Finanzas Corporativas | {pagina}", pagina, 30, FURNITURE)
+    return doc
+
+
+# --- UNTREF -------------------------------------------------------------------------------------------------
+
+def untref_sin_tabla() -> DoclingDocument:
+    """Dictamen sin tablas: la nota y los fundamentos están solo en el texto."""
+    doc = _documento("untref_sin_tabla", 2)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Dictamen de calificación", 1, 760)
+    _texto(doc, DocItemLabel.TEXT, "Calificación asignada a las obligaciones negociables: A+ (Perspectiva "
+           "Estable).", 1, 720)
+    _texto(doc, DocItemLabel.TEXT, "El emisor presenta una cartera diversificada y buena liquidez.", 1, 680)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Fundamentos", 2, 760)
+    _texto(doc, DocItemLabel.TEXT, "Un deterioro de la cobranza podría afectar la calificación.", 2, 720)
+    return doc
+
+
+# --- El mismo emisor en dos fechas --------------------------------------------------------------------------
+
+def _mismo_emisor(fecha: str, nota: str, filas: list[list[str]]) -> DoclingDocument:
+    doc = _documento(f"mismo_emisor_{fecha}", 2)
+    _encabezados_y_pies(doc, "CORPORATIVOS - EMISORA SERIE S.A.")
+    _texto(doc, DocItemLabel.TEXT, f"Fecha de calificación: {fecha}", 1, 760)
+    doc.add_table(data=_tabla([["Calificación", "Actual"], ["Emisor en moneda local", nota]]),
+                  prov=_prov(1, 720, 40))
+    doc.add_table(data=_tabla(filas), prov=_prov(2, 740, 60))
+    return doc
+
+
+def mismo_emisor_2023() -> DoclingDocument:
+    """Primer informe del emisor: AA.ar y EBITDA de 2022."""
+    return _mismo_emisor("2023-04-10", "AA.ar", [
+        ["", "31/12/22 12 Meses"], ["EBITDA", "10.716"], ["Deuda Total/EBITDA", "1,2x"]])
+
+
+def mismo_emisor_2024() -> DoclingDocument:
+    """Informe siguiente del mismo emisor: baja a A+.ar y sube el endeudamiento."""
+    return _mismo_emisor("2024-04-12", "A+.ar", [
+        ["", "31/12/23 12 Meses"], ["EBITDA", "9.104"], ["Deuda Total/EBITDA", "2,6x"]])
+
+
+# --- Tabla partida entre páginas ----------------------------------------------------------------------------
+
+FLUJO = [
+    ["Resumen Financiero (miles de ARS)", "dic-23", "dic-22", "dic-21"],
+    ["Flujo de Caja", "", "", ""],
+    ["EBITDA Operativo", "41.208.112", "30.115.903", "25.880.410"],
+]
+
+# Continuación en la página siguiente: mismo ancho y sin la fila de períodos; Docling marca su primera fila
+# como encabezado de columnas.
+FLUJO_SIGUE = [
+    ["Inversiones de Capital", "(8.402.117)", "(6.950.330)", "(5.120.008)"],
+    ["Flujo de Fondos Libre", "12.774.502", "9.034.881", "7.301.226"],
+]
+
+# Primera tabla de la página siguiente a la continuación: tampoco tiene períodos, pero es más angosta.
+DEUDA = [
+    ["Deuda de corto plazo", "1.200.000", "900.000"],
+    ["Deuda de largo plazo", "5.400.000", "4.100.000"],
+]
+
+
+def tabla_partida() -> DoclingDocument:
+    """Resumen financiero partido entre las páginas 2 y 3; en la 4, una tabla de otro ancho que no se une."""
+    doc = _documento("tabla_partida", 4)
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Resumen Financiero", 2, 760)
+    doc.add_table(data=_tabla(FLUJO), prov=_prov(2, 200, 60))
+    doc.add_table(data=_tabla(FLUJO_SIGUE), prov=_prov(3, 760, 40))
+    _texto(doc, DocItemLabel.TEXT, "Fuente: estados contables de la compañía.", 3, 600)
+    doc.add_table(data=_tabla(DEUDA, encabezado=False), prov=_prov(4, 760, 40))
+    return doc
+
+
+# --- Documento escaneado ------------------------------------------------------------------------------------
+
+def escaneado() -> DoclingDocument:
+    """Una página cuyo texto salió del OCR."""
+    doc = _documento("escaneado", 1)
+    _texto(doc, DocItemLabel.TEXT, "Calificación del emisor: BBB+(arg). Perspectiva Negativa.", 1, 700)
+    return doc
+
+
+# --- Convertidor falso --------------------------------------------------------------------------------------
+
+class ConvertidorFalso:
+    """Reemplaza a Docling: devuelve `construir()` y cuenta las llamadas; un PDF de `fallan` lanza."""
+
+    def __init__(self, construir: Callable[[], DoclingDocument], paginas_ocr: tuple[int, ...] = (),
+                 fallan: tuple[str, ...] = ()) -> None:
+        self.construir, self.paginas_ocr, self.fallan = construir, paginas_ocr, fallan
+        self.llamadas = 0
+
+    def __call__(self, pdf: Path, config: dict) -> Conversion:
+        if pdf.name in self.fallan:
+            raise RuntimeError("PDF ilegible")
+        self.llamadas += 1
+        return Conversion(self.construir(), self.paginas_ocr, "cpu", "falso", ())

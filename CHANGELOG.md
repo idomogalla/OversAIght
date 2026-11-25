@@ -94,6 +94,14 @@ experimento están en su ficha de `reports/experimentos/`.
   paquetes: las reglas son funciones sobre una carpeta, probadas con archivos malos y buenos. Para el sistema,
   además: 250 líneas por archivo, 40 por función, docstrings, sin `except: pass`, `TODO`, `type: ignore` sin motivo
   ni cita fija, e imports cruzados prohibidos en los dos sentidos. `test_docs.py` comprueba `oversaight-exp X`.
+- **Paquete del sistema: ingesta con Docling** (`backend/src/oversaight/`). `rutas.py` (carpetas, catálogo y
+  verificación de rutas de entrada), `registro.py` (`runs/<run_id>/eventos.jsonl` y `resumen.json`), `ingesta/`
+  (conversión en CPU, CUDA o MPS con OCR de zonas si una página queda sin texto; unión de tablas partidas;
+  artefacto en `artifacts/sistema/ingesta/<sha256>-<config_hash>/` con `docling.json`, `imagenes/`,
+  `documento.md`, `tablas/*.csv` y `manifest.json`), `documento.py` (ítems y tablas con página, `bloque_ref`,
+  `bbox` y capa) y la CLI `oversaight ingestar --doc <doc_id> | --all [--force]`. Tests en
+  `backend/tests/unitarios/` y `backend/tests/funcionamiento/`, con informes falsos en
+  `backend/tests/documentos_falsos.py`; `test_docs.py` comprueba los comandos `oversaight` documentados.
 
 ## Configuración y entorno
 
@@ -119,6 +127,13 @@ experimento están en su ficha de `reports/experimentos/`.
   reproduce las fichas, con CMD `oversaight-exp --help`. El `Dockerfile` de la raíz es nuevo: `prod` instala solo
   `oversaight` y comprueba que se importa; `dev` suma el grupo dev. El CI comprueba el lock, sincroniza
   `--all-packages` y corre las reglas y los tests de experimentos en pasos separados.
+- `config/sistema/docling.yaml`: configuración de Docling del sistema (umbral de caracteres por página para el
+  OCR, imágenes de figuras, `device: auto`); `config/docling.yaml` sigue siendo de experimentos.
+- `pyproject.toml` de la raíz: dependencias del sistema (`docling-core`, `pyyaml`, `typer`), extras `cpu`/`cuda`
+  con Docling, script `oversaight`, sources e índices de torch y cuatro conflictos entre los extras de los dos
+  paquetes. El lock no cambia versiones.
+- `Dockerfile` (`prod`): Docling en CPU con sus modelos (layout, TableFormer, RapidOCR en español) y corrida sin
+  red; `CMD oversaight --help`.
 
 ## Repositorio
 

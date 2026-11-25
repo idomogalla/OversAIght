@@ -7,7 +7,7 @@ Este archivo es un mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`), congelado:
   B1, B1.5, B2, B2b, el agente y la ingesta con Docling de EXP-001 a EXP-003. Qué hace: [`SPECS.md`](SPECS.md).
-- **Sistema** (`backend/src/oversaight/`): el paquete final, vacío por ahora. Todavía **no existe** `frontend/`.
+- **Sistema** (`backend/src/oversaight/`): el paquete final; hoy, la ingesta con Docling (`oversaight ingestar`). Todavía **no existe** `frontend/`.
 - Docling se instala con `--extra cpu` (predeterminado) o `--extra cuda` (GPU), siempre con `--all-packages`.
   Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
 - No hagas commits, tags ni push por tu cuenta: los pide la persona.
@@ -45,7 +45,7 @@ Siempre con `uv`; nunca `pip` ni `python` suelto. Todo se corre con `uv run`.
 | Tests lentos                   | `uv run pytest -q -m slow backend/experimentos/tests`                           |
 | Un solo archivo de test        | `uv run pytest -q backend/experimentos/tests/test_units.py`                     |
 | Lint                           | `uv run ruff check`                                                             |
-| CLI de experimentos            | `uv run oversaight-exp --help`                                                  |
+| CLI (experimentos / sistema)   | `uv run oversaight-exp --help` / `uv run oversaight --help`                     |
 | Un script                      | `uv run python backend/experimentos/scripts/compare_manual_annotation.py --help` |
 | Dependencia nueva              | `uv add <paquete>` (de desarrollo: sumar `--dev`)                   |
 
@@ -58,7 +58,7 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si falla, el mensaje dice cómo corregirlo.
 
 - Dos miembros del workspace: experimentos no cambia, salvo un fallo que impida reproducir una ficha (se anota en la ficha); el comportamiento nuevo va en el paquete del sistema. No recrees `workflow/`.
-- **Comandos largos o pagos los corre la persona**: la ingesta completa (`oversaight-exp parsear --all`), todo lo que llame a un LLM (`oversaight-exp predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight-exp ingest`), Docker y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
+- **Comandos largos o pagos los corre la persona**: la ingesta completa (`oversaight-exp parsear --all`, `oversaight ingestar --all`) o con GPU, todo lo que llame a un LLM (`oversaight-exp predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight-exp ingest`), Docker y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
 - No versiones PDF, predicciones, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
 - Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
@@ -81,8 +81,8 @@ Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si fall
 | `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |
 | [`CHANGELOG.md`](CHANGELOG.md)  | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee    |
 | [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
-| `backend/src/oversaight/`       | El paquete del sistema (vacío; lo construyen las specs de la fase D)                           |
-| `backend/tests/`                | Reglas del repo, para los dos paquetes; no llaman a APIs                                       |
+| `backend/src/oversaight/`       | El paquete del sistema (hoy, la ingesta; lo construyen las specs de la fase D)                 |
+| `backend/tests/`                | Reglas del repo y tests del sistema (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`); sin APIs |
 | `backend/experimentos/`         | Experimentos congelados: paquete, `tests/` y `scripts/` (validación del ground truth)          |
 | `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |
 | `data/ground_truth/`            | Local, fuera de git. Cinco CSV editables ([formato](backend/experimentos/GUIA_GROUND_TRUTH.md)) |

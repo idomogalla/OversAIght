@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte cuando tenga algo que correr. El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -117,6 +117,33 @@ informe sin alcance de factores no suman TP, FP ni FN.
 
 `oversaight-exp eval-ingesta` (E1) mide contra el ground truth qué recupera la ingesta con Docling, sin red ni LLM, y
 escribe su reporte y sus tablas en `reports/`.
+
+## Sistema: ingesta con Docling
+
+El paquete del sistema (`backend/src/oversaight/`) tiene su propia entrada, sin nada de experimentos:
+
+```
+oversaight ingestar --doc <doc_id> | --all [--force]
+    → hash del PDF y de config/sistema/docling.yaml (con la versión de ingesta)
+    → artefacto al día: se reutiliza (evento «saltado») | si no: Docling convierte
+    → artifacts/sistema/ingesta/<sha256[:16]>-<config_hash[:12]>/
+    → documento.leer(carpeta): ítems y tablas con su procedencia
+```
+
+- **Reutilización:** la carpeta se nombra por el hash del PDF y el de la configuración, así que otra
+  configuración u otra versión nunca leen un artefacto ajeno. Se reutiliza si el manifest coincide en los dos
+  hashes completos, salvo `--force`.
+- **Conversión:** `device: auto` usa CUDA, MPS o CPU. La primera pasada va sin OCR; si alguna página queda bajo
+  `umbral_caracteres_pagina`, se reconvierte con el OCR de zonas de Docling (`paginas_ocr` dice qué páginas lo
+  dispararon).
+- **Artefacto:** el `DoclingDocument` sin modificar, las figuras, un markdown por página (con encabezados y pies),
+  un CSV por tabla unida y el manifest, que se escribe al final. Las tablas que Docling parte entre páginas
+  (página siguiente, mismo ancho, sin fila de períodos) se unen al leer, según los grupos del manifest.
+- **Lectura:** `documento.leer` devuelve cada ítem con texto, etiqueta, página, `bloque_ref`, `bbox` y capa
+  (`body` o `furniture`), y cada tabla con su grilla, la página de cada fila y el `bbox` de cada fragmento.
+- **Registro:** cada corrida deja `runs/<run_id>/eventos.jsonl` (etapas `hash`, `conversion` y `escritura`; un
+  error trae tipo, mensaje y traceback) y `runs/<run_id>/resumen.json`. Un PDF que falla no frena a los demás, y
+  el comando sale con 1.
 
 ## Fuera de este programa
 

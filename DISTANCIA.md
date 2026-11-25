@@ -56,8 +56,8 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 - **Objetivo:** Docling conserva tablas, celdas y procedencia. Un preparador genérico arma candidatos. B2 es otro extractor, solo para comparar.
 - **Hoy:** `parsing.py` usa `pdftotext -layout`, y si no está, pdfplumber o pypdf. No guarda un DoclingDocument. B2 lee la tabla en ARS por posición y alias exacto.
-- **Distancia:** falta Docling, o anotar en la propuesta que el parseo de esta etapa es `pdftotext`.
-- **Decisión:** pendiente.
+- **Distancia:** el sistema ya convierte con Docling (`oversaight ingestar`) y guarda el DoclingDocument por hash y configuración, con la procedencia de cada ítem y tabla. Falta el preparador de candidatos (reglas sobre Docling).
+- **Decisión:** Docling es el único parser del sistema; `pdftotext` queda en experimentos.
 
 ### Agente de consulta (sección 11)
 

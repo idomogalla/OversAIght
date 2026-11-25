@@ -6,8 +6,8 @@
   - `catalog.py`, `numbers.py`, `perfiles.py`: solo lo que las reglas usan;
   - `extraccion/reglas.py` (o un paquete `extraccion/reglas/` si los topes de tamaño lo piden), con los tres pasos
     separados;
-  - los perfiles del sistema, en su carpeta de configuración propia (la que definió D0b, por ejemplo
-    `config/sistema/perfiles/`): variantes de diseño por calificadora, regex de campos fijos y alias de fila.
+  - los perfiles del sistema, en su carpeta de configuración propia (`config/sistema/perfiles/`; D0b
+    definió `config/sistema/`): variantes de diseño por calificadora, regex de campos fijos y alias de fila.
     `config/perfiles/` y `config/escalas.yaml` los lee experimentos y no se editan;
   - `cli.py`: el subcomando de extracción;
   - tests unitarios y de funcionamiento;

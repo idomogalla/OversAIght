@@ -161,9 +161,11 @@ hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se constr
 
 - **Experimentos** (`backend/experimentos/Dockerfile`): reproduce las fichas de `reports/experimentos/` con el
   pipeline y la ingesta con Docling, sin tests ni dependencias de desarrollo.
-- **Sistema** (`Dockerfile` de la raíz): el paquete `oversaight`, sin nada de experimentos. El target `prod` solo
-  comprueba que el paquete se importa, porque todavía no tiene CLI; `dev` le suma las dependencias de desarrollo
-  para trabajar con el repo montado.
+- **Sistema** (`Dockerfile` de la raíz): el paquete `oversaight`, sin nada de experimentos. El target `prod` trae
+  Docling en CPU con sus modelos (layout, TableFormer y el OCR en español) y corre `oversaight ingestar` sin red;
+  `dev` le suma las dependencias de desarrollo para trabajar con el repo montado. Si el build no resuelve el CDN
+  de los modelos de OCR (`cdn-lfs-cn-1.modelscope.cn`), sumá `--add-host cdn-lfs-cn-1.modelscope.cn=<IP>`: es un
+  arreglo de DNS de la red local, no algo que pida Docling.
 
 ```powershell
 docker build -f backend/experimentos/Dockerfile -t oversaight-exp .
@@ -181,6 +183,10 @@ también poppler 25.03, de Debian trixie, que da en los 126 el mismo texto que l
 New-Item -ItemType Directory -Force -Path artifacts, runs | Out-Null
 docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly" --mount "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts" --mount "type=bind,source=$($PWD.Path)/runs,target=/app/runs" oversaight-exp uv run oversaight-exp parsear --doc <doc_id>
 ```
+
+La del sistema se corre igual, con los mismos montajes, la imagen `oversaight` y el comando
+`oversaight ingestar --doc <doc_id>`. Su configuración (`config/sistema/`) viene en la imagen. Deja los artefactos en
+`artifacts/sistema/ingesta/` y el log en `runs/<run_id>/`.
 
 Con `artifacts/` montada, la ingesta reutiliza lo ya convertido y el parser `docling` encuentra los artefactos. Lo
 que haya que convertir se convierte en CPU, bastante más lento que en GPU. En bash, `mkdir -p artifacts runs` y

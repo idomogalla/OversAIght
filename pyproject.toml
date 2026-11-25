@@ -12,8 +12,20 @@ authors = [
     { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-# Sin dependencias de ejecución: el paquete está vacío. Cada spec suma las suyas, con cota.
-dependencies = []
+dependencies = [
+    "docling-core>=2.107,<3",
+    "pyyaml>=6.0.3,<7",
+    "typer>=0.19,<0.28",
+]
+
+[project.scripts]
+oversaight = "oversaight.cli:main"
+
+# Docling convierte los PDF. Sin extras no se instala torch y corren los tests rápidos (leen artefactos y usan un
+# convertidor falso). `cpu`: torch de CPU (en macOS, el de PyPI, que trae MPS); `cuda`: torch CUDA 13.2.
+[project.optional-dependencies]
+cpu = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
+cuda = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
 
 [dependency-groups]
 dev = [
@@ -26,14 +38,36 @@ dev = [
 [tool.uv.workspace]
 members = ["backend/experimentos"]
 
-# Docling es opcional y lo declara experimentos en sus extras `cpu` y `cuda`, que son excluyentes; sus índices
-# de torch están en backend/experimentos/pyproject.toml (uv no acepta una source con `extra` en un proyecto que
-# no declara ese extra). El entorno es uno solo: uv sync --all-packages [--extra cpu | --extra cuda].
+# Los dos miembros declaran los extras `cpu` y `cuda`, excluyentes también entre paquetes. El entorno es uno solo:
+# uv sync --all-packages [--extra cpu | --extra cuda]. Las sources y los índices de torch están duplicados en
+# backend/experimentos/pyproject.toml: cada proyecto declara los de sus extras.
 [tool.uv]
-conflicts = [[
-    { package = "oversaight-experimentos", extra = "cpu" },
-    { package = "oversaight-experimentos", extra = "cuda" },
-]]
+conflicts = [
+    [{ package = "oversaight-experimentos", extra = "cpu" }, { package = "oversaight-experimentos", extra = "cuda" }],
+    [{ package = "oversaight", extra = "cpu" }, { package = "oversaight", extra = "cuda" }],
+    [{ package = "oversaight-experimentos", extra = "cpu" }, { package = "oversaight", extra = "cuda" }],
+    [{ package = "oversaight-experimentos", extra = "cuda" }, { package = "oversaight", extra = "cpu" }],
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [tool.uv.build-backend]
 module-name = "oversaight"

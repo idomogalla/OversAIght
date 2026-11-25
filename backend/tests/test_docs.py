@@ -30,7 +30,6 @@ SIN_SUFIJO = {"Dockerfile"}
 CODIGO = re.compile(r"`([^`\n]+)`")
 ENLACE = re.compile(r"\]\(([^)#\s]+)")
 SUBCOMANDO_EXP = re.compile(r"(?:run |`)oversaight-exp\s+([a-z_][a-z0-9_-]*)")
-# El sistema todavía no tiene CLI: la documentación no puede nombrar sus comandos.
 SUBCOMANDO_SISTEMA = re.compile(r"(?:run |`)oversaight\s+([a-z_][a-z0-9_-]*)")
 
 
@@ -68,14 +67,24 @@ def _menciones(patron, texto):
             yield numero, nombre
 
 
-def _subcomandos_cli():
+def _subcomandos(app):
     from typer.main import get_command
 
-    from oversaight_experimentos import cli
-
-    nombres = set(get_command(cli.app).commands)
+    nombres = set(get_command(app).commands)
     assert nombres, "la CLI no define subcomandos: actualizá este test"
     return nombres
+
+
+def _subcomandos_cli():
+    from oversaight_experimentos import cli
+
+    return _subcomandos(cli.app)
+
+
+def _subcomandos_sistema():
+    from oversaight import cli
+
+    return _subcomandos(cli.app)
 
 
 def _documentos():
@@ -95,16 +104,17 @@ def test_rutas_de_la_documentacion_existen():
 
 
 def test_subcomandos_de_la_documentacion_existen():
-    validos = _subcomandos_cli()
+    validos, sistema = _subcomandos_cli(), _subcomandos_sistema()
     errores = [
         f"{nombre}:{linea}: `oversaight-exp {sub}` no existe en la CLI de experimentos ({sorted(validos)}); "
         "actualizá el texto"
         for nombre, _, texto in _documentos()
         for linea, sub in _menciones(SUBCOMANDO_EXP, texto) if sub not in validos
     ] + [
-        f"{nombre}:{linea}: `oversaight {sub}`: el sistema todavía no tiene CLI; usá `oversaight-exp {sub}`"
+        f"{nombre}:{linea}: `oversaight {sub}` no existe en la CLI del sistema ({sorted(sistema)}); "
+        "actualizá el texto"
         for nombre, _, texto in _documentos()
-        for linea, sub in _menciones(SUBCOMANDO_SISTEMA, texto)
+        for linea, sub in _menciones(SUBCOMANDO_SISTEMA, texto) if sub not in sistema
     ]
     assert not errores, "Subcomandos documentados que la CLI no tiene:\n" + "\n".join(errores)
 

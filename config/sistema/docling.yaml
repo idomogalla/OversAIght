@@ -1,0 +1,14 @@
+# Opciones de Docling del sistema. Cambiar algo cambia el config_hash: el artefacto va a otra carpeta y se
+# reconvierte. Experimentos lee config/docling.yaml, que el sistema no toca.
+#
+# OCR con disparo por página: primero sin OCR; si alguna página tiene menos de umbral_caracteres_pagina
+# caracteres no blancos (por ejemplo, una página escaneada), se reconvierte con el OCR de zonas de Docling, que lee
+# solo las regiones con imagen y deja la capa de texto de las demás páginas.
+umbral_caracteres_pagina: 50
+ocr_lang: [es]
+table_structure_mode: ACCURATE
+do_cell_matching: true
+# Escala de las imágenes de figuras que se guardan en imagenes/ (1 = 72 ppp).
+images_scale: 2
+# auto: CUDA si está disponible (torch con CUDA), luego MPS (Apple), luego CPU.
+device: auto
