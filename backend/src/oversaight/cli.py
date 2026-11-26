@@ -1,16 +1,21 @@
-"""CLI `oversaight`. Subcomandos: `ingestar` y `extraer`."""
+"""CLI `oversaight`. Subcomandos: `ingestar`, `extraer` (que también escribe en la base) y `cargar`."""
+import json
 import logging
+from contextlib import closing
 from datetime import datetime
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 
-from oversaight import documento, escalas, ingesta, perfiles, rutas
+from oversaight import base, documento, escalas, ingesta, perfiles, rutas
+from oversaight.base import escribir
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
 from oversaight.ingesta.conversion import convertir
 from oversaight.registro import Corrida
+from oversaight.schema import ReportExtraction
 
 app = typer.Typer(help="Sistema de extracción, historial y alertas para informes de calificación crediticia.",
                   no_args_is_help=True)
@@ -60,12 +65,13 @@ def ingestar(
 
 @app.command()
 def extraer(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
-    """Extrae con las reglas de los perfiles sobre lo ya ingerido; salida y log en runs/<run_id>/."""
+    """Extrae con las reglas sobre lo ya ingerido y escribe cada informe en la base; log en runs/<run_id>/."""
     doc_ids, inicio = _documentos(doc, todos), datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
     fallidos = []
-    with Corrida("extraccion") as corrida:
+    with Corrida("extraccion") as corrida, closing(base.escritura()) as conexion:
+        base.migrar(conexion)
         for posicion, doc_id in enumerate(doc_ids, 1):
             corrida.documento(doc_id, posicion, len(doc_ids))
             try:
@@ -73,15 +79,54 @@ def extraer(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
                     carpeta = ingesta.carpeta(doc_id, config_hash)
                     if not (carpeta / "manifest.json").is_file():
                         raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
-                    resultado = extraer_reglas(documento.leer(carpeta), leidos, tabla_escalas)
+                    leido = documento.leer(carpeta)
+                    resultado = extraer_reglas(leido, leidos, tabla_escalas)
                     salida.documento(corrida, doc_id, resultado, config_hash)
                     fin.update(_conteos(resultado))
+                with corrida.etapa(doc_id, "base") as fin:
+                    extraccion = resultado.extraccion
+                    fin.update(escribir.informe(conexion, corrida.run_id, doc_id, extraccion, leido))
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(doc_id)
         salida.meta(corrida, config_hash, len(doc_ids), inicio)
     typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error. Salida y log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
+
+
+@app.command()
+def cargar(run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer`")]) -> None:
+    """Recarga en la base los informes de una corrida de `extraer`, sin reextraer; log en runs/<run_id>/."""
+    carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
+    predicciones = sorted((carpeta / "predictions").glob("*.json"))
+    if not predicciones:
+        raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
+    fallidos = []
+    with Corrida("carga") as corrida, closing(base.escritura()) as conexion:
+        base.migrar(conexion)
+        for posicion, ruta in enumerate(predicciones, 1):
+            doc_id = ruta.stem
+            corrida.documento(doc_id, posicion, len(predicciones))
+            try:
+                with corrida.etapa(doc_id, "base", origen=run) as fin:
+                    prediccion = json.loads(ruta.read_text(encoding="utf-8"))
+                    extraccion = _validar(prediccion["extraction"])
+                    leido = documento.leer(ingesta.carpeta(doc_id, prediccion["config_hash"]))
+                    fin.update(escribir.informe(conexion, run, doc_id, extraccion, leido))
+            except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
+                fallidos.append(doc_id)
+    typer.echo(f"{len(predicciones)} documento(s), {len(fallidos)} con error. Log: {corrida.carpeta}")
+    if fallidos:
+        raise typer.Exit(1)
+
+
+def _validar(extraccion: dict | None) -> ReportExtraction | None:
+    """Valida la extracción guardada; el error dice solo qué campos fallaron, sin el texto del informe."""
+    try:
+        return extraccion and ReportExtraction.model_validate(extraccion)
+    except ValidationError as error:
+        campos = [".".join(map(str, detalle["loc"])) for detalle in error.errors()]
+        raise ValueError(f"la predicción no cumple el contrato en {campos}") from None
 
 
 def _conteos(resultado) -> dict:

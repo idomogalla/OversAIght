@@ -14,6 +14,41 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+> **Aviso de D07a (2026-11-26): hecho y por revisar.** La persona decidió **SQLite, no PostgreSQL**, y adelantó una
+> parte de esta spec en D07a (fila 03b de `specs/CHANGELOG.md`). Al retomarla, reescribir Archivos, Cambios, criterios y
+> Verificación para SQLite: sin compose, sin servicio en el CI, sin `docker compose up` ni marca de base.
+> - **Ya hecho:**
+>   - el archivo único (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`);
+>   - migraciones `.sql` con `user_version`, en `backend/src/oversaight/base/migraciones/`;
+>   - tablas `informe`, `emisor`, `hecho`, `nota` y `factor` (registro final), `pendiente` y `decision`
+>     (staging) y `fragmento` más `fragmento_fts` (FTS5);
+>   - vistas `v_hecho_vigente`, `v_nota_vigente` y `v_historial_notas`;
+>   - decimales en `TEXT`, que se devuelven como `Decimal` (en lugar de `NUMERIC`);
+>   - lectura `mode=ro` + `query_only` (en lugar del rol);
+>   - escritura de un informe en una transacción;
+>   - lectura por emisor y fecha de corte;
+>   - carga automática desde `extraer` y `oversaight cargar --run`.
+> - **Decisiones respondidas allí:**
+>   - 1: el emisor es el CUIT del catálogo, y la fecha impresa vale si coincide con la del `doc_id`; si no, la del
+>     `doc_id` con `fecha_no_coincide`, y el informe va a staging;
+>   - 2: SQL propio;
+>   - 3: SQLite en `tmp_path`;
+>   - 5: no hay servidor;
+>   - 6: se reemplaza la extracción y se conservan las decisiones humanas, con `conflicto` si cambió el valor;
+>   - 7: lo pendiente va a `pendiente`;
+>   - 8: no se migra.
+> - **Queda acá:**
+>   - embeddings con sqlite-vec y búsqueda híbrida con RRF (decisiones 4 y 11: verificar la versión vigente de
+>     sqlite-vec y su carga en Windows);
+>   - decisiones del router (después de D03) y alertas (D12);
+>   - descarte de las páginas de descargo legal, si D07b (03c) no lo resuelve; la categoría normalizada de sección
+>     pasó a D07b;
+>   - decisiones 9 y 10;
+>   - la referencia a Rule 17g-7, que no aparece en `assets/` (verificarla).
+> - **Revisar según lo que cambien D01b, D02, D03, D05 y D06:** hoy entra al registro final todo dato con
+>   `revision.estado` distinto de `pendiente`, de un informe aprobado (`base/escribir.py`). El router de D03 reemplaza ese criterio, y el puntaje de
+>   D02 puede pedir columnas nuevas en `pendiente` (con su migración `0004_…`).
+
 ## Objetivo
 
 Una sola base PostgreSQL donde vive el **registro final**. Va antes que staging (D05) y que la revisión (D06), para que

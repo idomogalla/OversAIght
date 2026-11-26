@@ -48,7 +48,7 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 ### Catálogo (sección 7)
 
 - **Objetivo:** definiciones versionadas, alias aprobados y abstención (`UNKNOWN`). El modelo elige un id de los que se le pasan. El backend acepta o rechaza. El modelo no crea conceptos.
-- **Hoy:** `catalog.py` tiene 13 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
+- **Hoy:** `catalog.py` tiene 14 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
 - **Distancia:** falta el catálogo versionado, la abstención y usar el flag, o sacarlo de la ficha si la misma agencia alcanza.
 - **Decisión:** pendiente.
 
@@ -77,5 +77,10 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y los PDF no se versionan.
 
-- **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** El historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`.
+- **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** En experimentos, el historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`. El sistema tiene su propia base SQLite, no PostgreSQL (`backend/src/oversaight/base/`), y `oversaight extraer` la llena:
+  - registro final (`informe`, `hecho`, `nota`, `factor`) y staging (`pendiente` y `decision`, solo de alta);
+  - fragmentos de texto con FTS5;
+  - en lugar de `v_series_aprobadas`, las vistas `v_hecho_vigente`, `v_nota_vigente` y `v_historial_notas`.
+
+  Faltan los vectores (sqlite-vec), las alertas y las decisiones del router.
 - **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es `make` y el comando `oversaight-exp`.

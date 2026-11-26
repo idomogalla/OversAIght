@@ -82,17 +82,19 @@ siguientes. Cada paso deja su evento en `runs/<run_id>/eventos.jsonl`.
 Recorrido de la extracción por reglas: CLI `extraer` → `documento.leer` del artefacto vigente → perfil de la
 calificadora y su variante de diseño → **ubicar** las tablas que dice la variante → **leer** celdas, notas y datos
 del informe en registros crudos (con alias, números por celda y período reconocido) → **construir** cada registro
-en el contrato del sistema (0.1): lo que no pasa queda pendiente con su error y lo no encontrado, `null` con su
-fragmento → `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/` y `runs/<run_id>/meta.json`. Las regex viven en `config/sistema/perfiles/`, y
+en el contrato del sistema (0.2): lo que no pasa queda pendiente con su error y lo no encontrado, `null` con su
+fragmento → `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/` y `runs/<run_id>/meta.json` → **base** (etapa `base`): el
+informe, lo aprobado al registro final, lo pendiente a staging y el texto en fragmentos con FTS5. La base deriva de
+`runs/<run_id>/predictions/` y la ingesta: `oversaight cargar --run <run_id>` la reconstruye sin reextraer. Las regex viven en `config/sistema/perfiles/`, y
 las escalas en `config/sistema/escalas.yaml`.
 
 | Capa | Módulo                | Responsabilidad                                                                    |
 |------|-----------------------|------------------------------------------------------------------------------------|
 | 0    | `__init__`            | Delimita el paquete del sistema.                                                   |
-| 0    | `schema`              | Contrato del sistema, versión 0.1: los mismos campos y reglas que el v0.3 de experimentos. |
+| 0    | `schema`              | Contrato del sistema, versión 0.2: parte del v0.3 de experimentos, pero todo entra (lo que falta queda `null` y el dato, con `revision` pendiente y sus señales). |
 | 0    | `catalog`             | Catálogo cerrado de métricas (nombre estándar y alias comunes) y de categorías de factores; reconoce un rótulo por su clave canónica, exacta o parcial. |
 | 0    | `numbers`             | Normaliza textos y lee números con la convención argentina, meses y cuántos números trae una celda. |
-| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos y la configuración; lee el catálogo y rechaza rutas de entrada fuera de `data/`, `artifacts/`, `runs/` o las carpetas de `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`. |
+| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos y la configuración; lee el catálogo y rechaza rutas de entrada fuera de `data/`, `artifacts/`, `runs/` o las carpetas de `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR` y `OVERSAIGHT_BASE`; da la ruta de la base y el CUIT de cada `doc_id` del catálogo. |
 | 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
 | 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
 | 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
@@ -110,7 +112,12 @@ las escalas en `config/sistema/escalas.yaml`.
 | 3    | `extraccion.construir`| Paso 3: cada registro crudo en el contrato, con la nota comprobada contra la escala vigente. |
 | 3    | `extraccion.reglas`   | Encadena los tres pasos para un informe y lista lo que quedó `null`.               |
 | 5    | `extraccion.salida`   | Escribe `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json`. |
-| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`) y `oversaight extraer` (`--doc` o `--all`). |
+| 5    | `base.__init__`       | Base SQLite del sistema (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`): conexión de escritura, conexión de solo lectura y migraciones `.sql` numeradas (`base/migraciones/`, `PRAGMA user_version`). |
+| 5    | `base.claves`         | Clave natural de cada dato dentro de su informe (indicador y período, instrumento, factor): liga las decisiones humanas con el dato reextraído. |
+| 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas ni furniture), con páginas y `bloque_ref`. |
+| 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
+| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos. |
+| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight

@@ -9,9 +9,11 @@
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
 - **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
-- **Va después de:** 03-D01.
+- **Va después de:** 03c-D07b.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
+
+*Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 
 ## Objetivo
 

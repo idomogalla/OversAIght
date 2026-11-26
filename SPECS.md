@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta y las reglas de extracción: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta, las reglas de extracción y la base SQLite: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -157,6 +157,10 @@ oversaight extraer --doc <doc_id> | --all
     → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
     → ubicar las tablas → leer registros crudos → construir el contrato del sistema
     → runs/<run_id>/predictions/<doc_id>.json, reglas/<doc_id>.json, observaciones.csv y meta.json
+    → base SQLite (etapa `base`): informe, registro final, staging y fragmentos
+
+oversaight cargar --run <run_id>
+    → la misma escritura en la base desde runs/<run_id>/predictions/ y la ingesta, sin reextraer
 ```
 
 - **Contrato del sistema 0.2** (`backend/src/oversaight/schema.py`): parte del contrato v0.3, pero **todo entra**.
@@ -197,6 +201,24 @@ oversaight extraer --doc <doc_id> | --all
   tipo_periodo, periodo_original, pagina, estado_revision, senales`, con el vocabulario del ground truth en
   `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae
   perfil, variante y conteos, sin texto del informe.
+- **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
+  `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Cada informe se reemplaza entero en una
+  transacción, y su evento de fin trae el estado y los conteos.
+  - El informe queda `aprobado`, o `pendiente` con sus señales: `sin_extraccion`, `sin_cuit` y `cuit_invalido`
+    (el CUIT sale del catálogo y se comprueba su dígito verificador), `sin_fecha`, `fecha_invalida` (no existe en
+    el calendario), `fecha_no_coincide` (la fecha impresa vale solo si coincide con la del `doc_id`, `-AAAAMMDD` o
+    `_AAAA-MM-DD`; si no, se guarda la del `doc_id`) y las del contrato.
+  - Registro final (`hecho`, `nota`, `factor`): los datos con `revision.estado` distinto de `pendiente` de un
+    informe aprobado. Los valores van en `TEXT` y se leen como `Decimal`.
+  - Staging (`pendiente`): lo demás, con el objeto del contrato en JSON, la ruta del dato y sus señales (más
+    `clave_repetida` si dos datos con la misma clave natural dicen otra cosa).
+  - `decision`: solo de alta, no se borra al reprocesar. Las vistas `v_hecho_vigente` y `v_nota_vigente`
+    aplican la última decisión y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
+    repetida no aplica. Todavía ningún comando escribe en `decision` (lo hará la revisión, D06).
+  - Fragmentos: el texto de la capa body por sección (`title` o `section_header`), sin tablas ni furniture, con FTS5 sin
+    acentos.
+  - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
+    corte.
 
 ## Fuera de este programa
 

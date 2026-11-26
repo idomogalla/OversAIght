@@ -47,6 +47,26 @@ experimento están en su ficha de `reports/experimentos/`.
 
 ## Código
 
+- **Sistema, base SQLite** (`backend/src/oversaight/base/`, nuevo).
+  - Un archivo con tres grupos de tablas y el esquema en `migraciones/0001_registro.sql`, `0002_staging.sql` y
+    `0003_texto.sql`, aplicados por `PRAGMA user_version`:
+    - registro final: `emisor`, `informe`, `hecho`, `nota` y `factor`;
+    - staging: `pendiente`, y `decision`, que es solo de alta (un trigger impide `UPDATE` y `DELETE`);
+    - texto: `fragmento` y `fragmento_fts` (FTS5, `unicode61 remove_diacritics 2`).
+  - Vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente` (con la última decisión y `conflicto`) y
+    `v_historial_notas`.
+  - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
+    al registro final, y lo demás a `pendiente`.
+  - `claves` da la clave natural de cada dato, y `claves.contenido`, lo que dice: dos datos con la misma clave y el
+    mismo contenido son uno; con otro contenido, los dos van a staging con `clave_repetida`, y una decisión sobre
+    esa clave no aplica.
+  - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
+    o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
+  - `fragmentos.armar` arma un fragmento por sección.
+  - `leer.hechos` y `leer.buscar` leen por emisor y fecha de corte, sobre la conexión de solo lectura.
+  - `rutas.base()` y `rutas.cuit(doc_id)`.
+  - `oversaight extraer` suma la etapa `base`, y el comando nuevo `oversaight cargar --run <run_id>` recarga una
+    corrida.
 - **Experimentos, rutas de datos.** Por defecto, `rutas.carpeta_pdf()`, `DEFAULTS["manifest"]` de la CLI,
   `rutas_evaluacion`, los scripts y el `conftest` de sus tests apuntan a `data/experimentos/`.
 - **Sistema, progreso de la corrida.** `Corrida.documento` registra la etapa `documento` con `posicion` y
@@ -160,6 +180,7 @@ experimento están en su ficha de `reports/experimentos/`.
 
 ## Configuración y entorno
 
+- `OVERSAIGHT_BASE`: el archivo SQLite del sistema (por defecto `artifacts/base/oversaight.sqlite`, fuera de git).
 - `config/escalas.yaml` (escalas de calificación con vigencia y fuente), `config/perfiles/` (FIX, Moody's Local,
   UNTREF y genérico), `config/docling.yaml` (configuración de la ingesta) y `config/precios.yaml` (precios por
   modelo, reemplaza a `pricing.json`).

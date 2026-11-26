@@ -25,6 +25,11 @@ def carpeta_ingesta() -> Path:
     return RAIZ / "artifacts/ingesta"
 
 
+def base() -> Path:
+    """Archivo SQLite del sistema: `OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`."""
+    return Path(os.getenv("OVERSAIGHT_BASE") or RAIZ / "artifacts/base/oversaight.sqlite")
+
+
 def config_docling() -> Path:
     """Configuración de Docling del sistema (experimentos lee la suya, `config/experimentos/docling.yaml`)."""
     return RAIZ / "config/sistema/docling.yaml"
@@ -43,7 +48,7 @@ def config_escalas() -> Path:
 def ruta_de_entrada(ruta: Path | str) -> Path:
     """Resuelve `ruta` y la devuelve si queda en data/, artifacts/, runs/ o las carpetas del entorno."""
     resuelta = Path(ruta).resolve()
-    permitidas = [RAIZ / "data", RAIZ / "artifacts", carpeta_pdf(), carpeta_corridas()]
+    permitidas = [RAIZ / "data", RAIZ / "artifacts", carpeta_pdf(), carpeta_corridas(), base().parent]
     if not any(resuelta.is_relative_to(carpeta.resolve()) for carpeta in permitidas):
         nombres = ", ".join(str(carpeta) for carpeta in permitidas)
         raise ValueError(f"{resuelta} queda fuera de las carpetas permitidas ({nombres})")
@@ -54,3 +59,10 @@ def catalogo() -> dict[str, Path]:
     """PDF de cada `doc_id` del catálogo `data/corpus/manifest.csv` (sin verificar: lo hace quien lo abre)."""
     with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
         return {fila["doc_id"]: carpeta_pdf() / fila["file_name"] for fila in csv.DictReader(archivo)}
+
+
+def cuit(doc_id: str) -> str | None:
+    """CUIT del `doc_id` en el catálogo; `None` si no figura o si el catálogo no trae la columna `cuit`."""
+    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
+        fila = next((fila for fila in csv.DictReader(archivo) if fila["doc_id"] == doc_id), {})
+    return fila.get("cuit") or None

@@ -2,12 +2,12 @@
 
 Un informe de calificación crediticia entra como PDF y sale como una ficha estructurada, con alertas trazables. Trabajo final de Inteligencia Artificial Agéntica — Maestría en Explotación de Datos y Descubrimiento del Conocimiento (FCEN, UBA). Grupo 4.
 
-El pipeline que corre es el de experimentos, congelado en `backend/experimentos/`; el paquete del sistema, en `backend/src/oversaight/`, está vacío. El contrato es el v0.3 (`SPECS.md`). La propuesta de octubre de 2026 está en `assets/` y la distancia entre las dos, en [`DISTANCIA.md`](DISTANCIA.md).
+El pipeline que corre es el de experimentos, congelado en `backend/experimentos/`; el paquete del sistema, en `backend/src/oversaight/`, ya ingiere con Docling, extrae con reglas y escribe una base SQLite. El contrato de experimentos es el v0.3, y el del sistema, el 0.2 (`SPECS.md`). La propuesta de octubre de 2026 está en `assets/` y la distancia entre las dos, en [`DISTANCIA.md`](DISTANCIA.md).
 
 | Carpeta                 | Contenido                                                                                     |
 |-------------------------|-----------------------------------------------------------------------------------------------|
 | `backend/experimentos/` | Ingesta, pipeline, baselines y evaluación (congelados). Ver [`README.md`](backend/experimentos/README.md) |
-| `backend/src/oversaight/` | Paquete del sistema, vacío; `backend/tests/` tiene las reglas del repo                      |
+| `backend/src/oversaight/` | Paquete del sistema: ingesta, reglas de extracción y base SQLite; `backend/tests/` tiene sus tests y las reglas del repo |
 | `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/experimentos/GUIA_GROUND_TRUTH.md`)    |
 | `assets/`               | Propuesta inicial de arquitectura y plan de evaluación (29 de octubre de 2026)                |
 | `reports/experimentos/` | Fichas de experimentos. Las cifras vigentes son las de EXP-003                                |
@@ -27,7 +27,7 @@ uv run oversaight-exp --help
 ```
 
 Los mismos comandos sirven en bash. El repo es un workspace de uv con dos miembros: el paquete del sistema
-(`backend/src/oversaight/`, vacío por ahora) y los experimentos congelados (`backend/experimentos/`, CLI
+(`backend/src/oversaight/`, CLI `oversaight`) y los experimentos congelados (`backend/experimentos/`, CLI
 `oversaight-exp`), con un solo entorno. `uv run pytest -q` corre las reglas del repo; la segunda línea, los tests
 de experimentos. Cada `uv sync` lleva `--all-packages`: sin esa bandera desinstala experimentos.
 
@@ -46,6 +46,9 @@ El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y 
 El formato editable está en [la guía de ground truth](backend/experimentos/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
+La base SQLite del sistema es un solo archivo, `artifacts/base/oversaight.sqlite` (o el que diga `OVERSAIGHT_BASE`),
+también fuera de git. No hay servidor que levantar: `oversaight extraer` escribe cada informe al terminarlo, y
+`uv run oversaight cargar --run <run_id>` la reconstruye desde una corrida sin reextraer.
 
 La ingesta con Docling deja un `artifacts/experimentos/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
 local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/experimentos/ingesta/` entera al
@@ -120,6 +123,9 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Puntuar | `uv run oversaight-exp score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
 | Ingerir PDF | `uv run oversaight-exp ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
 | Convertir un informe con Docling | `uv run --all-packages --extra cpu\|cuda oversaight-exp parsear --doc <doc_id>` |
+| Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
+| Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha) |
+| Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
 
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta
 como argumento separado, entre comillas si tiene espacios. No hace falta expansión de comodines de bash.

@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* la base SQLite ya existe, sin tabla de alertas: la suma esta spec o D07, con una migración nueva. Los datos aprobados se leen de `v_hecho_vigente` y `v_nota_vigente`.
+
 ## Objetivo
 
 Comparar los datos aprobados del informe nuevo con el informe anterior del mismo emisor y calificadora, según el

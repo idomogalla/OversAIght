@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva (`0004_…`) como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
+
 ## Objetivo
 
 Validar cada dato y devolver la lista de sus **señales determinísticas** y un **puntaje 0–1 derivado de ellas**.

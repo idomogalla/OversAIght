@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* hoy `base/escribir.py` reparte sin router: lo que no tiene `revision.estado = pendiente`, de un informe aprobado, va al registro final (`hecho`, `nota`, `factor`) y lo demás a `pendiente`. El router reemplaza ese criterio en ese módulo. Guardar sus decisiones pide una migración nueva.
+
 ## Objetivo
 
 Decidir por código, para cada dato, si se **aprueba**, va a **revisión** o se **bloquea**. La decisión sale del

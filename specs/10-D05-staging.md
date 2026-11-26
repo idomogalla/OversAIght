@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* la tabla de staging ya existe (`pendiente`, en `base/migraciones/0002_staging.sql`). Tiene `doc_id`, `clave` natural, `tipo_dato`, la ruta del dato, el objeto del contrato en JSON, señales, método, página, `bloque_ref` y `run_id`, solo con lo no aprobado. Las decisiones van a `decision`, solo de alta. D05 define lo que falta (puntaje, router, los aprobados en la exportación) con una migración nueva, y la decisión 1 queda respondida: tabla en la base.
+
 ## Objetivo
 
 Que cada corrida deje **una fila por dato**, aprobados y pendientes, lista para revisar. Columnas de partida:

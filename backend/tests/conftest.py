@@ -10,6 +10,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(rutas, "RAIZ", tmp_path)
     monkeypatch.delenv("OVERSAIGHT_DATA_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_RUNS_DIR", raising=False)
+    monkeypatch.delenv("OVERSAIGHT_BASE", raising=False)
     return tmp_path
 
 

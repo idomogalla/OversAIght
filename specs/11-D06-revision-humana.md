@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* en la base, las decisiones van a la tabla `decision` (existe el esquema; todavía ningún código escribe en ella) (solo de alta, sin clave foránea, ligada por `doc_id` y `clave` natural): `confirmar`, `corregir` o `no_esta`, con el valor corregido, el valor que vio el revisor, revisor y fecha. «Pasar al registro final» no mueve filas: las vistas `v_hecho_vigente` y `v_nota_vigente` toman lo corregido, sacan `no_esta`, sobreviven al reproceso y marcan `conflicto` si el valor reextraído cambió. Revisar el «aplicar» con este modelo; la doble aplicación sigue abierta.
+
 ## Objetivo
 
 Revisar lo pendiente sin interfaz, con un CSV:

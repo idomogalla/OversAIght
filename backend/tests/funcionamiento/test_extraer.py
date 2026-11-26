@@ -58,7 +58,7 @@ def test_extraer_deja_la_salida_los_null_y_el_log(ingerido):
 
     log = (corrida / "eventos.jsonl").read_text(encoding="utf-8")
     eventos = [json.loads(linea) for linea in log.splitlines()]
-    fines = {e["doc_id"]: e for e in eventos if e["evento"] == "fin"}
+    fines = {e["doc_id"]: e for e in eventos if e["evento"] == "fin" and e["etapa"] == "reglas"}
     assert set(fines) == set(DOCS) and not [e for e in eventos if e["evento"] == "error"]
     assert fines["MOODYS"]["variante"] == "portada"
     textos = [item.text for doc in DOCS.values() for item in doc().texts]

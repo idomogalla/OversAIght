@@ -41,7 +41,7 @@ La hace el agente que implementa, en modo plan, sin editar nada:
    y el código se contradicen, manda el código, y la diferencia se anota en el plan.
 3. Buscar incongruencias (spec ↔ código ↔ diseño ↔ datos) y temas que son decisiones del sistema: umbrales,
    formatos, qué se persiste, qué se aprueba solo y qué no.
-4. Para librerías y servicios (uv, Docling, PostgreSQL, el proveedor del LLM), consultar la documentación vigente,
+4. Para librerías y servicios (uv, Docling, SQLite, el proveedor del LLM), consultar la documentación vigente,
    no la memoria del modelo.
 5. Lanzar subagentes independientes, cada uno con un foco escrito: qué se puede aprender del paquete de
    experimentos y cómo lo resolvió; seguridad y trazabilidad; qué tests hacen falta y cuáles sobran.

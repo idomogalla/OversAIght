@@ -10,6 +10,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* la base es SQLite (no PostgreSQL). La conexión de solo lectura es `base.lectura()` (`mode=ro` + `query_only`), y la búsqueda léxica es FTS5 (`base.leer.buscar`, sobre `fragmento_fts`, solo en informes de `v_informe_vigente`). Los vectores dependen de lo que falta de D07.
+
 ## Objetivo
 
 Responder preguntas sobre emisores con un router que elige el camino:

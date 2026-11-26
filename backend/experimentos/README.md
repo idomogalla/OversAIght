@@ -19,7 +19,7 @@ flowchart LR
     style Post fill:none,stroke:none
 ```
 
-Este es el único pipeline del repositorio. El contrato está en `schema.py`.
+Es el pipeline congelado de experimentos; el sistema tiene el suyo en `backend/src/oversaight/`. El contrato está en `schema.py`.
 
 ## Ground truth
 

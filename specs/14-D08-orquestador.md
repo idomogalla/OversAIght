@@ -12,6 +12,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* el paso 7 ya ocurre dentro de `oversaight extraer` (etapa `base`), y `oversaight cargar --run` recarga una corrida. La base es un archivo SQLite local: no hace falta red para alcanzarla.
+
 ## Objetivo
 
 Procesar un informe ya ingerido de punta a punta, en este orden:

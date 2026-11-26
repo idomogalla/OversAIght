@@ -1,0 +1,47 @@
+"""Lecturas de la base por emisor y fecha de corte, sobre la conexión de solo lectura (`base.lectura`).
+
+Ninguna lectura ve el futuro: solo cuentan los informes publicados **antes** de la fecha de corte. Los hechos
+salen de `v_hecho_vigente` (con las decisiones humanas aplicadas) y los valores vuelven como `Decimal`. Hechos
+y búsqueda ven solo informes vigentes (`v_informe_vigente`: aprobados, o pendientes que una persona confirmó).
+La búsqueda usa FTS5, y el texto buscado se pasa como frases entre comillas: nunca se interpreta como
+sintaxis.
+"""
+import json
+import sqlite3
+from decimal import Decimal
+
+LIMITE = 10
+
+_HECHOS = """SELECT h.*, i.cuit, i.calificadora, i.fecha_publicacion
+    FROM v_hecho_vigente h JOIN v_informe_vigente i USING (doc_id)
+    WHERE i.cuit = :cuit AND i.fecha_publicacion < :corte
+      AND (:calificadora IS NULL OR i.calificadora = :calificadora)
+    ORDER BY i.fecha_publicacion, h.clave"""
+_BUSCAR = """SELECT f.doc_id, f.seccion, f.pagina_desde, f.pagina_hasta, f.bloque_refs, f.texto,
+           snippet(fragmento_fts, 1, '[', ']', '…', 24) AS extracto, i.fecha_publicacion
+    FROM fragmento_fts JOIN fragmento f ON f.id = fragmento_fts.rowid
+    JOIN v_informe_vigente i USING (doc_id)
+    WHERE fragmento_fts MATCH :consulta AND i.cuit = :cuit AND i.fecha_publicacion < :corte
+    ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
+
+
+def hechos(conexion: sqlite3.Connection, cuit: str, fecha_corte: str,
+           calificadora: str | None = None) -> list[dict]:
+    """Las métricas vigentes del emisor publicadas antes de `fecha_corte` (ISO), con `valor` en `Decimal`."""
+    filas = conexion.execute(_HECHOS, {"cuit": cuit, "corte": fecha_corte, "calificadora": calificadora})
+    return [dict(fila) | {"valor": None if fila["valor"] is None else Decimal(fila["valor"])}
+            for fila in filas]
+
+
+def _consulta(texto: str) -> str:
+    """Cada palabra como frase FTS5 entre comillas (las internas, duplicadas): tienen que estar todas."""
+    return " ".join('"' + palabra.replace('"', '""') + '"' for palabra in texto.split())
+
+
+def buscar(conexion: sqlite3.Connection, texto: str, cuit: str, fecha_corte: str) -> list[dict]:
+    """Los fragmentos del emisor publicados antes de `fecha_corte` con todas las palabras de `texto`."""
+    if not texto.split():
+        return []
+    parametros = {"consulta": _consulta(texto), "cuit": cuit, "corte": fecha_corte, "limite": LIMITE}
+    return [dict(fila) | {"bloque_refs": json.loads(fila["bloque_refs"])}
+            for fila in conexion.execute(_BUSCAR, parametros)]
