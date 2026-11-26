@@ -40,19 +40,20 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 
 ## Datos y parser
 
-Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/corpus/pdf/`, catálogo con hashes
-y particiones en `data/corpus/manifest.csv`, y referencia en los CSV de `data/ground_truth/`.
+Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
+y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
+El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`.
 El formato editable está en [la guía de ground truth](backend/experimentos/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 
-La ingesta con Docling deja un `artifacts/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
-local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/ingesta/` entera al
-almacenamiento del grupo; quien la reciba la pone en `artifacts/ingesta/` dentro del repo.
+La ingesta con Docling deja un `artifacts/experimentos/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
+local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/experimentos/ingesta/` entera al
+almacenamiento del grupo; quien la reciba la pone en `artifacts/experimentos/ingesta/` dentro del repo.
 Copiada así no se reconvierte nada: la ingesta reutiliza cada documento si
-coinciden el `sha256` del PDF, el `config_hash` de `config/docling.yaml` y la versión de la ingesta. El parser
+coinciden el `sha256` del PDF, el `config_hash` de `config/experimentos/docling.yaml` y la versión de la ingesta. El parser
 `docling` (`parse_pdf(..., backend="docling")`) no convierte: busca los artefactos por el `sha256` del PDF, así
-que necesita los mismos PDF en `data/corpus/pdf/` y la carpeta de artefactos; si falta alguno, falla con un aviso.
+que necesita los mismos PDF en `data/experimentos/corpus/pdf/` y la carpeta de artefactos; si falta alguno, falla con un aviso.
 
 Poppler es opcional para el uso general. El parser busca el `pdftotext` de poppler en todo el PATH e ignora el
 de xpdf, aunque aparezca primero (en Windows, Git trae uno). Por cada uno que descarta y si no encuentra ninguno
@@ -112,7 +113,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Instalar | `uv sync --all-packages` (usar `--frozen` para instalar el lockfile como arriba) |
 | Tests | `uv run pytest -q` y `uv run pytest -q backend/experimentos/tests` |
 | B2 (determinístico, sin LLM) | `uv run oversaight-exp predict --system deterministic --split test --run-name deterministic` |
-| B2b (B2 sobre Docling; necesita `artifacts/ingesta/`) | `uv run oversaight-exp predict --system deterministic --parser docling --split test --run-name deterministic_docling` |
+| B2b (B2 sobre Docling; necesita `artifacts/experimentos/ingesta/`) | `uv run oversaight-exp predict --system deterministic --parser docling --split test --run-name deterministic_docling` |
 | B1 (zero-shot) | `uv run oversaight-exp predict --system zero_shot --split test --provider openai --model gpt-5-mini --run-name zero_shot_gpt-5-mini` |
 | B1.5 (zero-shot con el PDF adjunto) | `uv run oversaight-exp predict --system zero_shot_pdf --split test --provider openai --model gpt-5-mini --run-name zero_shot_pdf_gpt-5-mini` |
 | Agente | `uv run oversaight-exp predict --system agent --split test --provider openai --model gpt-5-mini --run-name agent_gpt-5-mini` |
@@ -140,7 +141,7 @@ registran el parser efectivo (el pedido o, sin la opción, el que eligió `parse
 ese campo se verifican con el que elige `parse_pdf`. El reporte suma la fila «Parser».
 
 `score` puntúa solo lo que el ground truth anota en cada informe (columnas `alcance_*` de
-`data/ground_truth/gt_informes.csv`; formato en `backend/experimentos/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de
+`data/experimentos/ground_truth/gt_informes.csv`; formato en `backend/experimentos/GUIA_GROUND_TRUTH.md`). Lo que un sistema extrae fuera de
 ese alcance no suma ni resta: el reporte lo cuenta en la fila «No evaluados (fuera del alcance del ground truth)» de
 cada grupo, y en factores muestra cuántos informes tienen factores anotados. Las alertas no se limitan al alcance.
 
@@ -186,7 +187,7 @@ docker run --rm --network none --mount "type=bind,source=$($PWD.Path)/data,targe
 
 La del sistema se corre igual, con los mismos montajes, la imagen `oversaight` y el comando
 `oversaight ingestar --doc <doc_id>`. Su configuración (`config/sistema/`) viene en la imagen. Deja los artefactos en
-`artifacts/sistema/ingesta/` y el log en `runs/<run_id>/`.
+`artifacts/ingesta/<doc_id>/<config_hash[:12]>/` y el log en `runs/<run_id>/`.
 
 Con `artifacts/` montada, la ingesta reutiliza lo ya convertido y el parser `docling` encuentra los artefactos. Lo
 que haya que convertir se convierte en CPU, bastante más lento que en GPU. En bash, `mkdir -p artifacts runs` y

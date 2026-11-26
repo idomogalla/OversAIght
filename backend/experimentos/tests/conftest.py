@@ -10,9 +10,9 @@ from oversaight_experimentos.llm import ScriptedChatModel, text_response, tool_r
 from oversaight_experimentos.schema import ReportExtraction
 
 ROOT = Path(__file__).resolve().parents[3]
-CORPUS = ROOT / "data/corpus/pdf"
-GT_DIR = ROOT / "data/ground_truth"
-MANIFEST = ROOT / "data/corpus/manifest.csv"
+CORPUS = ROOT / "data/experimentos/corpus/pdf"
+GT_DIR = ROOT / "data/experimentos/ground_truth"
+MANIFEST = ROOT / "data/experimentos/corpus/manifest.csv"
 
 
 def pytest_collection_modifyitems(config, items):
@@ -20,7 +20,7 @@ def pytest_collection_modifyitems(config, items):
     if os.environ.get("CI", "").lower() == "true":
         motivo = "tests corpus deshabilitados en CI; data/ es local"
     elif not CORPUS.is_dir() or not any(CORPUS.glob("*.pdf")):
-        motivo = "corpus PDF no disponible en data/corpus/pdf"
+        motivo = "corpus PDF no disponible en data/experimentos/corpus/pdf"
     if motivo:
         skip = pytest.mark.skip(reason=motivo)
         for item in items:
@@ -31,14 +31,14 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture(scope="session")
 def gt():
     if not GT_DIR.is_dir() or not any(GT_DIR.glob("gt_*.csv")):
-        pytest.skip("Ground truth local no disponible en data/ground_truth")
+        pytest.skip("Ground truth local no disponible en data/experimentos/ground_truth")
     return load_ground_truth(GT_DIR)
 
 
 @pytest.fixture(scope="session")
 def manifest():
     if not MANIFEST.is_file():
-        pytest.skip("Manifiesto local no disponible en data/corpus/manifest.csv")
+        pytest.skip("Manifiesto local no disponible en data/experimentos/corpus/manifest.csv")
     return load_manifest(MANIFEST)
 
 

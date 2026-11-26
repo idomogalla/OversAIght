@@ -1,4 +1,4 @@
-"""Criterios 4, 6, 7 y 8: `oversaight ingestar` con un convertidor falso en vez de Docling."""
+"""`oversaight ingestar` con un convertidor falso en vez de Docling."""
 import hashlib
 import json
 
@@ -13,7 +13,7 @@ DOCS = {"DOC-A": "a.pdf", "DOC-B": "b.pdf", "DOC-C": "c.pdf"}
 
 @pytest.fixture
 def corpus(repo):
-    """Catálogo con tres PDF, la config del sistema y, de señuelo, lo que usa experimentos."""
+    """Catálogo con tres PDF, la config del sistema y, como señuelo, lo que usa experimentos."""
     carpeta = repo / "data/corpus/pdf"
     carpeta.mkdir(parents=True)
     for nombre in DOCS.values():
@@ -22,9 +22,11 @@ def corpus(repo):
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     (repo / "config/sistema").mkdir(parents=True)
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")
-    (repo / "config/docling.yaml").write_text("do_ocr: auto\n", encoding="utf-8")
-    (repo / "artifacts/ingesta/DOC-A").mkdir(parents=True)
-    (repo / "artifacts/ingesta/DOC-A/manifest.json").write_text('{"estado": "OK"}', encoding="utf-8")
+    (repo / "config/experimentos").mkdir()
+    (repo / "config/experimentos/docling.yaml").write_text("do_ocr: auto\n", encoding="utf-8")
+    senuelo = repo / "artifacts/experimentos/ingesta/DOC-A"
+    senuelo.mkdir(parents=True)
+    (senuelo / "manifest.json").write_text('{"estado": "OK"}', encoding="utf-8")
     return repo
 
 
@@ -47,14 +49,15 @@ def _huellas(*carpetas):
 
 
 def test_no_toca_lo_que_usa_experimentos(corpus, monkeypatch):
-    experimentos = [corpus / "artifacts/ingesta", corpus / "config"]
+    experimentos = [corpus / "artifacts/experimentos", corpus / "config/experimentos"]
     antes = _huellas(*experimentos)
 
     resultado = _ingestar(monkeypatch, ConvertidorFalso(moodys_portada), "--all")
 
     assert resultado.exit_code == 0, resultado.output
     assert _huellas(*experimentos) == antes
-    assert len(list((corpus / "artifacts/sistema/ingesta").glob("*/manifest.json"))) == 3
+    manifests = (corpus / "artifacts/ingesta").glob("*/*/manifest.json")
+    assert sorted(manifest.parent.parent.name for manifest in manifests) == sorted(DOCS)
 
 
 def test_un_documento_que_falla_no_frena_a_los_demas(corpus, monkeypatch):
@@ -103,3 +106,14 @@ def test_artefactos_eventos_y_resumen_coherentes(corpus, monkeypatch):
     _, eventos, resumen = _corrida(corpus)
     assert convertir.llamadas == 3
     assert all(r == {"etapa": "conversion", "evento": "saltado"} for r in resumen.values())
+
+
+def test_cada_documento_anuncia_su_posicion_en_la_corrida(corpus, monkeypatch, caplog):
+    caplog.set_level("INFO", logger="oversaight.registro")
+
+    _ingestar(monkeypatch, ConvertidorFalso(moodys_portada), "--all")
+
+    _, eventos, _ = _corrida(corpus)
+    anuncios = [(e["doc_id"], e["posicion"], e["total"]) for e in eventos if e["etapa"] == "documento"]
+    assert anuncios == [("DOC-A", 1, 3), ("DOC-B", 2, 3), ("DOC-C", 3, 3)]
+    assert "DOC-B: (2/3)" in caplog.text

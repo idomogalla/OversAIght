@@ -9,7 +9,7 @@ from oversaight_experimentos.rutas import RAIZ
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=RAIZ / "data/ground_truth")
+    parser.add_argument("--source", type=Path, default=RAIZ / "data/experimentos/ground_truth")
     args = parser.parse_args()
     try:
         registros = load_ground_truth(args.source)

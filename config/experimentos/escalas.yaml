@@ -5,7 +5,7 @@
 # Estado: verificación indicada por versión; ver `fuente` y `notas` de cada escala.
 
 MOODYS_LOCAL_AR:
-  objeto: EMISOR_LP_ML                   # informativo; la regla objeto -> escala está en config/perfiles/
+  objeto: EMISOR_LP_ML                   # informativo; la regla objeto -> escala está en config/experimentos/perfiles/
   sufijo: ".ar"
   perspectivas: {EST: ESTABLE, POS: POSITIVA, NEG: NEGATIVA, DES: EN_DESARROLLO}
   revision: {REV: EN_REVISION}           # REV reemplaza a la perspectiva

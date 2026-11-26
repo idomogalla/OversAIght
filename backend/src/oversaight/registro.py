@@ -1,7 +1,8 @@
 """Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `resumen.json` al cerrar.
 
 Cada evento trae `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y
-`duracion_ms`, más los datos que pase la etapa. Quien llama nunca pasa el texto del informe ni una clave:
+`duracion_ms`, más los datos que pase la etapa. Al empezar cada documento, la etapa `documento` trae su
+`posicion` y el `total` de la corrida. Quien llama nunca pasa el texto del informe ni una clave:
 solo metadatos.
 """
 import json
@@ -42,20 +43,30 @@ class Corrida:
             archivo.write(json.dumps(linea, ensure_ascii=False, default=str) + "\n")
         self.ultima[doc_id] = {"etapa": etapa, "evento": evento}
         nivel = logging.ERROR if evento == "error" else logging.INFO
-        log.log(nivel, "%s %s: %s %s", self.run_id, doc_id, etapa, evento)
+        if etapa == "documento":
+            log.log(nivel, "%s %s: (%d/%d)", self.run_id, doc_id, datos["posicion"], datos["total"])
+        else:
+            log.log(nivel, "%s %s: %s %s", self.run_id, doc_id, etapa, evento)
+
+    def documento(self, doc_id: str, posicion: int, total: int) -> None:
+        """Anuncia el documento `posicion` de `total`: en el log sale `(posicion/total)`."""
+        self.evento(doc_id, "documento", "inicio", posicion=posicion, total=total)
 
     @contextmanager
-    def etapa(self, doc_id: str, nombre: str, **datos) -> Iterator[None]:
-        """Registra inicio y fin de la etapa con su duración; si algo lanza, registra el error y relanza."""
+    def etapa(self, doc_id: str, nombre: str, **datos) -> Iterator[dict]:
+        """Registra inicio y fin de la etapa con su duración; si algo lanza, registra el error y relanza.
+
+        Devuelve un diccionario: lo que la etapa le agregue va en el evento de fin (conteos, nunca texto).
+        """
         self.evento(doc_id, nombre, "inicio", **datos)
-        inicio = time.perf_counter()
+        inicio, fin = time.perf_counter(), {}
         try:
-            yield
+            yield fin
         except Exception as error:
             self.evento(doc_id, nombre, "error", _ms(inicio), tipo=type(error).__name__, mensaje=str(error),
                         traceback=traceback.format_exc())
             raise
-        self.evento(doc_id, nombre, "fin", _ms(inicio))
+        self.evento(doc_id, nombre, "fin", _ms(inicio), **fin)
 
 
 def _ms(inicio: float) -> int:

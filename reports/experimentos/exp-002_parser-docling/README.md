@@ -16,7 +16,7 @@ EXP-002 compara el mismo extractor por reglas (B2) con el texto de `pdftotext` y
 |---|---|
 | Corridas puntuadas | `runs/deterministic_pdftotext` y `runs/deterministic_docling`, las mismas que en EXP-003 |
 | Entorno | Imagen Docker `oversaight-exp` (`backend/experimentos/Dockerfile`) para la extracción y la puntuación |
-| Ground truth | `data/ground_truth/`, con revisión visual de los PDF |
+| Ground truth | `data/experimentos/ground_truth/`, con revisión visual de los PDF |
 | Particiones | `dev` (107 informes, hasta 2025) y `test` (19 informes, de 2026) |
 
 ## Qué se compara
@@ -24,7 +24,7 @@ EXP-002 compara el mismo extractor por reglas (B2) con el texto de `pdftotext` y
 | Sistema | Parser | Extracción |
 |---|---|---|
 | **B2 · `pdftotext`** | `pdftotext -layout` de Poppler 25.03. En los 126 informes produce el mismo texto que la versión 25.07 de EXP-001. | Reglas que ubican las tablas, leen las columnas por posición en el texto y extraen las notas de la portada con expresiones regulares. |
-| **B2b · Docling** | Artefactos de Docling de `artifacts/ingesta/`, generados en GPU. | El mismo extractor aplicado al texto que se construye con los ítems de Docling en orden de lectura y con las columnas de cada fila de tabla alineadas. La representación se fijó antes de correr. |
+| **B2b · Docling** | Artefactos de Docling de `artifacts/experimentos/ingesta/`, generados en GPU. | El mismo extractor aplicado al texto que se construye con los ítems de Docling en orden de lectura y con las columnas de cada fila de tabla alineadas. La representación se fijó antes de correr. |
 
 ## Cómo se mide
 
@@ -130,7 +130,7 @@ En `dev`, `LOTE_2`, el recall tabular es 15,8% con B2 y 16,9% con B2b.
 
 ## Reproducción
 
-Desde la raíz del clon, en PowerShell, con Docker, `data/` y `artifacts/ingesta/` preparados. Para volver a puntuar corridas guardadas, alcanza con ejecutar los dos comandos `score`.
+Desde la raíz del clon, en PowerShell, con Docker, `data/` y `artifacts/experimentos/ingesta/` preparados. Para volver a puntuar corridas guardadas, alcanza con ejecutar los dos comandos `score`.
 
 ```powershell
 docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -f backend/experimentos/Dockerfile -t oversaight-exp .

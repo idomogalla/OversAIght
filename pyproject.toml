@@ -14,6 +14,7 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "docling-core>=2.107,<3",
+    "pydantic>=2.12,<3",
     "pyyaml>=6.0.3,<7",
     "typer>=0.19,<0.28",
 ]
@@ -76,7 +77,7 @@ module-root = "backend/src"
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 markers = [
-    "corpus: requiere los PDFs en data/corpus/pdf",
+    "corpus: requiere los PDFs en data/experimentos/corpus/pdf",
     "slow: tests lentos (uv run pytest -q -m slow backend/experimentos/tests)",
 ]
 addopts = "-m 'not slow'"

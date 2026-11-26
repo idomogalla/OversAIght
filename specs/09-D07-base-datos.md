@@ -46,6 +46,8 @@ Sección del diseño: 6.2. Decisiones de la persona:
    - de dónde sale la fecha de publicación de un informe: la validada por el sistema, el manifiesto o el nombre de
      archivo, nunca el LLM sin validar. Un informe sin fecha no entra a las series;
    - la clave del emisor: el CUIT del nombre de archivo o el nombre normalizado, y qué pasa si los dos no coinciden.
+     *Aviso de D01 (2026-11-26):* el `doc_id` del catálogo ya es `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT del
+     nombre del PDF (`cuit_fecha_nombre.pdf`), y el manifiesto tiene la columna `cuit`.
 2. **Migraciones:** SQL versionado propio o una herramienta. Se elige la más simple que deje la historia del
    esquema.
 3. **Tests sin servidor.** El CI hoy no tiene base. Opciones:
@@ -62,8 +64,16 @@ Sección del diseño: 6.2. Decisiones de la persona:
    las correcciones humanas?
 7. **Estado de cada dato en la base.** ¿Aprobado, pendiente y bloqueado en la misma tabla con su estado, o el
    registro final solo con lo aprobado y lo demás en staging (D05)? Esto define D05.
+   *Respondida (2026-11-26):* el registro final guarda solo lo aprobado; lo demás espera en staging (D05).
 8. **Datos de experimentos:** ¿se migra el SQLite de experimentos? Por defecto no: el sistema arranca vacío.
-9. **Versiones:** verificar en la documentación vigente las versiones de pgvector (búsqueda iterativa desde la
+9. **Período como figura (aviso de D01, 2026-11-26).** El contrato del sistema 0.2 trae `period_raw` («2T 2022»,
+   «2022») y deja opcionales cierre, meses y tipo: un hecho puede no tener cierre hasta que lo complete el agente
+   o una persona. ¿El cierre es condición para aprobarlo y pasarlo al registro final? La entrada es
+   `runs/<run_id>/observaciones.csv` (y `predictions/`).
+10. **Tipo de período sin proyección ni estimado (aviso de D01).** El tipo del contrato (fiscal_year, interim,
+    ltm) no puede marcar una proyección. No apareció en los 126; si aparece en el corpus grande, ¿cambio de
+    contrato antes del esquema?
+11. **Versiones:** verificar en la documentación vigente las versiones de pgvector (búsqueda iterativa desde la
    0.8.0) y del driver, y fijar sus cotas.
 
 Riesgos a tener en cuenta:

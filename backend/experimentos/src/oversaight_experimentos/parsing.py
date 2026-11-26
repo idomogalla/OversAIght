@@ -12,7 +12,7 @@ Backends, en orden de preferencia:
    («USD 9 3 MM») en los PDF de FIX, por eso queda último.
 
 Backend ``docling``: no convierte. Lee los artefactos que dejó ``ingesta`` en
-``artifacts/ingesta/<doc_id>/`` (el documento se ubica por el sha256 del PDF):
+``artifacts/experimentos/ingesta/<doc_id>/`` (el documento se ubica por el sha256 del PDF):
 texto por página de ``pages/pNN.md``, tablas de ``docling.json`` unidas entre páginas como en
 ``tables_index.json`` (``TablaParseada.paginas_por_fila``) e ítems de ``items.jsonl``; el texto y los ítems
 quedan sin unir. No es el default ni entra en ``available_backends``; si el PDF
@@ -218,7 +218,8 @@ def _carpeta_ingerida(path: Path, sha256: str) -> tuple[Path, dict]:
             return manifest_path.parent, manifest
     raise ParsingError(
         f"{path.name} no fue ingerido con Docling: no hay un manifest OK con sha256 {sha256} en {ingesta}. "
-        "Corré la ingesta de ese documento o copiá artifacts/ingesta/ desde la carpeta compartida.")
+        "Corré la ingesta de ese documento o copiá artifacts/experimentos/ingesta/ "
+        "desde la carpeta compartida.")
 
 
 def _desescapar(markdown: str) -> str:

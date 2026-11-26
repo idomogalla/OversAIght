@@ -1,0 +1,67 @@
+# Perfil de FIX SCR para las reglas del sistema (experimentos lee el suyo, que no se edita).
+# Regex de Python, sin distinguir mayúsculas, entre comillas simples (una comilla simple literal se escribe '').
+# Las variantes se prueban en orden: se usa la primera cuyo `detectar` aparece en un texto del cuerpo. Una variante
+# nueva se agrega cuando una corrida muestra un diseño que ninguna cubre, no por anticipado.
+agencia: "FIX SCR"
+deteccion:
+  - 'FIX\s+SCR'
+  - 'fixscr'
+variantes:
+  # Informe integral: resumen en la portada («($ miles constantes a diciembre 2021)») y «Resumen Financiero».
+  - nombre: integral
+    detectar: 'resumen\s+financiero'
+    tablas:
+      - contexto: 'resumen\s+financiero'
+      - {contexto: '\$\s*(?:miles|millones)|(?:miles|millones)\s+de\s+ARS', paginas: [1]}
+    # Encabezados: «31/12/21», «dic-23», «mar'22», un año suelto con «12 meses» en otra fila, «Año Móvil». El año
+    # con punto («2.018») no se lee: es igual a un monto, y una fila de montos pasaría por fila de períodos.
+    periodo:
+      - '\b\d{1,2}/(?P<mes>\d{1,2})/(?P<anio>\d{4}|\d{2})\b'
+      - '\b(?P<mes>[a-z]{3,10})\.?[-/ ''´’]*(?P<anio>\d{4}|\d{2})\b'
+      - '\b(?P<meses>\d{1,2})\s*meses'
+      - '\bmeses\s*(?P<meses>\d{1,2})\b'  # «2023 meses 12», «Sep- 23 meses 9»
+      - '(?P<movil>a[nñ]o\s+m[oó]vil|[uú]lt(?:imos|\.)?\s*12\s*meses)'
+      - '\b(?P<anio>(?:19|20)\d{2})\b'
+    # Mes de cierre de un año suelto: «(miles de ARS, año fiscal finalizado en Diciembre)», en el contexto o en
+    # una fila de la tabla.
+    cierre: 'a[nñ]o\s+fiscal\s+finalizado\s+en\s+(?P<mes>[a-z]+)'
+    escala:
+      - '(?P<escala>miles\s+de\s+millones|millones|miles)\s+de\s+(?P<moneda>ARS|USD|pesos)'
+      - '(?P<moneda>\$|USD|ARS)\s*(?P<escala>miles\s+de\s+millones|millones|miles)'
+      - '(?P<base>moneda\s+constante|moneda\s+homog[eé]nea)'
+    escalas_texto: {miles de millones: miles_de_millones, millones: millones, miles: miles}
+    monedas: {ARS: ARS, pesos: ARS, $: ARS, USD: USD}
+    # «AA-(arg)», «A1+(arg)», «A2 (arg)».
+    nota: '(?<![\w(])(?P<nota>[A-D]{1,3}[1-3]?[+-]?\s?\(arg\))'
+    # Rótulo que precede a la perspectiva en el texto («Perspectiva Estable»).
+    columnas:
+      perspectiva: 'perspectiva'
+    perspectivas: {Estable: estable, Positiva: positiva, Negativa: negativa, En evolución: en_desarrollo}
+    acciones:
+      affirmed: 'confirm[oó]|ratific[oó]'
+      upgraded: 'subi[oó]|elev[oó]'
+      downgraded: 'baj[oó]\s+(?:la|a)\s+calificaci|redujo'
+      assigned: 'asign[oó]'
+      withdrawn: 'retir[oó]'
+    # En orden: el primero que aparece en el rótulo del instrumento decide.
+    instrumentos:
+      - {patron: 'corto\s+plazo', instrument_type: issuer_short_term, escalas: [FIX_SCR_CP]}
+      - {patron: '\bemisor(?:\s+de)?\s+(?:largo\s+plazo|LP)\b|largo\s+plazo', instrument_type: issuer_long_term,
+         escalas: [FIX_SCR]}
+      - {patron: 'obligaciones\s+negociables|(?-i:\bON\b)|valores\s+de\s+corto\s+plazo|\bVCP\b',
+         instrument_type: debt_instrument, escalas: [FIX_SCR, FIX_SCR_CP]}
+      - {patron: '\bacciones\b', instrument_type: equity}
+    # Emisor, fecha y tipo se buscan en la primera página.
+    # Palabras con mayúscula inicial (y «de», «del», «y» entre ellas) hasta el tipo de sociedad.
+    emisor: '(?-i:(?P<emisor>(?:[A-ZÁÉÍÓÚÑ][\w&.,''’]*\s+(?:(?:de|del|y)\s+)?){1,8}(?:S\.A\.(?:[A-Z]\.)*|S\.R\.L\.|S\.C\.A\.)))'
+    fecha:
+      # «7 de diciembre de 2022», y en el pie «Informe de Calificación | 7 diciembre 2022».
+      - '(?P<dia>\d{1,2})\s+(?:de\s+)?(?P<mes>[a-z]+)\s+(?:de\s+)?(?P<anio>\d{4})'
+      - '(?P<anio>\d{4})-(?P<mes>\d{2})-(?P<dia>\d{2})'
+      - '\b(?P<dia>\d{1,2})/(?P<mes>\d{1,2})/(?P<anio>\d{4})\b'
+    tipo_informe: '(?P<tipo>Informe\s+(?:Integral|de\s+Actualizaci[oó]n))'
+    alias:
+      ventas: ['Ingresos']
+      ebitda: ['EBITDA Operativo']
+      deuda_total_ebitda: ['Deuda Total con Deuda Asimilable al Patrimonio / EBITDA', 'Deuda / EBITDA']
+      deuda_neta_ebitda: ['Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA']

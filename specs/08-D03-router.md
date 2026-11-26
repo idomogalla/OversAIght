@@ -21,6 +21,11 @@ puntaje de D02, de las incidencias que bloquean y del modo:
 Lo que sale del respaldo LLM (D01b) va a revisión en cualquier modo. Los factores (D04) siguen lo que decidió D04.
 El LLM nunca decide.
 
+*Aviso de D01 (2026-11-26):* un dato de regla con una incidencia (le falta el cierre, la escala, el instrumento…)
+llega con `revision.estado = "pendiente"` y el motivo en `revision.senales`; uno con solo la convención del perfil
+llega `automatico`, con la señal `periodo_por_convencion` a la vista. Hay que decidir qué hace cada modo con los
+dos. La persona decidió que lo pendiente espera en staging (D05) y la base guarda solo lo aprobado.
+
 Resultado esperado a primera vista: en `autonomous`, un dato de regla con puntaje alto y sin incidencias se aprueba;
 uno del respaldo LLM va a revisión; uno con una cita que no está en el documento se bloquea.
 

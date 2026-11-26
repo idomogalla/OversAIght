@@ -8,7 +8,7 @@
 | Semilla | 1: una corrida por sistema. Gemini no acepta `seed`, así que el número solo identifica la repetición |
 | Esquema / prompts | esquema `0.2` · `zeroshot-0.2.0` · `zeroshot-pdf-0.1.0` · `agent-0.2.0` |
 | Parser | `pdftotext -layout` de poppler 25.07 (no el de xpdf) |
-| Ground truth | `data/ground_truth/reports/` en estado `prefilled_needs_review`; 38 celdas verificadas contra la anotación manual |
+| Ground truth | `data/experimentos/ground_truth/reports/` en estado `prefilled_needs_review`; 38 celdas verificadas contra la anotación manual |
 | Partición puntuada | `test` (7 informes); los 9 se procesan en orden cronológico para el historial y las alertas |
 
 ## Informes
@@ -25,7 +25,7 @@
 | mercadopago_moodys_2026-02-13 | Mercado Pago Servicios de Procesamiento S.R.L. | Moody's Local AR | 2026-02-13 | Informe de revisión completo | test |
 | camuzzi_fix_2026-03-09 | Camuzzi Gas Pampeana S.A. | FIX SCR | 2026-03-09 | Informe de Actualización | test |
 
-Hashes y fuente: `data/corpus/manifest.csv`.
+Hashes y fuente: `data/experimentos/corpus/manifest.csv`.
 
 **Partición actual (desde el 2026-11-17):** el manifiesto contiene 126 informes con una partición
 temporal: `dev` hasta 2025 inclusive y `test` en 2026 (107/19). Los nueve informes de esta ficha

@@ -23,7 +23,7 @@ Este es el único pipeline del repositorio. El contrato está en `schema.py`.
 
 ## Ground truth
 
-Cinco tablas CSV en `data/ground_truth/` (fuera de git), una fila por dato. Se editan a mano: el formato y cómo
+Cinco tablas CSV en `data/experimentos/ground_truth/` (fuera de git), una fila por dato. Se editan a mano: el formato y cómo
 agregar un dato están en [la guía de CSV](GUIA_GROUND_TRUTH.md). Después de editar, desde la raíz del repositorio:
 
 ```powershell
@@ -53,15 +53,15 @@ Los módulos principales; la lista completa, por capas, está en [`ARCHITECTURE.
 |---|---|
 | `schema.py` | Contrato v0.3 (Pydantic): calificaciones con perspectiva y Watch separados, métricas con literal y valor normalizado, factores cualitativos, evidencia obligatoria y estado de revisión. |
 | `catalog.py` | Catálogo cerrado de métricas y alias por agencia; categorías de factores. El LLM no crea conceptos. |
-| `ingesta.py` | Convierte cada PDF con Docling (`oversaight-exp parsear`) y deja en `artifacts/ingesta/<doc_id>/` el texto por página, las tablas (las partidas entre páginas, ya unidas) y un manifest; reutiliza lo que está al día. |
+| `ingesta.py` | Convierte cada PDF con Docling (`oversaight-exp parsear`) y deja en `artifacts/experimentos/ingesta/<doc_id>/` el texto por página, las tablas (las partidas entre páginas, ya unidas) y un manifest; reutiliza lo que está al día. |
 | `parsing.py` | PDF → texto por página con layout (`pdftotext` de poppler → pdfplumber → pypdf). El backend `docling` no convierte: lee los artefactos de `ingesta`, con las tablas unidas entre páginas; el texto por página y los ítems, sin unir. |
-| `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa: el que informa la API (OpenRouter) o, si no, el calculado con `config/precios.yaml`. |
+| `llm.py` | Cliente agnóstico (API compatible con OpenAI): **openai, openrouter, gemini, ollama**. Registra tokens, latencia y costo por etapa: el que informa la API (OpenRouter) o, si no, el calculado con `config/experimentos/precios.yaml`. |
 | `agent.py` | Agente con tool calling. Herramientas: `submit_report_info`, `get_issuer_history`, `submit_ratings`, `submit_financial_table`, `submit_factors`, `search_document`, `read_pages`, `finish`. Cada `submit_*` valida contra el PDF y devuelve los errores para que el modelo corrija. |
 | `validation.py` | Controles determinísticos: cita literal en la página, valor presente en la página, escala de rating por agencia, coherencia acción ↔ nota anterior, período, margen ≈ EBITDA/ventas, deuda neta ≤ deuda bruta, **valor bajo el encabezado de período correcto** (`value_wrong_column`, por alineación del layout) y **rótulo dentro de los alias del catálogo** (`label_not_alias`, advertencia). |
 | `pipeline.py` | Orquesta `ingest`: parseo, agente, validación, router, historial y alertas. |
 | `router.py` | Aprobar / revisión humana / bloquear por observación; modos `calibration`, `supervised`, `autonomous`. |
 | `store.py` | Historial por emisor (CUIT del nombre de archivo CNV): informes, JSON crudo, observaciones tipadas, alertas. Sin fuga temporal. |
-| `ratings.py` | Escalas de `config/escalas.yaml`: FIX (`(arg)` LP y CP), Moody's Local (`.ar`, `ML A-x.ar`) y UNTREF; notches. Escala desconocida = error, no se adivina. |
+| `ratings.py` | Escalas de `config/experimentos/escalas.yaml`: FIX (`(arg)` LP y CP), Moody's Local (`.ar`, `ML A-x.ar`) y UNTREF; notches. Escala desconocida = error, no se adivina. |
 | `alerts.py` | Cambio de nota (notches), de perspectiva, retiro; umbrales de apalancamiento y cobertura; caída de margen; caída real de EBITDA/ventas **dentro del mismo informe**; reexpresiones vs. discrepancias. Tolerancia según la precisión publicada. |
 | `narrative.py` | Justificación por plantilla; redacción LLM opcional que se descarta si menciona cifras o páginas que no están en la alerta. |
 | `baselines/zero_shot.py` | **B1**: mismo modelo y reglas, un único prompt, sin herramientas, validación ni historial. **B1.5** (`extract_zero_shot_pdf`): igual que B1 pero con el PDF adjunto y sin parser, como haría alguien que le pasa el informe a un LLM. |
@@ -93,14 +93,14 @@ todo el PATH e ignora el de xpdf; si no lo encuentra, avisa en el log y elige `p
 backend automáticamente si falla. Para reproducir EXP-001, usá el poppler 25.07 de su ficha (`pdftotext -v`);
 otros parsers cambian el layout y sus resultados no son directamente comparables.
 
-Los PDFs van en `data/corpus/pdf/` (no se versionan; `data/corpus/manifest.csv` tiene los hashes y la partición).
+Los PDFs van en `data/experimentos/corpus/pdf/` (no se versionan; `data/experimentos/corpus/manifest.csv` tiene los hashes y la partición).
 
 ## Evaluación
 
-- Ground truth: `data/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes revisados (124 `reviewed` y 2
+- Ground truth: `data/experimentos/ground_truth/` (guía en `GUIA_GROUND_TRUTH.md`). 126 informes revisados (124 `reviewed` y 2
   `adjudicated`): 8.373 observaciones, 619 notas, 896 factores (en 119 informes) y 84 eventos clave. Las columnas
   `alcance_*` de `gt_informes.csv` dicen qué se puntúa en cada informe.
-- Partición temporal: columna `split` de `data/corpus/manifest.csv` (107 `dev` hasta 2025, 19 `test` de 2026).
+- Partición temporal: columna `split` de `data/experimentos/corpus/manifest.csv` (107 `dev` hasta 2025, 19 `test` de 2026).
   Todos los sistemas procesan el corpus completo en orden cronológico (las alertas dependen del informe anterior); la partición define qué se puntúa.
 - Grupos: métricas tabulares (estricto y relajado), calificaciones, factores (no aplica a B2), evidencia verificada,
   alertas vs. referencia, eventos clave, latencia, llamadas, tokens, costo y minutos de revisión.
@@ -127,6 +127,6 @@ métricas de ≈ 41%, mientras que los sistemas con LLM quedan en 93–95%.
 
 La distancia a la propuesta de octubre está en [`DISTANCIA.md`](../../DISTANCIA.md).
 
-- Registrar los minutos de revisión humana por sistema en `data/ground_truth/review_log.csv`. Es un
+- Registrar los minutos de revisión humana por sistema en `data/experimentos/ground_truth/review_log.csv`. Es un
   registro de la revisión, no código del backend.
 

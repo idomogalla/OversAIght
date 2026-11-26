@@ -1,7 +1,7 @@
 """CLI: `oversaight-exp <comando>` (o `python -m oversaight_experimentos <comando>`).
 
     ingest   procesa uno o más PDFs con el pipeline completo y guarda historial y alertas
-    parsear  convierte PDFs del catálogo con Docling (artifacts/ingesta/<doc_id>/)
+    parsear  convierte PDFs del catálogo con Docling (artifacts/experimentos/ingesta/<doc_id>/)
     predict  corre un sistema (agent | zero_shot | zero_shot_pdf | deterministic) sobre el corpus
     score    compara corridas contra el ground truth y escribe el reporte
     eval-ingesta  evalúa la ingesta con Docling contra el ground truth (E1, reports/e1_ingesta.md)
@@ -30,7 +30,7 @@ ROOT = RAIZ
 RUNS = carpeta_corridas()
 DEFAULTS = {
     "corpus": carpeta_pdf(),
-    "manifest": ROOT / "data/corpus/manifest.csv",
+    "manifest": ROOT / "data/experimentos/corpus/manifest.csv",
     **rutas_evaluacion(ROOT),
     "runs": RUNS,
     "db": RUNS / "oversaight.sqlite",
@@ -218,12 +218,12 @@ _AYUDA_SEMILLA = (
 )
 _AYUDA_PARSER_INGEST = (
     "backend de parse_pdf (sin la opción, el que elige parse_pdf); docling no convierte: lee "
-    "artifacts/ingesta/, así que antes hay que correr `oversaight-exp parsear`"
+    "artifacts/experimentos/ingesta/, así que antes hay que correr `oversaight-exp parsear`"
 )
 _AYUDA_PARSER_PREDICT = (
     "backend de parse_pdf (sin la opción, el que elige parse_pdf). docling no convierte: lee "
-    "artifacts/ingesta/, así que antes hay que correr `oversaight-exp parsear`; con --system deterministic "
-    "es "
+    "artifacts/experimentos/ingesta/, así que antes hay que correr `oversaight-exp parsear`; "
+    "con --system deterministic es "
     "B2b y, sin --run-name, la carpeta es deterministic_docling. El parser efectivo queda en meta.json y "
     "en cada predicción, y score verifica las citas con ese parser. zero_shot_pdf no parsea"
 )

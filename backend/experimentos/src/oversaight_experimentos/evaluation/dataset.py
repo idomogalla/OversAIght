@@ -255,8 +255,8 @@ def load_ground_truth(directory: str | Path) -> dict[str, GTRecord]:
 def rutas_evaluacion(raiz: Path) -> dict[str, Path]:
     """Rutas predeterminadas de las anotaciones y del registro de revisión."""
     return {
-        "gt": raiz / "data/ground_truth",
-        "review_log": raiz / "data/ground_truth/review_log.csv",
+        "gt": raiz / "data/experimentos/ground_truth",
+        "review_log": raiz / "data/experimentos/ground_truth/review_log.csv",
     }
 
 

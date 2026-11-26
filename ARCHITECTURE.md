@@ -68,7 +68,7 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 
 ### Módulos previstos que no llegaron a existir (historia)
 
-`escalas` no existe como módulo: hoy `ratings` lee las escalas de `config/escalas.yaml` y `prompts`
+`escalas` no existe como módulo: hoy `ratings` lee las escalas de `config/experimentos/escalas.yaml` y `prompts`
 configura los pedidos. `pipeline` pertenece a salida y orquestación porque coordina todas las etapas previas. No se crean módulos ni se reordenan dependencias.
 
 ## Módulos · oversaight
@@ -79,17 +79,38 @@ Recorrido de la ingesta: CLI `ingestar` → hash del PDF y de la configuración 
 reutilización del artefacto) → escritura del artefacto → `documento.leer`, que es lo único que leen las etapas
 siguientes. Cada paso deja su evento en `runs/<run_id>/eventos.jsonl`.
 
+Recorrido de la extracción por reglas: CLI `extraer` → `documento.leer` del artefacto vigente → perfil de la
+calificadora y su variante de diseño → **ubicar** las tablas que dice la variante → **leer** celdas, notas y datos
+del informe en registros crudos (con alias, números por celda y período reconocido) → **construir** cada registro
+en el contrato del sistema (0.1): lo que no pasa queda pendiente con su error y lo no encontrado, `null` con su
+fragmento → `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/` y `runs/<run_id>/meta.json`. Las regex viven en `config/sistema/perfiles/`, y
+las escalas en `config/sistema/escalas.yaml`.
+
 | Capa | Módulo                | Responsabilidad                                                                    |
 |------|-----------------------|------------------------------------------------------------------------------------|
 | 0    | `__init__`            | Delimita el paquete del sistema.                                                   |
+| 0    | `schema`              | Contrato del sistema, versión 0.1: los mismos campos y reglas que el v0.3 de experimentos. |
+| 0    | `catalog`             | Catálogo cerrado de métricas (nombre estándar y alias comunes) y de categorías de factores; reconoce un rótulo por su clave canónica, exacta o parcial. |
+| 0    | `numbers`             | Normaliza textos y lee números con la convención argentina, meses y cuántos números trae una celda. |
 | 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos y la configuración; lee el catálogo y rechaza rutas de entrada fuera de `data/`, `artifacts/`, `runs/` o las carpetas de `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`. |
 | 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
+| 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
+| 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
 | 2    | `ingesta.__init__`    | Ingesta un PDF: carpeta por hash del PDF y de la configuración (con su versión), reutilización si el manifest coincide. |
 | 2    | `ingesta.conversion`  | Convierte con Docling en CPU, CUDA o MPS, con OCR de zonas si alguna página queda sin texto. |
 | 2    | `ingesta.tablas`      | Agrupa los fragmentos de las tablas que Docling parte entre páginas.               |
 | 2    | `ingesta.artefactos`  | Escribe docling.json, imagenes/, documento.md, tablas/*.csv y, al final, manifest.json. |
-| 2    | `documento`           | Lee el artefacto: ítems y tablas (unidas) con página, `bloque_ref`, `bbox` y capa, y las páginas con OCR. |
-| 7    | `cli`                 | Expone `oversaight ingestar`: `--doc <doc_id>` o `--all`, y `--force`.             |
+| 2    | `documento`           | Lee el artefacto: ítems y tablas (unidas) con página, `bloque_ref`, `bbox`, capa y orden de lectura, el `bbox` de cada celda y las páginas con OCR. |
+| 3    | `extraccion.__init__` | Delimita la extracción.                                                            |
+| 3    | `extraccion.crudos`   | Modelos de los registros crudos (celda, nota, dato del informe), su estado al construir y los `null`. |
+| 3    | `extraccion.ubicar`   | Paso 1: la variante de diseño del informe y las tablas que hay que leer, por su contexto. |
+| 3    | `extraccion.tablas`   | Paso 2: cada celda de una fila reconocida, con el período de su columna y la escala vigente. |
+| 3    | `extraccion.notas`    | Paso 2: las notas de tablas y de ítems del mismo bloque, con instrumento, perspectiva, acción y nota anterior. |
+| 3    | `extraccion.campos`   | Paso 2: emisor, fecha y tipo de informe en la primera página.                      |
+| 3    | `extraccion.construir`| Paso 3: cada registro crudo en el contrato, con la nota comprobada contra la escala vigente. |
+| 3    | `extraccion.reglas`   | Encadena los tres pasos para un informe y lista lo que quedó `null`.               |
+| 5    | `extraccion.salida`   | Escribe `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json`. |
+| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`) y `oversaight extraer` (`--doc` o `--all`). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight
@@ -111,12 +132,13 @@ Las comprueban los tests de la spec que escriba el módulo correspondiente; las 
 - **Rutas de entrada:** se resuelven y se verifica que estén dentro de `data/`, `artifacts/` o `runs/` (o de las
   carpetas que fijen `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`).
 - **Evidencia:** un dato sin evidencia es `null`. Nunca se inventan página ni cita.
-- **Separación de experimentos:** el sistema no escribe en las carpetas que usa experimentos (por ejemplo,
-  `artifacts/ingesta/`) ni cambia los YAML que experimentos lee. Su configuración va en su propia carpeta,
-  `config/sistema/`, y sus artefactos en `artifacts/sistema/`.
+- **Separación de experimentos:** el sistema no escribe en las carpetas que usa experimentos (`artifacts/experimentos/`)
+  ni cambia los YAML que experimentos lee (`config/experimentos/`). Su configuración va en `config/sistema/`, y
+  sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`.
 - **Trazabilidad:** cada corrida deja `runs/<run_id>/eventos.jsonl`, con una línea por evento.
   - Campos: `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y `duracion_ms`.
   - En un error: tipo, mensaje y traceback.
+  - Al empezar cada documento: etapa `documento` con `posicion` y `total`; el log la muestra como «(3/126)».
   - En una llamada al LLM: modelo, tokens, costo y versión de prompt, sin el texto del informe.
   - Además deja `runs/<run_id>/resumen.json`, con la última etapa alcanzada por documento.
   - Los logs de consola usan `logging` con el mismo `run_id` y `doc_id`.

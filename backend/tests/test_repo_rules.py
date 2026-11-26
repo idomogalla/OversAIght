@@ -491,8 +491,8 @@ def test_rutas_cli_conservadas(tmp_path):
     from oversaight_experimentos import cli
 
     argumentos = cli.analizar(["score", "corrida"])
-    assert argumentos.gt == cli.ROOT / "data/ground_truth"
-    assert argumentos.review_log == cli.ROOT / "data/ground_truth/review_log.csv"
+    assert argumentos.gt == cli.ROOT / "data/experimentos/ground_truth"
+    assert argumentos.review_log == cli.ROOT / "data/experimentos/ground_truth/review_log.csv"
     argumentos = cli.analizar([
         "score", "corrida", "--gt", str(tmp_path / "gt"),
         "--review-log", str(tmp_path / "revision.csv"),

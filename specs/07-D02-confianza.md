@@ -48,9 +48,23 @@ Incongruencias de partida:
    en la base?
 2. **Las señales de tabla salen de lo que D01 expone en el registro crudo** (alias, números por celda, período) y
    de lo que D0b expone del documento (OCR, página de cada fila de una tabla unida). No se recalculan leyendo de
-   nuevo la tabla.
-3. **«Resumen contra anexo»** no existe en experimentos. Depende de lo que decidió D01 (leer o no las dos tablas):
-   si no se leen, la señal queda fuera.
+   nuevo la tabla. *Aviso de D01:* el registro crudo (`runs/<run_id>/reglas/<doc_id>.json`) trae `alias`,
+   `coincidencia` (exacto o parcial), `numeros_en_celda`, `periodo_reconocido`, `estado` y `error`, y
+   `celdas_descartadas` por informe (vacías o que repiten el rótulo). No trae «fila corrida» ni «encabezado vacío»:
+   decidir si `tabla_sospechosa` los necesita. El contrato del sistema es la versión 0.2, no v0.3.
+   *Aviso de D01 (2026-11-26):* el registro crudo suma `periodo_por_convencion` (la duración salió de la
+   convención `ejercicio` del perfil, como Moody's «Jun-2024» = 12 meses).
+3. **Dos clases de señales en `revision.senales` (aviso de D01, 2026-11-26).** D01 ya escribe ahí las
+   **incidencias** de las reglas, lo que le falta o no cierra a un dato: `periodo_sin_cierre`,
+   `periodo_sin_meses`, `periodo_sin_tipo`, `periodo_sin_encabezado`, `monto_sin_escala`, `ltm_no_dura_12`,
+   `nota_sin_instrumento`, `instrumento_sin_escala`, `sin_fecha_del_informe`, `nota_fuera_de_escala` e
+   `informe_sin_emisor`, más el aviso `periodo_por_convencion`. Con una incidencia el dato queda `pendiente`.
+   ¿Las señales de **confianza** de esta spec van en la misma lista o aparte, junto al puntaje? Ejemplo:
+   «Ventas (en el país) | 4.591.024 (11.252.700)» no tiene incidencias, pero sí `alias_parcial` y dos números
+   en la celda.
+4. **«Resumen contra anexo»** no existe en experimentos. Depende de lo que decidió D01 (leer o no las dos tablas):
+   si no se leen, la señal queda fuera. *Aviso de D01:* se leen las dos; cada valor trae el `bloque_ref` de su
+   tabla.
 
 Decisiones de la persona:
 1. **Pesos y umbral.** Mientras se construye no se mide contra el ground truth. Propuesta:

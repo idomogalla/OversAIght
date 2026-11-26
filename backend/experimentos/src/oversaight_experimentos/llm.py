@@ -15,7 +15,7 @@ Todos los proveedores se hablan por la API compatible con OpenAI
 Configuración por entorno: OVERSAIGHT_PROVIDER, OVERSAIGHT_MODEL y,
 opcionalmente, OVERSAIGHT_BASE_URL. El costo es el que informa la API cuando
 lo manda en cada llamada (OpenRouter: `usage.cost`). Si no, se calcula con
-`config/precios.yaml` (USD por millón de tokens), que el equipo completa con
+`config/experimentos/precios.yaml` (USD por millón de tokens), que el equipo completa con
 los precios vigentes del proveedor; si un modelo no tiene precio, se reportan
 tokens y el costo queda en null (no se inventa).
 """
@@ -168,7 +168,7 @@ class UsageTracker:
 
 
 def load_pricing(path: Path = PRICING_PATH) -> dict[str, dict[str, float | None]]:
-    """Precios por modelo de `config/precios.yaml` (u `OVERSAIGHT_PRICING`); sin el archivo, ninguno."""
+    """Precios por modelo de `config/experimentos/precios.yaml` (u `OVERSAIGHT_PRICING`); sin el archivo, ninguno."""
     env_path = os.getenv("OVERSAIGHT_PRICING")
     p = Path(env_path) if env_path else path
     if not p.is_file():

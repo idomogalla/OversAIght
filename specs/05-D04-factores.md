@@ -28,7 +28,8 @@ el bloque y su categoría del catálogo.
 ## Revisión previa
 
 Sección del diseño: 4.3. Qué consultar en experimentos: `baselines/zero_shot.py`, `agent.py` (`submit_factors`), `prompts.py` y `catalog.py`
-(las 8 categorías).
+(las 8 categorías). *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
+contrato del sistema (versión 0.1) las usa en `QualitativeFactor.category`.
 
 Decisiones de la persona:
 1. **Viñetas de Moody's.** En EXP-001, el formato de viñetas de Moody's llevó al agente a citar párrafos narrativos

@@ -1,11 +1,13 @@
-"""Ingesta: convierte un PDF con Docling y deja un artefacto reutilizable en `artifacts/sistema/ingesta/`.
+"""Ingesta: convierte un PDF con Docling y deja un artefacto reutilizable en `artifacts/ingesta/`.
 
-La carpeta de cada artefacto se nombra por el hash del PDF y el de la configuración, que incluye
-`VERSION_INGESTA`: otra configuración u otra versión dan otra carpeta, así que nunca se lee un artefacto de
-otra configuración. Se reutiliza si su manifest existe y coincide en los dos hashes completos.
+Cada artefacto va en `<doc_id>/<config_hash[:12]>/`; el hash de la configuración incluye `VERSION_INGESTA`:
+otra configuración u otra versión dan otra subcarpeta, así que nunca se lee un artefacto de otra
+configuración. Se reutiliza si su manifest existe y coincide en el `sha256` del PDF y en el `config_hash`
+completos; si el PDF de un `doc_id` cambió, se reconvierte en la misma carpeta.
 """
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import version
@@ -21,6 +23,8 @@ from oversaight.registro import Corrida
 
 # Sube cuando un cambio de código altera los artefactos: invalida los anteriores.
 VERSION_INGESTA = 1
+_DOC_ID = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
+_RESERVADOS_WINDOWS = {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in range(1, 10))}
 
 
 def cargar_config() -> dict:
@@ -40,9 +44,18 @@ def sha256_archivo(ruta: Path) -> str:
         return hashlib.file_digest(archivo, "sha256").hexdigest()
 
 
-def carpeta(sha256: str, config_hash: str) -> Path:
-    """Carpeta del artefacto de un PDF con una configuración."""
-    return rutas.carpeta_ingesta() / f"{sha256[:16]}-{config_hash[:12]}"
+def carpeta(doc_id: str, config_hash: str) -> Path:
+    """Carpeta del artefacto de `doc_id` con una configuración.
+
+    El `doc_id` es el nombre de una carpeta, así que solo se acepta una forma que sea la misma carpeta en
+    Windows y en Linux: letras, dígitos y `-` o `_` entre ellos, sin los nombres reservados de Windows. Sin
+    punto, espacio, barra ni `:`, no sale de `artifacts/ingesta/` y Windows no lo recorta (`DOC.` es `DOC`).
+    """
+    if not _DOC_ID.fullmatch(doc_id) or doc_id.upper() in _RESERVADOS_WINDOWS:
+        raise ValueError(f"doc_id {doc_id!r} inválido: solo letras, dígitos y - o _ entre ellos, y no un "
+                         "nombre reservado de Windows; la carpeta tiene que quedar en "
+                         f"{rutas.carpeta_ingesta()}")
+    return rutas.carpeta_ingesta() / doc_id / config_hash[:12]
 
 
 def _al_dia(carpeta: Path, sha256: str, config_hash: str) -> bool:
@@ -76,7 +89,7 @@ class Ingesta:
             pdf = rutas.ruta_de_entrada(pdf)
             claves = {"sha256": sha256_archivo(pdf), "config": self.config,
                       "config_hash": hash_config(self.config)}
-            destino = carpeta(claves["sha256"], claves["config_hash"])
+            destino = carpeta(doc_id, claves["config_hash"])
             al_dia = _al_dia(destino, claves["sha256"], claves["config_hash"])
         relativa = destino.relative_to(rutas.RAIZ).as_posix()
         if al_dia and not forzar:

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[4]
-CONFIG = RAIZ / "config"
+CONFIG = RAIZ / "config/experimentos"
 
 
 def carpeta_corridas() -> Path:
@@ -14,9 +14,9 @@ def carpeta_corridas() -> Path:
 
 def carpeta_pdf() -> Path:
     """Lee la carpeta de PDF del entorno al momento de la llamada."""
-    return Path(os.getenv("OVERSAIGHT_DATA_DIR") or RAIZ / "data/corpus/pdf")
+    return Path(os.getenv("OVERSAIGHT_DATA_DIR") or RAIZ / "data/experimentos/corpus/pdf")
 
 
 def carpeta_artefactos() -> Path:
     """Devuelve la carpeta de artefactos del repositorio."""
-    return RAIZ / "artifacts"
+    return RAIZ / "artifacts/experimentos"

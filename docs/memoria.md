@@ -8,6 +8,7 @@ Fallos reales que ya tienen solución: no los vuelvas a implementar ni a propone
 
 - **410 tests que probaban a pydantic y a los propios tests** → un test por criterio de aceptación (2026-11-17, `AGENTS.md`, «Cómo se trabaja»).
 - **ruff desde la raíz marcó `I001` en 10 tests: tomaba el paquete como de terceros** → `src` con las carpetas de los dos paquetes en `[tool.ruff]` (2026-11-18, `pyproject.toml`).
+- **Leer el año con punto («2.018») como período hizo que filas de montos («2.045») pasaran por filas de períodos y cambiaran el encabezado de ~4900 celdas** → no se lee; comparar cada ajuste contra la corrida anterior, celda por celda (2026-11-25, `config/sistema/perfiles/FIX_SCR.yaml`).
 - **`uv run pytest` falló con «uv trampoline failed to canonicalize script path»: el `.venv` venía de otra copia del repo** → `uv sync --all-packages --extra cpu --reinstall-package pytest` (o el paquete cuyo ejecutable falle) (2026-11-25).
 
 
@@ -20,4 +21,7 @@ Dudas y cosas que parecen necesarias y no están en la spec: se anotan acá y no
 - **Docling deja algunos textos como hijos de una figura (`iterate_items` no los recorre): no salen en `documento.items` ni cuentan para el OCR por página. ¿Recorrerlos (`traverse_pictures`)?** — decide: la persona; bloquea: nada (2026-11-25).
 - **ScaleDown Extract (scaledown/extract en OpenRouter, USD 0,04 por M de entrada) como baseline barato de la fase D: devuelve fragmentos con posición, sin tool calling ni nuestro contrato; pediría un adaptador. ¿Probarlo en factores y citas?** — decide: la persona; bloquea: nada, no entra en EXP-003 (2026-11-19).
 - **Alertas en `score`: no aplican el alcance. Con `*` en casi todo el corpus, solo importa en los 7 informes sin métricas (6 UNTREF y `ALUAR-FIX-20221005`): una alerta de un indicador ahí cuenta como error. ¿Aplicar el alcance a las alertas?** — decide: la persona; bloquea: nada (2026-11-20).
+- **`test_evaluation.py::test_gt_scores_perfectly_against_itself` falló una vez en la suite completa de experimentos y pasó solo y al repetir la suite. ¿Es intermitente?** — decide: la persona; bloquea: nada (2026-11-25).
+- **Medir el sistema contra el ground truth pide un evaluador propio del sistema (no `oversaight-exp score`): ¿spec aparte, después de D01?** — decide: la persona; bloquea: nada (2026-11-25).
+- **Sin variante de diseño, las reglas no leen nada: un FIX sin «Resumen Financiero» (ALUAR-FIX-20221005) y 38 Moody's de `dev` salen sin notas, emisor ni fecha. ¿Separar lo que es de toda la calificadora (nota, emisor, fecha) de la variante de tablas?** — decide: la persona; bloquea: nada (2026-11-25).
 - **`backend/experimentos/src/oversaight_experimentos/evaluation/dataset.py`: un informe con factores y todas sus `region` vacías queda con `factor_regions = []` y `match_factors` lanza `IndexError`. Hoy no pasa. ¿Exigir `region`?** — decide: la persona; bloquea: nada (2026-11-20).

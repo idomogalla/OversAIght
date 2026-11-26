@@ -1,0 +1,79 @@
+# Perfil de Moody's Local Argentina para las reglas del sistema (experimentos lee el suyo, que no se edita).
+# Regex de Python, sin distinguir mayúsculas, entre comillas simples (una comilla simple literal se escribe '').
+# Las variantes se prueban en orden: se usa la primera cuyo `detectar` aparece en un texto del cuerpo. Lo común
+# se comparte con el ancla &moodys. Una variante nueva se agrega cuando una corrida muestra un diseño que ninguna
+# cubre, no por anticipado.
+agencia: "Moody's Local AR"
+deteccion:
+  - 'Moody[’''`´]?s\s+Local'
+variantes:
+  # 2025-26: la tabla financiera está en «Anexo I: Información contable e indicadores operativos y financieros».
+  - &moodys
+    nombre: anexo
+    detectar: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
+    tablas:
+      - contexto: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
+    # Encabezados de columna: «31/12/23», «Dic-2024», «12 Meses», «6M 2025 (Dic-2024)», «Últ. 12 meses».
+    periodo:
+      - '\b\d{1,2}/(?P<mes>\d{1,2})/(?P<anio>\d{4}|\d{2})\b'
+      - '\b(?P<mes>[a-z]{3,10})\.?[-/ ''´’]*(?P<anio>\d{4}|\d{2})\b'
+      - '\b(?P<meses>\d{1,2})\s*(?:meses|m\b)'
+      # Trimestre acumulado: «2T 2022» son 6 meses; el cierre solo si figura («2T 2023 (Dic-22)»).
+      - '\b(?P<trimestre>[1-4])T\b'
+      - '(?P<movil>a[nñ]o\s+m[oó]vil|[uú]lt(?:imos|\.)?\s*12\s*meses|\bLTM\b)'
+      - '\b(?P<anio>(?:19|20)\d{2})\b'
+    # Convención: un encabezado que es solo mes y año («Jun-2022», «Dic-2024 (7)») es un ejercicio de 12 meses.
+    # «Dic-2024 Irregular» no entra y queda pendiente.
+    ejercicio: '\s*[a-z]{3,10}\.?[-/ ]?(?:\d{4}|\d{2})\s*(?:\(\d\))?\s*'
+    # «En millones de ARS (moneda homogénea al 31 de diciembre de 2024)», también en una fila a mitad de tabla.
+    escala:
+      - '(?P<escala>miles\s+de\s+millones|millones|miles)\s+de\s+(?P<moneda>ARS|USD|pesos)(?:\s*\((?P<base>moneda\s+(?:homog[eé]nea|constante)[^)]*)\))?'
+    escalas_texto: {miles de millones: miles_de_millones, millones: millones, miles: miles}
+    monedas: {ARS: ARS, pesos: ARS, USD: USD}
+    # «AA+.ar», «ML A-1.ar», y «AA+.ar/EST» con la perspectiva pegada (2022-23).
+    nota: '(?<![\w.+-])(?P<nota>(?:ML\s+)?[A-D]{1,3}(?:-[1-3])?[+-]?\.ar)(?:\s*/\s*(?P<perspectiva>[a-z]+))?'
+    columnas:
+      perspectiva: 'perspectiva'
+      anterior: 'anterior'
+    # Título de una tabla que solo trae las notas anteriores (2022-23: «CALIFICACIONES ANTERIORES (*)»).
+    anteriores: 'calificaciones\s+anteriores'
+    perspectivas: {Estable: estable, EST: estable, Positiva: positiva, POS: positiva, Negativa: negativa,
+                   NEG: negativa, En desarrollo: en_desarrollo, DES: en_desarrollo}
+    acciones:
+      affirmed: 'afirm[oó]|confirm[oó]|ratific[oó]'
+      upgraded: 'subi[oó]|elev[oó]'
+      downgraded: 'baj[oó]\s+(?:la|a)\s+calificaci|redujo'
+      assigned: 'asign[oó]'
+      withdrawn: 'retir[oó]'
+    # En orden: el primero que aparece en el rótulo del instrumento decide.
+    instrumentos:
+      - {patron: 'corto\s+plazo', instrument_type: issuer_short_term, currency_scope: local,
+         escalas: [MOODYS_LOCAL_AR_CP]}
+      # La escala .ar es la misma en moneda local y extranjera.
+      - {patron: '\bemisor\b(?:(?!local)[^.;\n]){0,40}?moneda\s+extranjera', instrument_type: issuer_long_term, currency_scope: foreign,
+         escalas: [MOODYS_LOCAL_AR]}
+      - {patron: '\bemisor\b', instrument_type: issuer_long_term, currency_scope: local, escalas: [MOODYS_LOCAL_AR]}
+      - {patron: 'obligaciones\s+negociables|(?-i:\bON\b)|\bclase\b', instrument_type: debt_instrument,
+         escalas: [MOODYS_LOCAL_AR, MOODYS_LOCAL_AR_CP]}
+      - {patron: '\bacciones\b', instrument_type: equity}
+    # Emisor, fecha y tipo se buscan en la primera página.
+    # Palabras con mayúscula inicial (y «de», «del», «y» entre ellas) hasta el tipo de sociedad.
+    emisor: '(?-i:(?P<emisor>(?:[A-ZÁÉÍÓÚÑ][\w&.,''’]*\s+(?:(?:de|del|y)\s+)?){1,8}(?:S\.A\.(?:[A-Z]\.)*|S\.R\.L\.|S\.C\.A\.)))'
+    fecha:
+      - '(?P<dia>\d{1,2})\s+de\s+(?P<mes>[a-z]+)\s+de\s+(?P<anio>\d{4})'
+      - '(?P<anio>\d{4})-(?P<mes>\d{2})-(?P<dia>\d{2})'
+      - '\b(?P<dia>\d{1,2})/(?P<mes>\d{1,2})/(?P<anio>\d{4})\b'
+    tipo_informe: '(?P<tipo>Informe\s+(?:inicial|de\s+revisi[oó]n)\s+completo|Informe\s+de\s+calificaci[oó]n)'
+    alias:
+      deuda_total: ['Deuda']
+      deuda_total_ebitda: ['Deuda ajustada / EBITDA', 'Deuda / EBITDA']
+      deuda_neta_ebitda: ['Deuda neta ajustada / EBITDA']
+      ebitda_intereses: ['EBITDA / Gastos financieros']
+
+  # 2022-24: «Principales Indicadores» en la portada y la tabla completa en «Información contable e indicadores».
+  - <<: *moodys
+    nombre: portada
+    detectar: 'principales\s+indicadores|indicadores\s+relevantes'
+    tablas:
+      - {contexto: 'principales\s+indicadores|indicadores\s+relevantes', paginas: [1]}
+      - contexto: 'informaci[oó]n\s+contable\s+e\s+indicadores'

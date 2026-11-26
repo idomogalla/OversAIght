@@ -5,6 +5,21 @@ experimento están en su ficha de `reports/experimentos/`.
 
 ## Ground truth y corpus
 
+- **`doc_id` del sistema con CUIT.** Un script temporal pasó los 2115 `doc_id` de `data/corpus/manifest.csv` a
+  `CUIT-EMISOR-CAL-AAAAMMDD` (el CUIT es el de la columna `cuit`, igual al primer campo del nombre del PDF),
+  renombró las carpetas de `artifacts/ingesta/` y el `doc_id` de su `manifest.json`, sin reconvertir.
+- **Catálogo del sistema.** `data/corpus/manifest.csv` pasa a 2115 informes de 2022 a 2026 (1277 FIX, 682
+  Moody's, 74 UNTREF, 57 S&P, 10 Professional Rating Services, 9 Evaluadora Latinoamericana y 6 sin detectar),
+  armado con un script temporal sobre 2141 PDF. Los 126 conservan su fila y su `doc_id`; los nuevos van con
+  `lote=LOTE_3`, `doc_id` `EMISOR-CAL-AAAAMMDD` (calificadora detectada en el texto con poppler) y `report_date`
+  y `cuit` del nombre del archivo. `split` por emisor sobre todo el catálogo: 1798 `dev` y 317 `test` (31 de
+  171 emisores); 4 de los 126 pasan a `test` en el sistema, y experimentos conserva su partición temporal. Fuera
+  quedan 26: 2 `.docx` con extensión `.pdf` (Plaza Logística 2023-05-29 y Meranol 2024-04-25) y 24 repetidos por
+  `sha256`, de los que queda el más viejo (resubidas, informes de grupo y archivos de Oiltanking Ebytem
+  rotulados con otro emisor).
+- **Corpus de experimentos en su carpeta.** El catálogo y los PDF de los 126 se copiaron a
+  `data/experimentos/corpus/`, y el ground truth se movió a `data/experimentos/ground_truth/` (se movieron a mano,
+  sin script). `data/corpus/` queda para el catálogo del sistema; hoy es la misma copia de los 126.
 - **Corpus.** `data/corpus/manifest.csv` tiene 126 informes (81 FIX, 39 Moody's Local, 6 UNTREF) con hash,
   `lote`, `paginas`, `capa_texto` y una partición temporal en `split`: `dev` hasta 2025 (107) y `test` en 2026
   (19). `agency` usa solo códigos (`FIX_SCR`, `MOODYS_LOCAL_AR`, `UNTREF_ACR_UP`).
@@ -32,6 +47,10 @@ experimento están en su ficha de `reports/experimentos/`.
 
 ## Código
 
+- **Experimentos, rutas de datos.** Por defecto, `rutas.carpeta_pdf()`, `DEFAULTS["manifest"]` de la CLI,
+  `rutas_evaluacion`, los scripts y el `conftest` de sus tests apuntan a `data/experimentos/`.
+- **Sistema, progreso de la corrida.** `Corrida.documento` registra la etapa `documento` con `posicion` y
+  `total`, y el log la muestra como «(i/N)»; la usan `oversaight ingestar` y `oversaight extraer`.
 - **`schema.py`.** Contrato v0.3: `rating_watch` separado de `outlook`; en la evidencia, `bloque_ref` de Docling
   y `bbox`; en las métricas, `anualizado` y `value` normalizado (Decimal) junto a `value_raw`; `revision` y
   `metodo_extraccion` opcionales; agencia `UNTREF ACR UP`. Las entradas v0.2 se normalizan al cargar.
@@ -102,6 +121,42 @@ experimento están en su ficha de `reports/experimentos/`.
   `bbox` y capa) y la CLI `oversaight ingestar --doc <doc_id> | --all [--force]`. Tests en
   `backend/tests/unitarios/` y `backend/tests/funcionamiento/`, con informes falsos en
   `backend/tests/documentos_falsos.py`; `test_docs.py` comprueba los comandos `oversaight` documentados.
+- **Carpetas por dueño.** Experimentos lee su configuración de `config/experimentos/` y sus artefactos de
+  `artifacts/experimentos/ingesta/` (`rutas.CONFIG`, `rutas.carpeta_artefactos()`, más las ayudas y los mensajes
+  que las nombran). El sistema deja cada artefacto en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`
+  (`ingesta.carpeta(doc_id, config_hash)`). Acepta solo un `doc_id` con letras, dígitos y `-` o `_` entre ellos, que no sea un nombre reservado de
+  Windows: es la misma carpeta en Windows y en Linux, y no se sale de ahí. `documento.leer`
+  solo acepta carpetas de ese nivel. Si el PDF de un `doc_id` cambia, se reconvierte en la misma carpeta.
+- **Paquete del sistema: reglas sobre Docling.** Contrato propio, versión 0.1 (`schema.py`, los mismos campos y
+  reglas que v0.3); `catalog.py` (métricas con nombre estándar y alias comunes, reconocidos por clave canónica,
+  exacta o parcial; categorías de factores); `numbers.py` (números, meses, números por celda; también lee «−»);
+  `perfiles.py` y `escalas.py` (perfiles y escalas validados con Pydantic al cargar). `extraccion/`: ubicar la
+  variante y las tablas, leer celdas por el período de su columna (no por posición: tablas de 1 o 2 períodos,
+  filas de período que se juntan, mes de cierre del contexto, escala a mitad de tabla), notas en celdas y en ítems
+  del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su nota), emisor, fecha y tipo
+  en la primera página, y construir cada registro en el contrato. Lo que no pasa queda pendiente con su error, y
+  lo no encontrado, `null` con su fragmento. CLI `oversaight extraer --doc <doc_id> | --all`, con salida en
+  `runs/<run_id>/predictions/`, `reglas/` y `meta.json`. `documento.py` suma el orden de lectura de ítems y tablas
+  y el `bbox` de cada celda; `Corrida.etapa` deja que la etapa sume datos al evento de fin. Tests de las reglas
+  (`unitarios/test_reglas.py`) y de punta a punta (`funcionamiento/test_extraer.py`); los informes falsos suman
+  calificadora, emisor y fecha al final, y `fix_con_tabla` arma un FIX con una tabla a medida.
+- **Reglas: período y fecha.** `extraccion/tablas.py` toma el mes de cierre también de las filas de la tabla, y
+  el fin de un año móvil sin fin, de la columna interina más cercana. El perfil puede declarar `ejercicio`: un
+  encabezado entero que por convención es un ejercicio de 12 meses (la celda queda con
+  `periodo_por_convencion`). `moodys_con_tabla` arma un Moody's con una tabla a medida.
+- **Contrato del sistema 0.2: todo entra.** `MetricObservation` suma `period_raw` (el encabezado como figura) y
+  deja opcionales `period_end`, `period_months` y `period_type`; ya no rechaza un monto sin escala ni un año
+  móvil que no dura 12 meses. `RatingObservation` deja opcionales `instrument` e `instrument_type`, y
+  `ReportInfo`, `issuer_name`, y suma `revision`. `extraccion/construir.py` arma siempre el dato y calcula sus
+  señales (`revision.estado = "pendiente"` y `revision.senales`). Lectura de período: «nT AAAA» son 3n meses, y
+  más de 12 meses no cuenta como duración.
+- **`observaciones.csv` en cada corrida de `extraer`.** `extraccion/salida.py` escribe, informe por informe, una
+  fila por valor con las columnas del ground truth de experimentos más `periodo_original`, `estado_revision` y
+  `senales`.
+- **Reglas: lo que corrigió la revisión.** El mes de cierre del ejercicio completa solo un período de 12 meses
+  que no es año móvil (un interino sin mes ya no termina en diciembre); la convención `ejercicio` exige que el
+  encabezado traiga un mes («Proy. 2025» no entra); un año móvil entre dos interinas a igual distancia toma el
+  fin de la más reciente; `periodo_reconocido` describe la lectura, antes de la convención.
 
 ## Configuración y entorno
 
@@ -129,11 +184,27 @@ experimento están en su ficha de `reports/experimentos/`.
   `--all-packages` y corre las reglas y los tests de experimentos en pasos separados.
 - `config/sistema/docling.yaml`: configuración de Docling del sistema (umbral de caracteres por página para el
   OCR, imágenes de figuras, `device: auto`); `config/docling.yaml` sigue siendo de experimentos.
+- `config/docling.yaml`, `config/escalas.yaml`, `config/precios.yaml` y `config/perfiles/` pasan sin cambios a
+  `config/experimentos/`: el `config_hash` de Docling sigue siendo `41803b8a…`. Los 126 artefactos de
+  experimentos pasan a `artifacts/experimentos/ingesta/`, una carpeta local. Los del sistema, de
+  `artifacts/sistema/ingesta/`, ya no estaban y se reconvierten bajo demanda, sin script de mudanza. Los
+  comentarios de `config/sistema/docling.yaml` y `config/experimentos/escalas.yaml` nombran las rutas nuevas.
+  `test_docs.py` comprueba que ningún documento ni ficha nombre una ruta movida.
 - `pyproject.toml` de la raíz: dependencias del sistema (`docling-core`, `pyyaml`, `typer`), extras `cpu`/`cuda`
   con Docling, script `oversaight`, sources e índices de torch y cuatro conflictos entre los extras de los dos
   paquetes. El lock no cambia versiones.
 - `Dockerfile` (`prod`): Docling en CPU con sus modelos (layout, TableFormer, RapidOCR en español) y corrida sin
   red; `CMD oversaight --help`.
+- `config/sistema/perfiles/` (FIX, Moody's Local y UNTREF) con las variantes de diseño y todas las regex de las
+  reglas, y `config/sistema/escalas.yaml`, copia de las versiones de experimentos sin el campo `objeto`. El
+  sistema declara `pydantic>=2.12,<3`, que antes llegaba solo por `docling-core`; el lock reordenó marcadores.
+- El sistema trabaja solo con FIX y Moody's Local: sale `config/sistema/perfiles/UNTREF_ACR_UP.yaml` y las escalas
+  `UNTREF_ACR_UP_BS` y `UNTREF_ACR_UP_BV` de `config/sistema/escalas.yaml`. Un informe de otra calificadora sale
+  con `extraction: null`.
+- Perfiles del sistema, ajustados con `dev` del catálogo grande: la fecha de FIX se lee también sin «de» entre día
+  y mes (el pie «7 diciembre 2022»), y Moody's declara `ejercicio` (un encabezado que es solo mes y año,
+  «Jun-2024», es un ejercicio de 12 meses; «Dic-2024 Irregular» no). Moody's lee el trimestre «2T 2022» y FIX,
+  «meses 9» (el número después de «meses»).
 
 ## Repositorio
 

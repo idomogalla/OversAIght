@@ -1,5 +1,5 @@
 # Opciones de Docling del sistema. Cambiar algo cambia el config_hash: el artefacto va a otra carpeta y se
-# reconvierte. Experimentos lee config/docling.yaml, que el sistema no toca.
+# reconvierte. Experimentos lee config/experimentos/docling.yaml, que el sistema no toca.
 #
 # OCR con disparo por página: primero sin OCR; si alguna página tiene menos de umbral_caracteres_pagina
 # caracteres no blancos (por ejemplo, una página escaneada), se reconvierte con el OCR de zonas de Docling, que lee

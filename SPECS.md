@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta y las reglas de extracción: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -13,7 +13,7 @@ PDF → parseo (parse_pdf: pdftotext de poppler, o los artefactos de Docling con
 `pypdf` con un WARNING, y `--parser pdftotext` falla. Con `--parser docling` no convierte nada: lee los artefactos
 que dejó la ingesta.
 
-La ingesta con Docling (`oversaight-exp parsear --all` o `--doc <doc_id>`) deja `artifacts/ingesta/<doc_id>/` con el
+La ingesta con Docling (`oversaight-exp parsear --all` o `--doc <doc_id>`) deja `artifacts/experimentos/ingesta/<doc_id>/` con el
 texto de cada página sin unir, para que cada cita quede en su página, y las tablas que Docling parte entre páginas
 ya unidas. Un documento se reutiliza si su manifest está al día (mismo `sha256`, `config_hash` y
 `version_ingesta`), salvo `--force`.
@@ -89,7 +89,7 @@ Sirven para medir el agente. Llenan el mismo contrato.
 
 ## Evaluación
 
-`data/corpus/manifest.csv` fija los informes y la partición, en la columna `split`. La partición es temporal:
+`data/experimentos/corpus/manifest.csv` fija los informes y la partición, en la columna `split`. La partición es temporal:
 `dev` son los informes hasta 2025 (107) y `test` los de 2026 (19). Todos los sistemas procesan el corpus en orden
 cronológico; `--split dev|test|all` elige qué se puntúa.
 
@@ -99,18 +99,18 @@ predicción y, con `docling`, el `config_hash` de la ingesta; `zero_shot_pdf` qu
 `-`, y el parser no va en `zero_shot_pdf`. `--resume` sobre una carpeta con predicciones de otro parser, o sin
 `parser`, falla con `ParserDistinto` sin procesar nada.
 
-El ground truth está en cinco tablas CSV de `data/ground_truth/`, con columnas en español: una fila por dato,
+El ground truth está en cinco tablas CSV de `data/experimentos/ground_truth/`, con columnas en español: una fila por dato,
 con su página y su cita. Se editan a mano y son la única fuente del evaluador, que arma `ReportExtraction`
 en memoria. La guía de formato y de anotación, con las cifras del ground truth, es `backend/experimentos/GUIA_GROUND_TRUTH.md`.
 `load_ground_truth` rechaza, con `archivo:línea`, una fila fuera del alcance de su informe.
 
 `evaluation/score.py` calcula precisión, recall y F1, con intervalo bootstrap por documento, para métricas,
 calificaciones y factores, más alertas, tokens, llamadas, costo y latencia por informe. El costo es el que informa
-la API y, si no viene, el que sale de `config/precios.yaml`. Las citas se verifican con el parser de cada corrida
+la API y, si no viene, el que sale de `config/experimentos/precios.yaml`. Las citas se verifican con el parser de cada corrida
 (el de `runs/<corrida>/meta.json`; sin el campo, el de `parse_pdf`), con caché por `(parser, doc_id)`, y el
 reporte suma la fila «Parser». Sin poppler, una corrida con `parser: pdftotext` falla en vez de cambiar de backend.
 
-Solo se puntúa lo que el ground truth anota en cada informe, según `data/ground_truth/gt_informes.csv`:
+Solo se puntúa lo que el ground truth anota en cada informe, según `data/experimentos/ground_truth/gt_informes.csv`:
 `alcance_metricas`, `alcance_ratings` (`objeto` u `objeto:ambito_moneda`) y `alcance_factores`. Lo demás se cuenta
 como «no evaluado» y el reporte lo muestra por grupo. Dentro del alcance, un período o una nota de más es un error. Los factores de un
 informe sin alcance de factores no suman TP, FP ni FN.
@@ -126,24 +126,77 @@ El paquete del sistema (`backend/src/oversaight/`) tiene su propia entrada, sin 
 oversaight ingestar --doc <doc_id> | --all [--force]
     → hash del PDF y de config/sistema/docling.yaml (con la versión de ingesta)
     → artefacto al día: se reutiliza (evento «saltado») | si no: Docling convierte
-    → artifacts/sistema/ingesta/<sha256[:16]>-<config_hash[:12]>/
+    → artifacts/ingesta/<doc_id>/<config_hash[:12]>/
     → documento.leer(carpeta): ítems y tablas con su procedencia
 ```
 
-- **Reutilización:** la carpeta se nombra por el hash del PDF y el de la configuración, así que otra
-  configuración u otra versión nunca leen un artefacto ajeno. Se reutiliza si el manifest coincide en los dos
-  hashes completos, salvo `--force`.
+- **Reutilización:** la carpeta se nombra por el `doc_id` y, adentro, por el hash de la configuración, así
+  que otra configuración u otra versión quedan en otra subcarpeta y nunca leen un artefacto ajeno. Se reutiliza
+  si el manifest coincide en el `sha256` del PDF y el `config_hash` completos, salvo `--force`; si el PDF de un
+  `doc_id` cambió, se reconvierte en la misma carpeta. El `doc_id` es el nombre de la carpeta. Solo se aceptan
+  letras, dígitos y `-` o `_` entre ellos, y no un nombre reservado de Windows (`CON`, `NUL`, `COM1`…). Así
+  queda la misma carpeta en Windows y en Linux, siempre dentro de `artifacts/ingesta/`. Otro `doc_id` se rechaza.
 - **Conversión:** `device: auto` usa CUDA, MPS o CPU. La primera pasada va sin OCR; si alguna página queda bajo
   `umbral_caracteres_pagina`, se reconvierte con el OCR de zonas de Docling (`paginas_ocr` dice qué páginas lo
   dispararon).
 - **Artefacto:** el `DoclingDocument` sin modificar, las figuras, un markdown por página (con encabezados y pies),
   un CSV por tabla unida y el manifest, que se escribe al final. Las tablas que Docling parte entre páginas
   (página siguiente, mismo ancho, sin fila de períodos) se unen al leer, según los grupos del manifest.
-- **Lectura:** `documento.leer` devuelve cada ítem con texto, etiqueta, página, `bloque_ref`, `bbox` y capa
-  (`body` o `furniture`), y cada tabla con su grilla, la página de cada fila y el `bbox` de cada fragmento.
-- **Registro:** cada corrida deja `runs/<run_id>/eventos.jsonl` (etapas `hash`, `conversion` y `escritura`; un
+- **Lectura:** `documento.leer` devuelve cada ítem con texto, etiqueta, página, `bloque_ref`, `bbox`, capa
+  (`body` o `furniture`) y orden de lectura, y cada tabla con su grilla (cada celda con su `bbox`, si Docling lo
+  dio), la página de cada fila, el `bbox` de cada fragmento y su orden de lectura.
+- **Registro:** cada corrida deja `runs/<run_id>/eventos.jsonl` (etapas `documento`, con su posición en la corrida, que el log muestra como «(3/126)», `hash`, `conversion` y `escritura`; un
   error trae tipo, mensaje y traceback) y `runs/<run_id>/resumen.json`. Un PDF que falla no frena a los demás, y
   el comando sale con 1.
+
+## Sistema: reglas de extracción
+
+```
+oversaight extraer --doc <doc_id> | --all
+    → artefacto vigente de la ingesta (sin él, error «sin ingerir»; no hace falta el PDF)
+    → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
+    → ubicar las tablas → leer registros crudos → construir el contrato del sistema
+    → runs/<run_id>/predictions/<doc_id>.json, reglas/<doc_id>.json, observaciones.csv y meta.json
+```
+
+- **Contrato del sistema 0.2** (`backend/src/oversaight/schema.py`): parte del contrato v0.3, pero **todo entra**.
+  El período se guarda como figura (`period_raw`, «2T 2022») y lo que el informe no dice queda `null`: cierre,
+  meses o tipo del período, escala de un monto, instrumento de una nota, emisor del informe. Un dato incompleto
+  o incoherente no se rechaza: lleva `revision.estado = "pendiente"` y el motivo en `revision.senales`.
+  Cada valor de las reglas lleva `metodo_extraccion = "regla"`, `origin = "extracted"`, página, cita literal,
+  `bloque_ref` y `bbox`.
+- **Perfiles:** uno por calificadora. Cada uno trae una lista ordenada de variantes de diseño (Moody's: `anexo` y
+  `portada`; FIX: `integral`; el sistema trabaja solo con estas dos), con las regex de período, escala, nota, fecha,
+  emisor y tipo de informe, y cómo se leen la perspectiva, la acción y el instrumento (tipo, moneda y escalas). Las
+  regex se validan al cargar. La variante es la primera cuyo `detectar` aparece en el cuerpo; sin variante, el
+  informe sale sin tabla ubicada y lo avisa el log.
+- **Tablas:** se leen las tablas cuyo contexto (textos previos y encabezado) coincide con una zona de la variante,
+  resumen y anexo incluidos. La fila se reconoce por los alias del catálogo y del perfil, comparados por su clave
+  canónica (`exacto`, o `parcial` sin los paréntesis). La columna, por el período de su encabezado: las filas de
+  período se juntan («2021» + «12 meses»), un año suelto toma el mes de cierre del contexto o de una fila de la
+  tabla («año fiscal finalizado en octubre»), un año móvil sin fin toma el de la columna interina más cercana, y
+  lo que no figura no se supone. La única convención es la del perfil (`ejercicio`: en Moody's, «Jun-2024» solo
+  es un ejercicio de 12 meses), y la celda queda marcada `periodo_por_convencion`. La escala, la moneda y la base salen del contexto y de las filas de título, también a mitad de
+  tabla.
+- **Notas:** en celdas y en ítems del cuerpo. El instrumento sale de la misma fila, del mismo ítem o del ítem
+  anterior del bloque; la perspectiva, de la nota («AA+.ar/EST»), de su columna o del ítem siguiente. La acción
+  solo se lee junto a su nota. Una tabla de «calificaciones anteriores» da la nota anterior. Cada nota se comprueba
+  contra la versión vigente de su escala (`config/sistema/escalas.yaml`) en la fecha del informe.
+- **Construir:** todo registro entra a la extracción. Las señales son `periodo_sin_encabezado`,
+  `periodo_sin_cierre`, `periodo_sin_meses`, `periodo_sin_tipo`, `monto_sin_escala`, `ltm_no_dura_12`,
+  `nota_sin_instrumento`, `instrumento_sin_escala`, `sin_fecha_del_informe`, `nota_fuera_de_escala` e
+  `informe_sin_emisor`; con alguna, el dato queda `pendiente` para el agente o la revisión humana. La convención
+  del perfil deja `periodo_por_convencion` con estado `automatico`. Solo lo que el contrato no puede representar
+  (una cita de menos de 3 caracteres) queda pendiente en `reglas/<doc_id>.json` con su error. «nT AAAA» son 3n meses; más de
+  12 meses no es una duración (es un año mal leído).
+- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema;
+  `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia,
+  números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su
+  `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador,
+  etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses,
+  tipo_periodo, periodo_original, pagina, estado_revision, senales`, con el vocabulario del ground truth en
+  `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae
+  perfil, variante y conteos, sin texto del informe.
 
 ## Fuera de este programa
 

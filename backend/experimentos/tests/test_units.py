@@ -10,7 +10,7 @@ from oversaight_experimentos.schema import MetricObservation
 
 @pytest.mark.parametrize("funcion,variable,defecto", [
     (carpeta_corridas, "OVERSAIGHT_RUNS_DIR", "runs"),
-    (carpeta_pdf, "OVERSAIGHT_DATA_DIR", "data/corpus/pdf"),
+    (carpeta_pdf, "OVERSAIGHT_DATA_DIR", "data/experimentos/corpus/pdf"),
 ])
 def test_carpetas_leen_el_entorno_en_cada_llamada(monkeypatch, tmp_path, funcion, variable, defecto):
     monkeypatch.delenv(variable, raising=False)

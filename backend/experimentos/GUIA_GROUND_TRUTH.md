@@ -3,7 +3,7 @@
 Define qué es «correcto» para la evaluación y cómo se carga. Reglas de anotación: versión 0.1 (la que figura en
 `version_guia`). Si cambia una regla, se sube la versión y se vuelven a anotar los informes afectados.
 
-Cinco tablas CSV en `data/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
+Cinco tablas CSV en `data/experimentos/ground_truth/` (fuera de git) son la única fuente de anotaciones para evaluar B1, B1.5,
 B2 y el agente. **Una fila es un dato**, con su página y su cita en la misma fila. Se editan a mano;
 `evaluation/dataset.py` las lee y arma el contrato v0.3 en memoria. Los JSON de `reports/` de esa misma
 carpeta son respaldo: no se editan ni se evalúan.
@@ -202,5 +202,5 @@ métricas. Tiene `*` en factores y se esperan cero porque carece de las seccione
   compara con lo que produce sobre el ground truth; además se mide el recall de `gt_eventos.csv`. Las alertas
   no aplican el alcance: se comparan todas.
 
-La partición `dev`/`test` no se anota acá: está en la columna `split` de `data/corpus/manifest.csv`, junto con
+La partición `dev`/`test` no se anota acá: está en la columna `split` de `data/experimentos/corpus/manifest.csv`, junto con
 el hash, el emisor, la agencia y la fecha de cada informe.

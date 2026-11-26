@@ -13,7 +13,7 @@ Para cada sistema (agente, B1, B1.5, B2) y cada grupo de variables:
   alertas que produce el mismo motor sobre el ground truth; además, recall
   de los eventos clave etiquetados a mano.
 - Economía: latencia por informe, tokens, costo y minutos humanos
-  (data/ground_truth/review_log.csv, si existe).
+  (data/experimentos/ground_truth/review_log.csv, si existe).
 Solo se puntúa lo que el ground truth anota en cada informe (`alcance_*` de
 gt_informes.csv); lo extraído fuera de ese alcance se cuenta como no evaluado.
 Los intervalos de confianza (95%) se estiman con bootstrap por documento.

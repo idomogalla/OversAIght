@@ -4,7 +4,7 @@
   - `llm.py`: el único módulo que importa el SDK del proveedor;
   - `extraccion/respaldo_llm.py`;
   - el prompt versionado;
-  - `config/precios.yaml` si hace falta (se comparte con experimentos);
+  - `config/sistema/precios.yaml` si hace falta (copia de `config/experimentos/precios.yaml`, que no se edita);
   - `pyproject.toml` (SDK con cota);
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
@@ -19,6 +19,17 @@ Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que
 solo.
 - **Entrada:** por informe, los campos `null` y el fragmento que D01 ubicó (la tabla o la sección, con su
   `bloque_ref`). Si D01 no ubicó nada, la sección que indica el perfil.
+  *Aviso de D01:* los `null` están en `runs/<run_id>/reglas/<doc_id>.json` (`nulos`: `campo` como
+  `metrics.ebitda` o `report.issuer_name`, `periodo`, `fragmento`, `bloque_ref`, `pagina`), uno por métrica y por
+  tabla ubicada. La persona duda de que esta spec se haga: la lista no depende de ella.
+  *Aviso de D01 (2026-11-26):*
+  - el contrato del sistema es la versión 0.2: «todo entra». El período se guarda como figura (`period_raw`) y
+    cierre, meses, tipo, escala, instrumento y emisor pueden quedar `null`;
+  - la entrada suma los valores con `revision.estado = "pendiente"` y el motivo en `revision.senales`
+    (`periodo_sin_cierre`, `monto_sin_escala`, `nota_sin_instrumento`…), en `predictions/<doc_id>.json` y en
+    `runs/<run_id>/observaciones.csv`;
+  - solo FIX y Moody's tienen perfil (UNTREF salió). Un informe de otra calificadora sale con
+    `extraction: null` y lista todos los campos como `null`: hay que decidir si se saltea (decisión 2).
 - **Salida:**
   - el mismo contrato, con esquema estricto y cita literal obligatoria;
   - `metodo_extraccion = "llm"` y `revision.estado = "pendiente"`, siempre;
@@ -52,12 +63,16 @@ Decisiones de la persona:
 2. **Qué es un «campo `null`»:**
    - la granularidad: ¿métrica por período (cierre, meses, tipo)?
    - ¿entran los campos de calificación (perspectiva, nota anterior, fecha, emisor)?
-   - ¿qué pasa con un informe sin tabla esperada, como los UNTREF? Propuesta: si el perfil dice que la
-     calificadora no publica tabla financiera, no se piden métricas, para no invitar al LLM a inventarlas.
+   - ¿qué pasa con un informe sin tabla esperada? Propuesta: si el perfil dice que la calificadora no publica
+     tabla financiera, no se piden métricas, para no invitar al LLM a inventarlas;
+   - ¿y con un informe fuera de alcance (sin perfil: S&P, PRS, Evaluadora, UNTREF)? Propuesta: se saltea, sin
+     llamar al LLM;
+   - ¿y con un valor que ya entró pendiente (le falta el cierre o la escala)? ¿Se completa solo lo que falta?
 3. **Tope de costo por corrida.** ¿Cuánto y qué pasa al alcanzarlo?
 4. Proveedor y modelo por defecto (EXP-003 usó `openai/gpt-6-luna` por OpenRouter).
 5. **Dónde vive lo pendiente** hasta que existan base (D07) y staging (D05). Propuesta: en la salida de la corrida,
-   marcado `pendiente`, para que D05 lo tome.
+   marcado `pendiente`, para que D05 lo tome. *Aviso de D01:* así quedó en D01 (`predictions/` y
+   `observaciones.csv`), y la persona decidió que la base guarda solo lo aprobado y lo pendiente espera en staging.
 6. ¿Se prueba ScaleDown como alternativa barata? Es una duda abierta en `docs/memoria.md`.
 7. **Medición opcional (EXP-004b):** cuánto recall agrega el respaldo sobre D01 y cuántos de sus valores la persona
    corrige. Si se hace, la corre la persona porque tiene costo.

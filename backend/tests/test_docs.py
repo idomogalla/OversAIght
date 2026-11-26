@@ -24,6 +24,12 @@ AUSENTES = {
     "frontend/", "workflow/", ".claude/settings.local.json",
     "reports/evaluacion.md",
 }
+# Rutas que se mudaron: la config y los artefactos de experimentos van en su carpeta `experimentos/`, y los
+# del sistema, en `artifacts/ingesta/<doc_id>/`. Se buscan en todo el texto, también en `artifacts/` (que
+# `LOCALES` no comprueba) y en las fichas, porque con ellas se repite un experimento.
+MOVIDAS = re.compile(
+    r"(?<![\w./-])(config/(?:docling|escalas|precios)\.yaml|config/perfiles\b|artifacts/sistema\b)")
+CON_RUTAS_MOVIDAS = [*DOCS, "backend/experimentos/README.md"]
 SUFIJOS = {".md", ".py", ".toml", ".yml", ".yaml", ".json", ".csv", ".lock"}
 SIN_SUFIJO = {"Dockerfile"}
 
@@ -101,6 +107,18 @@ def test_rutas_de_la_documentacion_existen():
         for linea, ruta in _rutas_rotas(texto, archivo.parent)
     ]
     assert not errores, "Rutas que la documentación nombra y no existen:\n" + "\n".join(errores)
+
+
+def test_ningun_documento_nombra_una_ruta_movida():
+    archivos = [ROOT / nombre for nombre in CON_RUTAS_MOVIDAS]
+    archivos += sorted((ROOT / "reports/experimentos").glob("*/README.md"))
+    errores = [
+        f"{archivo.relative_to(ROOT).as_posix()}:{linea}: `{ruta}` se mudó; usá la ruta nueva "
+        "(config/experimentos/…, artifacts/experimentos/ingesta/ o artifacts/ingesta/<doc_id>/)"
+        for archivo in archivos
+        for linea, ruta in _menciones(MOVIDAS, archivo.read_text(encoding="utf-8"))
+    ]
+    assert not errores, "Rutas movidas que siguen nombradas:\n" + "\n".join(errores)
 
 
 def test_subcomandos_de_la_documentacion_existen():

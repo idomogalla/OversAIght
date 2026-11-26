@@ -23,16 +23,26 @@ Se revisa por dato, no por documento.
 Resultado esperado a primera vista: después de una corrida, cada dato de cada informe está en staging con su estado,
 y lo pendiente se puede leer por informe o por corrida. Exportarlo a CSV es de D06.
 
+*Aviso de D01 (2026-11-26):* cada corrida de `oversaight extraer` ya deja `runs/<run_id>/observaciones.csv`, una
+fila por valor con `doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala,
+base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales`. Es el punto
+de partida de staging; le faltan la ruta del dato, `origin`, `metodo_extraccion`, cita, `bloque_ref`, `bbox`, el
+puntaje, la decisión del router y las columnas `decision` y `valor_corregido`.
+
 ## Revisión previa
 
 Decisiones de la persona:
 1. **Dónde vive staging.** Opciones: una tabla en la base (D07) que se exporta a CSV, o un CSV por corrida en
    `artifacts/` como fuente. Lo exportado contiene texto de los informes: va a `artifacts/`, fuera de git.
-2. **Relación con `review_log.csv`.** Hoy existe en `data/ground_truth/` con `doc_id, system, reviewer, minutes,
+   *Respondida en parte (2026-11-26):* hay staging y la base guarda solo lo aprobado; falta elegir entre tabla y
+   CSV.
+2. **Relación con `review_log.csv`.** Hoy existe en `data/experimentos/ground_truth/` con `doc_id, system, reviewer, minutes,
    corrections, notes` y ninguna fila. ¿Lo usa el sistema para los minutos de revisión de D06?
 3. **Lo bloqueado:** ¿entra a staging para que la persona lo vea, o solo queda en el log?
 4. **Registros crudos de D01:** qué columnas tienen los registros que no pasaron el contrato y que hoy quedan en la
-   salida de la corrida.
+   salida de la corrida. *Aviso de D01:* con el contrato 0.2 casi todo entra a la extracción, marcado; en
+   `reglas/<doc_id>.json` solo queda pendiente lo que el contrato no puede representar (una cita de menos de 3
+   caracteres), con `crudo`, `estado` y `error`.
 
 ## Cambios
 

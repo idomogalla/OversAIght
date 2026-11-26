@@ -34,7 +34,7 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
 - **Objetivo:** 30–50 observaciones de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
-- **Hoy:** 126 informes en cinco CSV de `data/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
+- **Hoy:** 126 informes en cinco CSV de `data/experimentos/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
 - **Distancia:** falta medir minutos por sistema sobre la salida. La muestra chica de la propuesta quedó atrás: el corpus actual es el de los 126.
 - **Decisión:** pendiente.
 
@@ -56,7 +56,7 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 - **Objetivo:** Docling conserva tablas, celdas y procedencia. Un preparador genérico arma candidatos. B2 es otro extractor, solo para comparar.
 - **Hoy:** `parsing.py` usa `pdftotext -layout`, y si no está, pdfplumber o pypdf. No guarda un DoclingDocument. B2 lee la tabla en ARS por posición y alias exacto.
-- **Distancia:** el sistema ya convierte con Docling (`oversaight ingestar`) y guarda el DoclingDocument por hash y configuración, con la procedencia de cada ítem y tabla. Falta el preparador de candidatos (reglas sobre Docling).
+- **Distancia:** el sistema ya convierte con Docling (`oversaight ingestar`) y guarda el DoclingDocument por `doc_id` y configuración, con la procedencia de cada ítem y tabla. Las reglas sobre Docling (`oversaight extraer`) leen tablas y notas por perfil y variante de diseño, sin posición en caracteres, y dejan registros crudos con su procedencia; solo FIX y Moody's Local tienen perfil, y el `doc_id` lleva el CUIT del emisor. Todo valor entra con su período como figura; lo que falta queda `null` y marcado pendiente para un agente o una persona, y cada corrida deja `runs/<run_id>/observaciones.csv` con una fila por valor; ya corrieron sobre los 2115 informes del catálogo. Falta un evaluador del sistema y el respaldo LLM de lo que queda `null` o pendiente.
 - **Decisión:** Docling es el único parser del sistema; `pdftotext` queda en experimentos.
 
 ### Agente de consulta (sección 11)

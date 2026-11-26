@@ -11,6 +11,10 @@ documento nuevo, y las specs siguientes los citan por nombre:
 - `mismo_emisor_2023()` y `mismo_emisor_2024()`: el mismo emisor en dos fechas, con otra nota y otros valores.
 - `tabla_partida()`: un resumen que Docling parte entre las páginas 2 y 3, y en la 4 otra tabla de otro ancho.
 - `escaneado()`: lo que deja el OCR de una página escaneada; va con `ConvertidorFalso(..., paginas_ocr=(1,))`.
+- `fix_con_tabla(filas, ...)`: un informe de FIX con una sola tabla a medida, para probar cómo se lee.
+
+Los cuatro primeros terminan con los datos de portada que leen las reglas (calificadora, emisor y fecha), al
+final del documento para no mover los `self_ref` de lo anterior.
 
 `ConvertidorFalso` reemplaza a Docling: devuelve el documento de un constructor y cuenta las llamadas.
 """
@@ -67,6 +71,12 @@ def _texto(doc: DoclingDocument, label: DocItemLabel, texto: str, pagina: int, t
     doc.add_text(label=label, text=texto, prov=_prov(pagina, top), content_layer=capa)
 
 
+def _portada(doc: DoclingDocument, *textos: str) -> None:
+    """Datos de portada al final del documento (página 1), para no mover los `self_ref` anteriores."""
+    for n, texto in enumerate(textos):
+        _texto(doc, DocItemLabel.TEXT, texto, 1, 300 - 20 * n)
+
+
 def _encabezados_y_pies(doc: DoclingDocument, encabezado: str) -> None:
     for pagina in doc.pages:
         _texto(doc, DocItemLabel.PAGE_HEADER, encabezado, pagina, 790, FURNITURE)
@@ -104,6 +114,7 @@ def moodys_portada() -> DoclingDocument:
     _texto(doc, DocItemLabel.TEXT, "Una mejora sostenida de los márgenes con menor endeudamiento.", 3, 700)
     _texto(doc, DocItemLabel.SECTION_HEADER, "Factores que podrían generar una baja", 3, 640)
     _texto(doc, DocItemLabel.TEXT, "Un deterioro sostenido de la liquidez podría presionar la nota.", 3, 600)
+    _portada(doc, "Moody's Local Argentina", "10 de abril de 2024")
     return doc
 
 
@@ -118,6 +129,7 @@ def moodys_anexo() -> DoclingDocument:
     _texto(doc, DocItemLabel.TEXT, "Un aumento del endeudamiento por encima de 3,0x.", 2, 700)
     _texto(doc, DocItemLabel.SECTION_HEADER, "Anexo I - Información financiera", 4, 740)
     doc.add_table(data=_tabla(MOODYS_INDICADORES), prov=_prov(4, 700, 100))
+    _portada(doc, "Moody's Local Argentina", "12 de marzo de 2025")
     return doc
 
 
@@ -144,6 +156,7 @@ def fix_integral() -> DoclingDocument:
     doc.add_table(data=_tabla(FIX_RESUMEN), prov=_prov(2, 720, 80))
     for pagina in doc.pages:
         _texto(doc, DocItemLabel.PAGE_FOOTER, f"Finanzas Corporativas | {pagina}", pagina, 30, FURNITURE)
+    _portada(doc, "FIX SCR", "Emisora Integral S.A.", "15 de marzo de 2024")
     return doc
 
 
@@ -158,6 +171,7 @@ def untref_sin_tabla() -> DoclingDocument:
     _texto(doc, DocItemLabel.TEXT, "El emisor presenta una cartera diversificada y buena liquidez.", 1, 680)
     _texto(doc, DocItemLabel.SECTION_HEADER, "Fundamentos", 2, 760)
     _texto(doc, DocItemLabel.TEXT, "Un deterioro de la cobranza podría afectar la calificación.", 2, 720)
+    _portada(doc, "UNTREF ACR UP", "Emisora Social S.A.", "4 de junio de 2025")
     return doc
 
 
@@ -224,6 +238,27 @@ def escaneado() -> DoclingDocument:
     """Una página cuyo texto salió del OCR."""
     doc = _documento("escaneado", 1)
     _texto(doc, DocItemLabel.TEXT, "Calificación del emisor: BBB+(arg). Perspectiva Negativa.", 1, 700)
+    return doc
+
+
+# --- Una tabla a medida -------------------------------------------------------------------------------------
+
+def fix_con_tabla(filas: list[list[str]], titulo: str = "Resumen Financiero",
+                  textos: tuple[str, ...] = ()) -> DoclingDocument:
+    """FIX con calificadora, emisor y fecha en la portada, `textos` sueltos y una tabla bajo `titulo`."""
+    doc = _documento("fix_con_tabla", 2)
+    _portada(doc, "FIX SCR", "Emisora Tabla S.A.", "15 de marzo de 2024", *textos)
+    _texto(doc, DocItemLabel.SECTION_HEADER, titulo, 2, 760)
+    doc.add_table(data=_tabla(filas), prov=_prov(2, 720, 80))
+    return doc
+
+
+def moodys_con_tabla(filas: list[list[str]]) -> DoclingDocument:
+    """Moody's con calificadora y fecha en la portada y una tabla en el «Anexo I»."""
+    doc = _documento("moodys_con_tabla", 2)
+    _portada(doc, "Moody's Local Argentina", "Emisora Tabla S.A.", "12 de marzo de 2025")
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Anexo I - Información financiera", 2, 760)
+    doc.add_table(data=_tabla(filas), prov=_prov(2, 720, 80))
     return doc
 
 

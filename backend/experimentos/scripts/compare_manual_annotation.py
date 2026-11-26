@@ -25,7 +25,7 @@ from oversaight_experimentos.numbers import fold, parse_value
 from oversaight_experimentos.schema import MetricObservation
 
 ROOT = Path(__file__).resolve().parents[3]
-XLSX = ROOT / "data/ground_truth/Reportes_anotacion_manual.xlsx"
+XLSX = ROOT / "data/experimentos/ground_truth/Reportes_anotacion_manual.xlsx"
 
 # Rótulo del Excel → metric_id del catálogo.
 METRICS = {
@@ -142,10 +142,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", nargs="*", type=Path, default=[])
     ap.add_argument("--out", type=Path, default=ROOT / "reports/anotacion_manual.md")
-    ap.add_argument("--gt", type=Path, default=ROOT / "data/ground_truth")
+    ap.add_argument("--gt", type=Path, default=ROOT / "data/experimentos/ground_truth")
     args = ap.parse_args()
 
-    manifest = {r.file_name: r.doc_id for r in load_manifest(ROOT / "data/corpus/manifest.csv")}
+    manifest = {r.file_name: r.doc_id for r in load_manifest(ROOT / "data/experimentos/corpus/manifest.csv")}
     rows, skipped = load_manual(manifest)
     sources: dict[str, dict[str, dict | None]] = {"GT (Hugo)": {}}
     anotaciones = load_ground_truth(args.gt)

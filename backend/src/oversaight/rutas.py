@@ -21,13 +21,23 @@ def carpeta_corridas() -> Path:
 
 
 def carpeta_ingesta() -> Path:
-    """Artefactos de la ingesta del sistema, separados de `artifacts/ingesta/`, que es de experimentos."""
-    return RAIZ / "artifacts/sistema/ingesta"
+    """Artefactos de la ingesta del sistema (los de experimentos están en `artifacts/experimentos/`)."""
+    return RAIZ / "artifacts/ingesta"
 
 
 def config_docling() -> Path:
-    """Configuración de Docling del sistema (experimentos lee la suya, `config/docling.yaml`)."""
+    """Configuración de Docling del sistema (experimentos lee la suya, `config/experimentos/docling.yaml`)."""
     return RAIZ / "config/sistema/docling.yaml"
+
+
+def config_perfiles() -> Path:
+    """Perfiles de calificadora del sistema (experimentos lee `config/experimentos/perfiles/`)."""
+    return RAIZ / "config/sistema/perfiles"
+
+
+def config_escalas() -> Path:
+    """Escalas de calificación del sistema (experimentos lee `config/experimentos/escalas.yaml`)."""
+    return RAIZ / "config/sistema/escalas.yaml"
 
 
 def ruta_de_entrada(ruta: Path | str) -> Path:
