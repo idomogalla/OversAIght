@@ -79,7 +79,7 @@ Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y lo
 
 - **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** En experimentos, el historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`. El sistema tiene su propia base SQLite, no PostgreSQL (`backend/src/oversaight/base/`), y `oversaight extraer` la llena:
   - registro final (`informe`, `hecho`, `nota`, `factor`) y staging (`pendiente` y `decision`, solo de alta);
-  - fragmentos de texto con FTS5;
+  - fragmentos de texto con FTS5 y una categoría de sección, sin el descargo legal;
   - en lugar de `v_series_aprobadas`, las vistas `v_hecho_vigente`, `v_nota_vigente` y `v_historial_notas`.
 
   Faltan los vectores (sqlite-vec), las alertas y las decisiones del router.

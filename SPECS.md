@@ -215,10 +215,56 @@ oversaight cargar --run <run_id>
   - `decision`: solo de alta, no se borra al reprocesar. Las vistas `v_hecho_vigente` y `v_nota_vigente`
     aplican la última decisión y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
     repetida no aplica. Todavía ningún comando escribe en `decision` (lo hará la revisión, D06).
-  - Fragmentos: el texto de la capa body por sección (`title` o `section_header`), sin tablas ni furniture, con FTS5 sin
-    acentos.
+  - Fragmentos: el texto de la capa body por sección (`title` o `section_header`), sin tablas, furniture ni descargo
+    legal, con FTS5 sin acentos y una **categoría de sección** (`config/sistema/secciones.yaml`). Ver «Categorías de
+    sección», abajo.
   - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
     corte.
+
+### Categorías de sección
+
+Cada fragmento lleva una categoría, igual para todas las calificadoras. La lista es cerrada y salió de recorrer los
+1922 informes de FIX y Moody's del catálogo. Las temáticas usan los nombres de `catalog.FACTOR_CATEGORIES` donde el
+tema coincide; el resto son bloques del informe.
+
+| Grupo | Categoría | Qué cubre |
+|---|---|---|
+| Temática | `soporte_accionista` | soporte del grupo o del accionista, sponsors |
+| | `posicion_competitiva` | perfil del negocio, posición competitiva, escala, segmentos, operaciones, clientes, producción |
+| | `riesgo_regulatorio_sectorial` | riesgo y estabilidad del sector, marco regulatorio, tarifas, concesiones |
+| | `rentabilidad_flujos` | rentabilidad, flujo de fondos, costos, inversiones de capital |
+| | `endeudamiento_liquidez` | liquidez, estructura de capital, deuda, fondeo, apalancamiento, política financiera |
+| | `entorno_macro` | contexto macroeconómico |
+| | `gobierno_corporativo` | administración y accionistas, estructura societaria, dividendos, estrategia |
+| Bloque | `fundamentos` | factores relevantes (FIX); resumen, fortalezas y debilidades crediticias (Moody's) |
+| | `sensibilidad` | qué podría subir o bajar la calificación |
+| | `riesgos` | factores de riesgo de la compañía o del proyecto |
+| | `esg` | factores ESG, ambientales y sociales; «Gobierno corporativo» de Moody's |
+| | `instrumentos` | características de los instrumentos, obligaciones negociables, acciones |
+| | `calificaciones` | dictamen y tablas de calificaciones, con sus notas |
+| | `anexo_financiero` | resumen financiero, información contable, principales indicadores |
+| Texto fijo | `metodologia_glosario` | metodología, criterios, glosario, información considerada, definiciones, fuentes |
+| | `administrativo` | analistas, contactos, servicio al cliente, informes relacionados, portada |
+| | `otra` | lo que ninguna regla reconoce |
+
+Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
+1. El título se normaliza (minúsculas, sin tildes, sin paréntesis, sin la numeración de un anexo ni la puntuación
+   final) y se le quitan los prefijos («Principales aspectos crediticios», «Análisis de los factores estándares…»);
+   un título que es solo un prefijo queda entero.
+2. Un título falso no abre sección y su texto sigue en la anterior. Lo es si una regex de `falsos` lo reconoce
+   (encabezados como «Finanzas Corporativas» o «Argentina», oraciones como «La Perspectiva es Estable.», gráficos,
+   celdas, fechas, correos), si queda vacío, si es el comienzo de un encabezado o pie del mismo informe, o si se
+   repite en 3 páginas o más.
+3. Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se superpone con la
+   suya: la barra lateral de la portada no se queda con el texto de la columna principal. Si ninguno se superpone,
+   o falta la caja, va bajo el último título.
+4. La categoría es la de la primera regla que reconoce el título, primero las de la calificadora y después las
+   comunes; si ninguna, `otra`. Las calificadoras fuera de alcance usan solo las comunes.
+5. El descargo legal no se guarda: va desde el texto (párrafo, ítem de lista o nota) que abre una regex de
+   `descargo` hasta el próximo título real; un título falso no lo corta.
+
+`base.leer.buscar` filtra por categoría; sin categoría, saltea el texto fijo (`metodologia_glosario` y
+`administrativo`). No hay jerarquía de títulos: Docling da todos en el mismo nivel.
 
 ## Fuera de este programa
 

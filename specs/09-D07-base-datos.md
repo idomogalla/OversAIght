@@ -14,6 +14,14 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+> **Aviso de D07b (2026-11-26):** cada fragmento lleva una categoría de sección (`config/sistema/secciones.yaml`, tabla
+> en `SPECS.md`, «Categorías de sección»), y `base.leer.buscar` saltea el texto fijo (`metodologia_glosario` y
+> `administrativo`) si no se le pide una categoría. En FIX, la categoría `calificaciones` (17,3 % del texto) es casi
+> todo el anexo del dictamen, que trae las definiciones de las notas («La Perspectiva de una calificación indica…»,
+> «A1(arg): indica una muy sólida capacidad de pago…»), y la búsqueda no lo saltea. Antes de indexar con embeddings,
+> decidir si esas definiciones se separan con una regla aparte (por ejemplo, a `metodologia_glosario`) para que no
+> tapen los resultados.
+
 > **Aviso de D07a (2026-11-26): hecho y por revisar.** La persona decidió **SQLite, no PostgreSQL**, y adelantó una
 > parte de esta spec en D07a (fila 03b de `specs/CHANGELOG.md`). Al retomarla, reescribir Archivos, Cambios, criterios y
 > Verificación para SQLite: sin compose, sin servicio en el CI, sin `docker compose up` ni marca de base.

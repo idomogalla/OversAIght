@@ -9,9 +9,16 @@
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
 - **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
-- **Va después de:** 03c-D07b.
+- **Va después de:** 03d-D07c.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
+
+*Aviso de D07b (2026-11-26):* la persona decidió que la revisión con LLM no se limite a la extracción determinística:
+también revisa la clasificación del texto. Cada fragmento de la tabla `fragmento` trae una `categoria` de sección
+(`config/sistema/secciones.yaml`; tabla y regla de asignación en `SPECS.md`, «Categorías de sección»), y lo que
+ninguna regla reconoce queda en `otra` (2,1 % del texto de FIX y 0,8 % del de Moody's). Hay que decidir qué revisa el
+LLM (los fragmentos en `otra`, títulos dudosos), cómo queda registrada su propuesta y cuándo pasa a una persona, de modo
+que las revisiones queden completas o lleguen a un humano.
 
 *Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 

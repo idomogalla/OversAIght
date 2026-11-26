@@ -4,11 +4,14 @@ Ninguna lectura ve el futuro: solo cuentan los informes publicados **antes** de 
 salen de `v_hecho_vigente` (con las decisiones humanas aplicadas) y los valores vuelven como `Decimal`. Hechos
 y búsqueda ven solo informes vigentes (`v_informe_vigente`: aprobados, o pendientes que una persona confirmó).
 La búsqueda usa FTS5, y el texto buscado se pasa como frases entre comillas: nunca se interpreta como
-sintaxis.
+sintaxis. Sin categoría, la búsqueda saltea el texto fijo (`secciones.TEXTO_FIJO`: metodología, glosario,
+analistas, contactos); con una categoría, devuelve solo fragmentos de esa categoría.
 """
 import json
 import sqlite3
 from decimal import Decimal
+
+from oversaight.secciones import TEXTO_FIJO
 
 LIMITE = 10
 
@@ -17,11 +20,13 @@ _HECHOS = """SELECT h.*, i.cuit, i.calificadora, i.fecha_publicacion
     WHERE i.cuit = :cuit AND i.fecha_publicacion < :corte
       AND (:calificadora IS NULL OR i.calificadora = :calificadora)
     ORDER BY i.fecha_publicacion, h.clave"""
-_BUSCAR = """SELECT f.doc_id, f.seccion, f.pagina_desde, f.pagina_hasta, f.bloque_refs, f.texto,
+_BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_hasta, f.bloque_refs, f.texto,
            snippet(fragmento_fts, 1, '[', ']', '…', 24) AS extracto, i.fecha_publicacion
     FROM fragmento_fts JOIN fragmento f ON f.id = fragmento_fts.rowid
     JOIN v_informe_vigente i USING (doc_id)
     WHERE fragmento_fts MATCH :consulta AND i.cuit = :cuit AND i.fecha_publicacion < :corte
+      AND (f.categoria = :categoria
+           OR :categoria IS NULL AND f.categoria NOT IN (SELECT value FROM json_each(:fijo)))
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
 
 
@@ -38,10 +43,12 @@ def _consulta(texto: str) -> str:
     return " ".join('"' + palabra.replace('"', '""') + '"' for palabra in texto.split())
 
 
-def buscar(conexion: sqlite3.Connection, texto: str, cuit: str, fecha_corte: str) -> list[dict]:
+def buscar(conexion: sqlite3.Connection, texto: str, cuit: str, fecha_corte: str,
+           categoria: str | None = None) -> list[dict]:
     """Los fragmentos del emisor publicados antes de `fecha_corte` con todas las palabras de `texto`."""
     if not texto.split():
         return []
-    parametros = {"consulta": _consulta(texto), "cuit": cuit, "corte": fecha_corte, "limite": LIMITE}
+    parametros = {"consulta": _consulta(texto), "cuit": cuit, "corte": fecha_corte, "limite": LIMITE,
+                  "categoria": categoria, "fijo": json.dumps(TEXTO_FIJO)}
     return [dict(fila) | {"bloque_refs": json.loads(fila["bloque_refs"])}
             for fila in conexion.execute(_BUSCAR, parametros)]

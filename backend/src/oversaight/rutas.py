@@ -40,6 +40,11 @@ def config_perfiles() -> Path:
     return RAIZ / "config/sistema/perfiles"
 
 
+def config_secciones() -> Path:
+    """Categorías de sección de los fragmentos de texto y sus reglas por calificadora."""
+    return RAIZ / "config/sistema/secciones.yaml"
+
+
 def config_escalas() -> Path:
     """Escalas de calificación del sistema (experimentos lee `config/experimentos/escalas.yaml`)."""
     return RAIZ / "config/sistema/escalas.yaml"

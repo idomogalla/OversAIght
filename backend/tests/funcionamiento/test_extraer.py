@@ -29,6 +29,7 @@ def ingerido(repo, monkeypatch):
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
+    shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")
     monkeypatch.setattr(cli, "convertir", _convertir)
     assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0

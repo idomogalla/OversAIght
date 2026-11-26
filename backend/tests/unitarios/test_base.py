@@ -1,14 +1,16 @@
-"""Criterios 1 a 10 de D07a: la base SQLite (registro final, staging y texto), en un archivo de `tmp_path`."""
+"""Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`) y 4 a 7 de D07b (secciones)."""
+import shutil
 import sqlite3
 from decimal import Decimal
 
 import pytest
 
-from oversaight import base
+from oversaight import base, rutas, secciones
 from oversaight.base import escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
 from oversaight.schema import Evidence, MetricObservation, ReportExtraction, ReportInfo, Revision
 
+CONFIG_SECCIONES = rutas.config_secciones()
 CUIT = "30500000003"
 OTRO_CUIT = "30600000000"
 
@@ -25,6 +27,8 @@ def conexion(repo):
         for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)]
     (repo / "data/corpus").mkdir(parents=True)
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    (repo / "config/sistema").mkdir(parents=True)
+    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
     abierta = base.escritura()
     base.migrar(abierta)
     yield abierta
@@ -48,8 +52,10 @@ def _extraccion(fecha: str, *metricas: MetricObservation, emisor: str = "Emisor 
     return ReportExtraction(report=informe, metrics=list(metricas))
 
 
-def _item(orden: int, texto: str, etiqueta: str = "text", capa: str = "body", pagina: int = 1) -> Item:
-    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", None, capa, orden)
+def _item(orden: int, texto: str, etiqueta: str = "text", capa: str = "body", pagina: int = 1,
+          columna: tuple[float, float] | None = None) -> Item:
+    bbox = (columna[0], 700.0, columna[1], 680.0) if columna else None
+    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", bbox, capa, orden)
 
 
 def _documento(doc_id: str, *items: Item) -> Documento:
@@ -81,9 +87,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 3
+    assert base.migrar(conexion) == 4
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 3
+    assert base.migrar(conexion) == 4
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts"} <= {n for _, n, _ in antes}
 
@@ -132,8 +138,8 @@ def test_un_informe_que_falla_a_mitad_no_deja_filas_y_lo_anterior_queda_igual(co
     tablas = ("informe", "hecho", "pendiente", "fragmento")
     antes = {tabla: _filas(conexion, f"SELECT * FROM {tabla}") for tabla in tablas}
 
-    roto = fragmentos.Fragmento("Sección", [_item(1, None)])  # texto NULL: falla después de escribir hechos
-    monkeypatch.setattr(fragmentos, "armar", lambda documento: [roto])
+    roto = fragmentos.Fragmento("Sección", "otra", [_item(1, None)])  # texto NULL: falla tras los hechos
+    monkeypatch.setattr(fragmentos, "armar", lambda *_: [roto])
     with pytest.raises(TypeError):
         _cargar(conexion, "2023-03-15", _metrica("999"))
 
@@ -243,8 +249,96 @@ def test_los_fragmentos_van_por_seccion_sin_furniture_ni_pies_de_tabla(repo):
                            _item(3, "Tabla 1: ventas", "caption"),
                            _item(4, largo, pagina=2), _item(5, "Sigue la sección.", pagina=3))
 
-    armados = fragmentos.armar(documento)
+    armados = fragmentos.armar(documento, REGLAS)
 
     assert [(f.seccion, f.texto, f.paginas) for f in armados] == [
         (None, "Intro.", (1, 1)), ("Factores clave", largo, (2, 2)),
         ("Factores clave", "Sigue la sección.", (3, 3))]
+
+
+# --- D07b: secciones ---------------------------------------------------------------------------------------
+
+REGLAS = secciones.Secciones.model_validate({
+    "categorias": {"fundamentos": "Fundamentos.", "administrativo": "Analistas.", "instrumentos": "ON.",
+                   "metodologia_glosario": "Glosario.", "otra": "Lo demás."},
+    "comun": {"falsos": ["la perspectiva es"], "reglas": [
+        {"categoria": "fundamentos", "titulos": ["factores relevantes"]},
+        {"categoria": "administrativo", "titulos": ["analistas"]},
+        {"categoria": "metodologia_glosario", "titulos": ["glosario"]},
+        {"categoria": "instrumentos", "titulos": ["obligaciones negociables"]}]},
+    "calificadoras": {"FIX SCR": {"descargo": ["la reproduccion o distribucion total"]}}})
+PRINCIPAL, LATERAL = (28, 397), (433, 510)
+
+
+def _secciones(armados):
+    return [(f.seccion, f.categoria, f.texto) for f in armados]
+
+
+def test_un_titulo_falso_no_abre_seccion_y_su_texto_sigue_en_la_anterior():
+    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", "furniture", p)
+                   for p in (1, 2, 3)]
+    repetido = [_item(6 + p, "Emisora S.A.", "section_header", pagina=p) for p in (2, 3, 4)]
+    documento = _documento("doc", *encabezados, _item(0, "Factores relevantes", "section_header"),
+                           _item(1, "Sólida posición."),
+                           _item(2, "La Perspectiva es Estable.", "section_header"),  # por la regla
+                           _item(3, "Rentabilidad estable."),
+                           _item(4, "Finanzas Corporativas", "section_header", pagina=2),  # el encabezado
+                           _item(5, "Bajo apalancamiento.", pagina=2), *repetido,  # en tres páginas
+                           _item(12, "Holgada liquidez.", pagina=4))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [("Factores relevantes", "fundamentos", "Sólida posición.\nRentabilidad "
+                                    "estable.\nBajo apalancamiento.\nHolgada liquidez.")]
+
+
+def test_el_texto_de_la_columna_principal_despues_de_la_barra_lateral_vuelve_a_su_seccion():
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header", columna=(28, 200)),
+                           _item(1, "Fundamentos en la portada.", columna=PRINCIPAL),
+                           _item(2, "Analistas", "section_header", columna=(433, 474)),
+                           _item(3, "Analista principal.", columna=LATERAL),
+                           _item(4, "Siguen los fundamentos.", pagina=2, columna=PRINCIPAL),
+                           _item(5, "Glosario", "section_header", pagina=5, columna=(28, 80)),
+                           _item(6, "Texto a la derecha.", pagina=5, columna=LATERAL),  # lejos de la portada
+                           _item(7, "Obligaciones Negociables Clase 1", "section_header", pagina=6),
+                           _item(8, "Monto: USD 10 millones.", pagina=6, columna=LATERAL))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [("Factores relevantes", "fundamentos", "Fundamentos en la portada."),
+                                   ("Analistas", "administrativo", "Analista principal."),
+                                   ("Factores relevantes", "fundamentos", "Siguen los fundamentos."),
+                                   ("Glosario", "metodologia_glosario", "Texto a la derecha."),
+                                   ("Obligaciones Negociables Clase 1", "instrumentos",  # título sin caja
+                                    "Monto: USD 10 millones.")]
+
+
+def test_el_descargo_legal_no_se_guarda_y_el_anexo_que_le_sigue_si():
+    documento = _documento("doc", _item(0, "Anexo II. Glosario", "section_header"),
+                           _item(1, "EBITDA: resultado."),
+                           _item(2, "La reproducción o distribución total o parcial de este informe…"),
+                           _item(3, "Las calificaciones son opiniones."),
+                           _item(4, "La Perspectiva es Estable.", "section_header"),  # falso: no lo corta
+                           _item(5, "Siguen las limitaciones."),
+                           _item(6, "Obligaciones Negociables Clase 1", "section_header"),
+                           _item(7, "Monto: USD 10 millones."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [
+        ("Anexo II. Glosario", "metodologia_glosario", "EBITDA: resultado."),
+        ("Obligaciones Negociables Clase 1", "instrumentos", "Monto: USD 10 millones.")]
+
+
+def test_buscar_filtra_por_categoria_y_saltea_el_texto_fijo_si_no_se_pide(conexion):
+    texto = [_item(0, "Factores relevantes de la calificación", "section_header"),
+             _item(1, "La liquidez es holgada."), _item(2, "Anexo II. Glosario", "section_header"),
+             _item(3, "Liquidez: caja sobre deuda de corto plazo.")]
+    _cargar(conexion, "2023-03-15", _metrica(), items=texto)
+
+    def categorias(**filtro):
+        return [f["categoria"] for f in leer.buscar(conexion, "liquidez", CUIT, "2024-01-01", **filtro)]
+
+    assert categorias() == ["fundamentos"]
+    assert categorias(categoria="metodologia_glosario") == ["metodologia_glosario"]
+    assert categorias(categoria="sensibilidad") == []

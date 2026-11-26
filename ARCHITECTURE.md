@@ -85,8 +85,8 @@ del informe en registros crudos (con alias, números por celda y período recono
 en el contrato del sistema (0.2): lo que no pasa queda pendiente con su error y lo no encontrado, `null` con su
 fragmento → `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/` y `runs/<run_id>/meta.json` → **base** (etapa `base`): el
 informe, lo aprobado al registro final, lo pendiente a staging y el texto en fragmentos con FTS5. La base deriva de
-`runs/<run_id>/predictions/` y la ingesta: `oversaight cargar --run <run_id>` la reconstruye sin reextraer. Las regex viven en `config/sistema/perfiles/`, y
-las escalas en `config/sistema/escalas.yaml`.
+`runs/<run_id>/predictions/` y la ingesta: `oversaight cargar --run <run_id>` la reconstruye sin reextraer. Las regex viven en `config/sistema/perfiles/`, las
+escalas en `config/sistema/escalas.yaml` y las categorías de sección en `config/sistema/secciones.yaml`.
 
 | Capa | Módulo                | Responsabilidad                                                                    |
 |------|-----------------------|------------------------------------------------------------------------------------|
@@ -98,6 +98,7 @@ las escalas en `config/sistema/escalas.yaml`.
 | 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
 | 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
 | 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
+| 1    | `secciones`           | Carga y valida las categorías de sección (`config/sistema/secciones.yaml`): normaliza un título, le da su categoría (`otra` si ninguna regla), dice si es falso y si un texto abre el descargo legal. |
 | 2    | `ingesta.__init__`    | Ingesta un PDF: carpeta por hash del PDF y de la configuración (con su versión), reutilización si el manifest coincide. |
 | 2    | `ingesta.conversion`  | Convierte con Docling en CPU, CUDA o MPS, con OCR de zonas si alguna página queda sin texto. |
 | 2    | `ingesta.tablas`      | Agrupa los fragmentos de las tablas que Docling parte entre páginas.               |
@@ -114,9 +115,9 @@ las escalas en `config/sistema/escalas.yaml`.
 | 5    | `extraccion.salida`   | Escribe `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json`. |
 | 5    | `base.__init__`       | Base SQLite del sistema (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`): conexión de escritura, conexión de solo lectura y migraciones `.sql` numeradas (`base/migraciones/`, `PRAGMA user_version`). |
 | 5    | `base.claves`         | Clave natural de cada dato dentro de su informe (indicador y período, instrumento, factor): liga las decisiones humanas con el dato reextraído. |
-| 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas ni furniture), con páginas y `bloque_ref`. |
+| 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, páginas y `bloque_ref`; los títulos falsos no abren sección y cada texto va bajo el título de su columna. |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
-| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos. |
+| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
 | 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 

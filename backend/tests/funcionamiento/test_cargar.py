@@ -1,11 +1,12 @@
-"""Criterio 11 de D07a: `extraer` escribe cada informe en la base, y `cargar --run` la reconstruye igual."""
+"""Criterio 11 de D07a y 8 de D07b: `extraer` escribe cada informe en la base, con la categoría de cada
+fragmento, y `cargar --run` la reconstruye igual."""
 import shutil
 
 import pytest
 from documentos_falsos import fix_integral, moodys_portada
 from typer.testing import CliRunner
 
-from oversaight import base, cli, rutas
+from oversaight import base, cli, rutas, secciones
 from oversaight.ingesta.conversion import Conversion
 
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
@@ -18,7 +19,7 @@ TABLAS = {
     "hecho": "SELECT doc_id, clave, valor, pagina, cita, bloque_ref FROM hecho",
     "nota": "SELECT doc_id, clave, nota, pagina, cita FROM nota",
     "pendiente": "SELECT doc_id, clave, tipo_dato, ruta, senales FROM pendiente",
-    "fragmento": "SELECT doc_id, orden, seccion, pagina_desde, texto, bloque_refs FROM fragmento",
+    "fragmento": "SELECT doc_id, orden, seccion, pagina_desde, texto, bloque_refs, categoria FROM fragmento",
 }
 
 
@@ -38,6 +39,7 @@ def ingerido(repo, monkeypatch):
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
+    shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")
     monkeypatch.setattr(cli, "convertir", _convertir)
     assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
@@ -61,9 +63,17 @@ def test_extraer_escribe_en_la_base_y_cargar_la_reconstruye_igual(ingerido):
     assert {doc_id for doc_id, *_ in volcado["hecho"]} == {MOODYS}
     assert all(pagina and cita for _, _, _, pagina, cita, _ in volcado["hecho"])
     assert ("AAA(arg)" in {nota for doc_id, _, nota, _, _ in volcado["nota"] if doc_id == FIX})
-    secciones = {(doc_id, seccion) for doc_id, _, seccion, *_ in volcado["fragmento"]}
-    assert (MOODYS, "Fundamentos de la calificación") in secciones
+    titulos = {(doc_id, seccion) for doc_id, _, seccion, *_ in volcado["fragmento"]}
+    assert (MOODYS, "Fundamentos de la calificación") in titulos
     assert not [f for f in volcado["fragmento"] if "Página" in f[4] or "CORPORATIVOS" in f[4]]  # furniture
+    reglas, calificadoras = secciones.cargar(), {MOODYS: "Moody's Local AR", FIX: "FIX SCR"}
+    # cada fragmento lleva la categoría de su título, no la que la migración pone por defecto
+    assert all(categoria == reglas.categoria(calificadoras[doc_id], seccion)
+               for doc_id, _, seccion, *_, categoria in volcado["fragmento"])
+    categorias = {(doc_id, seccion): categoria for doc_id, _, seccion, *_, categoria in volcado["fragmento"]}
+    assert categorias[(MOODYS, "Fundamentos de la calificación")] == "fundamentos"
+    assert categorias[(MOODYS, "Factores que podrían generar una baja")] == "sensibilidad"
+    assert categorias[(FIX, "Factores relevantes de la calificación")] == "fundamentos"
 
     corrida = max(ingerido.glob("runs/*-extraccion-*")).name
     resultado = CliRunner().invoke(cli.app, ["cargar", "--run", corrida])

@@ -15,7 +15,7 @@ import re
 import sqlite3
 from datetime import date, datetime
 
-from oversaight import rutas
+from oversaight import rutas, secciones
 from oversaight.base import claves, fragmentos
 from oversaight.documento import Documento
 from oversaight.schema import MetricObservation, QualitativeFactor, RatingObservation, ReportExtraction
@@ -55,7 +55,8 @@ _PENDIENTE = """INSERT INTO pendiente
     VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
      :run_id)"""
 _FRAGMENTO = """INSERT INTO fragmento
-    (doc_id, orden, seccion, pagina_desde, pagina_hasta, texto, bloque_refs) VALUES (?, ?, ?, ?, ?, ?, ?)"""
+    (doc_id, orden, seccion, categoria, pagina_desde, pagina_hasta, texto, bloque_refs)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"""
 
 
 def _fecha(texto: str | None) -> str | None:
@@ -199,7 +200,7 @@ def informe(conexion: sqlite3.Connection, run_id: str, doc_id: str, extraccion: 
     filas = _filas(cabecera, extraccion) if extraccion else []
     if cabecera["estado"] == "pendiente":
         filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion)))
-    trozos = fragmentos.armar(documento)
+    trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
     conexion.execute("BEGIN IMMEDIATE")
     try:
         conexion.execute("DELETE FROM informe WHERE doc_id = ?", (doc_id,))
@@ -209,7 +210,7 @@ def informe(conexion: sqlite3.Connection, run_id: str, doc_id: str, extraccion: 
         for insert, fila in filas:
             conexion.execute(insert, fila)
         conexion.executemany(_FRAGMENTO, [
-            (doc_id, orden, t.seccion, *t.paginas, t.texto, json.dumps(t.bloque_refs))
+            (doc_id, orden, t.seccion, t.categoria, *t.paginas, t.texto, json.dumps(t.bloque_refs))
             for orden, t in enumerate(trozos)])
         conexion.execute("COMMIT")
     except BaseException:

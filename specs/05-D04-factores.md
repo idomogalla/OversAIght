@@ -28,7 +28,12 @@ el bloque y su categoría del catálogo.
 ## Revisión previa
 
 Sección del diseño: 4.3. Qué consultar en experimentos: `baselines/zero_shot.py`, `agent.py` (`submit_factors`), `prompts.py` y `catalog.py`
-(las 8 categorías). *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
+(las 8 categorías). *Aviso de D07b (2026-11-26):* los fragmentos de texto ya traen una categoría de sección, armada
+con los 1922 informes de FIX y Moody's (`config/sistema/secciones.yaml`, tabla en `SPECS.md`). Sus categorías temáticas
+reusan los nombres de `FACTOR_CATEGORIES`, que se armó con los 126 informes del ground truth de experimentos. La persona
+pide evaluar en esta spec si los factores adoptan la taxonomía de secciones (implica cambiar el contrato del sistema;
+el ground truth de factores era para experimentos), y buscar los factores en los fragmentos `fundamentos` y
+`sensibilidad`. *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
 contrato del sistema (versión 0.1) las usa en `QualitativeFactor.category`.
 
 Decisiones de la persona:

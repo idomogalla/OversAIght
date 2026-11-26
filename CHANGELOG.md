@@ -47,6 +47,21 @@ experimento están en su ficha de `reports/experimentos/`.
 
 ## Código
 
+- **Sistema, categorías de sección de los fragmentos** (`backend/src/oversaight/secciones.py`, nuevo, y
+  `base/fragmentos.py`).
+  - Cada fragmento lleva una categoría de una lista cerrada de 17 (temáticas con los nombres de
+    `catalog.FACTOR_CATEGORIES`, bloques del informe y texto fijo), asignada por regex sobre el título normalizado,
+    primero las de la calificadora y después las comunes; sin regla, `otra`.
+  - Un título falso (encabezado de página, oración, gráfico, celda, fecha, correo; o el comienzo de un encabezado o
+    pie del informe, o repetido en 3 páginas o más) no abre sección: su texto sigue en la anterior.
+  - Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se superpone con la
+    suya: la barra lateral de la portada ya no se queda con el texto de la columna principal.
+  - El descargo legal no se guarda (desde su frase de comienzo hasta el próximo título real).
+  - Migración `0004_categoria.sql` (`fragmento.categoria`, con índice) y `base.leer.buscar(…, categoria=None)`:
+    sin categoría saltea `metodologia_glosario` y `administrativo`.
+  - Recarga de la corrida `20261126-013706-extraccion-1bfca7`: 47920 fragmentos (antes 56911); en `otra`, 2,1 % del
+    texto de FIX y 0,8 % del de Moody's.
+
 - **Sistema, base SQLite** (`backend/src/oversaight/base/`, nuevo).
   - Un archivo con tres grupos de tablas y el esquema en `migraciones/0001_registro.sql`, `0002_staging.sql` y
     `0003_texto.sql`, aplicados por `PRAGMA user_version`:
@@ -179,6 +194,9 @@ experimento están en su ficha de `reports/experimentos/`.
   fin de la más reciente; `periodo_reconocido` describe la lectura, antes de la convención.
 
 ## Configuración y entorno
+
+- `config/sistema/secciones.yaml` (nuevo): las categorías de sección con su descripción y, por calificadora y en
+  común, las regex de títulos falsos, de prefijos que se quitan, de comienzo del descargo legal y de cada categoría.
 
 - `OVERSAIGHT_BASE`: el archivo SQLite del sistema (por defecto `artifacts/base/oversaight.sqlite`, fuera de git).
 - `config/escalas.yaml` (escalas de calificación con vigencia y fuente), `config/perfiles/` (FIX, Moody's Local,
