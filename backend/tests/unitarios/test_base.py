@@ -1,0 +1,421 @@
+"""Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
+de D07d (portada)."""
+import shutil
+import sqlite3
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+import yaml
+
+from oversaight import base, rutas, secciones
+from oversaight.base import escribir, fragmentos, leer
+from oversaight.documento import Documento, Item
+from oversaight.schema import Evidence, MetricObservation, ReportExtraction, ReportInfo, Revision
+
+CONFIG_SECCIONES = rutas.config_secciones()
+CUIT = "30500000003"
+OTRO_CUIT = "30600000000"
+
+
+def _doc_id(fecha: str, cuit: str = CUIT) -> str:
+    return f"{cuit}-EMISOR-FIX-{fecha.replace('-', '')}"
+
+
+@pytest.fixture
+def conexion(repo):
+    """Base vacía y migrada, y un catálogo con el CUIT de cada informe que usan los tests."""
+    filas = ["doc_id,file_name,cuit"] + [
+        f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit}"
+        for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)]
+    (repo / "data/corpus").mkdir(parents=True)
+    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    (repo / "config/sistema").mkdir(parents=True)
+    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
+    abierta = base.escritura()
+    base.migrar(abierta)
+    yield abierta
+    abierta.close()
+
+
+def _evidencia() -> list[Evidence]:
+    return [Evidence(page=3, quote="Ventas 101.978,5", bloque_ref="#/tables/0")]
+
+
+def _metrica(valor="101.978,5", estado="automatico", metrica="ventas") -> MetricObservation:
+    revision = Revision(estado=estado, senales=["monto_sin_escala"] if estado == "pendiente" else [])
+    return MetricObservation(metric=metrica, label_original="Ventas", value_raw=valor, kind="currency",
+                             currency="ARS", scale="millones", period_end="2023-12", period_months=12,
+                             period_type="fiscal_year", revision=revision, metodo_extraccion="regla",
+                             evidence=_evidencia())
+
+
+def _extraccion(fecha: str, *metricas: MetricObservation, emisor: str = "Emisor SA") -> ReportExtraction:
+    informe = ReportInfo(issuer_name=emisor, agency="FIX SCR", report_date=fecha, evidence=_evidencia())
+    return ReportExtraction(report=informe, metrics=list(metricas))
+
+
+def _item(orden: int, texto: str, etiqueta: str = "text", capa: str = "body", pagina: int = 1,
+          columna: tuple[float, float] | None = None) -> Item:
+    bbox = (columna[0], 700.0, columna[1], 680.0) if columna else None
+    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", bbox, capa, orden)
+
+
+def _documento(doc_id: str, *items: Item) -> Documento:
+    return Documento(doc_id.ljust(64, "0"), "c0nf1g", (), items, ())
+
+
+def _cargar(conexion, fecha, *metricas, cuit=CUIT, items=(), impresa=None, emisor="Emisor SA"):
+    doc_id = _doc_id(fecha, cuit)
+    extraccion = _extraccion(impresa or fecha, *metricas, emisor=emisor)
+    return escribir.informe(conexion, "run-1", doc_id, extraccion, _documento(doc_id, *items))
+
+
+def _filas(conexion, sql, *parametros):
+    return [tuple(fila) for fila in conexion.execute(sql, parametros)]
+
+
+def test_valor_se_guarda_como_texto_y_vuelve_como_el_mismo_decimal(conexion):
+    _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
+
+    columnas = {fila["name"]: fila["type"] for fila in conexion.execute("PRAGMA table_info(hecho)")}
+    assert columnas["valor"] == "TEXT"
+    assert _filas(conexion, "SELECT typeof(valor), valor FROM hecho") == [("text", "101978.5")]
+    [hecho] = leer.hechos(conexion, CUIT, "2024-01-01")
+    assert hecho["valor"] == Decimal("101978.5") and str(hecho["valor"]) == "101978.5"
+
+
+def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_nada(repo):
+    conexion = base.escritura(repo / "vacia.sqlite")
+    assert base.version(conexion) == 0
+    esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
+
+    assert base.migrar(conexion) == 5
+    antes = _filas(conexion, esquema)
+    assert base.migrar(conexion) == 5
+    assert _filas(conexion, esquema) == antes
+    assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts"} <= {n for _, n, _ in antes}
+
+
+def test_lo_automatico_va_al_registro_y_lo_pendiente_a_staging(conexion):
+    _cargar(conexion, "2023-03-15", _metrica(), _metrica("1.000", "pendiente", "ebitda"))
+
+    assert _filas(conexion, "SELECT concepto FROM hecho") == [("ventas",)]
+    assert _filas(conexion, "SELECT tipo_dato, ruta, senales FROM pendiente") == [
+        ("metrica", "metrics[1]", '["monto_sin_escala"]')]
+
+    _cargar(conexion, "2024-03-15", _metrica(), impresa="2024-03-10")  # la fecha impresa no coincide
+    doc_id = _doc_id("2024-03-15")
+    informe = "SELECT estado, fecha_publicacion, senales FROM informe WHERE doc_id = ?"
+    assert _filas(conexion, informe, doc_id) == [("pendiente", "2024-03-15", '["fecha_no_coincide"]')]
+    assert _filas(conexion, "SELECT count(*) FROM hecho WHERE doc_id = ?", doc_id) == [(0,)]
+    assert _filas(conexion, "SELECT tipo_dato FROM pendiente WHERE doc_id = ? ORDER BY id", doc_id) == [
+        ("informe",), ("metrica",)]
+
+
+@pytest.mark.parametrize(("doc_id", "impresa", "esperado"), [
+    ("X-FIX-20240315", "2024-03-15", ("2024-03-15", [])),
+    ("X-camuzzi_fix_2024-03-15", "2024-03-15", ("2024-03-15", [])),
+    ("X-FIX-20240315", None, ("2024-03-15", ["fecha_no_coincide"])),
+    ("X-FIX-20240231", "2024-02-29", ("2024-02-29", ["fecha_invalida", "fecha_no_coincide"])),
+    ("X-FIX", "2024-13-01", (None, ["fecha_invalida", "sin_fecha"])),
+])
+def test_la_fecha_de_publicacion_se_valida_contra_el_doc_id_y_el_calendario(doc_id, impresa, esperado):
+    assert escribir.fecha_publicacion(doc_id, impresa) == esperado
+
+
+def test_un_cuit_con_el_digito_verificador_mal_deja_el_informe_pendiente(conexion, repo):
+    assert escribir.cuit_valido(CUIT) and not escribir.cuit_valido("30500000001")
+    catalogo = repo / "data/corpus/manifest.csv"
+    texto = catalogo.read_text(encoding="utf-8")
+    catalogo.write_text(texto.replace(f".pdf,{CUIT}", ".pdf,30500000001"), encoding="utf-8")  # columna cuit
+
+    _cargar(conexion, "2023-03-15", _metrica())
+
+    assert _filas(conexion, "SELECT estado, senales FROM informe") == [("pendiente", '["cuit_invalido"]')]
+    assert _filas(conexion, "SELECT count(*) FROM hecho") == [(0,)]
+
+
+def test_un_informe_que_falla_a_mitad_no_deja_filas_y_lo_anterior_queda_igual(conexion, monkeypatch):
+    _cargar(conexion, "2023-03-15", _metrica("101.978,5"), items=[_item(0, "Texto del informe.")])
+    tablas = ("informe", "hecho", "pendiente", "fragmento")
+    antes = {tabla: _filas(conexion, f"SELECT * FROM {tabla}") for tabla in tablas}
+
+    roto = fragmentos.Fragmento("Sección", "otra", [_item(1, None)])  # texto NULL: falla tras los hechos
+    monkeypatch.setattr(fragmentos, "armar", lambda *_: [roto])
+    with pytest.raises(TypeError):
+        _cargar(conexion, "2023-03-15", _metrica("999"))
+
+    assert {tabla: _filas(conexion, f"SELECT * FROM {tabla}") for tabla in tablas} == antes
+    assert not conexion.in_transaction
+
+
+def _decidir(conexion, decision, valor_corregido, valor_extraido, tabla="hecho"):
+    clave = conexion.execute(f"SELECT clave FROM {tabla}").fetchone()[0]
+    conexion.execute("""INSERT INTO decision (doc_id, clave, decision, valor_corregido, valor_extraido,
+                        revisor, revisado_en) VALUES (?, ?, ?, ?, ?, 'revisora', '2024-02-01')""",
+                     (_doc_id("2023-03-15"), clave, decision, valor_corregido, valor_extraido))
+
+
+def test_reprocesar_reemplaza_la_extraccion_y_conserva_la_correccion_humana(conexion):
+    _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
+    _decidir(conexion, "corregir", "101979", "101978.5")
+
+    _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
+    vigente = "SELECT valor, estado_revision, metodo_extraccion, conflicto FROM v_hecho_vigente"
+    assert _filas(conexion, vigente) == [("101979", "corregido", "humano", 0)]
+    assert _filas(conexion, "SELECT count(*) FROM decision") == [(1,)]
+
+    _cargar(conexion, "2023-03-15", _metrica("102.000"))  # las reglas ahora leen otro valor
+    assert _filas(conexion, "SELECT valor FROM hecho") == [("102000",)]
+    assert _filas(conexion, vigente) == [("101979", "corregido", "humano", 1)]
+
+    _decidir(conexion, "no_esta", None, "102000")
+    assert _filas(conexion, vigente) == []
+
+
+def test_un_pendiente_confirmado_entra_a_lo_vigente_y_sobrevive_al_reproceso(conexion):
+    _cargar(conexion, "2023-03-15", _metrica("1.000", "pendiente"))
+    assert _filas(conexion, "SELECT count(*) FROM v_hecho_vigente") == [(0,)]
+
+    _decidir(conexion, "confirmar", None, "1000", tabla="pendiente")
+    _cargar(conexion, "2023-03-15", _metrica("1.000", "pendiente"))
+    vigente = "SELECT valor, estado_revision, conflicto FROM v_hecho_vigente"
+    assert _filas(conexion, vigente) == [("1000", "confirmado", 0)]
+
+
+def test_una_decision_sobre_una_clave_repetida_no_aplica(conexion):
+    otra_tabla = _metrica("100").model_copy(update={"label_original": "Ventas netas", "period_raw": "dic-23"})
+    _cargar(conexion, "2023-03-15", _metrica("100"), otra_tabla)  # mismo valor en otra tabla: queda uno
+    assert _filas(conexion, "SELECT count(*), max(valor) FROM hecho") == [(1, "100")]
+
+    _cargar(conexion, "2023-03-15", _metrica("100"), _metrica("200"))  # misma clave, otro valor
+    assert _filas(conexion, "SELECT senales FROM pendiente") == [('["clave_repetida"]',)] * 2
+
+    _decidir(conexion, "confirmar", None, "100", tabla="pendiente")
+    assert _filas(conexion, "SELECT count(*) FROM v_hecho_vigente") == [(0,)]
+
+
+def test_la_conexion_de_lectura_no_puede_escribir(conexion):
+    _cargar(conexion, "2023-03-15", _metrica())
+    lectora = base.lectura()
+
+    with pytest.raises(sqlite3.OperationalError):
+        lectora.execute("INSERT INTO emisor (cuit, nombre) VALUES ('1', 'x')")
+    assert leer.hechos(lectora, CUIT, "2024-01-01")
+    lectora.close()
+
+
+def test_un_emisor_con_comillas_no_altera_la_consulta(conexion):
+    nombre = """O'Higgins "SA"'); DROP TABLE informe; --"""
+    _cargar(conexion, "2023-03-15", _metrica(), emisor=nombre, items=[_item(0, "Calificación de O'Higgins.")])
+
+    assert _filas(conexion, "SELECT nombre FROM emisor") == [(nombre,)]
+    assert leer.hechos(conexion, f"{CUIT}' OR '1'='1", "2024-01-01") == []
+    assert [f["doc_id"] for f in leer.buscar(conexion, nombre, CUIT, "2024-01-01")] == []
+    assert len(leer.buscar(conexion, "O'Higgins", CUIT, "2024-01-01")) == 1
+    assert _filas(conexion, "SELECT count(*) FROM informe") == [(1,)]
+
+
+def test_la_lectura_a_una_fecha_de_corte_no_ve_lo_publicado_desde_esa_fecha(conexion):
+    _cargar(conexion, "2023-03-15", _metrica("100"))
+    _cargar(conexion, "2024-03-15", _metrica("200"))
+
+    assert [h["valor"] for h in leer.hechos(conexion, CUIT, "2024-03-15")] == [Decimal("100")]
+    assert [h["valor"] for h in leer.hechos(conexion, CUIT, "2024-03-16")] == [Decimal("100"), Decimal("200")]
+    assert leer.hechos(conexion, CUIT, "2023-03-15") == []
+
+
+def test_buscar_ignora_acentos_y_filtra_por_emisor_y_fecha(conexion):
+    texto = [_item(0, "Perspectiva"), _item(1, "La calificación refleja la liquidez.", pagina=4)]
+    _cargar(conexion, "2023-03-15", _metrica(), items=texto)
+    _cargar(conexion, "2023-03-15", _metrica(), cuit=OTRO_CUIT, items=texto)
+    _cargar(conexion, "2024-03-15", _metrica(), items=texto)
+    _cargar(conexion, "2023-03-15", _metrica(), cuit=OTRO_CUIT, items=texto)  # reprocesar: sin fantasmas
+    pendiente = {"cuit": OTRO_CUIT, "items": texto, "impresa": "2024-03-01"}  # la fecha no coincide
+    _cargar(conexion, "2024-03-15", _metrica(), **pendiente)
+
+    assert len(leer.buscar(conexion, "calificacion", OTRO_CUIT, "2025-01-01")) == 1
+    indice = "SELECT count(*) FROM fragmento_fts WHERE fragmento_fts MATCH 'liquidez'"
+    assert _filas(conexion, indice) == [(4,)]
+    assert leer.buscar(conexion, "  ", CUIT, "2024-01-01") == []
+    [encontrado] = leer.buscar(conexion, "calificacion", CUIT, "2024-01-01")
+    assert encontrado["doc_id"] == _doc_id("2023-03-15")
+    assert (encontrado["pagina_desde"], encontrado["bloque_refs"]) == (1, ["#/texts/0", "#/texts/1"])
+    assert "[calificación]" in encontrado["extracto"]
+
+
+def test_los_fragmentos_van_por_seccion_sin_furniture_ni_pies_de_tabla(repo):
+    largo = "x" * (fragmentos.MAXIMO - 10)
+    documento = _documento("doc", _item(0, "Encabezado de página", capa="furniture"), _item(1, "Intro."),
+                           _item(2, "Factores clave", "section_header"),
+                           _item(3, "Tabla 1: ventas", "caption"),
+                           _item(4, largo, pagina=2), _item(5, "Sigue la sección.", pagina=3))
+
+    armados = fragmentos.armar(documento, REGLAS)
+
+    assert [(f.seccion, f.texto, f.paginas) for f in armados] == [
+        (None, "Intro.", (1, 1)), ("Factores clave", largo, (2, 2)),
+        ("Factores clave", "Sigue la sección.", (3, 3))]
+
+
+# --- D07b: secciones ---------------------------------------------------------------------------------------
+
+REGLAS = secciones.Secciones.model_validate({
+    "categorias": {"fundamentos": "Fundamentos.", "administrativo": "Analistas.", "instrumentos": "ON.",
+                   "metodologia_glosario": "Glosario.", "otra": "Lo demás."},
+    "comun": {"falsos": ["la perspectiva es"], "reglas": [
+        {"categoria": "fundamentos", "titulos": ["factores relevantes"]},
+        {"categoria": "administrativo", "titulos": ["analistas"]},
+        {"categoria": "metodologia_glosario", "titulos": ["glosario"]},
+        {"categoria": "instrumentos", "titulos": ["obligaciones negociables"]}]},
+    "calificadoras": {"FIX SCR": {"descargo": ["la reproduccion o distribucion total"]}}})
+PRINCIPAL, LATERAL = (28, 397), (433, 510)
+
+
+def _secciones(armados):
+    return [(f.seccion, f.categoria, f.texto) for f in armados]
+
+
+def test_un_titulo_falso_no_abre_seccion_y_su_texto_sigue_en_la_anterior():
+    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", "furniture", p)
+                   for p in (1, 2, 3)]
+    repetido = [_item(6 + p, "Emisora S.A.", "section_header", pagina=p) for p in (2, 3, 4)]
+    documento = _documento("doc", *encabezados, _item(0, "Factores relevantes", "section_header"),
+                           _item(1, "Sólida posición."),
+                           _item(2, "La Perspectiva es Estable.", "section_header"),  # por la regla
+                           _item(3, "Rentabilidad estable."),
+                           _item(4, "Finanzas Corporativas", "section_header", pagina=2),  # el encabezado
+                           _item(5, "Bajo apalancamiento.", pagina=2), *repetido,  # en tres páginas
+                           _item(12, "Holgada liquidez.", pagina=4))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [("Factores relevantes", "fundamentos", "Sólida posición.\nRentabilidad "
+                                    "estable.\nBajo apalancamiento.\nHolgada liquidez.")]
+
+
+def test_el_texto_de_la_columna_principal_despues_de_la_barra_lateral_vuelve_a_su_seccion():
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header", columna=(28, 200)),
+                           _item(1, "Fundamentos en la portada.", columna=PRINCIPAL),
+                           _item(2, "Analistas", "section_header", columna=(433, 474)),
+                           _item(3, "Analista principal.", columna=LATERAL),
+                           _item(4, "Siguen los fundamentos.", pagina=2, columna=PRINCIPAL),
+                           _item(5, "Glosario", "section_header", pagina=5, columna=(28, 80)),
+                           _item(6, "Texto a la derecha.", pagina=5, columna=LATERAL),  # lejos de la portada
+                           _item(7, "Obligaciones Negociables Clase 1", "section_header", pagina=6),
+                           _item(8, "Monto: USD 10 millones.", pagina=6, columna=LATERAL))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [("Factores relevantes", "fundamentos", "Fundamentos en la portada."),
+                                   ("Analistas", "administrativo", "Analista principal."),
+                                   ("Factores relevantes", "fundamentos", "Siguen los fundamentos."),
+                                   ("Glosario", "metodologia_glosario", "Texto a la derecha."),
+                                   ("Obligaciones Negociables Clase 1", "instrumentos",  # título sin caja
+                                    "Monto: USD 10 millones.")]
+
+
+def test_el_descargo_legal_no_se_guarda_y_el_anexo_que_le_sigue_si():
+    documento = _documento("doc", _item(0, "Anexo II. Glosario", "section_header"),
+                           _item(1, "EBITDA: resultado."),
+                           _item(2, "La reproducción o distribución total o parcial de este informe…"),
+                           _item(3, "Las calificaciones son opiniones."),
+                           _item(4, "La Perspectiva es Estable.", "section_header"),  # falso: no lo corta
+                           _item(5, "Siguen las limitaciones."),
+                           _item(6, "Obligaciones Negociables Clase 1", "section_header"),
+                           _item(7, "Monto: USD 10 millones."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert _secciones(armados) == [
+        ("Anexo II. Glosario", "metodologia_glosario", "EBITDA: resultado."),
+        ("Obligaciones Negociables Clase 1", "instrumentos", "Monto: USD 10 millones.")]
+
+
+def test_buscar_filtra_por_categoria_y_saltea_el_texto_fijo_si_no_se_pide(conexion):
+    texto = [_item(0, "Factores relevantes de la calificación", "section_header"),
+             _item(1, "La liquidez es holgada."), _item(2, "Anexo II. Glosario", "section_header"),
+             _item(3, "Liquidez: caja sobre deuda de corto plazo.")]
+    _cargar(conexion, "2023-03-15", _metrica(), items=texto)
+
+    def categorias(**filtro):
+        return [f["categoria"] for f in leer.buscar(conexion, "liquidez", CUIT, "2024-01-01", **filtro)]
+
+    assert categorias() == ["fundamentos"]
+    assert categorias(categoria="metodologia_glosario") == ["metodologia_glosario"]
+    assert categorias(categoria="sensibilidad") == []
+
+
+# --- D07c: jerarquía y rótulos -----------------------------------------------------------------------------
+
+def _subseccion(orden: int, texto: str, columna: tuple[float, float] | None = None) -> Item:
+    return replace(_item(orden, texto, "section_header", columna=columna), nivel=2)
+
+
+def test_la_subseccion_lleva_su_seccion_padre_y_sin_regla_hereda_su_categoria():
+    """Criterio 5 de D07c; una subsección de la barra lateral no cuelga de la columna principal."""
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header", columna=PRINCIPAL),
+                           _subseccion(1, "Segmento Ganadero"), _item(2, "Exporta el 40%."),
+                           _subseccion(3, "Analistas", columna=LATERAL),
+                           _item(4, "Analista principal.", columna=LATERAL),
+                           _subseccion(5, "Obligaciones Negociables Clase 1"),
+                           _item(6, "Monto: USD 10 millones."),
+                           _item(7, "Glosario", "section_header"), _item(8, "EBITDA: resultado."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.seccion_padre, f.seccion, f.categoria, f.texto) for f in armados] == [
+        ("Factores relevantes", "Segmento Ganadero", "fundamentos", "Exporta el 40%."),
+        (None, "Analistas", "administrativo", "Analista principal."),
+        ("Factores relevantes", "Obligaciones Negociables Clase 1", "instrumentos",
+         "Monto: USD 10 millones."),
+        (None, "Glosario", "metodologia_glosario", "EBITDA: resultado.")]
+
+
+def test_un_rotulo_abre_fragmento_y_sigue_en_el_texto():
+    """Criterio 6 de D07c."""
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header"),
+                           _item(1, "Sólida posición."),
+                           replace(_item(2, "Sólido perfil operativo: lidera su mercado."),
+                                   rotulo="Sólido perfil operativo:"),
+                           _item(3, "Exporta el 40%."),
+                           replace(_item(4, "Elevado apalancamiento: deuda alta."),
+                                   rotulo="Elevado apalancamiento:"))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.rotulo, f.texto) for f in armados] == [
+        (None, "Sólida posición."),
+        ("Sólido perfil operativo:", "Sólido perfil operativo: lidera su mercado.\nExporta el 40%."),
+        ("Elevado apalancamiento:", "Elevado apalancamiento: deuda alta.")]
+
+
+# --- D07d: portada -----------------------------------------------------------------------------------------
+
+def test_la_subseccion_de_un_texto_fijo_es_texto_fijo_aunque_una_regla_la_reconozca():
+    """Criterio 5 de D07d: como «INFORME DE CALIFICACIÓN › CALIFICACIONES ACTUALES (*)» en Moody's."""
+    documento = _documento("doc", _item(0, "Analistas", "section_header"),
+                           _subseccion(1, "Obligaciones Negociables Clase 1"), _item(2, "AA.ar / Estable."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.seccion_padre, f.seccion, f.categoria) for f in armados] == [
+        ("Analistas", "Obligaciones Negociables Clase 1", "administrativo")]
+
+
+def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calificadora():
+    """Criterio 6 de D07d, con `config/sistema/secciones.yaml`."""
+    reales = secciones.Secciones.model_validate(yaml.safe_load(CONFIG_SECCIONES.read_text(encoding="utf-8")))
+    fix = _documento("fix", _item(0, "Suba de calificación: mejoró la liquidez."),
+                     _item(1, "Sensibilidad de la calificación", "section_header"), _item(2, "Una baja."))
+    moodys = _documento("moodys", _item(0, "15 de julio de 2022"),
+                        _item(1, "(*) Calificaciones de Riesgo asignadas por Moody's Local AR."))
+
+    def categorias(documento, calificadora):
+        return [(f.seccion, f.categoria) for f in fragmentos.armar(documento, reales, calificadora)]
+
+    assert categorias(fix, "FIX SCR") == [(None, "fundamentos"),
+                                         ("Sensibilidad de la calificación", "sensibilidad")]
+    assert categorias(moodys, "Moody's Local AR") == [(None, "administrativo")]
+    assert categorias(moodys, None) == [(None, "otra")]

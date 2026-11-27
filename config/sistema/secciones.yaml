@@ -1,0 +1,320 @@
+# Categorías de sección de los fragmentos de texto y reglas para asignarlas (lo lee backend/src/oversaight/secciones.py).
+#
+# Cómo se asigna la categoría de un fragmento:
+# 1. El título se normaliza: minúsculas, sin tildes, sin paréntesis, sin la numeración de un anexo («Anexo II.») y sin
+#    puntuación al final. Después se quitan los `prefijos` (los de la calificadora y los comunes); un título que es
+#    solo un prefijo queda entero. Un título que queda vacío es falso.
+# 2. Si el título es falso (`falsos`, el comienzo de un encabezado o pie del mismo informe, o repetido en 3 páginas o
+#    más), no abre sección: su propio texto no se guarda y el texto que le sigue queda en la sección anterior.
+# 3. Cada texto va bajo el último título de su misma columna (la barra lateral no se mezcla con la principal).
+# 4. La categoría es la de la primera regla que reconoce el título: primero las de la calificadora, después las
+#    comunes. Las regex de títulos se aplican desde el comienzo del título; si ninguna lo reconoce, `otra`. Una
+#    subsección (nivel 2, por la tipografía del PDF) toma la categoría de su sección si ninguna regla la reconoce
+#    o si la sección es texto fijo (así la caja de la portada de Moody's, «INFORME DE CALIFICACIÓN › CALIFICACIONES
+#    ACTUALES (*)», queda en `administrativo` aunque una regla reconozca la subsección).
+# 5. El descargo legal no se guarda: empieza en el texto que reconoce `descargo` (en cualquier parte del texto
+#    normalizado) y termina en el próximo título real.
+# 6. El texto anterior al primer título real del informe toma la categoría de `sin_titulo` de su calificadora (la
+#    de la extracción): en FIX son los factores relevantes de los informes sin ese título; en Moody's, la portada
+#    del formato anterior a 2024-H2 (fecha y nota «(*)»). Sin declaración, o sin calificadora, `otra`.
+#
+# El recorrido completo del texto narrativo está en SPECS.md, «Texto narrativo».
+#
+# Las categorías temáticas reusan los nombres de catalog.FACTOR_CATEGORIES donde el tema coincide. `buscar` saltea
+# el texto fijo (metodologia_glosario y administrativo) salvo que se lo pida.
+
+categorias:
+  # Temáticas
+  soporte_accionista: Soporte del grupo o del accionista controlante, sponsors y patrocinadores.
+  posicion_competitiva: Perfil del negocio, posición competitiva, escala, diversificación, segmentos, operaciones, clientes, proveedores y producción.
+  riesgo_regulatorio_sectorial: Riesgo y estabilidad del sector, marco regulatorio, tarifas, concesiones y calidad de servicio.
+  rentabilidad_flujos: Rentabilidad, márgenes, flujo de fondos, estructura de costos, inversiones de capital y capital de trabajo.
+  endeudamiento_liquidez: Liquidez, estructura de capital, deuda, fondeo y flexibilidad financiera, apalancamiento, cobertura y política financiera.
+  entorno_macro: Contexto macroeconómico (inflación, tipo de cambio, pandemia) que el informe trata aparte.
+  gobierno_corporativo: Administración y calidad de los accionistas, estructura societaria, política de dividendos y estrategia del management.
+  # Bloques del informe
+  fundamentos: Fundamentos de la calificación (FIX, «Factores relevantes»; Moody's, «Resumen», «Fortalezas» y «Debilidades crediticias»).
+  sensibilidad: Qué podría subir o bajar la calificación.
+  riesgos: Factores de riesgo de la compañía o del proyecto, que mezclan temas.
+  esg: Factores ambientales, sociales y de gobierno corporativo (ESG).
+  instrumentos: Características de los instrumentos calificados (obligaciones negociables, acciones y su liquidez bursátil).
+  calificaciones: Dictamen y tablas de calificaciones, con sus notas al pie.
+  anexo_financiero: Resumen financiero, información contable e indicadores (en el texto quedan sobre todo notas y definiciones).
+  # Texto fijo
+  metodologia_glosario: Metodología, criterios, glosario, información considerada, definiciones de las notas y fuentes.
+  administrativo: Analistas, contactos, servicio al cliente, informes relacionados y portada.
+  # Sin regla (no es texto fijo: `buscar` no la saltea)
+  otra: Lo que ninguna regla reconoce.
+
+comun:
+  prefijos:
+    - '^principales aspectos crediticios\s*'
+    - '^analisis de los factores estandares de calificacion\s*'
+    - '^consideraciones ambientales, sociales y de gobierno corporativo\s*'
+    - '^calificacion de acciones\s*'
+  falsos:
+    - 'finanzas corporativa'
+    - '\|'
+    - 'argentina$'
+    - 'argentina argentina$'
+    - "moody'?s( local\\b|$)"
+    - 'la perspectiva\b'
+    - 'el rating watch\b'
+    - 'las calificaciones tienen perspectiva'
+    - 'adicionalmente, (se )?asign'
+    - 'se asign'
+    - 'figur[ae]\s*\d'
+    - 'fuentes?\s*:'
+    - 'fuente\b(?!s)'
+    - '(perspectivas?|estable|positiva|negativa|en desarrollo)$'
+    - 'informe (integral|de actualizacion|de revision|final)'
+    - '[\w.\-]+@[\w\-]+\.'
+    - '\d{1,2}(/\d{1,2})? de [a-z]+ de \d{4}$'
+    - 'en caracter privado'
+    - 'ley aplicable'
+    - 'otros\s*:'
+    - 'en %$'
+    - 'n[ºo°] ?9$'
+    - 's\.?a$'
+    - '[\d.,%\s]+$'
+    - 'fix scr s\.?a\.? agente de calificacion'
+    - 'que tener en cuenta'
+    - 'ademas, la siguiente'
+  reglas:
+    - categoria: sensibilidad
+      titulos:
+        - 's?ensibilidad'
+        - 'f?actores que (pueden|podrian) (generar|llevar)'
+    - categoria: fundamentos
+      titulos:
+        - 'factores relevantes'
+        - 'resumen$'
+        - 'fundamentos'
+        - 'fortalezas'
+        - 'debilidades'
+    - categoria: esg
+      titulos:
+        - 'factores (esg|ambientales)'
+        - 'principales factores esg'
+        - 'esg\b'
+        - 'ambientales$'
+        - 'sociales$'
+        - 'sustentabilidad'
+        - 'impactos ambientales'
+        - 'consideraciones ambientales'
+    - categoria: metodologia_glosario
+      titulos:
+        - 'glosario'
+        - 'criterios relacionados'
+        - 'metodologia'
+        - 'informacion considerada'
+        - 'definicion(es)? de (las )?calificacion'
+        - 'fuentes( de informacion)?$'
+        - 'calificacion de (largo|corto) plazo'
+        - 'definicion de incumplimiento'
+    - categoria: administrativo
+      titulos:
+        - 'analistas?$'
+        - 'contactos'
+        - 'servicio al cliente'
+        - 'informes relacionados'
+        - 'informe de calificacion$'
+        - 'calificacion publica'
+        - 'responsable del sector'
+    - categoria: calificaciones
+      titulos:
+        - 'dictamen'
+        - 'calificaciones( (actuales|anteriores|asignadas|en moneda extranjera))?$'
+        - 'detalle de (las )?calificaciones'
+        - 'informacion complementaria'
+        - 'otras consideraciones$'
+    - categoria: instrumentos
+      titulos:
+        - 'caracteristicas? de(l| los) instrumentos?'
+        - 'cronograma de pago'
+        - 'programa de emision'
+        - 'descripcion de los instrumentos'
+        - 'obligaci[oó]n(es)? negociable'
+        - 'obligaciones (clase|serie)'
+        - 'on clase'
+        - 'acciones$'
+        - 'analisis de acciones'
+        - 'liquidez de (la accion|mercado)'
+        - '(presencia|rotacion|participacion)$'
+        - 'bolsa de buenos aires'
+        - 'capitalizacion bursatil'
+        - 'capacidad para generar utilidades'
+        - 'calificacion(es)? de acciones'
+        - 'calificacion( asignada)?$'
+        - 'consideraciones adicionales'
+        - 'evolucion de la accion'
+        - 'historial en mercado de capitales'
+    - categoria: anexo_financiero
+      titulos:
+        - 'resumen financiero'
+        - 'informacion contable'
+        - 'principales indicadores'
+        - 'datos financieros'
+        - 'estado de resultados'
+        - 'cifras consolidadas'
+        - 'flujo de caja$'
+    - categoria: soporte_accionista
+      titulos:
+        - 'evaluacion (de|del) (soporte|apoyo)'
+        - 'soporte'
+        - 'sponsors?\b'
+        - 'patrocinador'
+        - 'vinculo (con|entre)'
+    - categoria: gobierno_corporativo
+      titulos:
+        - 'administracion y calidad'
+        - 'politica de dividendos'
+        - 'estructura societaria'
+        - 'composicion (societaria|accionaria)'
+        - 'estructura y organizacion'
+        - 'accionistas'
+        - 'estrategia'
+        - 'gobierno corporativo'
+        - 'directorio'
+        - 'prenda de acciones'
+    - categoria: riesgos
+      titulos:
+        - 'factores de riesgo'
+        - 'riesgos? (del proyecto|operacional|de contraparte|de ejecucion|de ingresos|de abastecimiento|contraparte)'
+        - 'contraparte'
+    - categoria: riesgo_regulatorio_sectorial
+      titulos:
+        - 'riesgos? del sector'
+        - 'estabilidad del sector'
+        - 'industria regulada'
+        - 'principales regulaciones'
+        - '(resumen del )?marco regulatorio'
+        - 'regulaci'
+        - 'recientes cambios regulatorios'
+        - 'situacion tarifaria'
+        - 'cuadro tarifario'
+        - 'cobertura tarifaria'
+        - 'ajustes? tarifari'
+        - 'calidad de(l)? servicio'
+        - 'legislacion'
+        - '(contrato de )?concesion'
+        - 'sistema (de penalidades|open access)'
+        - 'electrico$'
+        - 'hidrocarburos$'
+        - 'petroleo y gas$'
+        - 'precios? (de )?(la )?electricidad'
+        - 'sector\b'
+        - 'industria\b'
+        - 'descripcion de entidades participantes'
+        - 'perdidas de energia'
+        - 'elevadas necesidades de inversion'
+        - 'argentina: '
+        - 'litio en argentina'
+        - 'indicadores del sector'
+        - 'resumen principales resoluciones'
+        - 'foninvemem'
+        - '% del costo mayorista'
+    - categoria: entorno_macro
+      titulos:
+        - 'contexto macro'
+        - 'entorno (macro|de negocios|operativo)'
+        - '(impacto del )?covid'
+        - 'indice de (salarios|confianza)'
+    - categoria: rentabilidad_flujos
+      titulos:
+        - 'rentabilidad'
+        - 'flujos? de (fondos|caja)'
+        - 'evolucion (de )?(las )?(ventas|ebitda|costos)'
+        - 'ebitda'
+        - 'margen'
+        - 'capital de trabajo'
+        - 'perfil financiero'
+        - 'estructura de costos'
+        - 'costos'
+        - 'inversiones'
+        - 'plan(es)? de inversion'
+    - categoria: endeudamiento_liquidez
+      titulos:
+        - 'liquidez'
+        - 'estructura de (capital|deuda|financiamiento)'
+        - 'deuda'
+        - 'fondeo'
+        - 'flexibilidad financiera'
+        - 'apalancamiento'
+        - 'cobertura$'
+        - 'politica financiera'
+        - '(perfil de )?vencimientos?'
+        - 'capitalizacion$'
+        - 'cove?n?tants'
+        - 'reestructuracion'
+        - 'composicion (de la )?deuda'
+        - 'endeudamiento'
+        - 'indicadores (crediticios|de liquidez)'
+    - categoria: posicion_competitiva
+      titulos:
+        - 'perfil (del|de) negocios?'
+        - 'perfil$'
+        - 'posicion competitiva'
+        - 'descripcion (del emisor|de la compania|de la sociedad|geologica)'
+        - 'escala'
+        - 'diversificacion'
+        - 'segmentos?\b'
+        - 'unidad(es)? de negocio'
+        - 'divisi[oó]n'
+        - 'operaci[oó]n'
+        - 'clientes'
+        - 'principales (clientes|activos)'
+        - 'activos$'
+        - 'proveedores'
+        - 'insumos'
+        - 'abastecimiento'
+        - 'produccion'
+        - 'ventas'
+        - 'comercializacion'
+        - 'exportaciones'
+        - 'mercado'
+        - 'estacionalidad'
+        - 'backlog'
+        - 'contratos?\b'
+        - 'reservas'
+        - 'capacidad instalada'
+        - '(upstream|midstream|downstream)'
+        - 'infraestructura'
+        - 'parques?\b'
+        - '(nuevos )?proyectos?\b'
+        - 'plantas?\b'
+        - 'concentracion'
+        - 'barreras de entrada'
+        - 'participacion de mercado'
+        - 'canales'
+        - 'marcas'
+        - 'subsidiaria'
+        - 'otras actividades'
+        - 'servicios\b'
+        - 'energias? (renovables|eolica|electrica)'
+        - 'generacion'
+        - 'modelo de'
+        - 'reconfiguracion'
+    # Nombre de empresa sobre la caja de indicadores o una nota de moneda: va al final, después de todo lo demás.
+    - categoria: anexo_financiero
+      titulos:
+        - '.*\b(s\.?a|s\.?r\.?l|s\.?a\.?u|s\.?a\.?i\.?c|s\.?a\.?c\.?i|sacif y a|s\.?a\.?c\.?i\.?f\.?i?)$'
+
+calificadoras:
+  FIX SCR:
+    sin_titulo: fundamentos
+    descargo:
+      - 'la reproduccion o distribucion total o parcial de este informe'
+      - 'todas las calificaciones crediticias de fix scr'
+      - 'la informacion contenida en este informe recibida del emisor'
+  Moody's Local AR:
+    sin_titulo: administrativo
+    descargo:
+      - "© ?\\d{4} moody"
+      - "las calificaciones crediticias emitidas por (las filiales|moody)"
+      - 'las calificaciones crediticias, evaluaciones, otras opiniones'
+    reglas:
+      # En Moody's, «Gobierno corporativo» es el tercer subtítulo de ESG, no la administración de la compañía.
+      - categoria: esg
+        titulos:
+          - 'gobierno co(r)?porativo$'

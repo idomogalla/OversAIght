@@ -20,8 +20,8 @@ Se procesaron 126 informes con `openai/gpt-6-luna`. B1 y el agente leyeron el te
 | Modelo | `openai/gpt-6-luna`, por OpenRouter, en los tres sistemas con LLM |
 | Semilla | 1: una sola corrida por sistema y parser |
 | Esquema / prompts | esquema `0.3` · prompts `zeroshot-0.2.1` (B1), `zeroshot-pdf-0.1.1` (B1.5) y `agent-0.2.1` (agente) |
-| Parsers | `pdftotext -layout` de poppler 25.03 (dentro de la imagen Docker; da el mismo texto que la 25.07 de EXP-001 en los 126) y Docling (artefactos en `artifacts/ingesta/`, configuración `41803b8a…`, convertidos en GPU) |
-| Ground truth | `data/ground_truth/`, cotejado contra los PDF. Calificaciones en 126 informes, métricas en 119 y alcance de factores en 120. |
+| Parsers | `pdftotext -layout` de poppler 25.03 (dentro de la imagen Docker; da el mismo texto que la 25.07 de EXP-001 en los 126) y Docling (artefactos en `artifacts/experimentos/ingesta/`, configuración `41803b8a…`, convertidos en GPU) |
+| Ground truth | `data/experimentos/ground_truth/`, cotejado contra los PDF. Calificaciones en 126 informes, métricas en 119 y alcance de factores en 120. |
 | Corpus | Los 126 informes, procesados y puntuados juntos. No se separan `dev` y `test`: ningún sistema se entrena, y los prompts y las reglas de B2 salieron de los 9 informes de Camuzzi y Mercado Pago (`lote` `grupo`), 7 de `dev` y 2 de `test` |
 
 ## Glosario
@@ -325,8 +325,8 @@ La conversión con Docling se mide en GPU y se reutiliza. El tiempo de `pdftotex
 
 ## Reproducción
 
-Desde la raíz del repositorio, en PowerShell, con `data/` y `artifacts/ingesta/` preparadas y la imagen construida
-con el código del repositorio (`docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -t oversaight .`).
+Desde la raíz del repositorio, en PowerShell, con `data/` y `artifacts/experimentos/ingesta/` preparadas y la imagen construida
+con el código del repositorio (`docker build --add-host cdn-lfs-cn-1.modelscope.cn=<IP del host> -f backend/experimentos/Dockerfile -t oversaight-exp .`).
 Cada corrida usa el nombre de carpeta por defecto. Con `--resume`, una corrida interrumpida sigue con el mismo parser,
 y si la carpeta tuviera predicciones de otro parser, `predict` falla sin gastar.
 
@@ -337,25 +337,25 @@ $env:OPENROUTER_API_KEY = "<clave>"  # solo en el entorno: no se escribe en arch
 $m = "--mount", "type=bind,source=$($PWD.Path)/data,target=/app/data,readonly", "--mount", "type=bind,source=$($PWD.Path)/artifacts,target=/app/artifacts,readonly", "--mount", "type=bind,source=$($PWD.Path)/runs,target=/app/runs", "--mount", "type=bind,source=$($PWD.Path)/reports,target=/app/reports"
 
 # B2 y B2b, sin LLM
-docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser pdftotext --split all
-docker run --rm --network none @m oversaight uv run oversaight predict --system deterministic --parser docling --split all
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp predict --system deterministic --parser pdftotext --split all
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp predict --system deterministic --parser docling --split all
 
 # Con pdftotext: en Docker (poppler 25.03)
-docker run --rm -e OPENROUTER_API_KEY @m oversaight uv run oversaight predict --system zero_shot --split all --parser pdftotext --provider $PROVIDER --model $MODEL --seed 1 --resume
-docker run --rm -e OPENROUTER_API_KEY @m oversaight uv run oversaight predict --system agent --split all --parser pdftotext --provider $PROVIDER --model $MODEL --seed 1 --resume
+docker run --rm -e OPENROUTER_API_KEY @m oversaight-exp uv run oversaight-exp predict --system zero_shot --split all --parser pdftotext --provider $PROVIDER --model $MODEL --seed 1 --resume
+docker run --rm -e OPENROUTER_API_KEY @m oversaight-exp uv run oversaight-exp predict --system agent --split all --parser pdftotext --provider $PROVIDER --model $MODEL --seed 1 --resume
 
 # Con Docling: en local (no usa poppler)
-uv run --no-sync oversaight predict --system zero_shot --split all --parser docling --provider $PROVIDER --model $MODEL --seed 1 --resume
-uv run --no-sync oversaight predict --system agent --split all --parser docling --provider $PROVIDER --model $MODEL --seed 1 --resume
+uv run --no-sync oversaight-exp predict --system zero_shot --split all --parser docling --provider $PROVIDER --model $MODEL --seed 1 --resume
+uv run --no-sync oversaight-exp predict --system agent --split all --parser docling --provider $PROVIDER --model $MODEL --seed 1 --resume
 
 # B1.5, una vez, con un modelo que lea PDF de forma nativa
-uv run --no-sync oversaight predict --system zero_shot_pdf --split all --provider openrouter --model openai/gpt-6-luna --seed 1 --resume
+uv run --no-sync oversaight-exp predict --system zero_shot_pdf --split all --provider openrouter --model openai/gpt-6-luna --seed 1 --resume
 
 # Puntuar en Docker: cada corrida con el texto de su parser
-docker run --rm --network none @m oversaight uv run oversaight score <carpetas> --split all --out reports/exp003_todos126.md
+docker run --rm --network none @m oversaight-exp uv run oversaight-exp score <carpetas> --split all --out reports/exp003_todos126.md
 
 # Comparación con la anotación manual
-uv run --no-sync python backend/scripts/compare_manual_annotation.py --runs <carpetas> --out reports/exp003_anotacion_manual.md
+uv run --no-sync python backend/experimentos/scripts/compare_manual_annotation.py --runs <carpetas> --out reports/exp003_anotacion_manual.md
 ```
 
 `<carpetas>` son las siete de «Diseño», con la ruta `runs/<nombre>`. Tres scripts de un solo uso, fuera del repo,

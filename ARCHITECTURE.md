@@ -1,16 +1,28 @@
 # Arquitectura de OversAIght
 
-El paquete único `backend/src/oversaight_agent/` extrae datos de informes crediticios con evidencia.
+El repo es un workspace de uv con dos miembros:
+- **Experimentos** (`backend/experimentos/`, paquete `oversaight_experimentos`, CLI `oversaight-exp`): el código
+  que produjo EXP-001 a EXP-003, **congelado**. Nada en experimentos cambia, salvo para corregir un fallo que
+  impida reproducir una ficha; ese cambio se anota en la ficha.
+- **Sistema** (`backend/src/oversaight/`, paquete `oversaight`): el sistema final. Cada spec de la fase D suma sus
+  módulos acá. Puede consultar experimentos para ver cómo se resolvió algo, pero no importa de ahí ni copia
+  archivos enteros.
+
+Las capas son las mismas en los dos paquetes y van de adentro hacia afuera: **0 contrato y catálogo → 1 configuración → 2 entrada → 3 extracción → 4 control → 5 salida y orquestación → 6 evaluación → 7 CLI**.
+Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas en las excepciones de su
+paquete. Las tablas de cada paquete son la fuente de verdad de `backend/tests/test_repo_rules.py`.
+
+## Experimentos (congelado)
+
 Recorrido: CLI → `pipeline` → hash y parseo del PDF → agente y validación → router → SQLite e historial → alertas → narrativa con grounding → archivos de salida. Los baselines permiten comparar extracciones;
 `evaluation` ejecuta corridas y las puntúa contra anotaciones humanas, sin alimentar la extracción con ellas.
+Solo `evaluation/` lee el ground truth dentro del paquete; `backend/experimentos/scripts/`, fuera del pipeline,
+también puede leerlo. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
 
-Las capas van de adentro hacia afuera: **0 contrato y catálogo → 1 configuración → 2 entrada → 3 extracción → 4 control → 5 salida y orquestación → 6 evaluación → 7 CLI**.
-Cada módulo importa solo de su capa o de las anteriores, salvo las parejas documentadas abajo. Solo `evaluation/` lee el ground truth dentro del paquete; `backend/scripts/`, fuera del pipeline, también puede leerlo según `backend/tests/test_repo_rules.py`. La CLI delega la evaluación y obtiene sus rutas desde `evaluation.dataset`.
+## Módulos · experimentos
 
-## Módulos
-
-Los nombres son relativos a `oversaight_agent`; los inicializadores se nombran explícitamente.
-Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_repo_rules.py`.
+Los nombres son relativos a `oversaight_experimentos`; los inicializadores se nombran explícitamente.
+El paquete está congelado: no se crean módulos ni se cambian filas.
 
 | Capa | Módulo                    | Responsabilidad                                                                     |
 |------|---------------------------|-------------------------------------------------------------------------------------|
@@ -45,7 +57,7 @@ Esta tabla y la de excepciones son la fuente de verdad de `backend/tests/test_re
 | 7    | `cli`                     | Expone los comandos ingest, parsear, predict, score y eval-ingesta y sus argumentos. |
 | 7    | `__main__`                | Habilita la ejecución del paquete como módulo.                                      |
 
-## Excepciones
+## Excepciones · experimentos
 
 Son deuda actual, no permisos para capas enteras. El test exige que cada pareja siga siendo necesaria.
 
@@ -54,7 +66,94 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 | `agent` | `validation` | Las herramientas validan propuestas y devuelven incidencias durante la extracción. |
 | `agent` | `store`      | La herramienta de historial consulta informes previos e identifica al emisor.      |
 
-## Módulos previstos que todavía no existen
+`pipeline` está en la capa 5 porque coordina todas las etapas previas.
 
-`escalas` no existe como módulo: hoy `ratings` lee las escalas de `config/escalas.yaml` y `prompts`
-configura los pedidos. `pipeline` pertenece a salida y orquestación porque coordina todas las etapas previas. No se crean módulos ni se reordenan dependencias.
+## Módulos · oversaight
+
+Los nombres son relativos a `oversaight`. Cada spec de la fase D suma las filas de sus módulos.
+
+Recorrido de la ingesta: CLI `ingestar` → hash del PDF y de la configuración → conversión con Docling (o
+reutilización del artefacto) → escritura del artefacto → tipografía del PDF (tipografia.json, también sobre un
+artefacto reutilizado). Las etapas siguientes (`extraer`, `cargar`) leen el artefacto solo con
+`documento.leer`. Cada paso deja su evento en `runs/<run_id>/eventos.jsonl`. Qué hace cada paso con el texto y por
+qué: `backend/src/oversaight/ingesta/README.md`.
+
+Recorrido de la extracción por reglas: CLI `extraer` → `documento.leer` del artefacto vigente → perfil de la
+calificadora y su variante de diseño → **ubicar** las tablas que dice la variante → **leer** celdas, notas y datos
+del informe en registros crudos (con alias, números por celda y período reconocido) → **construir** cada registro
+en el contrato del sistema (0.2): lo que no pasa queda pendiente con su error y lo no encontrado, `null` con su
+fragmento → `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json` → **base** (etapa `base`): el
+informe, lo aprobado al registro final, lo pendiente a staging y el texto en fragmentos con FTS5. La base deriva de
+`runs/<run_id>/predictions/` y la ingesta: `oversaight cargar --run <run_id>` la reconstruye sin reextraer. Las regex viven en `config/sistema/perfiles/`, las
+escalas en `config/sistema/escalas.yaml` y las categorías de sección en `config/sistema/secciones.yaml`. El
+recorrido del texto, de punta a punta (tipografía, fragmentos, categoría y búsqueda), está en `SPECS.md`, «Texto
+narrativo».
+
+| Capa | Módulo                | Responsabilidad                                                                    |
+|------|-----------------------|------------------------------------------------------------------------------------|
+| 0    | `__init__`            | Delimita el paquete del sistema.                                                   |
+| 0    | `schema`              | Contrato del sistema, versión 0.2: parte del v0.3 de experimentos, pero todo entra (lo que falta queda `null` y el dato, con `revision` pendiente y sus señales). |
+| 0    | `catalog`             | Catálogo cerrado de métricas (nombre estándar y alias comunes) y de categorías de factores; reconoce un rótulo por su clave canónica, exacta o parcial. |
+| 0    | `numbers`             | Normaliza textos y lee números con la convención argentina, meses y cuántos números trae una celda. |
+| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos, la configuración y la base; lee el catálogo (y el CUIT de cada `doc_id`) y rechaza rutas de entrada fuera de las permitidas («Reglas del paquete nuevo»). |
+| 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
+| 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
+| 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
+| 1    | `secciones`           | Carga y valida las categorías de sección (`config/sistema/secciones.yaml`): normaliza un título, le da su categoría (`otra` si ninguna regla), dice si es falso, si un texto abre el descargo legal y la categoría del texto anterior al primer título. |
+| 2    | `ingesta.__init__`    | Ingesta un PDF en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/` (el hash incluye la versión de la ingesta); lo reutiliza si el manifest coincide en `sha256` y `config_hash`; sigue sin tipografía si PyMuPDF no abre el PDF. |
+| 2    | `ingesta.conversion`  | Convierte con Docling en CPU, CUDA o MPS, con OCR de zonas si alguna página queda sin texto. |
+| 2    | `ingesta.tablas`      | Agrupa los fragmentos de las tablas que Docling parte entre páginas.               |
+| 2    | `ingesta.artefactos`  | Escribe docling.json, imagenes/, documento.md, tablas/*.csv y, al final, manifest.json; después, tipografia.json y documento.md con la tipografía aplicada. |
+| 2    | `ingesta.tipografia`  | Lee del PDF (PyMuPDF) el nivel de cada título, los títulos que Docling partió en dos líneas y los rótulos en negrita: tipografia.json (reglas en `backend/src/oversaight/ingesta/README.md`). |
+| 2    | `documento`           | Lee el artefacto: ítems y tablas (unidas) con su procedencia, orden de lectura y páginas con OCR; aplica tipografia.json en formato Docling y da el nivel y el rótulo de cada ítem. |
+| 3    | `extraccion.__init__` | Delimita la extracción.                                                            |
+| 3    | `extraccion.crudos`   | Modelos de los registros crudos (celda, nota, dato del informe), su estado al construir y los `null`. |
+| 3    | `extraccion.ubicar`   | Paso 1: la variante de diseño del informe y las tablas que hay que leer, por su contexto. |
+| 3    | `extraccion.tablas`   | Paso 2: cada celda de una fila reconocida, con el período de su columna y la escala vigente. |
+| 3    | `extraccion.notas`    | Paso 2: las notas de tablas y de ítems del mismo bloque, con instrumento, perspectiva, acción y nota anterior. |
+| 3    | `extraccion.campos`   | Paso 2: emisor, fecha y tipo de informe en la primera página.                      |
+| 3    | `extraccion.construir`| Paso 3: cada registro crudo en el contrato, con la nota comprobada contra la escala vigente. |
+| 3    | `extraccion.reglas`   | Encadena los tres pasos para un informe y lista lo que quedó `null`.               |
+| 5    | `extraccion.salida`   | Escribe `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json`. |
+| 5    | `base.__init__`       | Base SQLite del sistema (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`): conexión de escritura, conexión de solo lectura y migraciones `.sql` numeradas (`base/migraciones/`, `PRAGMA user_version`). Esquema explicado en `backend/src/oversaight/base/README.md`. |
+| 5    | `base.claves`         | Clave natural de cada dato dentro de su informe (indicador y período, instrumento, factor), que liga las decisiones humanas con el dato reextraído, y su contenido: misma clave y mismo contenido son un dato; con otro, `clave_repetida`. |
+| 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
+| 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
+| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
+| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
+| 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
+
+## Excepciones · oversaight
+
+Una excepción nueva se discute en su spec.
+
+| Origen | Destino | Motivo |
+|--------|---------|--------|
+
+## Reglas del paquete nuevo
+
+Las comprueban los tests de la spec que escriba el módulo correspondiente; las de tamaño, docstrings, `TODO`,
+`except: pass`, `type: ignore` e imports, `backend/tests/test_repo_rules.py`, y las de lint,
+`backend/src/oversaight/ruff.toml`.
+
+- **Salida del LLM:** es entrada no confiable y pasa por el contrato Pydantic antes de usarse.
+- **SQL:** siempre parametrizado. Las consultas de lectura usan una conexión de solo lectura.
+- **Claves:** se leen solo del entorno y nunca aparecen en logs, errores ni artefactos.
+- **Rutas de entrada:** se resuelven y se verifica que estén dentro de `data/`, `artifacts/` o `runs/` (o de las
+  carpetas que fijen `OVERSAIGHT_DATA_DIR` y `OVERSAIGHT_RUNS_DIR`, o la de `OVERSAIGHT_BASE`).
+- **Evidencia:** un dato sin evidencia es `null`. Nunca se inventan página ni cita.
+- **Separación de experimentos:** el sistema no escribe en las carpetas que usa experimentos (`artifacts/experimentos/`)
+  ni cambia los YAML que experimentos lee (`config/experimentos/`). Su configuración va en `config/sistema/`, y
+  sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`.
+- **Trazabilidad:** cada corrida deja `runs/<run_id>/eventos.jsonl`, con una línea por evento.
+  - Campos: `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y `duracion_ms`.
+  - En un error: tipo, mensaje y traceback.
+  - Al empezar cada documento: etapa `documento` con `posicion` y `total`; el log la muestra como «(3/126)».
+  - En una llamada al LLM: modelo, tokens, costo y versión de prompt, sin el texto del informe.
+  - Además deja `runs/<run_id>/resumen.json`, con la última etapa alcanzada por documento.
+  - Los logs de consola usan `logging` con el mismo `run_id` y `doc_id`.
+- **Código:**
+  - una función hace una cosa y su nombre lo dice;
+  - antes de escribir, se busca si ya existe;
+  - un fallo se arregla en su causa;
+  - sin parámetros, opciones ni ramas «por si acaso».

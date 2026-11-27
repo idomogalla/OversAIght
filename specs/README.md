@@ -41,7 +41,7 @@ La hace el agente que implementa, en modo plan, sin editar nada:
    y el código se contradicen, manda el código, y la diferencia se anota en el plan.
 3. Buscar incongruencias (spec ↔ código ↔ diseño ↔ datos) y temas que son decisiones del sistema: umbrales,
    formatos, qué se persiste, qué se aprueba solo y qué no.
-4. Para librerías y servicios (uv, Docling, PostgreSQL, el proveedor del LLM), consultar la documentación vigente,
+4. Para librerías y servicios (uv, Docling, SQLite, el proveedor del LLM), consultar la documentación vigente,
    no la memoria del modelo.
 5. Lanzar subagentes independientes, cada uno con un foco escrito: qué se puede aprender del paquete de
    experimentos y cómo lo resolvió; seguridad y trazabilidad; qué tests hacen falta y cuáles sobran.
@@ -68,6 +68,8 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 ## Verificación
 
 - Siempre: `uv run ruff check` y `uv run pytest -q`, más los comandos propios de la spec, con su salida.
+- Si la spec toca `pyproject.toml`, `uv.lock` o `config/`, también `uv run pytest -q backend/experimentos/tests`:
+  los experimentos congelados tienen que seguir pasando.
 - Revisión independiente: uno o más subagentes que no implementaron revisan el resultado con este checklist:
   - cada criterio tiene su test, y cada test, su criterio;
   - ningún test hace trampa (ver «Tests») y ningún código esquiva un test;
@@ -86,6 +88,7 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 1. La fila de la spec en `specs/CHANGELOG.md`: `cerrada`, la fecha y los desvíos. La marca el agente, y si la
    Verificación tiene comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida. Si un desvío cambia lo que supone
    una spec pendiente, se nombra cuál y se corrige esa spec.
-2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema.
+2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin cifras de corridas: si el tema ya tiene
+   entrada, se edita esa entrada.
 3. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`.
 4. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.

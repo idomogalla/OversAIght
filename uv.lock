@@ -1,32 +1,75 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
-    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-16-oversaight-agent-cpu' and extra != 'extra-16-oversaight-agent-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'darwin' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'darwin' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-10-oversaight-cpu' and extra != 'extra-10-oversaight-cuda' and extra != 'extra-23-oversaight-experimentos-cpu' and extra != 'extra-23-oversaight-experimentos-cuda'",
 ]
 conflicts = [[
-    { package = "oversaight-agent", extra = "cpu" },
-    { package = "oversaight-agent", extra = "cuda" },
+    { package = "oversaight-experimentos", extra = "cpu" },
+    { package = "oversaight-experimentos", extra = "cuda" },
+], [
+    { package = "oversaight", extra = "cpu" },
+    { package = "oversaight", extra = "cuda" },
+], [
+    { package = "oversaight", extra = "cuda" },
+    { package = "oversaight-experimentos", extra = "cpu" },
+], [
+    { package = "oversaight", extra = "cpu" },
+    { package = "oversaight-experimentos", extra = "cuda" },
 ]]
+
+[manifest]
+members = [
+    "oversaight",
+    "oversaight-experimentos",
+]
 
 [[package]]
 name = "accelerate"
@@ -39,9 +82,9 @@ dependencies = [
     { name = "psutil" },
     { name = "pyyaml" },
     { name = "safetensors" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/dd/14c28a3918ae4d3e40d87e2edcb8737731e52c57f28f0980bb780f50dad6/accelerate-1.16.0.tar.gz", hash = "sha256:43c446b9affb145220946a63fe32e14e968fcfca645d25b5f1f3fdbc375657ae", size = 424969, upload-time = "2026-11-16T21:00:38.494Z" }
 wheels = [
@@ -72,7 +115,7 @@ version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
-    { name = "typing-extensions", marker = "python_full_version < '3.15' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -115,7 +158,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -333,7 +376,7 @@ name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz", hash = "sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5", size = 880623, upload-time = "2026-09-30T15:30:04.884Z" }
 wheels = [
@@ -396,7 +439,7 @@ name = "cuda-bindings"
 version = "13.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/89/94/e90cb85fbe77d6d9b0d3d3d60c0964a59e7fbcc5b21be64a2fda6aff9e21/cuda_bindings-13.5.0-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:cf525b2c2113fdfd2b10899a3e5d280520e970aa13c6ca021e83d9d02f895ed1", size = 7388832, upload-time = "2026-11-05T12:06:11.458Z" },
@@ -439,40 +482,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 
 [[package]]
@@ -511,7 +554,7 @@ name = "docling"
 version = "2.150.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "docling-slim", extra = ["standard"], marker = "extra == 'extra-16-oversaight-agent-cpu' or extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "docling-slim", extra = ["standard"], marker = "extra == 'extra-10-oversaight-cpu' or extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cpu' or extra == 'extra-23-oversaight-experimentos-cuda'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/5a/0a72c8557e1cb9b4935a2776db8d88f3fd52f316341e00580297e9cbec72/docling-2.150.1.tar.gz", hash = "sha256:9740bb29a1384e3867eb9bed98c1e2bc93c814c937d69a56879a0a8f57bd4d9c", size = 9296, upload-time = "2026-11-14T07:07:45.241Z" }
 wheels = [
@@ -562,13 +605,13 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "pillow" },
-    { name = "safetensors", extra = ["torch"], marker = "extra == 'extra-16-oversaight-agent-cpu' or extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "safetensors", extra = ["torch"], marker = "extra == 'extra-10-oversaight-cpu' or extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cpu' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
     { name = "transformers" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d6/12/e4bc8e9c5304187b7adfca37deabda3f1a27f3a7834dd7d4d15f5c00de97/docling_ibm_models-4.0.4.tar.gz", hash = "sha256:f10cbcd2986ab3f55ac87890bda04353c10d312074433f1c8885cc33b33c3c13", size = 77657, upload-time = "2026-10-21T11:34:14.258Z" }
@@ -630,7 +673,7 @@ standard = [
     { name = "accelerate" },
     { name = "beautifulsoup4" },
     { name = "defusedxml" },
-    { name = "docling-core", extra = ["chunking"], marker = "extra == 'extra-16-oversaight-agent-cpu' or extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "docling-core", extra = ["chunking"], marker = "extra == 'extra-10-oversaight-cpu' or extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cpu' or extra == 'extra-23-oversaight-experimentos-cuda'" },
     { name = "docling-ibm-models" },
     { name = "docling-parse" },
     { name = "httpx" },
@@ -651,12 +694,12 @@ standard = [
     { name = "rich" },
     { name = "rtree" },
     { name = "scipy" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
     { name = "typer" },
     { name = "websockets" },
 ]
@@ -698,6 +741,14 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/bb/29/745f7d30d47fe0f251d3ad3dc2978a23141917661998763bebb6da007eb1/filetype-1.2.0.tar.gz", hash = "sha256:66b56cd6474bf41d8c54660347d37afcc3f7d1970648de365c102ef77548aadb", size = 998020, upload-time = "2022-11-02T17:34:04.141Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/18/79/1b8fa1bb3568781e84c9200f951c735f3f157429f44be0495da55894d620/filetype-1.2.0-py2.py3-none-any.whl", hash = "sha256:7ce71b6880181241cf7ac8697a2f1eb6a8bd9b429f7ad6d27b8db9ba5f1c2d25", size = 19970, upload-time = "2022-11-02T17:34:01.425Z" },
+]
+
+[[package]]
+name = "flatbuffers"
+version = "25.12.19"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl", hash = "sha256:7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4", size = 26661, upload-time = "2025-12-19T23:16:13.622Z" },
 ]
 
 [[package]]
@@ -760,8 +811,8 @@ name = "httpcore2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/61/afa9d6b7452f9eca73f73d45324eb0bb52f098fd5e6049bf6b8263be9b4e/httpcore2-2.16.0.tar.gz", hash = "sha256:c72cd0413563b17e1cd8354677dff887466f8ec2551679759e93126534428643", size = 69886, upload-time = "2026-10-21T07:09:45.31Z" }
 wheels = [
@@ -788,11 +839,11 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten'" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
 wheels = [
@@ -1339,7 +1390,7 @@ name = "nvidia-cublas"
 version = "13.4.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d0/a0/5cd9d4b08a8320f7ca150ee0d66c97e98092922e338336cb4b62da7500c3/nvidia_cublas-13.4.1.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:4eb1472bf92b741e7cf24da7978dde251b58ddec2092d9f6a04f3623eb4e9a15", size = 513048232, upload-time = "2026-07-16T09:45:07.751Z" },
@@ -1393,7 +1444,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.26.0.51"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cublas", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c5/1c/01e1dd3dec6ffe0baaff7e722b8946d867353d05a01301f128f1730fde0b/nvidia_cudnn_cu13-9.26.0.51-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8e5b4f5eccff721416f70ecf4353172fc4d5cdd8ca869fe6f983a4a5b0147b20", size = 595329497, upload-time = "2026-09-10T16:45:39.945Z" },
@@ -1406,7 +1457,7 @@ name = "nvidia-cufft"
 version = "12.2.0.57"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/07/8d/f650e6d527f9d22b5ded906c000eaebb037721c06d4ecd906df62f300979/nvidia_cufft-12.2.0.57-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1ed438568ae1088ba2c25789d10205d4104b8b140b7bd942e39a787947a0fb74", size = 218244742, upload-time = "2026-07-16T09:47:08.76Z" },
@@ -1428,9 +1479,9 @@ name = "nvidia-cusolver"
 version = "12.2.0.11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-cusparse", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cublas", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-cusparse", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/df/9e6b603f1d64040ce3e076e9bce1b78e2d588d0aabc9783f351cecd861ab/nvidia_cusolver-12.2.0.11-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:8be097fca28de6be0990ab216ee9b804dd51077e1d1d83acf6c9850650bdc64d", size = 250383075, upload-time = "2026-07-16T09:50:16.355Z" },
@@ -1443,7 +1494,7 @@ name = "nvidia-cusparse"
 version = "12.7.10.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/35/abbd278fb6d039fcfb5175efa10a21007a11878bec59920d84854b47d766/nvidia_cusparse-12.7.10.12-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:597eff2cd83e3ab1d1e3a0dce9c9c879d77cf64ec2659bfdb5af6a5d02e7aaa9", size = 169043093, upload-time = "2026-07-16T09:51:37.058Z" },
@@ -1486,7 +1537,7 @@ name = "nvidia-nvshmem-cu13"
 version = "3.7.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-cccl", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'emscripten' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform == 'win32' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "nvidia-cuda-cccl", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-10-oversaight-cuda') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/11/1767ef120299972822a43aceffbc81ac813aad2089d817e36e4e12aa4c9c/nvidia_nvshmem_cu13-3.7.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:0e748308b9e0a8a8d81859353f3e6c98fbe85a85f652a915a2ba60149a0bd124", size = 135174619, upload-time = "2026-07-17T19:24:15.404Z" },
@@ -1522,6 +1573,33 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/cc/10/1cabf3188a4d9684a06568c7fd76f9536eede625733c8399cf1f5337b83e/omegaconf-2.4.0.tar.gz", hash = "sha256:7e219a70bea371da250285b9c01c7db027bc421722799c2cc4ff14bc4a2a753b", size = 3544508, upload-time = "2026-10-09T12:44:02.326Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4f/bd/0d9f8247b0819385213d09564eda5c52d3673313c2414d51f72883ec24cd/omegaconf-2.4.0-py3-none-any.whl", hash = "sha256:f141a664c777582405e3cc6e0545ecc79429e79f844995b1a6e71c35946a025c", size = 254152, upload-time = "2026-10-09T12:43:59.764Z" },
+]
+
+[[package]]
+name = "onnxruntime"
+version = "1.32.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flatbuffers" },
+    { name = "numpy" },
+    { name = "packaging" },
+    { name = "protobuf" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/0c/97eb4ac42266545d7630e8231f8cc969f5c3f144d2ee6cb568ef45f81360/onnxruntime-1.32.0-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:27bf5dad46355a8a435c9c4e1556464d99ca834ea44e0f452909712068b8821b", size = 22518865, upload-time = "2026-11-13T11:06:28.89Z" },
+    { url = "https://files.pythonhosted.org/packages/96/c7/26be6be3ebe42597a521645a7bb18701ce0716af87af0cd2c9281d2e84a5/onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:54d02baff2df38777b4c3cc7af326406fe8b8a48f54720f4c446d2d327920a79", size = 23195811, upload-time = "2026-11-13T11:06:31.896Z" },
+    { url = "https://files.pythonhosted.org/packages/92/74/1f7c51522822e93aa91f633ebcd75688e2deebeca5901b2e6da8a8c5ad7c/onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:02ea12a28c069ea8510093d95a7f6ff8126bfd9fc5c0d3381c03b80fb2b424ba", size = 27780404, upload-time = "2026-11-13T11:06:36.602Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl", hash = "sha256:c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d", size = 16697937, upload-time = "2026-11-13T11:06:39.92Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/08/9474c3f1a098da173cfd91047e1c6badaf0cfb4f5bd5598c54581a24c6d2/onnxruntime-1.32.0-cp313-cp313-win_arm64.whl", hash = "sha256:29e4b0fdd3bea834ace358bd8c48641266ec327f730363ab0ab5d0ca574d38fe", size = 16030922, upload-time = "2026-11-13T11:06:42.903Z" },
+    { url = "https://files.pythonhosted.org/packages/08/3b/28be6dee643e29086c86b0b778e43d73e9c910aa044e8ac67856a9452131/onnxruntime-1.32.0-cp313-cp313t-manylinux_2_28_aarch64.whl", hash = "sha256:b01314ab8aa8176919818b19b899cd1cd72b5e4fc33e1127396f043206b6ceed", size = 23205671, upload-time = "2026-11-13T11:06:45.93Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/b0/8cc346bc2113c51d185d5f6ecbf8962c28ae2dfbc5461d9d36b79a267c6e/onnxruntime-1.32.0-cp313-cp313t-manylinux_2_28_x86_64.whl", hash = "sha256:926b6a87ffdcef56805b213807c28b97ae53763a630795baee1dfb420c2a5b68", size = 27797958, upload-time = "2026-11-13T11:06:48.981Z" },
+    { url = "https://files.pythonhosted.org/packages/39/d7/2aaaf8e62912c222cbda5779ffacbea026e4953682680ca3eddd41075774/onnxruntime-1.32.0-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:ab327b736552324af8d2a38bef5a65ed773f67184a36ff642beec7f5b4e9b03f", size = 22520362, upload-time = "2026-11-13T11:06:52.067Z" },
+    { url = "https://files.pythonhosted.org/packages/04/69/325c7e39e7000eadbbbfe39c07b42a3d2958a095cd46eeeb44cc235b2ed9/onnxruntime-1.32.0-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:4135431395c1f37de0811f452c20a8b774f51812fda6c49611ed9899bbdbeeb4", size = 23197888, upload-time = "2026-11-13T11:06:55.119Z" },
+    { url = "https://files.pythonhosted.org/packages/94/b5/cd55e7f1dfcf2e5fbf3a6915a8c6b4cf81df091e81de2db40e58357ffba4/onnxruntime-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:48b878f9551d465aa79ee94ecaf49a1f6b5d27f2975efa775ded374db14d0af1", size = 27780528, upload-time = "2026-11-13T11:07:03.379Z" },
+    { url = "https://files.pythonhosted.org/packages/da/50/bcc038601b4c044f07925ac11dc04e8ad4bbea87db9b4b3a2ac0823c6ddb/onnxruntime-1.32.0-cp314-cp314-win_amd64.whl", hash = "sha256:2b08ee990d00ab2ee129c5e039f7339963335a4d76f5bd22bfb4f896ae1cec0a", size = 17123630, upload-time = "2026-11-13T11:07:06.39Z" },
+    { url = "https://files.pythonhosted.org/packages/67/12/c7a4ddc0e13e34ca16306b952ccc65be3fba1ef67eee96461c55bb3d155d/onnxruntime-1.32.0-cp314-cp314-win_arm64.whl", hash = "sha256:b33d822c19d036944bd969491d20095fc8def8ad0f32a969f6376df7568c0344", size = 16480674, upload-time = "2026-11-13T11:07:09.399Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/36/3a7a2333b88b7cb30b7b63185467f0476fd78e72ec33a51592edd3c3ead3/onnxruntime-1.32.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:2c4338c899144fd055a86c1d89424001db60e48a474e198c0fd0d1d577e4b663", size = 23204967, upload-time = "2026-11-13T11:07:12.639Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/db/80ef2ff511eb24c21eebea2649a4d2db611107fb35171bf4fd2515ae1070/onnxruntime-1.32.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:b224d11cfaecc95b85bdbd69f1673a984c7879af5823bb3ff377b9cb90b176fc", size = 27798510, upload-time = "2026-11-13T11:07:15.734Z" },
 ]
 
 [[package]]
@@ -1574,15 +1652,13 @@ wheels = [
 ]
 
 [[package]]
-name = "oversaight-agent"
-version = "0.3.0"
+name = "oversaight"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "openai" },
-    { name = "pandas" },
-    { name = "pdfplumber" },
+    { name = "docling-core" },
     { name = "pydantic" },
-    { name = "pypdf" },
+    { name = "pymupdf" },
     { name = "pyyaml" },
     { name = "typer" },
 ]
@@ -1590,15 +1666,13 @@ dependencies = [
 [package.optional-dependencies]
 cpu = [
     { name = "docling" },
-    { name = "tiktoken" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 cuda = [
     { name = "docling" },
-    { name = "tiktoken" },
     { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" } },
     { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" } },
 ]
@@ -1613,20 +1687,16 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "docling", marker = "extra == 'cpu'", specifier = ">=2.147" },
-    { name = "docling", marker = "extra == 'cuda'", specifier = ">=2.147" },
-    { name = "openai", specifier = ">=1.40" },
-    { name = "pandas", specifier = ">=3.1.1" },
-    { name = "pdfplumber", specifier = ">=0.11" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pypdf", specifier = ">=5" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "tiktoken", marker = "extra == 'cpu'", specifier = ">=0.14" },
-    { name = "tiktoken", marker = "extra == 'cuda'", specifier = ">=0.14" },
-    { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight-agent", extra = "cpu" } },
-    { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight-agent", extra = "cuda" } },
-    { name = "torchvision", marker = "extra == 'cpu'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight-agent", extra = "cpu" } },
-    { name = "torchvision", marker = "extra == 'cuda'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight-agent", extra = "cuda" } },
+    { name = "docling", marker = "extra == 'cpu'", specifier = ">=2.150,<3" },
+    { name = "docling", marker = "extra == 'cuda'", specifier = ">=2.150,<3" },
+    { name = "docling-core", specifier = ">=2.107,<3" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pymupdf", specifier = ">=2.2,<3" },
+    { name = "pyyaml", specifier = ">=6.0.3,<7" },
+    { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight", extra = "cpu" } },
+    { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight", extra = "cuda" } },
+    { name = "torchvision", marker = "extra == 'cpu'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight", extra = "cpu" } },
+    { name = "torchvision", marker = "extra == 'cuda'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight", extra = "cuda" } },
     { name = "typer", specifier = ">=0.19,<0.28" },
 ]
 provides-extras = ["cpu", "cuda"]
@@ -1638,6 +1708,56 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.17.5" },
 ]
+
+[[package]]
+name = "oversaight-experimentos"
+version = "0.3.0"
+source = { editable = "backend/experimentos" }
+dependencies = [
+    { name = "openai" },
+    { name = "pandas" },
+    { name = "pdfplumber" },
+    { name = "pydantic" },
+    { name = "pypdf" },
+    { name = "pyyaml" },
+    { name = "typer" },
+]
+
+[package.optional-dependencies]
+cpu = [
+    { name = "docling" },
+    { name = "tiktoken" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+]
+cuda = [
+    { name = "docling" },
+    { name = "tiktoken" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" } },
+    { name = "torchvision", version = "0.29.2+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" } },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "docling", marker = "extra == 'cpu'", specifier = ">=2.147" },
+    { name = "docling", marker = "extra == 'cuda'", specifier = ">=2.147" },
+    { name = "openai", specifier = ">=1.40" },
+    { name = "pandas", specifier = ">=3.1.1" },
+    { name = "pdfplumber", specifier = ">=0.11" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "pypdf", specifier = ">=5" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "tiktoken", marker = "extra == 'cpu'", specifier = ">=0.14" },
+    { name = "tiktoken", marker = "extra == 'cuda'", specifier = ">=0.14" },
+    { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight-experimentos", extra = "cpu" } },
+    { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight-experimentos", extra = "cuda" } },
+    { name = "torchvision", marker = "extra == 'cpu'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight-experimentos", extra = "cpu" } },
+    { name = "torchvision", marker = "extra == 'cuda'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight-experimentos", extra = "cuda" } },
+    { name = "typer", specifier = ">=0.19,<0.28" },
+]
+provides-extras = ["cpu", "cuda"]
 
 [[package]]
 name = "packaging"
@@ -1655,7 +1775,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/17/ca/24c6bc92aca3d366146358e47f1d374c0e1a50763ef226fc71eff20a63fb/pandas-3.1.1.tar.gz", hash = "sha256:05fed3e3b7c99b226f160e29d7d6cb7ef39638c758cbfe42b3f24ba34f04b859", size = 5936163, upload-time = "2026-11-04T15:08:01.994Z" }
 wheels = [
@@ -1810,6 +1930,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/65/19/cc8f17f7778d52a8b930622fc0bb8dd450c1d6d8ed4bdb5b2b7703c85dc4/polyfactory-3.5.0.tar.gz", hash = "sha256:78a1e4cf8f317be7da7c111d661f39db35080ec9c12b8df7c01dfbbc1c17250f", size = 381522, upload-time = "2026-10-21T07:13:31.664Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d6/bb/8667413181bfac2fee81b6f80710356222bf438df1eff6b3c12ab39480a8/polyfactory-3.5.0-py3-none-any.whl", hash = "sha256:2051105650e82ea7046afbab9ad4a7bf579fb6fd80ef65a51a7feaef3396d278", size = 63644, upload-time = "2026-10-21T07:13:30.009Z" },
+]
+
+[[package]]
+name = "protobuf"
+version = "7.36.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d9/89/5b8517baa72f84a67b8a307ba953c91057af618bf40bf676f3c03551f8f0/protobuf-7.36.2.tar.gz", hash = "sha256:497d0463ff3316681da6c0b9e8d06cb465d61abce00b613ab42226175644d1bb", size = 512737, upload-time = "2026-09-17T20:07:59.326Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/32/72/98342feb672507c8f3a69e34b4fa8961f608edba5c1a48a6f47156d92cb5/protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e", size = 456039, upload-time = "2026-09-17T20:07:51.542Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/ea/91fdf7c2b8bbd49cde056f00a9df6773532987e1c00fe2830b895af95c7e/protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e", size = 344219, upload-time = "2026-09-17T20:07:52.914Z" },
+    { url = "https://files.pythonhosted.org/packages/17/ab/5fd5f8ece73fad885c5a09aa849b32d70472f954ba3a92d3bb5974ea953b/protobuf-7.36.2-cp310-abi3-manylinux2014_s390x.whl", hash = "sha256:f4fee11ec330d238b34a05c9b675f693c20415d1c5bd7d5320cc2f8a798eb9cf", size = 357223, upload-time = "2026-09-17T20:07:53.985Z" },
+    { url = "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2", size = 343223, upload-time = "2026-09-17T20:07:54.931Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/1b/dcc64f358fcb51811b58ae40b3d28f820725f116d86487cc20bd4b130701/protobuf-7.36.2-cp310-abi3-win32.whl", hash = "sha256:912c1221170e16c08d1f086762f563dd61ff83c18b5fa6652952dfaded66f728", size = 442998, upload-time = "2026-09-17T20:07:55.826Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/55/b77bda4e5e5f5971fb51b07663694690e9afdb9402136c16a522bd621cad/protobuf-7.36.2-cp310-abi3-win_amd64.whl", hash = "sha256:a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353", size = 456514, upload-time = "2026-09-17T20:07:57.188Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/04/d52c7016b04b6c5108f26691f9d33ec82a9b65d041f1a9c771137693d618/protobuf-7.36.2-py3-none-any.whl", hash = "sha256:bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e", size = 179806, upload-time = "2026-09-17T20:07:58.211Z" },
 ]
 
 [[package]]
@@ -2009,6 +2144,52 @@ wheels = [
 ]
 
 [[package]]
+name = "pymupdf"
+version = "2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "networkx" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "psutil" },
+    { name = "pymupdf-layout" },
+    { name = "pymupdf4llm" },
+    { name = "pyyaml" },
+    { name = "tabulate" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a9/c5/25a5e7d63224bece0196207ab3e8f300abcd079051a79447be370d387e02/pymupdf-2.2.tar.gz", hash = "sha256:593ad37f814496e359dea5c4d7532856842988bf35320cb3e25d03e9438ae236", size = 88978161, upload-time = "2026-11-25T23:20:50.668Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/76/cc/8aca7071a36351c04ebe171b967093ba802a0d871450bc6aba3674d90f49/pymupdf-2.2-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:bc54f498f0b0cb0f8c082c0171705369bcc0b4d9856810704cfdc1e31b7c9013", size = 67211491, upload-time = "2026-11-25T23:19:42.585Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/a8/6ee12083cda64555f0af211bce9627530791d3d5564d4861cda107824d61/pymupdf-2.2-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:c682ff3c7a3ee82364409590f970e66a208774564c6bec642c699797351824b7", size = 68342865, upload-time = "2026-11-25T23:19:47.325Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/08/86eee736b37e75bea39286205eb2a8e1c5defad63de7ec86bb6cd8b02a86/pymupdf-2.2-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:62f4e616192d86419f94ce59c9de498e5f735c682908488c1305f4acec8b0dc0", size = 69017977, upload-time = "2026-11-25T23:19:51.859Z" },
+    { url = "https://files.pythonhosted.org/packages/48/fb/66b0ecb2ea76086552a1ba1360a1b25da815d463f3cc58530c9438577898/pymupdf-2.2-cp311-abi3-win_amd64.whl", hash = "sha256:c22e081d07d4b5596ca11c4fda6c8a6bd882205cebe956e063796672374a5e76", size = 63054304, upload-time = "2026-11-25T23:19:56.675Z" },
+]
+
+[[package]]
+name = "pymupdf-layout"
+version = "2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pymupdf" },
+    { name = "pymupdf4llm" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/26/ca/9c420be0671e228fd999fbe79a88194088cddb1a1258fe62518d8c952c49/pymupdf_layout-2.2-py3-none-any.whl", hash = "sha256:098d17df7d7904fe1454a7d605539fd1d9098b876fd881b922fd9f8367245d5c", size = 1043, upload-time = "2026-11-25T23:20:00.111Z" },
+]
+
+[[package]]
+name = "pymupdf4llm"
+version = "2.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pymupdf" },
+    { name = "pymupdf-layout" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/75/35/d010c604b27537edf92d6e3cb1cbbf3eede470c735c3b18e58d09567ac42/pymupdf4llm-2.2-py3-none-any.whl", hash = "sha256:0e453094d318c5b21cd86ff328383b217d432b8b5c22869adbea823ea2303c27", size = 1026, upload-time = "2026-11-25T23:19:59.104Z" },
+]
+
+[[package]]
 name = "pypdf"
 version = "6.21.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2052,7 +2233,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -2477,9 +2658,9 @@ wheels = [
 [package.optional-dependencies]
 torch = [
     { name = "numpy" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
 ]
 
 [[package]]
@@ -2548,7 +2729,7 @@ name = "semchunk"
 version = "3.2.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mpire", extra = ["dill"], marker = "extra == 'extra-16-oversaight-agent-cpu' or extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "mpire", extra = ["dill"], marker = "extra == 'extra-10-oversaight-cpu' or extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cpu' or extra == 'extra-23-oversaight-experimentos-cuda'" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/a0/ce7e3d6cc76498fd594e667d10a03f17d7cced129e46869daec23523bf5a/semchunk-3.2.5.tar.gz", hash = "sha256:ee15e9a06a69a411937dd8fcf0a25d7ef389c5195863140436872a02c95b0218", size = 17667, upload-time = "2025-10-28T02:12:38.025Z" }
@@ -2768,13 +2949,13 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "fsspec", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "jinja2", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "networkx", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "setuptools", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "sympy", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "filelock", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "fsspec", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "jinja2", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "networkx", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "setuptools", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "sympy", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "typing-extensions", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:fbefd73b521d3c75c5a1d7c77056b2c6339b81468d14d4e33c55f525418a5855", upload-time = "2026-10-28T13:17:07Z" },
@@ -2797,13 +2978,13 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "fsspec", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "jinja2", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "networkx", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "setuptools", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "sympy", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "typing-extensions", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "filelock", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "fsspec", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "jinja2", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "networkx", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "setuptools", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "sympy", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "typing-extensions", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp313-cp313-linux_s390x.whl", hash = "sha256:88f5fe2c5d25a809a315a4a3f494e367539a307356f37752d89cd0b9d84f175a", upload-time = "2026-10-28T13:18:52Z" },
@@ -2840,20 +3021,20 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (python_full_version >= '3.15' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "filelock", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "fsspec", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "jinja2", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "networkx", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "setuptools", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "sympy", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "triton", marker = "(python_full_version < '3.16' and sys_platform == 'linux' and extra == 'extra-16-oversaight-agent-cuda') or (python_full_version >= '3.16' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda') or (sys_platform != 'linux' and extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "typing-extensions", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "cuda-bindings", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "filelock", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "fsspec", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "jinja2", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "networkx", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "setuptools", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "sympy", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "triton", marker = "(python_full_version < '3.16' and sys_platform == 'linux' and extra == 'extra-10-oversaight-cuda') or (python_full_version < '3.16' and sys_platform == 'linux' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "typing-extensions", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cu132/torch-2.15.0%2Bcu132-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:022983253b6eac844f370225c61b00b5b2b4cac46b4c7a78caabccf90fafb7e7", upload-time = "2026-10-28T13:25:11Z" },
@@ -2882,9 +3063,9 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "numpy", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "pillow", marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "numpy", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "pillow", marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform == 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:d412494ff011f24c884a3cffd33eba1cb45a0299d4e26c1e175113f9d3b3ebc7", upload-time = "2026-10-28T14:18:50Z" },
@@ -2903,9 +3084,9 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "pillow", marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
-    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-16-oversaight-agent-cpu') or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "numpy", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "pillow", marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
+    { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-10-oversaight-cpu') or (sys_platform != 'darwin' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-10-oversaight-cuda') or (extra == 'extra-10-oversaight-cpu' and extra == 'extra-23-oversaight-experimentos-cuda') or (extra == 'extra-10-oversaight-cuda' and extra == 'extra-23-oversaight-experimentos-cpu') or (extra == 'extra-23-oversaight-experimentos-cpu' and extra == 'extra-23-oversaight-experimentos-cuda')" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:0be2f85933012cb487f844c7483665191653ee8684da89d6d0e34fd63c3a0a88", upload-time = "2026-10-28T14:18:50Z" },
@@ -2926,9 +3107,9 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "pillow", marker = "extra == 'extra-16-oversaight-agent-cuda'" },
-    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-16-oversaight-agent-cuda'" },
+    { name = "numpy", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "pillow", marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
+    { name = "torch", version = "2.15.0+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "extra == 'extra-10-oversaight-cuda' or extra == 'extra-23-oversaight-experimentos-cuda'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cu132/torchvision-0.29.2%2Bcu132-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:1467eb5b8395d363d4b1e860ff852df79dcbf824b2684a66b9a4d2202e931a94", upload-time = "2026-10-28T14:19:01Z" },
@@ -3083,7 +3264,7 @@ version = "0.27.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-16-oversaight-agent-cpu' and extra == 'extra-16-oversaight-agent-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "rich" },
     { name = "shellingham" },
 ]

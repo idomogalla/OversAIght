@@ -1,111 +1,218 @@
 # Changelog
 
-Lo importante de cada cambio: el ground truth, el código (`.py`) y la configuración. Las cifras de cada
-experimento están en su ficha de `reports/experimentos/`.
+Qué cambió en el ground truth, en el código (`.py`) y en la configuración, y en qué archivo. Va por tema y
+describe el estado vigente: un cambio sobre un tema ya anotado edita su entrada, y el formato anterior se nombra
+entre paréntesis solo si puede quedar en disco. Sin ids de spec ni cifras de corridas: el orden de los cambios, las
+cifras y los desvíos están en `specs/CHANGELOG.md` y en la historia de git; las cifras de cada experimento, en su
+ficha de `reports/experimentos/`.
 
 ## Ground truth y corpus
 
-- **Corpus.** `data/corpus/manifest.csv` tiene 126 informes (81 FIX, 39 Moody's Local, 6 UNTREF) con hash,
-  `lote`, `paginas`, `capa_texto` y una partición temporal en `split`: `dev` hasta 2025 (107) y `test` en 2026
-  (19). `agency` usa solo códigos (`FIX_SCR`, `MOODYS_LOCAL_AR`, `UNTREF_ACR_UP`).
-- **Formato.** El ground truth son cinco tablas CSV editables en `data/ground_truth/` (`gt_informes.csv`,
-  `gt_observaciones.csv`, `gt_ratings.csv`, `gt_factores.csv`, `gt_eventos.csv`), una fila por dato; las notas y
-  los factores llevan página y cita, y las observaciones, página. Son la única fuente del evaluador. Los JSON por
-  informe y `review_log.csv` salen del repositorio junto con `data/`: la auditoría de los 9 JSON piloto (estado
-  `reviewed`, cita completa del factor de baja en los cuatro Mercado Pago y los minutos de revisión) queda en el
-  historial de `main` y, en local, en esos archivos. Las siete tablas intermedias se borraron.
-- **Alcance.** `gt_informes.csv` suma `alcance_metricas`, `alcance_ratings` (`objeto` u `objeto:ambito_moneda`) y
-  `alcance_factores`: qué anota cada informe. Todos tienen `*` en `alcance_ratings`; en `alcance_metricas`,
-  todos salvo los 6 UNTREF y `ALUAR-FIX-20221005` (sin tabla financiera); en `alcance_factores`, todos salvo
-  UNTREF.
-- **Contenido.** 126 informes (124 `reviewed`, 2 `adjudicated`), 8.373 observaciones, 619 notas, 896 factores y
-  84 eventos clave. Todo se transcribió y cotejó contra los PDF.
-  - Correcciones de escala, período, valor y nota donde el PDF lo permitía; cada decisión queda en
-    `comparabilidad` o `notas` del informe.
-  - Las celdas `NA`, `-` y `--` se anotan como ausentes. Queda sin anotar una celda con inconsistencias en el
-    anexo: el EBITDA semestral de `ARCOR-FIX-20221005`.
-  - Los encabezados de período de Camuzzi y Mercado Pago (`periodo_original`) son los impresos en el PDF.
-  - Las ON de Mercado Pago toman el ámbito de moneda del «Resumen» y del Anexo II.
-  - `gt_eventos.csv` pasa de 5 a 84 eventos (notas, perspectivas, saltos de ratios y caídas de EBITDA) entre
-    informes consecutivos del mismo emisor y calificadora.
-  - Se retiró `filas_no_convertidas.csv`: sus siete filas se resolvieron contra el PDF.
+- **Catálogo del sistema** (`data/corpus/manifest.csv`): 2115 informes de 2022 a 2026 (1277 FIX, 682 Moody's, 74
+  UNTREF, 57 S&P, 10 Professional Rating Services, 9 Evaluadora Latinoamericana y 6 sin detectar), armado con un
+  script temporal sobre 2141 PDF. Los 126 de experimentos conservan su fila; los nuevos van con `lote=LOTE_3` y
+  `report_date` y `cuit` del nombre del archivo.
+  - `doc_id` = `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT de la columna `cuit` (el primer campo del nombre del PDF).
+    Otro script temporal lo pasó desde `EMISOR-CAL-AAAAMMDD` (calificadora detectada con poppler) y renombró las
+    carpetas de `artifacts/ingesta/` y el `doc_id` de su `manifest.json`, sin reconvertir.
+  - `split` por emisor: 1798 `dev` y 317 `test` (31 de 171 emisores); 4 de los 126 son `test` en el sistema.
+  - Fuera quedan 26: 2 `.docx` con extensión `.pdf` (Plaza Logística 2023-05-29 y Meranol 2024-04-25) y 24
+    repetidos por `sha256`, de los que queda el más viejo (resubidas, informes de grupo y archivos de Oiltanking
+    Ebytem rotulados con otro emisor).
+- **Corpus de experimentos** (`data/experimentos/corpus/`, movido a mano desde `data/corpus/`): 126 informes (81
+  FIX, 39 Moody's Local, 6 UNTREF) con hash, `lote`, `paginas`, `capa_texto` y partición temporal en `split`:
+  `dev` hasta 2025 (107) y `test` en 2026 (19). `agency` usa solo códigos (`FIX_SCR`, `MOODYS_LOCAL_AR`,
+  `UNTREF_ACR_UP`).
+- **Formato del ground truth** (`data/experimentos/ground_truth/`, antes `data/ground_truth/`): cinco CSV
+  editables (`gt_informes.csv`, `gt_observaciones.csv`, `gt_ratings.csv`, `gt_factores.csv`, `gt_eventos.csv`), una
+  fila por dato; las notas y los factores llevan página y cita, y las observaciones, página. Son la única fuente
+  del evaluador. Los JSON por informe y `review_log.csv` salieron del repo con `data/`: la auditoría de los 9 JSON
+  piloto (estado `reviewed`, cita completa del factor de baja en los cuatro Mercado Pago, minutos de revisión)
+  queda en el historial de `main` y en esos archivos locales. Se borraron las siete tablas intermedias y
+  `filas_no_convertidas.csv` (sus siete filas se resolvieron contra el PDF).
+- **Alcance** (`gt_informes.csv`): `alcance_metricas`, `alcance_ratings` (`objeto` u `objeto:ambito_moneda`) y
+  `alcance_factores` dicen qué anota cada informe. Todos tienen `*` en `alcance_ratings`; en `alcance_metricas`,
+  todos salvo los 6 UNTREF y `ALUAR-FIX-20221005` (sin tabla financiera); en `alcance_factores`, todos salvo UNTREF.
+- **Contenido:** 126 informes (124 `reviewed`, 2 `adjudicated`), 8.373 observaciones, 619 notas, 896 factores y 84
+  eventos clave, transcritos y cotejados contra los PDF.
+  - Escala, período, valor y nota corregidos donde el PDF lo permitía; cada decisión queda en `comparabilidad` o
+    `notas` del informe.
+  - `NA`, `-` y `--` se anotan como ausentes. Sin anotar: el EBITDA semestral de `ARCOR-FIX-20221005`
+    (inconsistente en el anexo).
+  - `periodo_original` de Camuzzi y Mercado Pago es el encabezado impreso; las ON de Mercado Pago toman el ámbito
+    de moneda del «Resumen» y del Anexo II.
+  - `gt_eventos.csv` (de 5 a 84): notas, perspectivas, saltos de ratios y caídas de EBITDA entre informes
+    consecutivos del mismo emisor y calificadora.
 
-## Código
+## Código: sistema (`backend/src/oversaight/`)
 
-- **`schema.py`.** Contrato v0.3: `rating_watch` separado de `outlook`; en la evidencia, `bloque_ref` de Docling
-  y `bbox`; en las métricas, `anualizado` y `value` normalizado (Decimal) junto a `value_raw`; `revision` y
-  `metodo_extraccion` opcionales; agencia `UNTREF ACR UP`. Las entradas v0.2 se normalizan al cargar.
-- **`rutas.py`** (nuevo). Rutas del repo: `RAIZ`, `CONFIG`, `carpeta_pdf()` (`OVERSAIGHT_DATA_DIR`),
-  `carpeta_corridas()` (`OVERSAIGHT_RUNS_DIR`) y `carpeta_artefactos()`.
-- **`runlog.py`** (nuevo). Registro de corridas en `runs/runs.jsonl` y un log por corrida.
-- **`ratings.py`.** Lee las escalas de `config/escalas.yaml`, con vigencias; suma las de UNTREF y el corto plazo
-  de FIX y Moody's. `notch_change` recibe las fechas de los dos informes y una lista opcional donde
-  anota por qué una comparación no se pudo hacer.
-- **`perfiles.py`** (nuevo). Detecta la calificadora y carga su perfil de `config/perfiles/`.
-- **`catalog.py`.** 14 métricas (suma `cfo_deuda`), cada una con `sentido`, y alias por agencia.
-- **`numbers.py`.** `parse_value` marca como ambiguos los literales fuera de la convención argentina y deja su
-  valor en `null`; `valores_posibles` devuelve las lecturas posibles de un literal.
-- **`validation.py`.** `evidence_unverifiable` para una página sin texto verificable: el router la manda a
-  revisión, también en modo autónomo.
-- **`agent.py`, `alerts.py`, `store.py`.** `rating_watch` y `value` normalizado en el historial SQLite
-  (`rating_watch` se agrega al abrir una base anterior), las alertas y la validación. La fecha del informe llega a la
-  validación de notas y a `notch_change`.
-- **`prompts.py`.** Pide `rating_watch` aparte de la perspectiva y no completar `value`; versiones `agent-0.2.1`,
-  `zeroshot-0.2.1` y `zeroshot-pdf-0.1.1`.
-- **`ingesta.py`** (nuevo). Convierte cada PDF con Docling a `artifacts/ingesta/<doc_id>/`: texto por página,
-  `docling.json`, ítems, tablas y `manifest.json`. OCR automático por umbral, reutilización por `sha256`,
-  `config_hash` y `VERSION_INGESTA` (4), estados `OK`, `ERROR` e `INTERRUMPIDO`, y unión de las tablas partidas
-  entre páginas (`tables/`, `tables_index.json`; si la unión falla, `UNION_FALLIDA` y tablas sin unir).
-- **`parsing.py`.** Usa solo el `pdftotext` de poppler e ignora el de xpdf; sin poppler, `pdfplumber` o `pypdf`
-  con un WARNING, y `backend="pdftotext"` falla. Backend `docling`: lee los artefactos de la ingesta por el
-  `sha256` del PDF, con tablas (`TablaParseada`, `CeldaParseada`), ítems con `bbox` y `config_hash`.
-- **`baselines/deterministic.py`.** Usa los perfiles. Con `docling` (B2b) corre las mismas reglas sobre un texto
-  con layout dibujado desde los ítems y las tablas unidas de la ingesta.
-- **`llm.py`.** Costo por etapa: el que informa la API (`usage.cost` de OpenRouter) o, si no viene, el calculado
-  con `config/precios.yaml`; registra `reasoning_tokens` y `cache_write_tokens`.
-- **`pipeline.py`.** `ingest` recibe el parser; `PipelineResult` registra `parser` y `config_hash`.
-- **`evaluation/dataset.py`.** Solo lee los cinco CSV y arma `ReportExtraction` en memoria; cada error dice
-  archivo y línea. Lee el alcance y rechaza una fila fuera del alcance de su informe.
-- **`evaluation/matching.py`, `evaluation/score.py`.** Solo puntúan dentro del alcance; lo de afuera suma
-  `no_evaluadas`. `score` verifica las citas con el parser del `meta.json` de cada corrida, con caché por
-  `(parser, doc_id)`, y el reporte suma las filas «Parser», «No evaluados» e «Informes con factores anotados».
-- **`evaluation/run.py`.** Registra el parser efectivo y el `config_hash` en `meta.json` y en cada predicción;
-  `--resume` con otro parser falla con `ParserDistinto`; un informe que falla en `deterministic` queda con
-  `error` y la corrida sigue.
-- **`evaluation/e1_ingesta.py`** (nuevo). Evaluación E1: qué recupera la ingesta contra el ground truth.
-- **`cli.py`.** Typer, con los mismos subcomandos: `ingest`, `parsear`, `predict`, `score` y `eval-ingesta`.
-  `--parser pdftotext|docling` en `predict` e `ingest`; nombre de carpeta por defecto
-  `<sistema>[_<modelo>][_<parser>][_s<n>]`; `predict` deja un log por corrida y `parsear` devuelve 1 si algún
-  documento quedó en `ERROR`.
-- **`backend/scripts/`.** `validar_gt_csv.py` (nuevo) valida los CSV sin escribir;
-  `compare_manual_annotation.py` lee el ground truth de los CSV. Se borraron los importadores de un solo uso.
-- **Tests.** Reglas del repo (`test_repo_rules.py`: capas, imports, ground truth, archivos versionados,
-  dependencias con versión) y documentación (`test_docs.py`: rutas y subcomandos que nombran los `.md`, tope de
-  la memoria). Un archivo de tests por módulo nuevo o cambiado (escalas, perfiles, valor normalizado, ingesta
-  con un `DoclingDocument` armado a mano, B2b, CLI, alcance, lectura de los CSV, E1); los de Docling real
-  son `slow`, y los que necesitan los PDF del corpus se saltean si no están.
+- **Reglas del repo** (`backend/tests/test_repo_rules.py`, `backend/tests/test_docs.py`): cubren los dos paquetes
+  como funciones sobre una carpeta, probadas con archivos malos y buenos. Capas, imports (cruzados prohibidos en los
+  dos sentidos), ground truth, archivos versionados y dependencias con versión; para el sistema, además, 250
+  líneas por archivo, 40 por función, docstrings y nada de `except: pass`, `TODO`, `type: ignore` sin motivo ni
+  cita fija. `test_docs.py`: rutas y subcomandos (`oversaight X`, `oversaight-exp X`) que nombran los `.md`,
+  rutas movidas también en las fichas, y tope de la memoria. `ruff.toml` propio: complejidad, bandit, nombres, sin
+  `print` ni código comentado.
+- **Rutas y corridas** (`rutas.py`, `registro.py`): carpetas, catálogo, `rutas.base()`, `rutas.cuit(doc_id)` y
+  verificación de rutas de entrada (también las de `OVERSAIGHT_DATA_DIR`/`OVERSAIGHT_RUNS_DIR`). Un `doc_id` pasa
+  por una lista blanca: letras, dígitos y `-` o `_` entre ellos, sin nombres reservados de Windows (la misma carpeta
+  en Windows y en Linux, sin salirse de ella). Cada corrida deja `runs/<run_id>/eventos.jsonl` y `resumen.json`;
+  `Corrida.documento` registra la etapa `documento` con `posicion` y `total` («(i/N)» en el log) y `Corrida.etapa`
+  deja que la etapa sume datos al evento de fin.
+- **Ingesta** (`ingesta/`, `oversaight ingestar --doc <doc_id> | --all [--force]`): Docling en CPU, CUDA o MPS, con
+  OCR de zonas si una página queda sin texto, y unión de tablas partidas (los grupos van al manifest, no a
+  `docling.json`). Artefacto en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/` (antes
+  `artifacts/sistema/ingesta/<sha256>-<config_hash>/`; no se mudaron, se reconvierten) con `docling.json`,
+  `imagenes/`, `documento.md`, `tablas/*.csv` y `manifest.json`. Si el PDF de un `doc_id` cambia, se reconvierte en
+  la misma carpeta (`ingesta.carpeta(doc_id, config_hash)`).
+- **Tipografía** (`ingesta/tipografia.py`, `ingesta/artefactos.py`): etapa `tipografia` de `ingestar`, que lee el PDF
+  con PyMuPDF y deja tipografia.json (versión 2) al lado de `docling.json`, también en artefactos ya convertidos,
+  sin reconvertir ni cambiar el `config_hash`; `documento.md` se regenera con ella.
+  - Nivel: un `section_header` gris o negro es subsección si el informe tiene algún título en color (FIX rojo,
+    Moody's azul), salvo que su tamaño iguale o supere al del título en color más grande (queda en 1: «RESUMEN» de
+    Moody's); sin capa de texto, queda en 1.
+  - Rótulo: el tramo inicial en negrita de un párrafo que termina en «:», contado en NFKC (ligaduras «ﬁ»/«ﬂ»).
+  - `continuaciones`: un título que Docling partió en dos líneas (misma letra, mismo bloque de PyMuPDF, a no más de
+    un renglón, la segunda no más ancha y la primera de al menos `LARGO_PARTIDO` = 20 tamaños de letra).
+  - Si PyMuPDF no abre el PDF (`tipografia.NoAbre` = `pymupdf.FileDataError`), se registra el evento `tipografia`
+    con el error y la ingesta sigue sin tipografia.json.
+- **Documento** (`documento.py`): ítems y tablas con página, `bloque_ref`, `bbox`, capa y orden de lectura, y el
+  `bbox` de cada celda; solo acepta carpetas de artefacto. `documento.leer` aplica la tipografía en formato Docling
+  (`level`; `InlineGroup` con el rótulo en negrita, sin mover ningún `self_ref`; `aplicar_tipografia` une un título
+  partido en su primera línea y saca la segunda) y da `Item.nivel` e `Item.rotulo`; el párrafo se lee completo, con
+  su `bloque_ref` original.
+- **Contrato y catálogo** (`schema.py`, `catalog.py`, `numbers.py`, `perfiles.py`, `escalas.py`): contrato 0.2,
+  «todo entra» (antes 0.1, los campos y reglas de v0.3): `MetricObservation` suma `period_raw` y deja opcionales
+  `period_end`, `period_months` y `period_type`, sin rechazar un monto sin escala ni un año móvil que no dura 12
+  meses; `RatingObservation` deja opcionales `instrument` e `instrument_type`; `ReportInfo`, `issuer_name`, y suma
+  `revision`. Métricas con nombre estándar y alias comunes (clave canónica, exacta o parcial) y categorías de
+  factores; números, meses y números por celda (también «−»); perfiles y escalas validados con Pydantic al cargar.
+- **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all`): salida en
+  `runs/<run_id>/predictions/`, `reglas/`, `meta.json` y `observaciones.csv` (`salida.py`: una fila por valor, con
+  las columnas del ground truth de experimentos más `periodo_original`, `estado_revision` y `senales`).
+  - Ubican la variante y las tablas, y leen cada celda por el período de su columna, no por posición: tablas de 1
+    o 2 períodos, filas de período que se juntan, mes de cierre del contexto o de las filas de la tabla, escala a
+    mitad de tabla. «nT AAAA» son 3n meses; más de 12 meses no cuenta como duración.
+  - Mes de cierre del ejercicio: completa solo un período de 12 meses que no es año móvil. El fin de un año móvil
+    sin fin sale de la columna interina más cercana (a igual distancia, la más reciente). Convención `ejercicio`
+    del perfil: un encabezado con mes que por convención es un ejercicio de 12 meses (`periodo_por_convencion`;
+    «Proy. 2025» no entra); `periodo_reconocido` describe la lectura antes de la convención.
+  - Notas en celdas y en ítems del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su
+    nota); emisor, fecha y tipo en la primera página.
+  - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
+    lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
+- **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
+  migraciones `migraciones/0001_registro.sql` a `0005_jerarquia.sql` aplicadas por `PRAGMA user_version`.
+  - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
+    alta: un trigger impide `UPDATE` y `DELETE`); texto (`fragmento`, `fragmento_fts` con FTS5
+    `unicode61 remove_diacritics 2`). Vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente` (última
+    decisión y `conflicto`) y `v_historial_notas`.
+  - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
+    al registro final, y lo demás a `pendiente`.
+  - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
+    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica.
+  - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
+    o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
+  - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
+    sin categoría, `buscar` saltea `metodologia_glosario` y `administrativo`.
+- **Secciones y fragmentos** (`secciones.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
+  `seccion_padre` y `rotulo`): `fragmentos.armar` arma un fragmento por sección.
+  - Categoría de una lista cerrada de 17 (temáticas con los nombres de `catalog.FACTOR_CATEGORIES`, bloques del
+    informe y texto fijo), por regex sobre el título normalizado, primero las de la calificadora; sin regla, `otra`.
+  - Un título falso (encabezado de página, oración, gráfico, celda, fecha, correo; el comienzo de un encabezado o
+    pie del informe; o repetido en 3 páginas o más) no abre sección. El descargo legal no se guarda.
+  - Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se superpone con la
+    suya; `seccion_padre` es la última sección de la misma franja (la barra lateral no es padre de la columna
+    principal).
+  - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
+    primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
+    sigue en el texto.
+- **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
+  `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
+  a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
+
+## Código: experimentos (`backend/experimentos/`, congelado)
+
+- **Congelamiento:** el paquete que produjo EXP-001 a EXP-003 pasó sin cambiar la lógica a `oversaight_experimentos`
+  (CLI `oversaight-exp`), con sus tests y scripts. Cambió solo lo que nombra el paquete, la CLI o las rutas:
+  imports, logger, profundidad de `RAIZ`/`ROOT` y la línea de `eval-ingesta` que cita sus definiciones. Después,
+  solo rutas por defecto: `rutas.CONFIG` → `config/experimentos/`, `rutas.carpeta_artefactos()` →
+  `artifacts/experimentos/ingesta/`, y `rutas.carpeta_pdf()`, `DEFAULTS["manifest"]`, `rutas_evaluacion`, los
+  scripts y el `conftest` → `data/experimentos/`.
+- Lo que hacía cada módulo al congelarse:
+  - `schema.py`: contrato v0.3 (`rating_watch` aparte de `outlook`; `bloque_ref` y `bbox` en la evidencia;
+    `anualizado` y `value` normalizado en Decimal junto a `value_raw`; `revision` y `metodo_extraccion` opcionales;
+    agencia `UNTREF ACR UP`); las entradas v0.2 se normalizan al cargar.
+  - `rutas.py` (`RAIZ`, `CONFIG`, `carpeta_pdf()`, `carpeta_corridas()`, `carpeta_artefactos()`) y `runlog.py`
+    (`runs/runs.jsonl` y un log por corrida).
+  - `ratings.py`: escalas con vigencia (UNTREF y corto plazo de FIX y Moody's); `notch_change` recibe las dos fechas
+    y anota por qué no pudo comparar. `perfiles.py`: detecta la calificadora y carga su perfil.
+  - `catalog.py`: 14 métricas con `sentido` y alias por agencia. `numbers.py`: `parse_value` deja en `null` los
+    literales fuera de la convención argentina; `valores_posibles` da sus lecturas.
+  - `validation.py`: `evidence_unverifiable` manda a revisión, también en modo autónomo. `agent.py`, `alerts.py`,
+    `store.py`: `rating_watch` y `value` normalizado (se agrega al abrir una base anterior); la fecha del informe
+    llega a la validación de notas.
+  - `prompts.py`: versiones `agent-0.2.1`, `zeroshot-0.2.1` y `zeroshot-pdf-0.1.1` (`rating_watch` aparte, sin
+    completar `value`). `llm.py`: costo por etapa (`usage.cost` de OpenRouter o `config/experimentos/precios.yaml`),
+    `reasoning_tokens` y `cache_write_tokens`.
+  - `ingesta.py`: Docling a `artifacts/experimentos/ingesta/<doc_id>/`, OCR por umbral, reutilización por `sha256`,
+    `config_hash` y `VERSION_INGESTA` (4), estados `OK`, `ERROR`, `INTERRUMPIDO` y `UNION_FALLIDA`, tablas unidas
+    (`tables/`, `tables_index.json`).
+  - `parsing.py`: solo el `pdftotext` de poppler (sin él, `pdfplumber` o `pypdf` con WARNING; `backend="pdftotext"`
+    falla); backend `docling` por `sha256`, con tablas, ítems con `bbox` y `config_hash`.
+    `baselines/deterministic.py`: perfiles y B2b sobre texto con layout dibujado desde la ingesta.
+  - `pipeline.py` e `evaluation/run.py`: parser y `config_hash` en `meta.json` y en cada predicción; `--resume`
+    con otro parser falla (`ParserDistinto`); un informe que falla en `deterministic` no corta la corrida.
+  - `evaluation/`: `dataset.py` lee los cinco CSV y el alcance (errores con archivo y línea); `matching.py` y
+    `score.py` puntúan dentro del alcance (`no_evaluadas`) y verifican citas con el parser de cada corrida (el
+    reporte suma «Parser», «No evaluados» e «Informes con factores anotados»);
+    `e1_ingesta.py`, evaluación E1 de la ingesta.
+  - `cli.py` (Typer): `ingest`, `parsear`, `predict`, `score`, `eval-ingesta`; `--parser pdftotext|docling`;
+    carpeta `<sistema>[_<modelo>][_<parser>][_s<n>]`; `predict` deja un log por corrida; `parsear` devuelve 1 si algún documento quedó en `ERROR`.
+  - `scripts/`: `validar_gt_csv.py` valida los CSV sin escribir y `compare_manual_annotation.py` los lee; se
+    borraron los importadores de un solo uso. `tests/`: uno por módulo; los de Docling real son `slow`.
 
 ## Configuración y entorno
 
-- `config/escalas.yaml` (escalas de calificación con vigencia y fuente), `config/perfiles/` (FIX, Moody's Local,
-  UNTREF y genérico), `config/docling.yaml` (configuración de la ingesta) y `config/precios.yaml` (precios por
-  modelo, reemplaza a `pricing.json`).
-- Un solo `pyproject.toml` y `uv.lock`, en la raíz; Python 3.13; código en `backend/` (`src/`, `tests/`,
-  `scripts/`); `ruff` con `line-length = 110`; dependencias con cota de versión.
-- Docling y torch se instalan con los extras `cpu` o `cuda`, que se excluyen entre sí.
-- El paquete pasa a la versión 0.3.0, a la par del contrato. El `Dockerfile` y la CI usan uv 0.13.9.
-- `Dockerfile` de producción: `python:3.13-slim-trixie` con poppler 25.03, Docling y sus modelos descargados en el
-  build; `parsear` corre sin red. No lleva tests, Git ni `data/`.
-- CI en Ubuntu: lint y tests rápidos, sin secretos ni llamadas a modelos.
-- Se eliminó el `Makefile`: todo se corre con `uv run oversaight`.
-- `.gitignore` de Python. Fuera de git: `data/` entera, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y todo
-  `reports/` salvo el `README.md` de cada ficha.
+- **Workspace de uv** (`pyproject.toml`, `backend/experimentos/pyproject.toml`, `uv.lock`): la raíz es el proyecto
+  `oversaight` (0.1.0) y el workspace, con las dependencias del sistema (`docling-core`, `pyyaml`, `typer`,
+  `pydantic>=2.12,<3` y `pymupdf>=2.2,<3`, AGPL-3.0 o comercial de Artifex, con nota en `README.md`), los extras
+  `cpu`/`cuda` con Docling, el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
+  dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
+  Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
+  lleva `--all-packages`; los cambios del lock no cambiaron versiones.
+- **Configuración del sistema** (`config/sistema/`):
+  - `docling.yaml`: umbral de caracteres por página para el OCR, imágenes de figuras, `device: auto`.
+  - `perfiles/`: solo FIX y Moody's Local (sin UNTREF: otra calificadora sale con `extraction: null`), con las
+    variantes de diseño y las regex de las reglas. Ajustes con `dev`: la fecha de FIX también sin «de» («7
+    diciembre 2022»), y «meses 9»; Moody's declara `ejercicio` («Jun-2024» sí, «Dic-2024 Irregular» no) y lee
+    «2T 2022».
+  - `escalas.yaml`: copia de la de experimentos sin el campo `objeto` ni las escalas de UNTREF.
+  - `secciones.yaml`: categorías con su descripción y, por calificadora y en común, regex de títulos falsos,
+    prefijos que se quitan, comienzo del descargo legal y cada categoría; `sin_titulo` por calificadora
+    (`fundamentos` en FIX SCR, `administrativo` en Moody's Local AR).
+- **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
+  Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
+  `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en
+  `artifacts/experimentos/ingesta/`.
+- **Artefactos del sistema:** tipografia.json escrito, y reescrito en la versión 2, en los 2115 artefactos con
+  `oversaight ingestar --all` (solo la etapa `tipografia`, sin reconvertir), y la base recargada.
+- **Entorno:** `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR` y `OVERSAIGHT_BASE` (por defecto
+  `artifacts/base/oversaight.sqlite`). `.gitignore` deja fuera `data/`, PDF, `runs/`, `artifacts/`, bases SQLite,
+  `.env` y `reports/` salvo el `README.md` de cada ficha. Se eliminó el `Makefile`.
+- **Docker y CI** (uv 0.13.9): el `Dockerfile` de la raíz tiene `prod` (solo `oversaight`, Docling en CPU con sus
+  modelos: layout, TableFormer y RapidOCR en español; corre sin red y comprueba que el paquete se importa; `CMD oversaight --help`) y `dev` (suma el grupo
+  dev). `backend/experimentos/Dockerfile` (con `Dockerfile.dockerignore`) reproduce las fichas:
+  `python:3.13-slim-trixie`, poppler 25.03 y Docling con modelos en el build, sin tests, Git ni `data/`, con `CMD oversaight-exp --help`. El CI, en
+  Ubuntu y sin secretos ni modelos, comprueba el lock, sincroniza `--all-packages` y corre lint, reglas y tests de
+  experimentos en pasos separados.
 
 ## Repositorio
 
-- Un solo pipeline, el paquete `oversaight-agent`. Se retiraron el MVP de `workflow/`, una app web previa y
-  su API.
-- `AGENTS.md` (mapa y reglas del repo), `CLAUDE.md`, `SPECS.md` (qué hace el programa hoy), `ARCHITECTURE.md`
-  (módulos por capas), `docs/memoria.md` (fallos y dudas, con tope) y `specs/README.md` (formato de spec).
-- `README.md` con instalación, proveedores (OpenAI, OpenRouter, Gemini, Ollama), cómo definir la clave y Docker.
-- La arquitectura de `assets/` iteración 1 vuelve a ser el documento original del 29 de octubre de 2026. La distancia al programa está en `DISTANCIA.md`.
+- Se retiraron el MVP de `workflow/`, una app web previa y su API; el pipeline que quedó (`oversaight-agent`) es
+  hoy experimentos.
+- Documentación: `AGENTS.md` (mapa y reglas), `CLAUDE.md`, `SPECS.md` (qué hace el programa), `ARCHITECTURE.md`
+  (capas por paquete y reglas del sistema), `DISTANCIA.md`, `docs/memoria.md` (con tope), `specs/README.md` y
+  `specs/CHANGELOG.md`, `README.md` (instalación, proveedores OpenAI, OpenRouter, Gemini y Ollama, clave, Docker) y
+  los README de `base/` e `ingesta/`.
+- La arquitectura de `assets/` iteración 1 volvió al documento original del 29 de octubre de 2026.

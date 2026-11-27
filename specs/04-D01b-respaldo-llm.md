@@ -4,14 +4,34 @@
   - `llm.py`: el único módulo que importa el SDK del proveedor;
   - `extraccion/respaldo_llm.py`;
   - el prompt versionado;
-  - `config/precios.yaml` si hace falta (se comparte con experimentos);
+  - `config/sistema/precios.yaml` si hace falta (copia de `config/experimentos/precios.yaml`, que no se edita);
   - `pyproject.toml` (SDK con cota);
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
 - **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
-- **Va después de:** 03-D01.
+- **Va después de:** 03e-D07d.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
+
+*Aviso de D07b (2026-11-26):* la persona decidió que la revisión con LLM no se limite a la extracción determinística:
+también revisa la clasificación del texto. Cada fragmento de la tabla `fragmento` trae una `categoria` de sección
+(`config/sistema/secciones.yaml`; tabla y regla de asignación en `SPECS.md`, «Categorías de sección»), y lo que
+ninguna regla reconoce queda en `otra` (2,1 % del texto de FIX y 0,8 % del de Moody's). Hay que decidir qué revisa el
+LLM (los fragmentos en `otra`, títulos dudosos), cómo queda registrada su propuesta y cuándo pasa a una persona, de modo
+que las revisiones queden completas o lleguen a un humano.
+
+*Aviso de D07c (2026-11-26):* cada fragmento trae además `seccion_padre` (dos niveles de títulos, de la tipografía del
+PDF) y `rotulo` (el rótulo en negrita que lo abre, también en `texto`), y el `documento.md` de cada artefacto marca
+secciones con `##`, subsecciones con `###` y rótulos en negrita: es mejor contexto para el LLM que el texto plano. Con
+la herencia de la categoría, `otra` bajó a 0,23 % del texto de FIX y 0,73 % del de Moody's.
+
+*Aviso de D07d (2026-11-26):* la caja de la portada de Moody's (la tabla de notas, que ya leen las reglas, con su nota
+«(*)», contactos y servicio al cliente) ya no cuenta como texto: queda en `administrativo`, que `buscar` saltea, en
+los dos formatos de portada. El texto anterior al primer título toma la categoría `sin_titulo` de su calificadora
+(`fundamentos` en FIX). `otra` queda en 0,16 % del texto de FIX y 0,57 % del de Moody's, sobre todo fideicomisos
+(`SPECS.md`, «Texto narrativo»).
+
+*Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 
 ## Objetivo
 
@@ -19,6 +39,17 @@ Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que
 solo.
 - **Entrada:** por informe, los campos `null` y el fragmento que D01 ubicó (la tabla o la sección, con su
   `bloque_ref`). Si D01 no ubicó nada, la sección que indica el perfil.
+  *Aviso de D01:* los `null` están en `runs/<run_id>/reglas/<doc_id>.json` (`nulos`: `campo` como
+  `metrics.ebitda` o `report.issuer_name`, `periodo`, `fragmento`, `bloque_ref`, `pagina`), uno por métrica y por
+  tabla ubicada. La persona duda de que esta spec se haga: la lista no depende de ella.
+  *Aviso de D01 (2026-11-26):*
+  - el contrato del sistema es la versión 0.2: «todo entra». El período se guarda como figura (`period_raw`) y
+    cierre, meses, tipo, escala, instrumento y emisor pueden quedar `null`;
+  - la entrada suma los valores con `revision.estado = "pendiente"` y el motivo en `revision.senales`
+    (`periodo_sin_cierre`, `monto_sin_escala`, `nota_sin_instrumento`…), en `predictions/<doc_id>.json` y en
+    `runs/<run_id>/observaciones.csv`;
+  - solo FIX y Moody's tienen perfil (UNTREF salió). Un informe de otra calificadora sale con
+    `extraction: null` y lista todos los campos como `null`: hay que decidir si se saltea (decisión 2).
 - **Salida:**
   - el mismo contrato, con esquema estricto y cita literal obligatoria;
   - `metodo_extraccion = "llm"` y `revision.estado = "pendiente"`, siempre;
@@ -52,12 +83,16 @@ Decisiones de la persona:
 2. **Qué es un «campo `null`»:**
    - la granularidad: ¿métrica por período (cierre, meses, tipo)?
    - ¿entran los campos de calificación (perspectiva, nota anterior, fecha, emisor)?
-   - ¿qué pasa con un informe sin tabla esperada, como los UNTREF? Propuesta: si el perfil dice que la
-     calificadora no publica tabla financiera, no se piden métricas, para no invitar al LLM a inventarlas.
+   - ¿qué pasa con un informe sin tabla esperada? Propuesta: si el perfil dice que la calificadora no publica
+     tabla financiera, no se piden métricas, para no invitar al LLM a inventarlas;
+   - ¿y con un informe fuera de alcance (sin perfil: S&P, PRS, Evaluadora, UNTREF)? Propuesta: se saltea, sin
+     llamar al LLM;
+   - ¿y con un valor que ya entró pendiente (le falta el cierre o la escala)? ¿Se completa solo lo que falta?
 3. **Tope de costo por corrida.** ¿Cuánto y qué pasa al alcanzarlo?
 4. Proveedor y modelo por defecto (EXP-003 usó `openai/gpt-6-luna` por OpenRouter).
 5. **Dónde vive lo pendiente** hasta que existan base (D07) y staging (D05). Propuesta: en la salida de la corrida,
-   marcado `pendiente`, para que D05 lo tome.
+   marcado `pendiente`, para que D05 lo tome. *Aviso de D01:* así quedó en D01 (`predictions/` y
+   `observaciones.csv`), y la persona decidió que la base guarda solo lo aprobado y lo pendiente espera en staging.
 6. ¿Se prueba ScaleDown como alternativa barata? Es una duda abierta en `docs/memoria.md`.
 7. **Medición opcional (EXP-004b):** cuánto recall agrega el respaldo sobre D01 y cuántos de sus valores la persona
    corrige. Si se hace, la corre la persona porque tiene costo.

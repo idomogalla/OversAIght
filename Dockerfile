@@ -1,31 +1,33 @@
 # syntax=docker/dockerfile:1
-# Imagen de producción: el pipeline y la ingesta con Docling en CPU, sin red. Sin tests ni dependencias de
-# desarrollo: los tests corren en local y en CI. data/, artifacts/ y runs/ se montan al correr.
-# Comandos: README.md, sección «Docker».
-# Debian fija (trixie): su poppler 25.03 da en los 126 informes el mismo texto que la 25.07 de EXP-001.
-# Otra Debian trae otro poppler y cambia el texto (la 26.11 cambia 83 de 126): medir antes de subirla.
-FROM python:3.13-slim-trixie
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
+# Imagen del sistema: solo el paquete `oversaight`, sin nada de experimentos (esos tienen su propia imagen en
+# backend/experimentos/Dockerfile). data/, artifacts/ y runs/ se montan al correr. Comandos: README.md, «Docker».
+#   docker build --target prod -t oversaight .
+#   docker build --target dev -t oversaight-dev .
+
+# prod: el paquete con Docling en CPU y sus modelos, sin el grupo dev ni poppler. Corre sin red.
+FROM python:3.13-slim-trixie AS prod
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
 WORKDIR /app
-# Dependencias primero: un cambio de código no vuelve a bajar torch ni los modelos.
+# Dependencias primero: un cambio de código no vuelve a bajar torch ni los modelos. Con --frozen, uv instala
+# `oversaight` desde el lock sin el pyproject de experimentos: no entra nada de ahí.
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project --extra cpu
-ENV PATH="/app/.venv/bin:$PATH" \
-    DOCLING_ARTIFACTS_PATH=/opt/docling/models \
-    TIKTOKEN_CACHE_DIR=/opt/tiktoken
-# Modelos de Docling (layout, TableFormer, OCR en español) y vocabulario de tiktoken: la corrida no usa red.
-# Sin onnxruntime ni easyocr instalados, el OCR automático usa RapidOCR sobre torch.
+    uv sync --frozen --no-dev --no-install-workspace --package oversaight --extra cpu
+ENV PATH="/app/.venv/bin:$PATH" DOCLING_ARTIFACTS_PATH=/opt/docling/models
+# Modelos de Docling (layout, TableFormer y OCR en español): la corrida no usa red. Sin onnxruntime ni easyocr
+# instalados, el OCR automático usa RapidOCR sobre torch.
 RUN docling-tools models download layout tableformer rapidocr --rapidocr-backend-lang torch:es \
-        -o "$DOCLING_ARTIFACTS_PATH" \
-    && python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
-COPY backend ./backend
+        -o "$DOCLING_ARTIFACTS_PATH"
+COPY backend/src/oversaight ./backend/src/oversaight
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra cpu
-COPY config ./config
+    uv sync --frozen --no-dev --package oversaight --extra cpu
+COPY config/sistema ./config/sistema
 # `uv run` no vuelve a sincronizar el entorno (usaría la red) y Hugging Face no intenta conectarse.
 ENV UV_NO_SYNC=1 HF_HUB_OFFLINE=1
-CMD ["uv", "run", "oversaight", "--help"]
+CMD ["oversaight", "--help"]
+
+# dev: prod más el grupo dev, para trabajar con el repo montado en /app. No copia tests ni documentos.
+FROM prod AS dev
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package oversaight --extra cpu

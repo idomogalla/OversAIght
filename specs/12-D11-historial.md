@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07a (2026-11-26):* la base SQLite ya existe. La lectura por emisor (CUIT) y fecha de corte es `base.leer.hechos`, sobre `v_hecho_vigente` y `v_informe_vigente` (informes aprobados, o pendientes con una decisión `confirmar` sobre la clave `informe`) y `fecha_publicacion < corte`. La historia de notas está en `v_historial_notas`.
+
 ## Objetivo
 
 Dar el historial de un emisor para comparar entre períodos (notas, perspectivas e indicadores), con dos condiciones:

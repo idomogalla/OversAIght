@@ -28,7 +28,19 @@ el bloque y su categoría del catálogo.
 ## Revisión previa
 
 Sección del diseño: 4.3. Qué consultar en experimentos: `baselines/zero_shot.py`, `agent.py` (`submit_factors`), `prompts.py` y `catalog.py`
-(las 8 categorías).
+(las 8 categorías). *Aviso de D07b (2026-11-26):* los fragmentos de texto ya traen una categoría de sección, armada
+con los 1922 informes de FIX y Moody's (`config/sistema/secciones.yaml`, tabla en `SPECS.md`). Sus categorías temáticas
+reusan los nombres de `FACTOR_CATEGORIES`, que se armó con los 126 informes del ground truth de experimentos. La persona
+pide evaluar en esta spec si los factores adoptan la taxonomía de secciones (implica cambiar el contrato del sistema;
+el ground truth de factores era para experimentos), y buscar los factores en los fragmentos `fundamentos` y
+`sensibilidad`. *Aviso de D07c (2026-11-26):* en FIX, los factores de «Factores relevantes» y de las secciones de
+perfil abren con un rótulo en negrita («Sólido perfil operativo:», «Elevado endeudamiento de corto plazo:») que ahora
+queda en `fragmento.rotulo` y abre su propio fragmento: es un candidato directo a enunciado de factor.
+*Aviso de D07d (2026-11-26):* se guardan todos los rótulos (también los del glosario y del dictamen), así que los
+candidatos a factor son los rótulos de los fragmentos `fundamentos` (y, si se decide, de `sensibilidad` y de perfil),
+filtrados por la categoría. Desde 2026, Moody's también abre cada factor del RESUMEN con un rótulo en negrita
+(VISTA-ML-20260430), y «RESUMEN» con sus fortalezas queda en `fundamentos`. *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
+contrato del sistema (versión 0.1) las usa en `QualitativeFactor.category`.
 
 Decisiones de la persona:
 1. **Viñetas de Moody's.** En EXP-001, el formato de viñetas de Moody's llevó al agente a citar párrafos narrativos
@@ -39,7 +51,8 @@ Decisiones de la persona:
 3. **Informes sin factores.** El ground truth de factores tiene alcance en 120 informes, sin los 6 UNTREF.
    `ALUAR-FIX-20221005` tiene alcance y cero factores esperados. ¿Qué debe devolver el sistema en un informe sin
    sección de factores: vacío sin error?
-4. **Furniture:** si un factor puede citar texto de encabezados o pies, según lo que se decidió en D0b.
+4. **Furniture:** si un factor puede citar texto de encabezados o pies. D0b los conserva: cada `Item` trae su `capa`
+   (`body` o `furniture`), y D04 decide si los filtra.
 5. **Medición opcional (EXP-005):** ¿D04 iguala en factores a B1 y al agente con menos fichas? Si se hace, la corre
    la persona.
 

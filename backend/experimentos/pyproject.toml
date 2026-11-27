@@ -1,0 +1,85 @@
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+# Experimentos congelados: el código que produjo EXP-001 a EXP-003. No cambia, salvo para corregir un fallo que
+# impida reproducir una ficha (ARCHITECTURE.md). Miembro del workspace de la raíz.
+[project]
+name = "oversaight-experimentos"
+version = "0.3.0"
+description = "Agente de extracción (tool calling + validación), historial, alertas y evaluación contra baselines para informes de calificación crediticia."
+authors = [
+    { name = "Sofia Scaiano", email = "47391434+sofiscaiano@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic>=2",
+    "pypdf>=5",
+    "openai>=1.40",
+    "pdfplumber>=0.11",
+    "pyyaml>=6.0.3",
+    "pandas>=3.1.1",
+    "typer>=0.19,<0.28",
+]
+
+[project.scripts]
+oversaight-exp = "oversaight_experimentos.cli:main"
+
+# Docling es opcional: sin extras no se instala torch y corren los tests rápidos.
+#   uv sync --all-packages --extra cpu  -> Docling con torch de CPU (predeterminado, sin GPU)
+#   uv sync --all-packages --extra cuda -> Docling con torch CUDA 13.2 (GPU NVIDIA)
+# `cpu` y `cuda` son excluyentes: el conflicto está en el pyproject de la raíz.
+[project.optional-dependencies]
+cpu = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
+cuda = ["docling>=2.147", "tiktoken>=0.14", "torch>=2.14", "torchvision>=0.29"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu132", extra = "cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.build-backend]
+module-name = "oversaight_experimentos"
+
+[tool.ruff]
+line-length = 110
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+# Base de errores al sumar ruff (89): se anotan por archivo y regla para no reformatear código existente.
+# Al corregir un archivo, se borra su línea. No sumar entradas nuevas.
+[tool.ruff.lint.per-file-ignores]
+"src/oversaight_experimentos/agent.py" = ["UP035"]
+"src/oversaight_experimentos/baselines/deterministic.py" = ["E501"]
+"src/oversaight_experimentos/evaluation/matching.py" = ["UP037"]
+"src/oversaight_experimentos/evaluation/run.py" = ["UP017"]
+"src/oversaight_experimentos/evaluation/score.py" = ["E501"]
+"src/oversaight_experimentos/llm.py" = ["E501", "UP035", "UP037"]
+"src/oversaight_experimentos/narrative.py" = ["E501"]
+"src/oversaight_experimentos/prompts.py" = ["E501"]
+"src/oversaight_experimentos/schema.py" = ["UP037"]
+"src/oversaight_experimentos/store.py" = ["UP017", "UP035"]
+"src/oversaight_experimentos/validation.py" = ["E501"]
+"scripts/compare_manual_annotation.py" = ["I001"]
+"tests/conftest.py" = ["I001"]
+"tests/test_agent_pipeline.py" = ["I001"]
+"tests/test_evaluation.py" = ["I001"]
+"tests/test_llm_client.py" = ["E501", "I001"]
+"tests/test_units.py" = ["I001"]

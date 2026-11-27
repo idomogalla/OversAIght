@@ -23,9 +23,15 @@ jobs:
           cache-dependency-glob: uv.lock
       - name: Instalar Python del proyecto
         run: uv python install
-      - name: Instalar dependencias bloqueadas
-        run: uv sync --frozen
+      - name: Comprobar que el lock está al día
+        run: uv lock --check
+      - name: Instalar dependencias bloqueadas (los dos miembros del workspace)
+        run: uv sync --frozen --all-packages
       - name: Comprobar lint
         run: uv run ruff check
-      - name: Ejecutar tests rápidos
+      # Dos pasos, para que la falla diga qué se rompió. Juntos en un solo pytest, dos tests con el mismo nombre
+      # de archivo darían «import file mismatch».
+      - name: Reglas del repo
         run: uv run pytest -q
+      - name: Experimentos congelados
+        run: uv run pytest -q backend/experimentos/tests

@@ -8,33 +8,33 @@ Tres documentos, cada uno con un solo trabajo:
 | [`SPECS.md`](SPECS.md) | Qué hace el programa hoy |
 | Este archivo | Qué falta, qué ya está y qué quedó fuera |
 
-La arquitectura es el documento original (`feat: documento de arquitectura`). Los ejemplos son Morixe, ACA, CGC, Grimoldi, Sullair y Termoeléctrica. Camuzzi no figura ahí: es el corpus con el que corre el programa ahora. No se edita este archivo para describir el código. Si el grupo cambia de objetivo, una nota al inicio, con fecha y motivo.
+La arquitectura es el documento original (`feat: documento de arquitectura`). Los ejemplos son Morixe, ACA, CGC, Grimoldi, Sullair y Termoeléctrica. Camuzzi no figura ahí: es el corpus con el que corre el programa ahora. El documento de `assets/` no se edita para describir el código. Si el grupo cambia de objetivo, una nota al inicio, con fecha y motivo.
 
 `Decisión` vale `pendiente`, `hecho`, `superado` o `fuera de alcance`. Superado: el programa ya hace más que esa versión y no se vuelve atrás. Fuera de alcance: este programa no lo construye.
 
-Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de acá y, si cambia lo que el programa hace, `SPECS.md`. Se toca solo la fila afectada.
+Se toca solo la fila afectada.
 
 ## Ya resuelto
 
 - **Ingesta por hash.** El mismo PDF no se reprocesa salvo `force` (`pipeline.py`). Hecho.
-- **Alcance de la primera iteración (sección 12.1).** Pedía ventas, EBITDA, margen, deuda, deuda/EBITDA, rating de emisor, perspectiva y una muestra de factores, cada uno con período, moneda, escala y evidencia. El v0.2 cubre eso y suma métricas (`schema.py`). Hecho, con otro contrato: no hay `match_status`, `confidence` ni `local_id`, y `period_end` es obligatorio.
+- **Alcance de la primera iteración (sección 12.1).** Pedía ventas, EBITDA, margen, deuda, deuda/EBITDA, rating de emisor, perspectiva y una muestra de factores, cada uno con período, moneda, escala y evidencia. El contrato v0.3 de experimentos cubre eso y suma métricas (`schema.py`). Hecho, con otro contrato: no hay `match_status`, `confidence` ni `local_id`, y `period_end` es obligatorio (en el contrato 0.2 del sistema es opcional).
 - **Alertas (sección 8.4).** Pedía caída de EBITDA, cambio de nota o de perspectiva y cercanía a un umbral, solo sobre series validadas. El modelo redacta y no decide. `alerts.py` cubre cambio de nota con notches, perspectiva, retiro, umbral, variación de un ratio y reexpresión. Los montos en pesos no se comparan entre informes. Hecho en los tipos. Que también entren observaciones `pending_review` queda en la fila de comparabilidad.
 - **Baselines y métricas (sección 9).** Hay B1, B1.5 y B2, con precisión, recall, F1, bootstrap por documento, tokens y latencia. Hecho. B1.5 no estaba en la propuesta.
-- **Entorno (sección 14).** Hay un `Dockerfile` que corre el pipeline. Hecho para un contenedor.
+- **Entorno (sección 14).** Hay dos `Dockerfile`: el de experimentos corre el pipeline y el de la raíz, el sistema. Hecho para un contenedor.
 
 ## Pendiente
 
 ### Revisión humana (sección 5)
 
 - **Objetivo:** ingesta autónoma con router determinístico (aprobar, reintentar, derivar, bloquear). La cola muestra el fragmento, el valor y el motivo. La decisión humana vuelve al catálogo.
-- **Hoy:** `router.py` asigna `approved`, `pending_review` o `blocked`. El reintento está en el loop de `agent.py`. No hay cola, ni estados `rejected` o `superseded`, ni una decisión que actualice el catálogo.
-- **Distancia:** falta la cola y el cierre de la decisión.
+- **Hoy:** `router.py` asigna `approved`, `pending_review` o `blocked`. El reintento está en el loop de `agent.py`. No hay cola, ni estados `rejected` o `superseded`, ni una decisión que actualice el catálogo. En el sistema, la base ya tiene staging: `pendiente`, con el dato, su página y sus señales, y `decision`, solo de alta, que las vistas `v_*_vigente` aplican; todavía ningún comando escribe en `decision`.
+- **Distancia:** falta la cola, el router del sistema y quien escriba la decisión.
 - **Decisión:** pendiente.
 
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
 - **Objetivo:** 30–50 observaciones de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
-- **Hoy:** 126 informes en cinco CSV de `data/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
+- **Hoy:** 126 informes en cinco CSV de `data/experimentos/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
 - **Distancia:** falta medir minutos por sistema sobre la salida. La muestra chica de la propuesta quedó atrás: el corpus actual es el de los 126.
 - **Decisión:** pendiente.
 
@@ -48,15 +48,15 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 ### Catálogo (sección 7)
 
 - **Objetivo:** definiciones versionadas, alias aprobados y abstención (`UNKNOWN`). El modelo elige un id de los que se le pasan. El backend acepta o rechaza. El modelo no crea conceptos.
-- **Hoy:** `catalog.py` tiene 13 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
+- **Hoy:** `catalog.py` tiene 14 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
 - **Distancia:** falta el catálogo versionado, la abstención y usar el flag, o sacarlo de la ficha si la misma agencia alcanza.
 - **Decisión:** pendiente.
 
 ### Parseo (secciones 3 y 4)
 
 - **Objetivo:** Docling conserva tablas, celdas y procedencia. Un preparador genérico arma candidatos. B2 es otro extractor, solo para comparar.
-- **Hoy:** `parsing.py` usa `pdftotext -layout`, y si no está, pdfplumber o pypdf. No guarda un DoclingDocument. B2 lee la tabla en ARS por posición y alias exacto.
-- **Distancia:** falta Docling, o anotar en la propuesta que el parseo de esta etapa es `pdftotext`.
+- **Hoy:** en experimentos, `parsing.py` usa `pdftotext -layout` (o pdfplumber o pypdf) y B2 lee la tabla en ARS por posición y alias exacto. En el sistema, Docling es el único parser: `oversaight ingestar` guarda el DoclingDocument con la procedencia de cada ítem y tabla, más la tipografía del PDF (niveles de título y rótulos), y `oversaight extraer` lee tablas y notas por perfil y variante de diseño (solo FIX y Moody's Local), sin posición en caracteres. Lo que falta queda `null` y pendiente. Corrió sobre los 2115 informes del catálogo (detalle: `SPECS.md`).
+- **Distancia:** falta un evaluador del sistema contra el ground truth y el respaldo LLM de lo que queda `null` o pendiente.
 - **Decisión:** pendiente.
 
 ### Agente de consulta (sección 11)
@@ -77,5 +77,5 @@ Cuando cambia el comportamiento, en el mismo cambio se actualizan la fila de ac�
 
 Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y los PDF no se versionan.
 
-- **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** El historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`.
-- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es `make` y el comando `oversaight`.
+- **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** En experimentos, el historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`. El sistema tiene su propia base SQLite, no PostgreSQL, que llena `oversaight extraer`: registro final, staging, fragmentos de texto con FTS5 y, en lugar de `v_series_aprobadas`, las vistas `v_*_vigente` y `v_historial_notas` (`backend/src/oversaight/base/README.md`). Faltan los vectores (sqlite-vec), las alertas y las decisiones del router.
+- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es por línea de comandos: `oversaight-exp` y `oversaight`.

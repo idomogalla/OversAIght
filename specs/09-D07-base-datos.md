@@ -14,6 +14,49 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+> **Aviso de D07b (2026-11-26):** cada fragmento lleva una categoría de sección (`config/sistema/secciones.yaml`, tabla
+> en `SPECS.md`, «Categorías de sección»), y `base.leer.buscar` saltea el texto fijo (`metodologia_glosario` y
+> `administrativo`) si no se le pide una categoría. En FIX, la categoría `calificaciones` (17,3 % del texto) es casi
+> todo el anexo del dictamen, que trae las definiciones de las notas («La Perspectiva de una calificación indica…»,
+> «A1(arg): indica una muy sólida capacidad de pago…»), y la búsqueda no lo saltea. Antes de indexar con embeddings,
+> decidir si esas definiciones se separan con una regla aparte (por ejemplo, a `metodologia_glosario`) para que no
+> tapen los resultados.
+
+> **Aviso de D07a (2026-11-26): hecho y por revisar.** La persona decidió **SQLite, no PostgreSQL**, y adelantó una
+> parte de esta spec en D07a (fila 03b de `specs/CHANGELOG.md`). Al retomarla, reescribir Archivos, Cambios, criterios y
+> Verificación para SQLite: sin compose, sin servicio en el CI, sin `docker compose up` ni marca de base.
+> - **Ya hecho:**
+>   - el archivo único (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`);
+>   - migraciones `.sql` con `user_version`, en `backend/src/oversaight/base/migraciones/`;
+>   - tablas `informe`, `emisor`, `hecho`, `nota` y `factor` (registro final), `pendiente` y `decision`
+>     (staging) y `fragmento` más `fragmento_fts` (FTS5);
+>   - vistas `v_hecho_vigente`, `v_nota_vigente` y `v_historial_notas`;
+>   - decimales en `TEXT`, que se devuelven como `Decimal` (en lugar de `NUMERIC`);
+>   - lectura `mode=ro` + `query_only` (en lugar del rol);
+>   - escritura de un informe en una transacción;
+>   - lectura por emisor y fecha de corte;
+>   - carga automática desde `extraer` y `oversaight cargar --run`.
+> - **Decisiones respondidas allí:**
+>   - 1: el emisor es el CUIT del catálogo, y la fecha impresa vale si coincide con la del `doc_id`; si no, la del
+>     `doc_id` con `fecha_no_coincide`, y el informe va a staging;
+>   - 2: SQL propio;
+>   - 3: SQLite en `tmp_path`;
+>   - 5: no hay servidor;
+>   - 6: se reemplaza la extracción y se conservan las decisiones humanas, con `conflicto` si cambió el valor;
+>   - 7: lo pendiente va a `pendiente`;
+>   - 8: no se migra.
+> - **Queda acá:**
+>   - embeddings con sqlite-vec y búsqueda híbrida con RRF (decisiones 4 y 11: verificar la versión vigente de
+>     sqlite-vec y su carga en Windows);
+>   - decisiones del router (después de D03) y alertas (D12);
+>   - descarte de las páginas de descargo legal, si D07b (03c) no lo resuelve; la categoría normalizada de sección
+>     pasó a D07b;
+>   - decisiones 9 y 10;
+>   - la referencia a Rule 17g-7, que no aparece en `assets/` (verificarla).
+> - **Revisar según lo que cambien D01b, D02, D03, D05 y D06:** hoy entra al registro final todo dato con
+>   `revision.estado` distinto de `pendiente`, de un informe aprobado (`base/escribir.py`). El router de D03 reemplaza ese criterio, y el puntaje de
+>   D02 puede pedir columnas nuevas en `pendiente` (con su migración `0004_…`).
+
 ## Objetivo
 
 Una sola base PostgreSQL donde vive el **registro final**. Va antes que staging (D05) y que la revisión (D06), para que
@@ -46,6 +89,8 @@ Sección del diseño: 6.2. Decisiones de la persona:
    - de dónde sale la fecha de publicación de un informe: la validada por el sistema, el manifiesto o el nombre de
      archivo, nunca el LLM sin validar. Un informe sin fecha no entra a las series;
    - la clave del emisor: el CUIT del nombre de archivo o el nombre normalizado, y qué pasa si los dos no coinciden.
+     *Aviso de D01 (2026-11-26):* el `doc_id` del catálogo ya es `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT del
+     nombre del PDF (`cuit_fecha_nombre.pdf`), y el manifiesto tiene la columna `cuit`.
 2. **Migraciones:** SQL versionado propio o una herramienta. Se elige la más simple que deje la historia del
    esquema.
 3. **Tests sin servidor.** El CI hoy no tiene base. Opciones:
@@ -62,8 +107,16 @@ Sección del diseño: 6.2. Decisiones de la persona:
    las correcciones humanas?
 7. **Estado de cada dato en la base.** ¿Aprobado, pendiente y bloqueado en la misma tabla con su estado, o el
    registro final solo con lo aprobado y lo demás en staging (D05)? Esto define D05.
+   *Respondida (2026-11-26):* el registro final guarda solo lo aprobado; lo demás espera en staging (D05).
 8. **Datos de experimentos:** ¿se migra el SQLite de experimentos? Por defecto no: el sistema arranca vacío.
-9. **Versiones:** verificar en la documentación vigente las versiones de pgvector (búsqueda iterativa desde la
+9. **Período como figura (aviso de D01, 2026-11-26).** El contrato del sistema 0.2 trae `period_raw` («2T 2022»,
+   «2022») y deja opcionales cierre, meses y tipo: un hecho puede no tener cierre hasta que lo complete el agente
+   o una persona. ¿El cierre es condición para aprobarlo y pasarlo al registro final? La entrada es
+   `runs/<run_id>/observaciones.csv` (y `predictions/`).
+10. **Tipo de período sin proyección ni estimado (aviso de D01).** El tipo del contrato (fiscal_year, interim,
+    ltm) no puede marcar una proyección. No apareció en los 126; si aparece en el corpus grande, ¿cambio de
+    contrato antes del esquema?
+11. **Versiones:** verificar en la documentación vigente las versiones de pgvector (búsqueda iterativa desde la
    0.8.0) y del driver, y fijar sus cotas.
 
 Riesgos a tener en cuenta:

@@ -1,99 +1,87 @@
 # OversAIght
 
 Extrae de informes de calificación crediticia (PDF) las notas, los indicadores y los factores, con la página y la
-cita de cada dato, y emite alertas cuando algo cambia entre dos informes del mismo emisor.
-Este archivo es un mapa: el detalle está en los archivos que enlaza.
+cita de cada dato, y emite alertas cuando algo cambia entre dos informes del mismo emisor. Este archivo es un
+mapa: el detalle está en los archivos que enlaza.
 
 ## Estado
-- Un solo pipeline, el paquete `oversaight-agent`, en `backend/`, con el contrato v0.3. Qué hace hoy: [`SPECS.md`](SPECS.md).
-- Baselines B1 y B1.5 (`baselines/zero_shot.py`) y B2 (`baselines/deterministic.py`); corrieron en EXP-001.
-- La ingesta con Docling ya entró (`oversaight parsear`). Todavía **no existe** `frontend/`.
-- Docling se instala con `--extra cpu` (predeterminado) o `--extra cuda` (GPU).
-  Si algo de esta lista te hace falta y no está, avisá: no lo improvises.
-- No hagas commits, tags ni push por tu cuenta: los pide la persona.
+- Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): B1, B1.5,
+  B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). **Sistema**
+  (`backend/src/oversaight/`, CLI `oversaight`): `ingestar`, `extraer` (escribe en la base SQLite) y `cargar`.
+- Todavía no existe `frontend/`. Si te falta algo de esta lista o de los comandos, avisá: no lo improvises.
 
 ## Cómo se trabaja
-- Una spec por sesión, en el orden de `specs/` (proceso: `specs/README.md`). Si alguna anterior no figura cerrada
-  u omitida en `specs/CHANGELOG.md`, pará y avisá. Hacé su revisión previa y proponé el plan antes de editar.
-- Antes de empezar leé `docs/memoria.md`: fallos que no hay que repetir y dudas abiertas. El `CHANGELOG.md` de la
-  raíz es un registro interno: no lo leas salvo que te lo pidan.
-- Hacé solo lo que pide la spec. Si algo te parece necesario y no está, o tenés una duda, anotalo en «Abierto»
-  de `docs/memoria.md` y seguí sin hacerlo.
-- Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete.
-- En ese mismo cambio, actualizá la fila de `DISTANCIA.md` y, si cambia lo que el programa hace, `SPECS.md`. La arquitectura de `assets/` es la propuesta: no la reescribas para que describa el código.
-- Sin parámetros, opciones ni validaciones que la spec no pida. Antes de escribir una función, buscá si ya existe.
-- Tests: uno por criterio de aceptación, sin trampas ni relleno (`specs/README.md`). No pruebes la librería
-  (pydantic, csv, logging), los valores por defecto ni los propios tests.
-- Un script de un solo uso (migración, importación) no entra al repo: correlo desde una carpeta temporal y
-  anotá en `CHANGELOG.md` qué hizo.
-- Si la spec y el código se contradicen, manda el código (firmas, nombres de campos): anotá la diferencia.
-- Terminaste cuando pasa completa la sección «Verificación» de la spec. Mostrá la salida de los comandos.
-- Cerrá sumando a `CHANGELOG.md`, en su sección, los cambios del ground truth, de los `.py` y de la configuración,
-  sin ids de spec. El cierre y los desvíos van a `specs/CHANGELOG.md`, con aviso si cambian otra spec pendiente.
-- Si algo falló de verdad y encontraste la solución, sumá una línea a «No repetir» de `docs/memoria.md`.
-- Idioma: código, comentarios, specs y documentación en español.
+- Una spec por sesión, con el proceso de `specs/README.md`: parate, revisión previa y plan, tests, verificación y
+  cierre. Antes, leé `docs/memoria.md`.
+- Hacé solo lo que pide la spec, sin parámetros, opciones ni validaciones de más. Lo que falte o te haga dudar va
+  a «Abierto» de `docs/memoria.md`, y seguís sin hacerlo.
+- Lo nuevo va al sistema. Experimentos no cambia, salvo un fallo que impida reproducir una ficha (se anota en ella).
+  No recrees `workflow/`.
+- En el mismo cambio, actualizá la fila de `DISTANCIA.md` y, si cambia lo que el programa hace, `SPECS.md`. La
+  arquitectura de `assets/` es la propuesta: no la reescribas para que describa el código.
+- Al cerrar, `CHANGELOG.md` va por tema y sin ids de spec ni cifras de corridas: si el tema ya tiene entrada, se
+  edita esa entrada. Las cifras y los desvíos van a `specs/CHANGELOG.md`.
+- Un script de un solo uso (migración, importación) no entra al repo: correlo desde una carpeta temporal y anotá en
+  `CHANGELOG.md` qué hizo.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
+- Terminaste cuando pasa entera la «Verificación» de la spec: mostrá la salida de los comandos.
+- Commits, tags y push los pide la persona. Idioma: español en código, comentarios y documentación.
 
 ## Comandos
-Siempre con `uv`; nunca `pip` ni `python` suelto. Todo se corre con `uv run`.
+Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (PowerShell 5.1 no lo acepta).
 
-| Para                           | Comando                                                             |
-|--------------------------------|---------------------------------------------------------------------|
-| Instalar                       | `uv sync`                                                           |
-| Instalar Docling (CPU / GPU)   | `uv sync --extra cpu` / `uv sync --extra cuda`                      |
-| Tests rápidos (sin red ni LLM) | `uv run pytest -q`                                                  |
-| Tests lentos                   | `uv run pytest -q -m slow`                                          |
-| Un solo archivo de test        | `uv run pytest -q backend/tests/test_units.py`                      |
-| Lint                           | `uv run ruff check`                                                 |
-| CLI                            | `uv run oversaight --help`                                          |
-| Un script                      | `uv run python backend/scripts/compare_manual_annotation.py --help` |
-| Dependencia nueva              | `uv add <paquete>` (de desarrollo: sumar `--dev`)                   |
+| Para | Comando |
+|---|---|
+| Instalar (Docling en CPU / GPU) | `uv sync --all-packages` (`--extra cpu` / `--extra cuda`) |
+| Tests rápidos (sin red ni LLM) | `uv run pytest -q` y `uv run pytest -q backend/experimentos/tests` |
+| Tests lentos | `uv run pytest -q -m slow backend/experimentos/tests` |
+| Lint | `uv run ruff check` |
+| CLI | `uv run oversaight --help` / `uv run oversaight-exp --help` |
+| Un script | `uv run python backend/experimentos/scripts/compare_manual_annotation.py --help` |
+| Dependencia nueva | `uv add <paquete>` (`--dev` si es de desarrollo) |
 
-El proyecto Python vive en la raíz, al lado de los datos: `pyproject.toml`, `uv.lock`, `.python-version` y `.venv`
-están acá, y el código en `backend/` (`src/`, `tests/`, `scripts/`). Lo web, cuando exista, irá en `frontend/`.
-Todos los comandos se corren desde la raíz del repo y andan igual en PowerShell y en bash (sin `&&`, que PowerShell 5.1 no acepta).
 Los tests marcados `corpus` se saltean solos si no están los PDF.
 
-## Reglas
-Las que dicen *(test)* las comprueba `backend/tests/test_repo_rules.py`; si falla, el mensaje dice cómo corregirlo.
+**Los comandos largos o pagos los corre la persona:** la ingesta completa (`oversaight ingestar --all`,
+`oversaight-exp parsear --all`) o con GPU, todo lo que llama a un LLM (`oversaight-exp predict` con `zero_shot`,
+`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), Docker y los tests lentos. Dejá el comando exacto y seguí
+desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 
-- Un solo paquete. Un cambio de comportamiento va en el módulo que ya lo hace (`agent.py`, `validation.py`, `alerts.py`, `baselines/`). No abras un segundo paquete ni recrees `workflow/`.
-- **Comandos largos o pagos los corre la persona**: la ingesta completa (`oversaight parsear --all`), todo lo que llame a un LLM (`oversaight predict` con `zero_shot`, `zero_shot_pdf` o `agent`; `oversaight ingest`) y los tests lentos. Dejá el comando exacto, esperá su salida y seguí desde ahí. Vos corrés los tests rápidos y lo que no usa red ni GPU.
-- La clave va solo en el entorno. No la escribas en código, notebooks, commits ni en el chat, y no la imprimas.
-- No versiones PDF, predicciones, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite ni `.env`: contienen texto de los informes o secretos. *(test)*
-- Los datos (`data/` entera: PDF, catálogo y ground truth) y los resultados de corridas viven fuera de git: no los agregues. La carpeta de los PDF se indica con `OVERSAIGHT_DATA_DIR` (por defecto `data/corpus/pdf/`) y la de corridas con `OVERSAIGHT_RUNS_DIR` (por defecto `runs/`).
-- Todo `reports/` queda fuera de git salvo el `README.md` de cada ficha en `reports/experimentos/`. No borres esas fichas. *(test)*
-- Solo `llm.py` importa `openai`. *(test)*
-- En el paquete, solo `evaluation/` lee el ground truth; fuera del paquete, `backend/scripts/`. *(test)*
-- Ningún CUIT ni `doc_id` de un informe concreto escrito en `backend/src/oversaight_agent/`. *(test)*
-- Un módulo importa solo de su capa o de las anteriores; las capas están en `ARCHITECTURE.md`. *(test)*
-- Hay un solo `pyproject.toml` de Python, el de la raíz: no agregues otro. Cada dependencia lleva cota de versión *(test)*; `uv.lock` se versiona.
-- El contrato vive en `backend/src/oversaight_agent/schema.py`. No lo cambies salvo que la spec lo pida.
-- No cambies el pedido de extracción para que un número de evaluación quede mejor.
+## Reglas
+- La clave va solo en el entorno: nunca en código, notebooks, commits ni en el chat, y no la imprimas.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
-- Las rutas y comandos que nombran este archivo, `CLAUDE.md`, `ARCHITECTURE.md`, `README.md` y `SPECS.md` tienen que existir, y `docs/memoria.md` no pasa de 60 líneas. *(test: `backend/tests/test_docs.py`)*
+- No cambies el pedido de extracción para que un número de evaluación quede mejor.
+- El contrato v0.3 (`backend/experimentos/src/oversaight_experimentos/schema.py`) no cambia; el del sistema (0.2,
+  `backend/src/oversaight/schema.py`), solo si lo pide una spec.
+- Fuera de git, porque traen texto de los informes o secretos (`artifacts/` se comparte copiando la carpeta): `data/` entera, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` salvo el `README.md`
+  de cada ficha de `reports/experimentos/` (no las borres). `uv.lock` sí se versiona. Las carpetas se cambian con `OVERSAIGHT_DATA_DIR`,
+  `OVERSAIGHT_RUNS_DIR` y `OVERSAIGHT_BASE` ([`README.md`](README.md)).
+- Los tests comprueban el resto, y su mensaje dice cómo corregirlo: capas e imports (solo `llm.py` importa
+  `openai`; ningún CUIT ni `doc_id` concreto; el sistema y experimentos no se importan), quién lee el ground truth,
+  archivos versionados, cotas de versión (`backend/tests/test_repo_rules.py`), las reglas del sistema
+  (`ARCHITECTURE.md`, `backend/src/oversaight/ruff.toml`) y que las rutas y comandos de la documentación existan y
+  `docs/memoria.md` no pase de 60 líneas (`backend/tests/test_docs.py`).
 
 ## Dónde está cada cosa
-| Ruta                            | Qué es                                                                                         |
-|---------------------------------|------------------------------------------------------------------------------------------------|
-| [`SPECS.md`](SPECS.md)          | Contrato v0.3 y recorrido que el programa implementa hoy                                       |
-| `ARCHITECTURE.md`               | Qué hace cada módulo, el recorrido del dato y las capas                                        |
-| `specs/`                        | Specs pendientes (se borran al cerrar), su proceso y su estado (`specs/CHANGELOG.md`, se lee)  |
-| `docs/memoria.md`               | Fallos que no hay que repetir y dudas abiertas. Corta, con tope                                |
-| [`CHANGELOG.md`](CHANGELOG.md)  | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee    |
-| [`README.md`](README.md)        | Cómo correr con cada proveedor y cómo definir la clave                                         |
-| `backend/src/oversaight_agent/` | El paquete: ingesta, parseo, agente, validación, router, historial, alertas, evaluación, CLI   |
-| `backend/tests/`                | Tests rápidos; no llaman a APIs                                                                |
-| `backend/scripts/`              | Validación del ground truth y comparaciones; fuera del pipeline                                |
-| `data/corpus/manifest.csv`      | Catálogo de informes con hash y partición `dev`/`test`. Local, fuera de git                    |
-| `data/ground_truth/`            | Local, fuera de git. Cinco CSV editables ([formato](backend/GUIA_GROUND_TRUTH.md))             |
-| `reports/experimentos/`         | Una ficha por experimento (pregunta, configuración, cifras finales, comandos)                  |
-| `assets/`                       | Diseño largo, para humanos. No lo leas salvo que lo pida la spec o `specs/README.md`          |
+| Ruta | Qué es |
+|---|---|
+| [`SPECS.md`](SPECS.md) | Contrato v0.3 y lo que el programa hace hoy |
+| `ARCHITECTURE.md` | Módulos, recorrido del dato, capas y reglas del sistema |
+| `DISTANCIA.md` | Distancia entre la arquitectura propuesta y el programa |
+| `specs/` | Specs pendientes, su proceso (`specs/README.md`) y su estado (`specs/CHANGELOG.md`) |
+| `docs/memoria.md` | Fallos que no hay que repetir y dudas abiertas |
+| [`CHANGELOG.md`](CHANGELOG.md) | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee |
+| [`README.md`](README.md) | Instalación, datos, proveedores, clave y Docker |
+| `backend/src/oversaight/base/README.md` | La base SQLite: tablas, relaciones, clave natural y vistas |
+| `backend/tests/` | Reglas del repo y tests del sistema (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`) |
+| `data/corpus/manifest.csv` | Catálogo del sistema con hash y partición `dev`/`test`. Local |
+| `data/experimentos/` | Corpus de los 126 y ground truth ([formato](backend/experimentos/GUIA_GROUND_TRUTH.md)). Local |
+| `reports/experimentos/` | Una ficha por experimento |
+| `assets/` | Diseño largo, para humanos: no lo leas salvo que lo pida la spec |
 
 ## Gotchas
-- **`pdftotext` tiene que ser el de poppler**, no el de xpdf (`pdftotext -v` lo dice). El programa busca poppler en
-  todo el PATH e ignora el de xpdf (en Windows, el de Git suele estar primero). Si no lo encuentra, avisa en el log
-  y usa `pdfplumber` (o `pypdf`), que da otro texto: no compares resultados entre extractores. EXP-001 se reproduce con poppler 25.07.
+- **`pdftotext` tiene que ser el de poppler**, no el de xpdf (en Windows, el de Git suele estar primero). Sin
+  poppler se usa `pdfplumber`, que da otro texto: no compares resultados entre extractores ([`README.md`](README.md)).
 - **Windows:** leé y escribí archivos siempre con `encoding="utf-8"`; la consola puede no ser UTF-8.
-- **GPU:** con el extra `cuda` de torch instalado, un `uv run` o `uv sync` sin `--extra cuda` reinstala torch de
-  CPU. Usá `uv run --extra cuda …`, o `uv run --no-sync …` para lo que no necesita cambiar el entorno.
+- **`uv sync` es exacto:** sin `--all-packages` desinstala experimentos (y las reglas fallan); sin el extra,
+  Docling y torch. Con GPU: `uv run --all-packages --extra cuda …`, o `uv run --no-sync …`.
