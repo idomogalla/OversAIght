@@ -9,6 +9,8 @@ El pipeline que corre es el de experimentos, congelado en `backend/experimentos/
 | `backend/experimentos/` | Ingesta, pipeline, baselines y evaluación (congelados). Ver [`README.md`](backend/experimentos/README.md) |
 | `backend/src/oversaight/` | Paquete del sistema: ingesta, reglas de extracción y base SQLite; `backend/tests/` tiene sus tests y las reglas del repo |
 | `data/`                 | Manifiesto del corpus y ground truth (guía en `backend/experimentos/GUIA_GROUND_TRUTH.md`)    |
+| `config/`               | Configuración: `config/sistema/` (Docling, perfiles por calificadora, escalas y secciones) y `config/experimentos/` |
+| `artifacts/`, `runs/`   | Locales, fuera de git: artefactos de la ingesta, la base SQLite y las corridas                |
 | `assets/`               | Propuesta inicial de arquitectura y plan de evaluación (29 de octubre de 2026)                |
 | `reports/experimentos/` | Fichas de experimentos. Las cifras vigentes son las de EXP-003                                |
 
@@ -28,11 +30,17 @@ uv run oversaight-exp --help
 
 Los mismos comandos sirven en bash. El repo es un workspace de uv con dos miembros: el paquete del sistema
 (`backend/src/oversaight/`, CLI `oversaight`) y los experimentos congelados (`backend/experimentos/`, CLI
-`oversaight-exp`), con un solo entorno. `uv run pytest -q` corre las reglas del repo; la segunda línea, los tests
-de experimentos. Cada `uv sync` lleva `--all-packages`: sin esa bandera desinstala experimentos.
+`oversaight-exp`), con un solo entorno. `uv run pytest -q` corre las reglas del repo y los tests del sistema
+(`backend/tests/`); la segunda línea, los tests de experimentos. Cada `uv sync` lleva `--all-packages`: sin esa bandera desinstala experimentos.
 
 Docling es opcional: `uv sync --all-packages --extra cpu` lo instala con torch de CPU (predeterminado) y
 `uv sync --all-packages --extra cuda`, con torch para GPU NVIDIA. Los dos bajan varios GB.
+
+La tipografía del PDF (nivel de los títulos, títulos partidos y rótulos en negrita) se lee con PyMuPDF, que tiene
+licencia AGPL-3.0 (o la comercial de Artifex): si el sistema se ofrece como servicio, la AGPL obliga a publicar su
+código. Cómo el texto de un PDF termina en fragmentos buscables en la base está en [`SPECS.md`](SPECS.md),
+«Texto narrativo», y el porqué de cada decisión, en
+[`backend/src/oversaight/ingesta/README.md`](backend/src/oversaight/ingesta/README.md).
 
 Los tests rápidos no llaman a modelos ni requieren claves ni poppler. En un clon sin datos se saltean los
 tests que necesitan PDF, manifiesto o ground truth. El resultado
@@ -42,13 +50,19 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
 y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
-El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`.
+El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`
+(otra carpeta de PDF con `OVERSAIGHT_DATA_DIR`). Del catálogo lee `doc_id` (`CUIT-EMISOR-CAL-AAAAMMDD`),
+`file_name` y `cuit`, que es el CUIT del emisor en la base.
 El formato editable está en [la guía de ground truth](backend/experimentos/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 La base SQLite del sistema es un solo archivo, `artifacts/base/oversaight.sqlite` (o el que diga `OVERSAIGHT_BASE`),
 también fuera de git. No hay servidor que levantar: `oversaight extraer` escribe cada informe al terminarlo, y
-`uv run oversaight cargar --run <run_id>` la reconstruye desde una corrida sin reextraer.
+`uv run oversaight cargar --run <run_id>` la reconstruye desde una corrida sin reextraer. Sus tablas, columnas y
+relaciones están en [`backend/src/oversaight/base/README.md`](backend/src/oversaight/base/README.md).
+
+La ingesta del sistema deja sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`, separados de
+los de experimentos; se comparten igual, copiando `artifacts/ingesta/` entera.
 
 La ingesta con Docling deja un `artifacts/experimentos/ingesta/<doc_id>/` por informe (con su manifest). `artifacts/` es
 local y no se versiona: trae el texto de los informes. Para compartirla, copiá `artifacts/experimentos/ingesta/` entera al

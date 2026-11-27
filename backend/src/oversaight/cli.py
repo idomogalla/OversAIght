@@ -45,9 +45,9 @@ def _documentos(doc: str | None, todos: bool) -> list[str]:
 def ingestar(
     doc: DocOpcion = None,
     todos: TodosOpcion = False,
-    force: Annotated[bool, typer.Option(help="Reconvierte aunque el artefacto esté al día")] = False,
+    force: Annotated[bool, typer.Option(help="Reconvierte y relee la tipografía aunque esté al día")] = False,
 ) -> None:
-    """Convierte PDF del catálogo con Docling (artifacts/ingesta/<doc_id>/); log en runs/<run_id>/."""
+    """Convierte PDF del catálogo con Docling y lee su tipografía (artifacts/ingesta/<doc_id>/)."""
     catalogo, doc_ids = rutas.catalogo(), _documentos(doc, todos)
     fallidos = []
     with Corrida("ingesta") as corrida:

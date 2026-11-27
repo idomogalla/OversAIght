@@ -4,7 +4,8 @@ El YAML trae la lista cerrada de categorías, cada una con su descripción, y re
 comunes: regex de títulos falsos, de prefijos que se quitan, de comienzo del descargo legal y, en orden, de
 cada categoría. Las de la calificadora se prueban antes que las comunes. Las regex de títulos se aplican desde
 el comienzo del título normalizado (`normalizar`); las del descargo, en cualquier parte del texto normalizado.
-Un título sin regla queda en `otra`.
+Un título sin regla queda en `otra`. Cada calificadora puede declarar en `sin_titulo` la categoría del texto
+anterior al primer título real del informe; sin declaración, `otra`.
 """
 import re
 from functools import cache
@@ -54,6 +55,7 @@ class Reglas(_Estricto):
     prefijos: list[Patron] = []
     descargo: list[Patron] = []
     reglas: list[Regla] = []
+    sin_titulo: str | None = None  # categoría del texto anterior al primer título real
 
 
 class Secciones(_Estricto):
@@ -66,8 +68,9 @@ class Secciones(_Estricto):
     @model_validator(mode="after")
     def _categorias_conocidas(self) -> "Secciones":
         """Falla si falta `otra` o si una regla nombra una categoría que no está en la lista."""
-        usadas = {regla.categoria for reglas in [self.comun, *self.calificadoras.values()]
-                  for regla in reglas.reglas}
+        todas = [self.comun, *self.calificadoras.values()]
+        usadas = {regla.categoria for reglas in todas for regla in reglas.reglas}
+        usadas |= {reglas.sin_titulo for reglas in todas if reglas.sin_titulo}
         faltan = (usadas | {OTRA}) - set(self.categorias)
         if faltan:
             raise ValueError(f"categorías sin describir en `categorias`: {sorted(faltan)}")
@@ -94,6 +97,10 @@ class Secciones(_Estricto):
         """Si el texto abre el descargo legal de la calificadora."""
         plano = fold(texto)
         return any(p.search(plano) for r in self._de(calificadora) for p in r.descargo)
+
+    def sin_titulo(self, calificadora: str | None) -> str:
+        """La categoría del texto anterior al primer título real; si la calificadora no la declara, `otra`."""
+        return next((reglas.sin_titulo for reglas in self._de(calificadora) if reglas.sin_titulo), OTRA)
 
     def categoria(self, calificadora: str | None, titulo: str | None) -> str:
         """La categoría de la primera regla que reconoce el título; si ninguna, `otra`."""

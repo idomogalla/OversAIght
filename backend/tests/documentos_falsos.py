@@ -17,10 +17,17 @@ Los cuatro primeros terminan con los datos de portada que leen las reglas (calif
 final del documento para no mover los `self_ref` de lo anterior.
 
 `ConvertidorFalso` reemplaza a Docling: devuelve el documento de un constructor y cuenta las llamadas.
+`pdf_vacio(nombre)` da los bytes de un PDF real sin texto, con las páginas de esos documentos (la
+tipografía lo abre y no encuentra nada); `con_tipografia()` y `pdf_con_tipografia()` son un informe y su PDF
+con títulos en color y en gris y párrafos con y sin rótulo, en las mismas cajas, y `moodys_tipografia()` y
+`pdf_moodys_tipografia()`, una portada de Moody's con un título negro grande, un rótulo con ligadura y un
+título partido. `documento_tipografico` y `pdf_tipografico` arman los dos a partir de las mismas entradas.
 """
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
+import pymupdf
 from docling_core.types.doc import (
     BoundingBox,
     ContentLayer,
@@ -67,8 +74,8 @@ def _documento(nombre: str, paginas: int) -> DoclingDocument:
 
 
 def _texto(doc: DoclingDocument, label: DocItemLabel, texto: str, pagina: int, top: float,
-           capa: ContentLayer = ContentLayer.BODY) -> None:
-    doc.add_text(label=label, text=texto, prov=_prov(pagina, top), content_layer=capa)
+           capa: ContentLayer = ContentLayer.BODY, alto: float = 20) -> None:
+    doc.add_text(label=label, text=texto, prov=_prov(pagina, top, alto), content_layer=capa)
 
 
 def _portada(doc: DoclingDocument, *textos: str) -> None:
@@ -277,3 +284,96 @@ class ConvertidorFalso:
             raise RuntimeError("PDF ilegible")
         self.llamadas += 1
         return Conversion(self.construir(), self.paginas_ocr, "cpu", "falso", ())
+
+
+# --- PDF ----------------------------------------------------------------------------------------------------
+
+def pdf_vacio(nombre: str, paginas: int = 6) -> bytes:
+    """Un PDF real sin texto, del tamaño de las páginas de los documentos falsos; el nombre cambia su hash."""
+    with pymupdf.open() as pdf:
+        for _ in range(paginas):
+            pdf.new_page(width=600, height=ALTO_PAGINA)
+        pdf.set_metadata({"title": nombre})
+        return pdf.tobytes()
+
+
+ROJO, AZUL, GRIS, NEGRO = (0.8, 0.0, 0.2), (0.0, 0.3, 0.6), (0.2, 0.2, 0.2), (0.0, 0.0, 0.0)
+# Cada entrada: (etiqueta, tramos (texto, negrita, color, tamaño), página, top con origen abajo a la izq.).
+Entrada = tuple[DocItemLabel, list[tuple[str, bool, tuple, float]], int, float]
+_CON_TIPOGRAFIA: list[Entrada] = [
+    (DocItemLabel.SECTION_HEADER, [("Perfil del Negocio", True, ROJO, 12)], 1, 760),
+    (DocItemLabel.SECTION_HEADER, [("Segmento Ganadero", True, GRIS, 10)], 1, 720),
+    (DocItemLabel.TEXT, [("Sólido perfil operativo:", True, GRIS, 10),
+                         (" la empresa lidera su mercado.", False, GRIS, 10)], 1, 680),
+    (DocItemLabel.TEXT, [("Deuda Total y Endeudamiento", True, GRIS, 10)], 1, 640),
+    (DocItemLabel.TEXT, [("La compañía exporta el 40% de su producción.", False, GRIS, 10)], 1, 600),
+    (DocItemLabel.SECTION_HEADER, [("Perfil Financiero", True, ROJO, 12)], 2, 760),
+    (DocItemLabel.SECTION_HEADER, [("Rentabilidad", True, GRIS, 10)], 2, 720),
+    (DocItemLabel.TEXT, [("El margen EBITDA fue de 19%.", False, GRIS, 10)], 2, 680),
+]
+ALTO_LINEA = 12  # alto de la caja de Docling de cada entrada: un renglón
+TITULO_PARTIDO = [  # dos renglones seguidos de la misma letra: PyMuPDF los pone en un mismo bloque
+    (DocItemLabel.SECTION_HEADER, [("Obligaciones Negociables Clase XIII hasta", True, NEGRO, 10)], 1, 630),
+    (DocItemLabel.SECTION_HEADER, [("USD 15 millones)", True, NEGRO, 10)], 1, 630 - ALTO_LINEA),
+]
+_MOODYS_TIPOGRAFIA: list[Entrada] = [
+    (DocItemLabel.SECTION_HEADER, [("RESUMEN", True, NEGRO, 12)], 1, 760),
+    (DocItemLabel.TEXT, [("Moody's Local afirma la calificación de la compañía.", False, NEGRO, 10)], 1, 730),
+    (DocItemLabel.SECTION_HEADER, [("Sólidos márgenes de rentabilidad", True, NEGRO, 10)], 1, 700),
+    (DocItemLabel.TEXT, [("Diversiﬁcación moderada:", True, NEGRO, 10),
+                         (" la empresa opera en dos cuencas.", False, NEGRO, 10)], 1, 670),
+    *TITULO_PARTIDO,
+    (DocItemLabel.TEXT, [("Se emitieron en marzo de 2024.", False, NEGRO, 10)], 1, 570),
+    (DocItemLabel.SECTION_HEADER, [("Fortalezas crediticias", True, AZUL, 12)], 1, 530),
+    (DocItemLabel.TEXT, [("Operaciones integradas.", False, NEGRO, 10)], 1, 500),
+]
+
+
+def documento_tipografico(nombre: str, entradas: list[Entrada], paginas: int) -> DoclingDocument:
+    """El `DoclingDocument` de unas entradas: el texto de cada una, con las ligaduras separadas (Docling)."""
+    doc = _documento(nombre, paginas)
+    for etiqueta, tramos, pagina, top in entradas:
+        texto = unicodedata.normalize("NFKC", "".join(t[0] for t in tramos))
+        _texto(doc, etiqueta, texto, pagina, top, alto=ALTO_LINEA)
+    return doc
+
+
+def pdf_tipografico(entradas: list[Entrada], paginas: int, colores: bool = True,
+                    sin_texto: tuple[int, ...] = ()) -> bytes:
+    """El PDF de unas entradas: cada texto en la caja de su ítem; sin `colores`, todo en gris; las páginas de
+    `sin_texto` quedan sin capa de texto (como una escaneada)."""
+    with pymupdf.open() as pdf:
+        for _ in range(paginas):
+            pdf.new_page(width=600, height=ALTO_PAGINA)
+        for _, tramos, pagina, top in entradas:
+            if pagina in sin_texto:
+                continue
+            x = 50
+            for texto, negrita, color, tamano in tramos:
+                fuente = pymupdf.Font("hebo" if negrita else "helv")
+                escritor = pymupdf.TextWriter(pdf[pagina - 1].rect)
+                escritor.append((x, ALTO_PAGINA - top + 9), texto, font=fuente, fontsize=tamano)
+                escritor.write_text(pdf[pagina - 1], color=color if colores else GRIS)
+                x += fuente.text_length(texto, tamano)
+        return pdf.tobytes()
+
+
+def con_tipografia() -> DoclingDocument:
+    """Un FIX: dos secciones en rojo, una subsección en gris en cada una, un rótulo y una negrita entera."""
+    return documento_tipografico("con_tipografia", _CON_TIPOGRAFIA, 2)
+
+
+def pdf_con_tipografia(colores: bool = True, sin_texto: tuple[int, ...] = ()) -> bytes:
+    """El PDF de `con_tipografia()`."""
+    return pdf_tipografico(_CON_TIPOGRAFIA, 2, colores, sin_texto)
+
+
+def moodys_tipografia() -> DoclingDocument:
+    """Un Moody's: «RESUMEN» en negro del tamaño del título azul, una fortaleza en negro más chica, un rótulo
+    con «ﬁ» en el PDF y «fi» en Docling, y un título partido en dos líneas."""
+    return documento_tipografico("moodys_tipografia", _MOODYS_TIPOGRAFIA, 1)
+
+
+def pdf_moodys_tipografia() -> bytes:
+    """El PDF de `moodys_tipografia()`."""
+    return pdf_tipografico(_MOODYS_TIPOGRAFIA, 1)

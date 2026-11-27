@@ -4,10 +4,12 @@ import hashlib
 import json
 
 import pytest
-from documentos_falsos import CONFIG, ConvertidorFalso, moodys_portada
+from documentos_falsos import CONFIG, ConvertidorFalso, moodys_portada, pdf_vacio
 
 from oversaight import ingesta
 from oversaight.registro import Corrida
+
+OTRO_PDF = pdf_vacio("otro informe")
 
 
 def _ingestar_dos_veces(repo, pdf, segunda_config=CONFIG, antes_de_la_segunda=lambda: None):
@@ -47,14 +49,14 @@ def test_otra_configuracion_queda_al_lado_sin_tocar_la_primera(repo, pdf):
 
 def test_mismo_doc_id_con_otro_pdf_reconvierte_en_la_misma_carpeta(repo, pdf):
     def cambiar_pdf():
-        pdf.write_bytes(b"%PDF-1.7 otro informe")
+        pdf.write_bytes(OTRO_PDF)
 
     llamadas, primera, segunda = _ingestar_dos_veces(repo, pdf, antes_de_la_segunda=cambiar_pdf)
 
     assert llamadas == 2
     assert primera == segunda
     manifest = json.loads((segunda / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["sha256"] == hashlib.sha256(b"%PDF-1.7 otro informe").hexdigest()
+    assert manifest["sha256"] == hashlib.sha256(OTRO_PDF).hexdigest()
 
 
 # Se salen de la carpeta, o Windows los toma por otra (`DOC.` y `DOC ` son `DOC`; `C:` es una unidad; `NUL`,

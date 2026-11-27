@@ -1,9 +1,12 @@
-"""Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`) y 4 a 7 de D07b (secciones)."""
+"""Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
+de D07d (portada)."""
 import shutil
 import sqlite3
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
+import yaml
 
 from oversaight import base, rutas, secciones
 from oversaight.base import escribir, fragmentos, leer
@@ -87,9 +90,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 4
+    assert base.migrar(conexion) == 5
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 4
+    assert base.migrar(conexion) == 5
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts"} <= {n for _, n, _ in antes}
 
@@ -342,3 +345,77 @@ def test_buscar_filtra_por_categoria_y_saltea_el_texto_fijo_si_no_se_pide(conexi
     assert categorias() == ["fundamentos"]
     assert categorias(categoria="metodologia_glosario") == ["metodologia_glosario"]
     assert categorias(categoria="sensibilidad") == []
+
+
+# --- D07c: jerarquía y rótulos -----------------------------------------------------------------------------
+
+def _subseccion(orden: int, texto: str, columna: tuple[float, float] | None = None) -> Item:
+    return replace(_item(orden, texto, "section_header", columna=columna), nivel=2)
+
+
+def test_la_subseccion_lleva_su_seccion_padre_y_sin_regla_hereda_su_categoria():
+    """Criterio 5 de D07c; una subsección de la barra lateral no cuelga de la columna principal."""
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header", columna=PRINCIPAL),
+                           _subseccion(1, "Segmento Ganadero"), _item(2, "Exporta el 40%."),
+                           _subseccion(3, "Analistas", columna=LATERAL),
+                           _item(4, "Analista principal.", columna=LATERAL),
+                           _subseccion(5, "Obligaciones Negociables Clase 1"),
+                           _item(6, "Monto: USD 10 millones."),
+                           _item(7, "Glosario", "section_header"), _item(8, "EBITDA: resultado."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.seccion_padre, f.seccion, f.categoria, f.texto) for f in armados] == [
+        ("Factores relevantes", "Segmento Ganadero", "fundamentos", "Exporta el 40%."),
+        (None, "Analistas", "administrativo", "Analista principal."),
+        ("Factores relevantes", "Obligaciones Negociables Clase 1", "instrumentos",
+         "Monto: USD 10 millones."),
+        (None, "Glosario", "metodologia_glosario", "EBITDA: resultado.")]
+
+
+def test_un_rotulo_abre_fragmento_y_sigue_en_el_texto():
+    """Criterio 6 de D07c."""
+    documento = _documento("doc", _item(0, "Factores relevantes", "section_header"),
+                           _item(1, "Sólida posición."),
+                           replace(_item(2, "Sólido perfil operativo: lidera su mercado."),
+                                   rotulo="Sólido perfil operativo:"),
+                           _item(3, "Exporta el 40%."),
+                           replace(_item(4, "Elevado apalancamiento: deuda alta."),
+                                   rotulo="Elevado apalancamiento:"))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.rotulo, f.texto) for f in armados] == [
+        (None, "Sólida posición."),
+        ("Sólido perfil operativo:", "Sólido perfil operativo: lidera su mercado.\nExporta el 40%."),
+        ("Elevado apalancamiento:", "Elevado apalancamiento: deuda alta.")]
+
+
+# --- D07d: portada -----------------------------------------------------------------------------------------
+
+def test_la_subseccion_de_un_texto_fijo_es_texto_fijo_aunque_una_regla_la_reconozca():
+    """Criterio 5 de D07d: como «INFORME DE CALIFICACIÓN › CALIFICACIONES ACTUALES (*)» en Moody's."""
+    documento = _documento("doc", _item(0, "Analistas", "section_header"),
+                           _subseccion(1, "Obligaciones Negociables Clase 1"), _item(2, "AA.ar / Estable."))
+
+    armados = fragmentos.armar(documento, REGLAS, "FIX SCR")
+
+    assert [(f.seccion_padre, f.seccion, f.categoria) for f in armados] == [
+        ("Analistas", "Obligaciones Negociables Clase 1", "administrativo")]
+
+
+def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calificadora():
+    """Criterio 6 de D07d, con `config/sistema/secciones.yaml`."""
+    reales = secciones.Secciones.model_validate(yaml.safe_load(CONFIG_SECCIONES.read_text(encoding="utf-8")))
+    fix = _documento("fix", _item(0, "Suba de calificación: mejoró la liquidez."),
+                     _item(1, "Sensibilidad de la calificación", "section_header"), _item(2, "Una baja."))
+    moodys = _documento("moodys", _item(0, "15 de julio de 2022"),
+                        _item(1, "(*) Calificaciones de Riesgo asignadas por Moody's Local AR."))
+
+    def categorias(documento, calificadora):
+        return [(f.seccion, f.categoria) for f in fragmentos.armar(documento, reales, calificadora)]
+
+    assert categorias(fix, "FIX SCR") == [(None, "fundamentos"),
+                                         ("Sensibilidad de la calificación", "sensibilidad")]
+    assert categorias(moodys, "Moody's Local AR") == [(None, "administrativo")]
+    assert categorias(moodys, None) == [(None, "otra")]

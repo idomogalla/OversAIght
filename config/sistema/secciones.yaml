@@ -4,13 +4,21 @@
 # 1. El título se normaliza: minúsculas, sin tildes, sin paréntesis, sin la numeración de un anexo («Anexo II.») y sin
 #    puntuación al final. Después se quitan los `prefijos` (los de la calificadora y los comunes); un título que es
 #    solo un prefijo queda entero. Un título que queda vacío es falso.
-# 2. Si el título es falso (`falsos`, igual a un encabezado o pie del mismo informe, o repetido en 3 páginas o más),
-#    no abre sección: su texto sigue en la sección anterior.
+# 2. Si el título es falso (`falsos`, el comienzo de un encabezado o pie del mismo informe, o repetido en 3 páginas o
+#    más), no abre sección: su propio texto no se guarda y el texto que le sigue queda en la sección anterior.
 # 3. Cada texto va bajo el último título de su misma columna (la barra lateral no se mezcla con la principal).
 # 4. La categoría es la de la primera regla que reconoce el título: primero las de la calificadora, después las
-#    comunes. Las regex de títulos se aplican desde el comienzo del título; si ninguna lo reconoce, `otra`.
+#    comunes. Las regex de títulos se aplican desde el comienzo del título; si ninguna lo reconoce, `otra`. Una
+#    subsección (nivel 2, por la tipografía del PDF) toma la categoría de su sección si ninguna regla la reconoce
+#    o si la sección es texto fijo (así la caja de la portada de Moody's, «INFORME DE CALIFICACIÓN › CALIFICACIONES
+#    ACTUALES (*)», queda en `administrativo` aunque una regla reconozca la subsección).
 # 5. El descargo legal no se guarda: empieza en el texto que reconoce `descargo` (en cualquier parte del texto
 #    normalizado) y termina en el próximo título real.
+# 6. El texto anterior al primer título real del informe toma la categoría de `sin_titulo` de su calificadora (la
+#    de la extracción): en FIX son los factores relevantes de los informes sin ese título; en Moody's, la portada
+#    del formato anterior a 2024-H2 (fecha y nota «(*)»). Sin declaración, o sin calificadora, `otra`.
+#
+# El recorrido completo del texto narrativo está en SPECS.md, «Texto narrativo».
 #
 # Las categorías temáticas reusan los nombres de catalog.FACTOR_CATEGORIES donde el tema coincide. `buscar` saltea
 # el texto fijo (metodologia_glosario y administrativo) salvo que se lo pida.
@@ -35,6 +43,7 @@ categorias:
   # Texto fijo
   metodologia_glosario: Metodología, criterios, glosario, información considerada, definiciones de las notas y fuentes.
   administrativo: Analistas, contactos, servicio al cliente, informes relacionados y portada.
+  # Sin regla (no es texto fijo: `buscar` no la saltea)
   otra: Lo que ninguna regla reconoce.
 
 comun:
@@ -293,11 +302,13 @@ comun:
 
 calificadoras:
   FIX SCR:
+    sin_titulo: fundamentos
     descargo:
       - 'la reproduccion o distribucion total o parcial de este informe'
       - 'todas las calificaciones crediticias de fix scr'
       - 'la informacion contenida en este informe recibida del emisor'
   Moody's Local AR:
+    sin_titulo: administrativo
     descargo:
       - "© ?\\d{4} moody"
       - "las calificaciones crediticias emitidas por (las filiales|moody)"

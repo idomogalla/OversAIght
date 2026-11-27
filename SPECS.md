@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta, las reglas de extracción y la base SQLite: sección «Sistema»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta, las reglas de extracción y la base SQLite: secciones «Sistema»; el texto, en «Texto narrativo»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -142,10 +142,19 @@ oversaight ingestar --doc <doc_id> | --all [--force]
 - **Artefacto:** el `DoclingDocument` sin modificar, las figuras, un markdown por página (con encabezados y pies),
   un CSV por tabla unida y el manifest, que se escribe al final. Las tablas que Docling parte entre páginas
   (página siguiente, mismo ancho, sin fila de períodos) se unen al leer, según los grupos del manifest.
+- **Tipografía:** después de convertir o de reutilizar el artefacto, la etapa `tipografia` lee el PDF con
+  PyMuPDF y deja tipografia.json (si falta, si es de otra versión o con `--force`), sin reconvertir ni tocar
+  docling.json ni el `config_hash`: el nivel de cada título, los títulos partidos y los rótulos en negrita
+  (reglas en «Texto narrativo»). documento.md se regenera con eso aplicado (`##`/`###` y el rótulo en negrita).
+  Si PyMuPDF no abre el PDF, el error queda como evento `error` en `eventos.jsonl` y el documento sigue sin
+  tipografía (no cuenta como fallido; ver «Texto narrativo»).
 - **Lectura:** `documento.leer` devuelve cada ítem con texto, etiqueta, página, `bloque_ref`, `bbox`, capa
   (`body` o `furniture`) y orden de lectura, y cada tabla con su grilla (cada celda con su `bbox`, si Docling lo
-  dio), la página de cada fila, el `bbox` de cada fragmento y su orden de lectura.
-- **Registro:** cada corrida deja `runs/<run_id>/eventos.jsonl` (etapas `documento`, con su posición en la corrida, que el log muestra como «(3/126)», `hash`, `conversion` y `escritura`; un
+  dio), la página de cada fila, el `bbox` de cada fragmento y su orden de lectura. Aplica tipografia.json en el
+  formato de Docling (`level` del título; el título partido, unido en su primera línea; `InlineGroup` con el
+  rótulo en negrita y el resto del párrafo, que conserva su `self_ref`) y da el `nivel` de cada título y el
+  `rotulo` de cada párrafo, que sigue en su texto.
+- **Registro:** cada corrida deja `runs/<run_id>/eventos.jsonl` (etapas `documento`, con su posición en la corrida, que el log muestra como «(3/126)», `hash`, `conversion`, `escritura` y `tipografia`; un
   error trae tipo, mensaje y traceback) y `runs/<run_id>/resumen.json`. Un PDF que falla no frena a los demás, y
   el comando sale con 1.
 
@@ -202,7 +211,8 @@ oversaight cargar --run <run_id>
   `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae
   perfil, variante y conteos, sin texto del informe.
 - **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
-  `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Cada informe se reemplaza entero en una
+  `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Tablas, columnas, claves y vistas:
+  `backend/src/oversaight/base/README.md`. Cada informe se reemplaza entero en una
   transacción, y su evento de fin trae el estado y los conteos.
   - El informe queda `aprobado`, o `pendiente` con sus señales: `sin_extraccion`, `sin_cuit` y `cuit_invalido`
     (el CUIT sale del catálogo y se comprueba su dígito verificador), `sin_fecha`, `fecha_invalida` (no existe en
@@ -215,43 +225,183 @@ oversaight cargar --run <run_id>
   - `decision`: solo de alta, no se borra al reprocesar. Las vistas `v_hecho_vigente` y `v_nota_vigente`
     aplican la última decisión y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
     repetida no aplica. Todavía ningún comando escribe en `decision` (lo hará la revisión, D06).
-  - Fragmentos: el texto de la capa body por sección (`title` o `section_header`), sin tablas, furniture ni descargo
-    legal, con FTS5 sin acentos y una **categoría de sección** (`config/sistema/secciones.yaml`). Ver «Categorías de
-    sección», abajo.
+  - Fragmentos: el texto de la capa body por sección, sin tablas, furniture ni descargo legal, con FTS5 sin
+    acentos y una categoría de sección. Cómo se arman, de punta a punta: «Texto narrativo», abajo.
   - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
     corte.
+
+## Texto narrativo
+
+El texto narrativo es lo que el informe dice en prosa: fundamentos, perfil del negocio, sensibilidad, riesgos,
+glosario. Lo usan la búsqueda (`base.leer.buscar`) y, más adelante, la lectura de factores con LLM. Esta sección
+es el único lugar con el recorrido completo, de punta a punta; los demás documentos enlazan acá.
+
+### Recorrido
+
+```
+PDF
+ → Docling (oversaight ingestar)        ítems de texto con etiqueta, capa, página, caja y orden de lectura
+ → tipografía (PyMuPDF, misma etapa)    tipografia.json: nivel de cada título, títulos partidos, rótulos
+ → documento.leer                       aplica tipografia.json: cada Item trae su nivel y su rótulo
+ → base.fragmentos (oversaight extraer o cargar)
+                                        fragmentos por sección: títulos falsos, columna, padre, rótulo,
+                                        descargo, texto anterior al primer título, MAXIMO
+ → categoría (config/sistema/secciones.yaml)
+                                        reglas por título, herencia del padre, texto fijo
+ → base: tablas fragmento y fragmento_fts   búsqueda FTS5; buscar saltea el texto fijo
+```
+
+1. **Docling** convierte el PDF (sección «Sistema: ingesta con Docling»). Cada ítem trae su etiqueta
+   (`section_header`, `text`, `list_item`, `footnote`, `caption`…), su capa (`body`, o `furniture` para
+   encabezados y pies de página), su página, su caja y su orden de lectura. Docling marca todos los títulos en
+   nivel 1, corta en dos un título largo y deja el rótulo en negrita pegado a su párrafo.
+2. **Tipografía.** La etapa `tipografia` de `oversaight ingestar` (`ingesta.tipografia`) lee con PyMuPDF los
+   tramos del PDF que caen en la caja de cada ítem de la capa body y deja tipografia.json al lado de
+   docling.json (versión 2). La letra de un título es su tamaño, su negrita y su color dominantes, votados por
+   caracteres. Un color es «en color» si sus canales RGB difieren en 64 o más (0-255); si no, es gris o negro.
+   - **Nivel:** si el informe tiene algún título en color (FIX, rojo; Moody's, azul), un título gris o negro es
+     subsección (nivel 2), salvo que su tamaño sea mayor o igual al del título en color más grande: ese queda en
+     nivel 1. Así «RESUMEN», en negro de 12 pt en la portada de Moody's, es sección. Un informe sin títulos en
+     color queda en un solo nivel. Una página con OCR no tiene capa de texto: PyMuPDF no da tramos, así que sus
+     títulos quedan en nivel 1 y no hay rótulos ni títulos partidos en ella.
+   - **Título partido:** dos títulos seguidos de la misma página, con la misma letra y franjas horizontales que
+     se superponen, uno justo debajo del otro
+     (a no más de un renglón), en el mismo bloque de texto de PyMuPDF, con la segunda línea no más ancha que la
+     primera y la primera larga (20 veces el tamaño de la letra, unas 40 letras), son un solo título: la segunda
+     línea se suma a la primera.
+   - **Rótulo:** el comienzo en negrita de un párrafo, si termina en «:» y no es todo el párrafo («Sólido perfil
+     operativo:»). Se cuenta en caracteres sin espacios y en NFKC, así una ligadura del PDF («ﬁ») vale lo mismo
+     que las dos letras de Docling.
+   - Si PyMuPDF no abre el PDF, queda un evento `error` de la etapa `tipografia` en `runs/<run_id>/eventos.jsonl`
+     y el informe sigue sin tipografía: no cuenta como fallido (`ingestar` termina con 0 si no hubo otros
+     errores), sus títulos quedan en un solo nivel, sin padre, sin rótulos y sin unir. Como no queda
+     tipografia.json, la próxima `ingestar` lo reintenta; los fragmentos cambian recién al volver a correr
+     `extraer` o `cargar --run` (los dos releen la ingesta).
+3. **Lectura.** `documento.leer` aplica tipografia.json en el formato de Docling (el `level` de cada título,
+   el título partido unido en su primera línea, el rótulo en un `InlineGroup`) y da cada ítem con su `nivel` y
+   su `rotulo`, que también sigue en el texto.
+4. **Fragmentos.** `base.fragmentos.armar` recorre los ítems de la capa body en orden de lectura, sin tablas,
+   pies de tabla (`caption`) ni furniture (las tablas las leen las reglas de extracción como datos, y
+   encabezados y pies de página se repiten en cada página):
+   - un título abre una sección, salvo que sea **falso** (paso 2 de «Categorías de sección»): el texto del título no se guarda y lo
+     que le sigue queda en la sección anterior;
+   - cada texto va bajo el último título de su **columna** (página actual o anterior, franja horizontal
+     superpuesta): la barra lateral de la portada no se queda con la columna principal;
+   - un título de nivel 2 es **subsección** de la última sección de nivel 1 de su franja, que queda en
+     `seccion_padre`;
+   - un párrafo con **rótulo** abre un fragmento propio, con el rótulo en `rotulo`;
+   - desde el texto que abre el **descargo** legal hasta el próximo título real no se guarda nada;
+   - el **texto anterior al primer título real** queda sin sección (`seccion` vacía);
+   - los ítems de una sección se juntan hasta `MAXIMO` (2000) caracteres; una sección más larga se parte entre
+     ítems (un ítem solo más largo queda entero), y la continuación no lleva rótulo.
+5. **Categoría** (`config/sistema/secciones.yaml`, «Categorías de sección», abajo): la de la primera regla que
+   reconoce el título; una subsección sin regla, o cuya sección es texto fijo, toma la de su sección. El texto
+   anterior al primer título toma la que declara su calificadora en `sin_titulo`.
+6. **Base.** Cada fragmento va a la tabla `fragmento` (sección, sección padre, rótulo, categoría, páginas,
+   `bloque_ref` de sus ítems y texto) y a `fragmento_fts` (FTS5, sin acentos); se arman también para un informe
+   pendiente. `base.leer.buscar` devuelve solo fragmentos de informes vigentes del emisor (un pendiente se guarda pero
+   no aparece hasta que se confirma), filtra por categoría y, sin categoría, saltea el texto fijo
+   (`metodologia_glosario` y `administrativo`). Columnas: `backend/src/oversaight/base/README.md`.
+
+### Ejemplos
+
+- **CRESUD-FIX-20240105 (FIX).** Las secciones van en rojo de 13 pt y las subsecciones en gris. En la página 1,
+  «Factores relevantes de la calificación» (`fundamentos`) trae un fragmento por factor, cada uno con su rótulo
+  («Diversificado portafolio de activos:»). En la página 4, «Rentabilidad» va en gris debajo de «Perfil
+  Financiero» en rojo: es subsección, queda con `seccion_padre` «Perfil Financiero», y como una regex de la
+  categoría `rentabilidad_flujos` (`rentabilidad`) reconoce su título, esa es su categoría (la regla propia gana
+  a la herencia del padre, que también sería `rentabilidad_flujos`). «Posición competitiva › Administración y Calidad de
+  Accionistas» sale igual que en el PDF (ahí «Posición competitiva» va en rojo, como una sección) y queda en
+  `gobierno_corporativo`. El glosario (`metodologia_glosario`) y el dictamen (`calificaciones`, con el rótulo
+  «Categoría AA(arg):») cierran el informe; el descargo no se guarda.
+- **TECNOMYL-ML-20220719 (Moody's, portada anterior a 2024-H2).** La página 1 empieza con la fecha y la nota
+  «(*) Calificaciones de Riesgo asignadas por Moody's Local AR…» sin ningún título antes: es texto anterior al
+  primer título y queda en `administrativo` (el `sin_titulo` de Moody's). Siguen CONTACTOS y SERVICIO AL CLIENTE
+  (`administrativo`), el nombre del emisor sobre la caja de indicadores («Tecnomyl S.A.», `anexo_financiero`) y,
+  en la página 2, «Resumen» (`fundamentos`). Las fortalezas, debilidades y la metodología siguen como secciones
+  propias.
+- **VISTA-ML-20260430 (Moody's, portada desde 2024-H2).** La barra lateral trae «INFORME DE CALIFICACIÓN» en
+  azul y, debajo, «CALIFICACIONES ACTUALES (*)», CONTACTOS y SERVICIO AL CLIENTE. «CALIFICACIONES ACTUALES (*)» es
+  subsección de un título de texto fijo, así que queda en `administrativo` aunque la regla de `calificaciones` la
+  reconozca: la tabla de notas ya la leen las reglas de extracción y `buscar` la saltea. «RESUMEN» va en negro
+  de 12 pt, el tamaño del título azul más grande: es sección (`fundamentos`). Desde 2026 Moody's abre cada factor
+  del resumen con un rótulo en negrita («Sólida posición competitiva…:», «Diversificación de operaciones
+  moderada…:», que en el PDF lleva la ligadura «ﬁ»); cada uno es un fragmento con su rótulo. En el glosario
+  técnico, cada término («CAPEX:», «Upstream:») también es un fragmento con rótulo, en `metodologia_glosario`.
+
+### Cifras
+
+Sobre los 2115 informes del catálogo (corrida `20261126-213645-extraccion-110002`): 52388 fragmentos.
+- Texto en `otra`: FIX 0,16 % y Moody's 0,57 % (antes de la tipografía, 2,15 % y 0,85 %; antes de D07d, 0,23 % y
+  1,07 %). Lo que queda en Moody's son sobre todo fideicomisos, que la taxonomía no cubre.
+- Portada de Moody's: la portada vieja deja un fragmento sin título en cada uno de 286 informes; 269 quedan en
+  `administrativo` y los 17 de informes sin extracción, en `otra`. Los 645 fragmentos que cuelgan de «INFORME DE
+  CALIFICACIÓN» (portada nueva) quedan todos en `administrativo`.
+- Títulos partidos unidos: 16 en 16 informes (15 verdaderos; ver abajo el otro).
+- Rótulos: 8661 en FIX y 518 en Moody's.
+
+### Decisiones
+
+El porqué de cada regla (qué se eligió, qué se descartó, con qué evidencia y cuándo revisarla) está en
+[`backend/src/oversaight/ingesta/README.md`](backend/src/oversaight/ingesta/README.md), «Decisiones», junto con cómo
+medir un cambio. Las de más peso: el texto fijo se guarda y `buscar` lo saltea; el descargo no se guarda; la
+jerarquía de Docling se descartó por la tipografía con PyMuPDF; la regla de nivel es genérica; se guardan todos los
+rótulos; el texto anterior al primer título toma una categoría por calificadora.
+
+### Lo que se sabe que queda mal
+
+- Oraciones que Docling toma por título («AA-(arg) /Estable», «Asimismo, se confirmó la Perspectiva Estable.»):
+  quedan como subsección con la categoría correcta de su padre, pero con ese texto en `seccion` (D07d).
+- SION-ML-20230505: un párrafo con la descripción del negocio queda en el texto anterior al primer título, en
+  `administrativo` (Docling no marcó «Sion S.A. Principales Indicadores» como título) (D07d).
+- Moody's sin extracción (17 de los 286 informes con portada vieja): sin calificadora, su texto anterior al
+  primer título queda en `otra` (`docs/memoria.md`, «Abierto»).
+- La barra lateral de Moody's: el orden de lectura reparte los teléfonos de los analistas entre CONTACTOS y
+  CALIFICACIONES ACTUALES (todo texto fijo), y en SION-ML-20260115 notas al pie de la columna principal caen en
+  SERVICIO AL CLIENTE (D07d, fuera de alcance).
+- Un título partido cuya primera línea no es el ítem anterior (Docling la puso en otro lugar del orden de
+  lectura, o tomó el final de un párrafo como título) no se une (D07d).
+- Un título partido falso: en ALUAR-FIX-20221005, «EMISOR: …» y «FECHA DEL CONSEJO: …» se unen (el informe no
+  tiene fragmentos, así que no cambia nada) (D07d).
+- La portada de transición de Moody's (NEWSAN-ML-20240125): «Informe revisión completo › CALIFICACIONES
+  ANTERIORES (*)» queda en `calificaciones`, no en `administrativo`, porque su padre no es texto fijo (D07d).
+- Los fideicomisos de Moody's (estructura, activos, cartera) quedan en su mayoría en `otra` (D07d).
+- En AESA-FIX-20240606 queda texto de portada pegado al final de los factores (D07d).
+- Docling deja algunos textos como hijos de una figura y no se leen; tres informes tienen texto ilegible de
+  Docling; en «Analistas» de FIX aparece texto oculto del PDF (`docs/memoria.md`, «Abierto»).
+- Hay dos niveles de títulos (sección › subsección), no más.
 
 ### Categorías de sección
 
 Cada fragmento lleva una categoría, igual para todas las calificadoras. La lista es cerrada y salió de recorrer los
-1922 informes de FIX y Moody's del catálogo. Las temáticas usan los nombres de `catalog.FACTOR_CATEGORIES` donde el
+1922 informes de FIX y Moody's que tenía el catálogo en D07b. Las temáticas usan los nombres de `catalog.FACTOR_CATEGORIES` donde el
 tema coincide; el resto son bloques del informe.
 
-| Grupo | Categoría | Qué cubre |
-|---|---|---|
-| Temática | `soporte_accionista` | soporte del grupo o del accionista, sponsors |
-| | `posicion_competitiva` | perfil del negocio, posición competitiva, escala, segmentos, operaciones, clientes, producción |
-| | `riesgo_regulatorio_sectorial` | riesgo y estabilidad del sector, marco regulatorio, tarifas, concesiones |
-| | `rentabilidad_flujos` | rentabilidad, flujo de fondos, costos, inversiones de capital |
-| | `endeudamiento_liquidez` | liquidez, estructura de capital, deuda, fondeo, apalancamiento, política financiera |
-| | `entorno_macro` | contexto macroeconómico |
-| | `gobierno_corporativo` | administración y accionistas, estructura societaria, dividendos, estrategia |
-| Bloque | `fundamentos` | factores relevantes (FIX); resumen, fortalezas y debilidades crediticias (Moody's) |
-| | `sensibilidad` | qué podría subir o bajar la calificación |
-| | `riesgos` | factores de riesgo de la compañía o del proyecto |
-| | `esg` | factores ESG, ambientales y sociales; «Gobierno corporativo» de Moody's |
-| | `instrumentos` | características de los instrumentos, obligaciones negociables, acciones |
-| | `calificaciones` | dictamen y tablas de calificaciones, con sus notas |
-| | `anexo_financiero` | resumen financiero, información contable, principales indicadores |
-| Texto fijo | `metodologia_glosario` | metodología, criterios, glosario, información considerada, definiciones, fuentes |
-| | `administrativo` | analistas, contactos, servicio al cliente, informes relacionados, portada |
-| | `otra` | lo que ninguna regla reconoce |
+| Grupo      | Categoría                      | Qué cubre                                                                                      |
+|------------|--------------------------------|------------------------------------------------------------------------------------------------|
+| Temática   | `soporte_accionista`           | soporte del grupo o del accionista, sponsors                                                   |
+|            | `posicion_competitiva`         | perfil del negocio, posición competitiva, escala, segmentos, operaciones, clientes, producción |
+|            | `riesgo_regulatorio_sectorial` | riesgo y estabilidad del sector, marco regulatorio, tarifas, concesiones                       |
+|            | `rentabilidad_flujos`          | rentabilidad, flujo de fondos, costos, inversiones de capital                                  |
+|            | `endeudamiento_liquidez`       | liquidez, estructura de capital, deuda, fondeo, apalancamiento, política financiera            |
+|            | `entorno_macro`                | contexto macroeconómico                                                                        |
+|            | `gobierno_corporativo`         | administración y accionistas, estructura societaria, dividendos, estrategia                    |
+| Bloque     | `fundamentos`                  | factores relevantes (FIX); resumen, fortalezas y debilidades crediticias (Moody's)             |
+|            | `sensibilidad`                 | qué podría subir o bajar la calificación                                                       |
+|            | `riesgos`                      | factores de riesgo de la compañía o del proyecto                                               |
+|            | `esg`                          | factores ESG, ambientales y sociales; «Gobierno corporativo» de Moody's                        |
+|            | `instrumentos`                 | características de los instrumentos, obligaciones negociables, acciones                        |
+|            | `calificaciones`               | dictamen y tablas de calificaciones, con sus notas                                             |
+|            | `anexo_financiero`             | resumen financiero, información contable, principales indicadores                              |
+| Texto fijo | `metodologia_glosario`         | metodología, criterios, glosario, información considerada, definiciones, fuentes               |
+|            | `administrativo`               | analistas, contactos, servicio al cliente, informes relacionados, portada                      |
+| Sin regla  | `otra`                         | lo que ninguna regla reconoce (no es texto fijo: `buscar` no la saltea)                        |
 
 Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
 1. El título se normaliza (minúsculas, sin tildes, sin paréntesis, sin la numeración de un anexo ni la puntuación
    final) y se le quitan los prefijos («Principales aspectos crediticios», «Análisis de los factores estándares…»);
    un título que es solo un prefijo queda entero.
-2. Un título falso no abre sección y su texto sigue en la anterior. Lo es si una regex de `falsos` lo reconoce
+2. Un título falso no abre sección: su propio texto no se guarda y el texto que le sigue queda en la anterior. Lo es si una regex de `falsos` lo reconoce
    (encabezados como «Finanzas Corporativas» o «Argentina», oraciones como «La Perspectiva es Estable.», gráficos,
    celdas, fechas, correos), si queda vacío, si es el comienzo de un encabezado o pie del mismo informe, o si se
    repite en 3 páginas o más.
@@ -259,12 +409,19 @@ Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
    suya: la barra lateral de la portada no se queda con el texto de la columna principal. Si ninguno se superpone,
    o falta la caja, va bajo el último título.
 4. La categoría es la de la primera regla que reconoce el título, primero las de la calificadora y después las
-   comunes; si ninguna, `otra`. Las calificadoras fuera de alcance usan solo las comunes.
+   comunes; si ninguna, `otra`. La calificadora es la de la extracción: las de fuera de alcance, y un informe
+   sin extracción, usan solo las comunes.
 5. El descargo legal no se guarda: va desde el texto (párrafo, ítem de lista o nota) que abre una regex de
    `descargo` hasta el próximo título real; un título falso no lo corta.
-
-`base.leer.buscar` filtra por categoría; sin categoría, saltea el texto fijo (`metodologia_glosario` y
-`administrativo`). No hay jerarquía de títulos: Docling da todos en el mismo nivel.
+6. Jerarquía (de la tipografía): un título real de nivel 2 es subsección del último título real de nivel 1 de su
+   franja horizontal (si no hay ninguno en su franja, no tiene padre), que queda en `seccion_padre`; si ninguna regla reconoce la subsección, toma la categoría de su sección
+   («Perfil del Negocio › Segmento Ganadero» queda en `posicion_competitiva`), y si su sección es texto fijo,
+   también aunque una regla la reconozca («INFORME DE CALIFICACIÓN › CALIFICACIONES ACTUALES (*)» queda en
+   `administrativo`). Sin tipografía, todo en nivel 1.
+7. Un párrafo con rótulo abre un fragmento nuevo con ese `rotulo`; el rótulo sigue en el texto y los párrafos
+   que siguen en la misma sección van en ese fragmento.
+8. El texto anterior al primer título real toma la categoría `sin_titulo` de su calificadora: `fundamentos` en
+   FIX y `administrativo` en Moody's; sin declaración o sin calificadora, `otra`.
 
 ## Fuera de este programa
 

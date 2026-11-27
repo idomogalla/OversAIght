@@ -3,7 +3,7 @@ fragmento, y `cargar --run` la reconstruye igual."""
 import shutil
 
 import pytest
-from documentos_falsos import fix_integral, moodys_portada
+from documentos_falsos import fix_integral, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
 
 from oversaight import base, cli, rutas, secciones
@@ -34,7 +34,7 @@ def ingerido(repo, monkeypatch):
     (repo / "data/corpus/pdf").mkdir(parents=True)
     filas = ["doc_id,file_name,cuit"]
     for doc_id, (nombre, _) in DOCS.items():
-        (repo / f"data/corpus/pdf/{nombre}.pdf").write_bytes(f"%PDF-1.7 {nombre}".encode())
+        (repo / f"data/corpus/pdf/{nombre}.pdf").write_bytes(pdf_vacio(nombre))
         filas.append(f"{doc_id},{nombre}.pdf,{doc_id.split('-')[0]}")
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")

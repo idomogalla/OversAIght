@@ -1,5 +1,6 @@
 """Fixtures comunes. Pytest suma esta carpeta al path: así los tests importan `documentos_falsos`."""
 import pytest
+from documentos_falsos import pdf_vacio
 
 from oversaight import rutas
 
@@ -16,8 +17,8 @@ def repo(tmp_path, monkeypatch):
 
 @pytest.fixture
 def pdf(repo):
-    """Un PDF falso dentro de `data/` (el convertidor falso no lo lee: solo importa su hash)."""
+    """Un PDF sin texto dentro de `data/`: el convertidor falso no lo lee (importa su hash)."""
     ruta = repo / "data/corpus/pdf/informe.pdf"
     ruta.parent.mkdir(parents=True)
-    ruta.write_bytes(b"%PDF-1.7 informe falso")
+    ruta.write_bytes(pdf_vacio("informe falso"))
     return ruta

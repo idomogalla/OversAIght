@@ -33,7 +33,13 @@ con los 1922 informes de FIX y Moody's (`config/sistema/secciones.yaml`, tabla e
 reusan los nombres de `FACTOR_CATEGORIES`, que se armó con los 126 informes del ground truth de experimentos. La persona
 pide evaluar en esta spec si los factores adoptan la taxonomía de secciones (implica cambiar el contrato del sistema;
 el ground truth de factores era para experimentos), y buscar los factores en los fragmentos `fundamentos` y
-`sensibilidad`. *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
+`sensibilidad`. *Aviso de D07c (2026-11-26):* en FIX, los factores de «Factores relevantes» y de las secciones de
+perfil abren con un rótulo en negrita («Sólido perfil operativo:», «Elevado endeudamiento de corto plazo:») que ahora
+queda en `fragmento.rotulo` y abre su propio fragmento: es un candidato directo a enunciado de factor.
+*Aviso de D07d (2026-11-26):* se guardan todos los rótulos (también los del glosario y del dictamen), así que los
+candidatos a factor son los rótulos de los fragmentos `fundamentos` (y, si se decide, de `sensibilidad` y de perfil),
+filtrados por la categoría. Desde 2026, Moody's también abre cada factor del RESUMEN con un rótulo en negrita
+(VISTA-ML-20260430), y «RESUMEN» con sus fortalezas queda en `fundamentos`. *Aviso de D01:* el `catalog.py` del sistema ya trae `FACTOR_CATEGORIES` (las 8), porque el
 contrato del sistema (versión 0.1) las usa en `QualitativeFactor.category`.
 
 Decisiones de la persona:

@@ -55,8 +55,8 @@ _PENDIENTE = """INSERT INTO pendiente
     VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
      :run_id)"""
 _FRAGMENTO = """INSERT INTO fragmento
-    (doc_id, orden, seccion, categoria, pagina_desde, pagina_hasta, texto, bloque_refs)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"""
+    (doc_id, orden, seccion, seccion_padre, categoria, rotulo, pagina_desde, pagina_hasta, texto, bloque_refs)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
 
 
 def _fecha(texto: str | None) -> str | None:
@@ -210,7 +210,8 @@ def informe(conexion: sqlite3.Connection, run_id: str, doc_id: str, extraccion: 
         for insert, fila in filas:
             conexion.execute(insert, fila)
         conexion.executemany(_FRAGMENTO, [
-            (doc_id, orden, t.seccion, t.categoria, *t.paginas, t.texto, json.dumps(t.bloque_refs))
+            (doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas, t.texto,
+             json.dumps(t.bloque_refs))
             for orden, t in enumerate(trozos)])
         conexion.execute("COMMIT")
     except BaseException:

@@ -1,5 +1,16 @@
-"""Criterios 2 y 3: la lectura trae la procedencia de cada ítem y tabla, el OCR y las tablas unidas."""
-from documentos_falsos import CONFIG, ConvertidorFalso, moodys_portada, tabla_partida
+"""Criterios 2 y 3 de D0b: la lectura trae la procedencia de cada ítem y tabla, el OCR y las tablas unidas;
+criterio 4 de D07c: la tipografía se aplica en formato Docling."""
+import json
+
+from docling_core.types.doc import DoclingDocument, InlineGroup, RefItem
+from documentos_falsos import (
+    CONFIG,
+    ConvertidorFalso,
+    con_tipografia,
+    moodys_portada,
+    pdf_con_tipografia,
+    tabla_partida,
+)
 
 from oversaight import documento
 from oversaight.ingesta import Ingesta
@@ -48,3 +59,30 @@ def test_tabla_partida_se_lee_como_una_sola(repo, pdf):
     assert deuda.paginas_por_fila == (4, 4)
     encabezados = [any(c.encabezado_columna for c in fila) for fila in unida.filas]
     assert encabezados == [True, False, False, False, False]
+
+
+def test_la_tipografia_se_aplica_en_formato_docling(repo, pdf):
+    """Criterio 4 de D07c: nivel del título e `InlineGroup` con el rótulo; el párrafo se lee completo."""
+    pdf.write_bytes(pdf_con_tipografia())
+    with Corrida("test") as corrida:
+        carpeta = Ingesta(CONFIG, corrida, ConvertidorFalso(con_tipografia)).documento("DOC", pdf)
+    original = {item.text: item.self_ref for item in con_tipografia().texts}
+    parrafo = "Sólido perfil operativo: la empresa lidera su mercado."
+
+    leido = documento.leer(carpeta)
+
+    items = {item.texto: item for item in leido.items}
+    assert [items[t].nivel for t in ("Perfil del Negocio", "Segmento Ganadero")] == [1, 2]
+    rotulo = "Sólido perfil operativo:"
+    assert (items[parrafo].bloque_ref, items[parrafo].rotulo) == (original[parrafo], rotulo)
+    assert sum(item.rotulo is not None for item in leido.items) == 1
+    assert rotulo not in items  # el rótulo no se lee además como un ítem suelto
+    doc = DoclingDocument.load_from_json(carpeta / "docling.json")
+    documento.aplicar_tipografia(doc, json.loads((carpeta / "tipografia.json").read_text(encoding="utf-8")))
+    grupo = RefItem(cref=original[parrafo]).resolve(doc).parent.resolve(doc)
+    negrita, resto = (hijo.resolve(doc) for hijo in grupo.children)
+    assert (isinstance(grupo, InlineGroup), negrita.text, negrita.formatting.bold) == (True, rotulo, True)
+    assert resto.self_ref == original[parrafo]
+    markdown = (carpeta / "documento.md").read_text(encoding="utf-8")
+    assert "## Perfil del Negocio" in markdown and "### Segmento Ganadero" in markdown
+    assert "**Sólido perfil operativo:** la empresa lidera su mercado." in markdown

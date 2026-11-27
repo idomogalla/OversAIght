@@ -4,6 +4,9 @@
 - `documento.md`: para leer a ojo, con `<!-- página N -->` antes de cada página y con encabezados y pies.
 - `tablas/tNN.csv`: cada tabla ya unida entre páginas.
 - `manifest.json`: se escribe al final, de forma atómica, y marca que la carpeta está completa.
+- `tipografia.json`: niveles de título y rótulos leídos del PDF (`ingesta.tipografia`); se escribe después,
+  también sobre un artefacto que ya estaba, de forma atómica, y `documento.md` se regenera con ellos
+  aplicados.
 """
 import csv
 import json
@@ -29,6 +32,20 @@ def _csv(tabla: documento.Tabla, ruta: Path) -> None:
         csv.writer(archivo).writerows([celda.texto for celda in fila] for fila in tabla.filas)
 
 
+def _atomico(ruta: Path, datos: dict) -> None:
+    temporal = ruta.with_name(ruta.name + ".tmp")
+    temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporal, ruta)
+
+
+def escribir_tipografia(carpeta: Path, tipografia: dict) -> None:
+    """Regenera `documento.md` con la tipografía aplicada y deja `tipografia.json` (al final, atómico)."""
+    doc = DoclingDocument.load_from_json(carpeta / "docling.json")
+    documento.aplicar_tipografia(doc, tipografia)
+    (carpeta / "documento.md").write_text(_markdown(doc), encoding="utf-8")
+    _atomico(carpeta / documento.TIPOGRAFIA, tipografia)
+
+
 def escribir(doc: DoclingDocument, carpeta: Path, manifest: dict) -> None:
     """Deja en `carpeta` (vacía o reemplazada) los artefactos de `doc`, y por último su manifest."""
     if carpeta.exists():
@@ -40,6 +57,4 @@ def escribir(doc: DoclingDocument, carpeta: Path, manifest: dict) -> None:
     (carpeta / "documento.md").write_text(_markdown(guardado), encoding="utf-8")
     for n, tabla in enumerate(documento.tablas(guardado, manifest["tablas"]), start=1):
         _csv(tabla, carpeta / "tablas" / f"t{n:02d}.csv")
-    temporal = carpeta / "manifest.json.tmp"
-    temporal.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temporal, carpeta / "manifest.json")
+    _atomico(carpeta / "manifest.json", manifest)

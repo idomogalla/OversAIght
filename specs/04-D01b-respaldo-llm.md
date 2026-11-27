@@ -9,7 +9,7 @@
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
 - **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
-- **Va después de:** 03d-D07c.
+- **Va después de:** 03e-D07d.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -19,6 +19,17 @@ también revisa la clasificación del texto. Cada fragmento de la tabla `fragmen
 ninguna regla reconoce queda en `otra` (2,1 % del texto de FIX y 0,8 % del de Moody's). Hay que decidir qué revisa el
 LLM (los fragmentos en `otra`, títulos dudosos), cómo queda registrada su propuesta y cuándo pasa a una persona, de modo
 que las revisiones queden completas o lleguen a un humano.
+
+*Aviso de D07c (2026-11-26):* cada fragmento trae además `seccion_padre` (dos niveles de títulos, de la tipografía del
+PDF) y `rotulo` (el rótulo en negrita que lo abre, también en `texto`), y el `documento.md` de cada artefacto marca
+secciones con `##`, subsecciones con `###` y rótulos en negrita: es mejor contexto para el LLM que el texto plano. Con
+la herencia de la categoría, `otra` bajó a 0,23 % del texto de FIX y 0,73 % del de Moody's.
+
+*Aviso de D07d (2026-11-26):* la caja de la portada de Moody's (la tabla de notas, que ya leen las reglas, con su nota
+«(*)», contactos y servicio al cliente) ya no cuenta como texto: queda en `administrativo`, que `buscar` saltea, en
+los dos formatos de portada. El texto anterior al primer título toma la categoría `sin_titulo` de su calificadora
+(`fundamentos` en FIX). `otra` queda en 0,16 % del texto de FIX y 0,57 % del de Moody's, sobre todo fideicomisos
+(`SPECS.md`, «Texto narrativo»).
 
 *Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 

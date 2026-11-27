@@ -3,10 +3,11 @@ import hashlib
 import json
 
 import pytest
-from documentos_falsos import ConvertidorFalso, moodys_portada
+from documentos_falsos import ConvertidorFalso, con_tipografia, moodys_portada, pdf_con_tipografia, pdf_vacio
 from typer.testing import CliRunner
 
-from oversaight import cli
+from oversaight import cli, documento
+from oversaight.ingesta import tipografia
 
 DOCS = {"DOC-A": "a.pdf", "DOC-B": "b.pdf", "DOC-C": "c.pdf"}
 
@@ -17,7 +18,7 @@ def corpus(repo):
     carpeta = repo / "data/corpus/pdf"
     carpeta.mkdir(parents=True)
     for nombre in DOCS.values():
-        (carpeta / nombre).write_bytes(f"%PDF-1.7 {nombre}".encode())
+        (carpeta / nombre).write_bytes(pdf_vacio(nombre))
     filas = ["doc_id,file_name"] + [f"{doc_id},{nombre}" for doc_id, nombre in DOCS.items()]
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     (repo / "config/sistema").mkdir(parents=True)
@@ -73,7 +74,7 @@ def test_un_documento_que_falla_no_frena_a_los_demas(corpus, monkeypatch):
     assert "Traceback" in error["traceback"]
     assert convertir.llamadas == 2
     assert resumen["DOC-B"] == {"etapa": "conversion", "evento": "error"}
-    assert resumen["DOC-C"] == {"etapa": "escritura", "evento": "fin"}
+    assert resumen["DOC-C"] == {"etapa": "tipografia", "evento": "fin"}
 
 
 def test_los_eventos_no_tienen_texto_del_informe(corpus, monkeypatch):
@@ -100,12 +101,12 @@ def test_artefactos_eventos_y_resumen_coherentes(corpus, monkeypatch):
         manifest = json.loads((corpus / artefacto / "manifest.json").read_text(encoding="utf-8"))
         pdf = corpus / "data/corpus/pdf" / DOCS[doc_id]
         assert manifest["sha256"] == hashlib.sha256(pdf.read_bytes()).hexdigest()
-        assert resumen[doc_id] == {"etapa": "escritura", "evento": "fin"}
+        assert resumen[doc_id] == {"etapa": "tipografia", "evento": "fin"}
 
     _ingestar(monkeypatch, convertir, "--all")
     _, eventos, resumen = _corrida(corpus)
     assert convertir.llamadas == 3
-    assert all(r == {"etapa": "conversion", "evento": "saltado"} for r in resumen.values())
+    assert all(r == {"etapa": "tipografia", "evento": "saltado"} for r in resumen.values())
 
 
 def test_cada_documento_anuncia_su_posicion_en_la_corrida(corpus, monkeypatch, caplog):
@@ -117,3 +118,47 @@ def test_cada_documento_anuncia_su_posicion_en_la_corrida(corpus, monkeypatch, c
     anuncios = [(e["doc_id"], e["posicion"], e["total"]) for e in eventos if e["etapa"] == "documento"]
     assert anuncios == [("DOC-A", 1, 3), ("DOC-B", 2, 3), ("DOC-C", 3, 3)]
     assert "DOC-B: (2/3)" in caplog.text
+
+
+def test_la_tipografia_se_agrega_a_un_artefacto_ya_convertido_sin_reconvertir(corpus, monkeypatch):
+    """Criterio 3 de D07c: un artefacto anterior recibe la tipografía sin tocar docling.json ni el hash."""
+    (corpus / "data/corpus/pdf/a.pdf").write_bytes(pdf_con_tipografia())
+    convertir = ConvertidorFalso(con_tipografia)
+    _ingestar(monkeypatch, convertir, "--doc", "DOC-A")
+    artefacto = next((corpus / "artifacts/ingesta/DOC-A").iterdir())
+    (artefacto / "tipografia.json").unlink()  # como quedó un artefacto convertido antes de esta etapa
+    antes = [(artefacto / nombre).read_bytes() for nombre in ("docling.json", "manifest.json")]
+
+    _ingestar(monkeypatch, convertir, "--doc", "DOC-A")
+
+    assert convertir.llamadas == 1
+    assert [(artefacto / nombre).read_bytes() for nombre in ("docling.json", "manifest.json")] == antes
+    assert next((corpus / "artifacts/ingesta/DOC-A").iterdir()) == artefacto
+    escrita = json.loads((artefacto / "tipografia.json").read_text(encoding="utf-8"))
+    assert len(escrita["niveles"]) == 2
+    assert "**Sólido perfil operativo:**" in (artefacto / "documento.md").read_text(encoding="utf-8")
+
+    _ingestar(monkeypatch, convertir, "--doc", "DOC-A")
+    _, _, resumen = _corrida(corpus)
+    assert resumen["DOC-A"] == {"etapa": "tipografia", "evento": "saltado"}
+
+
+def test_un_tipografia_json_de_la_version_1_se_reescribe_sin_reconvertir(corpus, monkeypatch):
+    """Criterio 7 de D07d: el artefacto de D07c (versión 1, sin `continuaciones`) se lee y se pone al día."""
+    (corpus / "data/corpus/pdf/a.pdf").write_bytes(pdf_con_tipografia())
+    convertir = ConvertidorFalso(con_tipografia)
+    _ingestar(monkeypatch, convertir, "--doc", "DOC-A")
+    artefacto = next((corpus / "artifacts/ingesta/DOC-A").iterdir())
+    vieja = {"version": 1, "pymupdf": "1.26", "niveles": {}, "rotulos": {}}
+    (artefacto / "tipografia.json").write_text(json.dumps(vieja), encoding="utf-8")
+    assert documento.leer(artefacto).items  # la versión 1 se sigue leyendo
+    antes = [(artefacto / nombre).read_bytes() for nombre in ("docling.json", "manifest.json")]
+
+    _ingestar(monkeypatch, convertir, "--doc", "DOC-A")
+
+    assert convertir.llamadas == 1
+    assert [(artefacto / nombre).read_bytes() for nombre in ("docling.json", "manifest.json")] == antes
+    escrita = json.loads((artefacto / "tipografia.json").read_text(encoding="utf-8"))
+    assert (escrita["version"], len(escrita["niveles"])) == (tipografia.VERSION_TIPOGRAFIA, 2)
+    _, _, resumen = _corrida(corpus)
+    assert resumen["DOC-A"] == {"etapa": "tipografia", "evento": "fin"}

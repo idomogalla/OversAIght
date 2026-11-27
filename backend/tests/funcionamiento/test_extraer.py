@@ -1,10 +1,23 @@
-"""Criterios 9 y 10: `oversaight extraer` de punta a punta sobre las fixtures de D0b ya ingeridas."""
+"""Criterios 9 y 10 de D01: `oversaight extraer` de punta a punta sobre las fixtures de D0b ya ingeridas;
+criterio 7 de D07c: con la tipografía, la base guarda la sección padre y el rótulo; criterios 1 y 4 de D07d:
+la portada de Moody's con su jerarquía y un PDF que PyMuPDF no abre."""
 import csv
 import json
 import shutil
+import sqlite3
+from contextlib import closing
 
 import pytest
-from documentos_falsos import fix_integral, moodys_portada, untref_sin_tabla
+from documentos_falsos import (
+    con_tipografia,
+    fix_integral,
+    moodys_portada,
+    moodys_tipografia,
+    pdf_con_tipografia,
+    pdf_moodys_tipografia,
+    pdf_vacio,
+    untref_sin_tabla,
+)
 from typer.testing import CliRunner
 
 from oversaight import cli, rutas
@@ -14,25 +27,26 @@ CONFIG_REAL = rutas.RAIZ / "config/sistema"
 DOCS = {"MOODYS": moodys_portada, "FIX": fix_integral, "UNTREF": untref_sin_tabla}
 
 
-def _convertir(pdf, config):
-    """Convertidor falso que devuelve el informe de cada PDF según su nombre."""
-    return Conversion(DOCS[pdf.stem](), (), "cpu", "falso", ())
-
-
-@pytest.fixture
-def ingerido(repo, monkeypatch):
-    """Catálogo con un informe por calificadora, la configuración del sistema y la ingesta ya hecha."""
+def _ingerir(repo, monkeypatch, docs: dict, pdfs: dict) -> None:
+    """Catálogo con `docs` (y el PDF de cada uno), la configuración del sistema y la ingesta ya hecha."""
     (repo / "data/corpus/pdf").mkdir(parents=True)
-    for doc_id in DOCS:
-        (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(f"%PDF-1.7 {doc_id}".encode())
-    filas = ["doc_id,file_name", *(f"{doc_id},{doc_id}.pdf" for doc_id in DOCS)]
+    for doc_id in docs:
+        (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdfs[doc_id])
+    filas = ["doc_id,file_name", *(f"{doc_id},{doc_id}.pdf" for doc_id in docs)]
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
     shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "convertir", _convertir)
+    monkeypatch.setattr(cli, "convertir",
+                        lambda pdf, config: Conversion(docs[pdf.stem](), (), "cpu", "falso", ()))
     assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
+
+
+@pytest.fixture
+def ingerido(repo, monkeypatch):
+    """Un informe por calificadora, con PDF sin texto, ya ingeridos."""
+    _ingerir(repo, monkeypatch, DOCS, {doc_id: pdf_vacio(doc_id) for doc_id in DOCS})
     return repo
 
 
@@ -87,3 +101,47 @@ def test_la_corrida_deja_observaciones_csv_con_una_fila_por_valor(ingerido):
         "indicador": "ebitda", "unidad": "monto", "fecha_cierre": "2023-12", "meses": "12",
         "tipo_periodo": "ANUAL", "periodo_original": "31/12/23 12 Meses", "pagina": "1",
         "estado_revision": "pendiente", "senales": "monto_sin_escala"}
+
+
+def test_con_tipografia_la_base_guarda_la_seccion_padre_y_el_rotulo(repo, monkeypatch):
+    _ingerir(repo, monkeypatch, {"TIPO": con_tipografia}, {"TIPO": pdf_con_tipografia()})
+
+    assert CliRunner().invoke(cli.app, ["extraer", "--doc", "TIPO"]).exit_code == 0
+
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        consulta = "SELECT seccion_padre, seccion, rotulo FROM fragmento ORDER BY orden"
+        filas = conexion.execute(consulta).fetchall()
+    assert filas == [("Perfil del Negocio", "Segmento Ganadero", "Sólido perfil operativo:"),
+                     ("Perfil Financiero", "Rentabilidad", None)]
+
+
+def _fragmentos(*columnas: str) -> list[tuple]:
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        return conexion.execute(f"SELECT {', '.join(columnas)} FROM fragmento ORDER BY orden").fetchall()
+
+
+def test_los_titulos_negros_mas_chicos_cuelgan_del_negro_grande_y_heredan_su_categoria(repo, monkeypatch):
+    """Criterio 1 de D07d (y, de punta a punta, el título unido y el rótulo con ligadura)."""
+    _ingerir(repo, monkeypatch, {"MOODYS": moodys_tipografia}, {"MOODYS": pdf_moodys_tipografia()})
+
+    assert CliRunner().invoke(cli.app, ["extraer", "--doc", "MOODYS"]).exit_code == 0
+
+    assert _fragmentos("seccion_padre", "seccion", "categoria", "rotulo") == [
+        (None, "RESUMEN", "fundamentos", None),
+        ("RESUMEN", "Sólidos márgenes de rentabilidad", "fundamentos", "Diversificación moderada:"),
+        ("RESUMEN", "Obligaciones Negociables Clase XIII hasta USD 15 millones)", "instrumentos", None),
+        (None, "Fortalezas crediticias", "fundamentos", None)]
+
+
+def test_un_pdf_que_pymupdf_no_abre_se_ingiere_sin_tipografia_en_un_solo_nivel(repo, monkeypatch):
+    """Criterio 4 de D07d: `_ingerir` ya comprueba que `ingestar` termina sin fallidos."""
+    _ingerir(repo, monkeypatch, {"ROTO": con_tipografia}, {"ROTO": b"esto no es un PDF"})
+
+    corrida = max(repo.glob("runs/*-ingesta-*"))
+    lineas = (corrida / "eventos.jsonl").read_text(encoding="utf-8").splitlines()
+    errores = [(e["etapa"], e["tipo"]) for e in map(json.loads, lineas) if e["evento"] == "error"]
+    assert errores == [("tipografia", "FileDataError")]
+    assert not list(repo.glob("artifacts/ingesta/ROTO/*/tipografia.json"))
+    assert CliRunner().invoke(cli.app, ["extraer", "--doc", "ROTO"]).exit_code == 0
+    filas = _fragmentos("seccion_padre", "rotulo")
+    assert filas and set(filas) == {(None, None)}

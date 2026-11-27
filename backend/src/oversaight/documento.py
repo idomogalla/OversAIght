@@ -6,16 +6,36 @@ como en el PDF), su capa (`body`, o `furniture` para encabezados y pies) y su `o
 ítems y tablas: así se sabe qué textos hay antes de una tabla. Las tablas partidas entre páginas se leen
 unidas, según los grupos que decidió la ingesta y guardó en el manifest; cada celda trae su `bbox` si Docling
 lo dio.
+
+Si la ingesta dejó `tipografia.json`, se aplica en el formato de Docling antes de leer: cada título anotado
+toma su `level`; un título partido en dos líneas se une en el primero (las líneas siguientes salen de los
+hijos de su padre y no se leen; siguen en `texts`, así que ningún `self_ref` se mueve), y cada párrafo con
+rótulo pasa a un `InlineGroup` con dos textos, el rótulo en negrita (nuevo, al final de `texts`: no mueve
+ningún `self_ref`) y el resto del párrafo (el ítem original). Ese grupo se lee como un solo `Item`, con el
+texto completo, el `bloque_ref` original y su `rotulo`.
 """
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from docling_core.types.doc import BoundingBox, ContentLayer, DocItem, DoclingDocument, TableItem, TextItem
+from docling_core.types.doc import (
+    BoundingBox,
+    ContentLayer,
+    DocItem,
+    DocItemLabel,
+    DoclingDocument,
+    InlineGroup,
+    RefItem,
+    SectionHeaderItem,
+    TableItem,
+    TextItem,
+)
+from docling_core.types.doc.common.formatting import Formatting
 
 from oversaight import rutas
 
 Bbox = tuple[float, float, float, float]
+TIPOGRAFIA = "tipografia.json"
 
 
 @dataclass(frozen=True)
@@ -29,6 +49,8 @@ class Item:
     bbox: Bbox | None
     capa: str
     orden: int
+    nivel: int = 1  # nivel del título (1 sección, 2 subsección); 1 en lo que no es título
+    rotulo: str | None = None  # rótulo en negrita al comienzo del párrafo, que también está en `texto`
 
 
 @dataclass(frozen=True)
@@ -89,15 +111,76 @@ def _orden(doc: DoclingDocument) -> dict[str, int]:
     return {item.self_ref: n for n, (item, _) in enumerate(recorrido)}
 
 
+def _rotulo_de(doc: DoclingDocument, item: TextItem) -> TextItem | None:
+    """El rótulo del párrafo: el primer hijo, en negrita, del `InlineGroup` donde el párrafo es el segundo."""
+    grupo = item.parent.resolve(doc) if item.parent else None
+    if not isinstance(grupo, InlineGroup) or len(grupo.children) != 2 or grupo.children[1] != item.get_ref():
+        return None
+    primero = grupo.children[0].resolve(doc)
+    negrita = isinstance(primero, TextItem) and primero.formatting and primero.formatting.bold
+    return primero if negrita else None
+
+
+def _es_rotulo(doc: DoclingDocument, item: TextItem) -> bool:
+    """Si el texto es el rótulo de un párrafo (se lee dentro de ese párrafo)."""
+    grupo = item.parent.resolve(doc) if item.parent else None
+    if not isinstance(grupo, InlineGroup) or len(grupo.children) != 2 or grupo.children[0] != item.get_ref():
+        return False
+    parrafo = grupo.children[1].resolve(doc)
+    return isinstance(parrafo, TextItem) and _rotulo_de(doc, parrafo) is item
+
+
 def items(doc: DoclingDocument) -> tuple[Item, ...]:
-    """Los textos de todas las capas, en el orden de lectura de Docling."""
+    """Los textos de todas las capas, en el orden de lectura de Docling; un rótulo va dentro de su párrafo."""
     resultado = []
     for orden, (item, _) in enumerate(doc.iterate_items(included_content_layers=set(ContentLayer))):
-        if isinstance(item, TextItem):
-            pagina, bbox = _procedencia(doc, item)
-            resultado.append(Item(item.text, item.label.value, pagina, item.self_ref, bbox,
-                                  item.content_layer.value, orden))
+        if not isinstance(item, TextItem) or _es_rotulo(doc, item):
+            continue
+        pagina, bbox = _procedencia(doc, item)
+        nivel = item.level if isinstance(item, SectionHeaderItem) else 1
+        rotulo = _rotulo_de(doc, item)
+        texto = rotulo.text + item.text if rotulo else item.text
+        resultado.append(Item(texto, item.label.value, pagina, item.self_ref, bbox, item.content_layer.value,
+                              orden, nivel, rotulo.text if rotulo else None))
     return tuple(resultado)
+
+
+def _con_rotulo(doc: DoclingDocument, parrafo: TextItem, rotulo: str) -> None:
+    """Pone el párrafo en un `InlineGroup`, en su lugar, detrás de un texto nuevo con el rótulo en negrita."""
+    padre = parrafo.parent.resolve(doc)
+    posicion = padre.children.index(parrafo.get_ref())
+    grupo = doc.add_inline_group(parent=padre, content_layer=parrafo.content_layer)
+    padre.children.pop()  # `add_inline_group` lo agregó al final del padre
+    padre.children[posicion] = grupo.get_ref()
+    doc.add_text(DocItemLabel.TEXT, rotulo, parent=grupo, prov=parrafo.prov[0] if parrafo.prov else None,
+                 formatting=Formatting(bold=True), content_layer=parrafo.content_layer)
+    parrafo.parent = grupo.get_ref()
+    grupo.children.append(parrafo.get_ref())
+    parrafo.text = parrafo.text[len(rotulo):]
+    parrafo.orig = parrafo.orig[len(rotulo):] if parrafo.orig.startswith(rotulo) else parrafo.text
+
+
+def _unir(doc: DoclingDocument, continuacion: TextItem, primero: TextItem) -> None:
+    """Suma el texto de `continuacion` al de `primero` y la saca de los hijos de su padre."""
+    primero.text = f"{primero.text} {continuacion.text}"
+    primero.orig = f"{primero.orig} {continuacion.orig}"
+    continuacion.parent.resolve(doc).children.remove(continuacion.get_ref())
+
+
+def aplicar_tipografia(doc: DoclingDocument, tipografia: dict) -> None:
+    """Aplica `tipografia.json` sobre `doc`: el nivel de cada título, los títulos partidos y los rótulos."""
+    for ref, nivel in tipografia["niveles"].items():
+        titulo = RefItem(cref=ref).resolve(doc)
+        if isinstance(titulo, SectionHeaderItem):
+            titulo.level = nivel
+    for ref, primero in tipografia.get("continuaciones", {}).items():  # la versión 1 no la trae
+        continuacion, titulo = RefItem(cref=ref).resolve(doc), RefItem(cref=primero).resolve(doc)
+        if isinstance(continuacion, SectionHeaderItem) and isinstance(titulo, SectionHeaderItem):
+            _unir(doc, continuacion, titulo)
+    for ref, rotulo in tipografia["rotulos"].items():
+        parrafo = RefItem(cref=ref).resolve(doc)
+        if isinstance(parrafo, TextItem) and parrafo.text.startswith(rotulo):
+            _con_rotulo(doc, parrafo, rotulo)
 
 
 def _filas(doc: DoclingDocument, fragmento: TableItem, desde: int) -> list[tuple[Celda, ...]]:
@@ -140,5 +223,7 @@ def leer(carpeta: Path) -> Documento:
         raise ValueError(f"{carpeta} no es un artefacto de la ingesta del sistema ({carpeta.parent.parent})")
     manifest = json.loads((carpeta / "manifest.json").read_text(encoding="utf-8"))
     doc = DoclingDocument.load_from_json(carpeta / "docling.json")
+    if (carpeta / TIPOGRAFIA).is_file():
+        aplicar_tipografia(doc, json.loads((carpeta / TIPOGRAFIA).read_text(encoding="utf-8")))
     return Documento(manifest["sha256"], manifest["config_hash"], tuple(manifest["paginas_ocr"]), items(doc),
                      tablas(doc, manifest["tablas"]))

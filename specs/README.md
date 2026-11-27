@@ -88,6 +88,7 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 1. La fila de la spec en `specs/CHANGELOG.md`: `cerrada`, la fecha y los desvíos. La marca el agente, y si la
    Verificación tiene comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida. Si un desvío cambia lo que supone
    una spec pendiente, se nombra cuál y se corrige esa spec.
-2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema.
+2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin cifras de corridas: si el tema ya tiene
+   entrada, se edita esa entrada.
 3. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`.
 4. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.

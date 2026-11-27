@@ -4,6 +4,10 @@ Cada artefacto va en `<doc_id>/<config_hash[:12]>/`; el hash de la configuració
 otra configuración u otra versión dan otra subcarpeta, así que nunca se lee un artefacto de otra
 configuración. Se reutiliza si su manifest existe y coincide en el `sha256` del PDF y en el `config_hash`
 completos; si el PDF de un `doc_id` cambió, se reconvierte en la misma carpeta.
+
+Después, convertido o reutilizado, la etapa `tipografia` deja `tipografia.json` (`ingesta.tipografia`) si
+falta, si es de otra `VERSION_TIPOGRAFIA` o si se fuerza: no reconvierte ni cambia `docling.json` ni el
+`config_hash`.
 """
 import hashlib
 import json
@@ -14,9 +18,11 @@ from importlib.metadata import version
 from pathlib import Path
 
 import yaml
+from docling_core.types.doc import DoclingDocument
 
+from oversaight import documento as lectura
 from oversaight import rutas
-from oversaight.ingesta import artefactos
+from oversaight.ingesta import artefactos, tipografia
 from oversaight.ingesta.conversion import Conversion
 from oversaight.ingesta.tablas import agrupar_tablas_partidas
 from oversaight.registro import Corrida
@@ -75,6 +81,15 @@ def _manifest(doc_id: str, pdf: Path, conversion: Conversion, claves: dict) -> d
             "tablas": agrupar_tablas_partidas(conversion.doc)}
 
 
+def _version_tipografia(carpeta: Path) -> int | None:
+    """La versión de `tipografia.json`; `None` si falta o no se lee."""
+    try:
+        datos = json.loads((carpeta / lectura.TIPOGRAFIA).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return datos.get("version") if isinstance(datos, dict) else None
+
+
 @dataclass
 class Ingesta:
     """Ingesta con una configuración y un convertidor (Docling, o uno falso en los tests) en una corrida."""
@@ -82,6 +97,7 @@ class Ingesta:
     config: dict
     corrida: Corrida
     convertir: Callable[[Path, dict], Conversion]
+    leer_tipografia: Callable[[Path, DoclingDocument], dict] = tipografia.leer
 
     def documento(self, doc_id: str, pdf: Path, forzar: bool = False) -> Path:
         """Deja el artefacto de `pdf` y devuelve su carpeta; si está al día y no se fuerza, no reconvierte."""
@@ -94,9 +110,28 @@ class Ingesta:
         relativa = destino.relative_to(rutas.RAIZ).as_posix()
         if al_dia and not forzar:
             self.corrida.evento(doc_id, "conversion", "saltado", carpeta=relativa)
-            return destino
-        with self.corrida.etapa(doc_id, "conversion"):
-            conversion = self.convertir(pdf, self.config)
-        with self.corrida.etapa(doc_id, "escritura", carpeta=relativa):
-            artefactos.escribir(conversion.doc, destino, _manifest(doc_id, pdf, conversion, claves))
+        else:
+            with self.corrida.etapa(doc_id, "conversion"):
+                conversion = self.convertir(pdf, self.config)
+            with self.corrida.etapa(doc_id, "escritura", carpeta=relativa):
+                artefactos.escribir(conversion.doc, destino, _manifest(doc_id, pdf, conversion, claves))
+        self._tipografia(doc_id, pdf, destino, forzar)
         return destino
+
+    def _tipografia(self, doc_id: str, pdf: Path, carpeta: Path, forzar: bool) -> None:
+        """Deja `tipografia.json` en el artefacto si falta, si es de otra versión o si se fuerza.
+
+        Si PyMuPDF no abre el PDF, el error queda en el log y el documento sigue sin tipografía (en un solo
+        nivel); como no se escribe `tipografia.json`, la próxima ingesta lo reintenta.
+        """
+        if not forzar and _version_tipografia(carpeta) == tipografia.VERSION_TIPOGRAFIA:
+            self.corrida.evento(doc_id, "tipografia", "saltado")
+            return
+        try:
+            with self.corrida.etapa(doc_id, "tipografia") as fin:
+                datos = self.leer_tipografia(pdf, DoclingDocument.load_from_json(carpeta / "docling.json"))
+                artefactos.escribir_tipografia(carpeta, datos)
+                fin.update(niveles=len(datos["niveles"]), continuaciones=len(datos["continuaciones"]),
+                           rotulos=len(datos["rotulos"]))
+        except tipografia.NoAbre:
+            return  # el evento `error` de la etapa ya quedó en eventos.jsonl

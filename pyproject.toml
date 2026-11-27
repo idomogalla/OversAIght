@@ -15,6 +15,7 @@ requires-python = ">=3.13"
 dependencies = [
     "docling-core>=2.107,<3",
     "pydantic>=2.12,<3",
+    "pymupdf>=2.2,<3",
     "pyyaml>=6.0.3,<7",
     "typer>=0.19,<0.28",
 ]
