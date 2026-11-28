@@ -127,6 +127,11 @@ ficha de `reports/experimentos/`.
     «Proy. 2025» no entra); `periodo_reconocido` describe la lectura antes de la convención.
   - Notas en celdas y en ítems del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su
     nota); emisor, fecha y tipo en la primera página.
+  - Una sola nota de emisor vigente por tipo y alcance (`notas.py`): la de una tabla gana sobre la del texto; en
+    «a X desde Y», Y no se lee como otra nota y la de emisor queda pendiente con `nota_con_desde`; no se leen las
+    definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
+  - El glosario (`metodologia_glosario`) no es fuente de ninguna variable: ni notas ni tablas de métricas
+    (`notas.py`, `ubicar.py`), con la sección de cada ítem de `seccionado.py`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
@@ -138,19 +143,22 @@ ficha de `reports/experimentos/`.
   - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
     al registro final, y lo demás a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
-    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica.
+    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica. La clave de
+    una nota de emisor es tipo y alcance, sin el texto del instrumento (antes, «Emisor de Largo Plazo» y «emisor de
+    largo plazo» eran claves distintas; ninguna decisión usaba la vieja).
   - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
     o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
   - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
     sin categoría, `buscar` saltea `metodologia_glosario` y `administrativo`.
-- **Secciones y fragmentos** (`secciones.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
+- **Secciones y fragmentos** (`secciones.py`, `seccionado.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
   `seccion_padre` y `rotulo`): `fragmentos.armar` arma un fragmento por sección.
   - Categoría de una lista cerrada de 17 (temáticas con los nombres de `catalog.FACTOR_CATEGORIES`, bloques del
     informe y texto fijo), por regex sobre el título normalizado, primero las de la calificadora; sin regla, `otra`.
   - Un título falso (encabezado de página, oración, gráfico, celda, fecha, correo; el comienzo de un encabezado o
     pie del informe; o repetido en 3 páginas o más) no abre sección. El descargo legal no se guarda.
-  - Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se superpone con la
-    suya; `seccion_padre` es la última sección de la misma franja (la barra lateral no es padre de la columna
+  - La sección de cada ítem (título real, columna y subsección) la da `seccionado.py`, que comparten los fragmentos y
+    la extracción. Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se
+    superpone con la suya; `seccion_padre` es la última sección de la misma franja (la barra lateral no es padre de la columna
     principal).
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
@@ -223,7 +231,7 @@ ficha de `reports/experimentos/`.
   - `perfiles/`: solo FIX y Moody's Local (sin UNTREF: otra calificadora sale con `extraction: null`), con las
     variantes de diseño y las regex de las reglas. Ajustes con `dev`: la fecha de FIX también sin «de» («7
     diciembre 2022»), y «meses 9»; Moody's declara `ejercicio` («Jun-2024» sí, «Dic-2024 Irregular» no) y lee
-    «2T 2022».
+    «2T 2022», y «emisor en ME» es moneda extranjera.
   - `escalas.yaml`: copia de la de experimentos sin el campo `objeto` ni las escalas de UNTREF.
   - `secciones.yaml`: categorías con su descripción y, por calificadora y en común, regex de títulos falsos,
     prefijos que se quitan, comienzo del descargo legal y cada categoría; `sin_titulo` por calificadora
