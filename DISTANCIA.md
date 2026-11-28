@@ -42,7 +42,7 @@ Se toca solo la fila afectada.
 
 - **Objetivo:** 30–50 observaciones de Morixe y ACA, muestra difícil con dos anotadores y adjudicación, y minutos de revisión de la salida del sistema por documento.
 - **Hoy:** 126 informes en cinco CSV de `data/experimentos/ground_truth/` (fuera de git): 8.373 observaciones, 619 notas, 896 factores y 84 eventos. 124 están `reviewed` y 2 `adjudicated`. `review_log.csv` queda en local; los minutos que hay son del armado del ground truth, no de la revisión de B1, B2 o el agente.
-- **Distancia:** falta medir minutos por sistema sobre la salida. La muestra chica de la propuesta quedó atrás: el corpus actual es el de los 126.
+- **Distancia:** falta medir minutos por sistema sobre la salida, y anotar el holdout: 39 informes desde el 2026-05-01, sorteados y listados en `docs/particion.md`, que se miden una sola vez al cerrar. Los 126 se reparten por emisor entre desarrollo (16 emisores) y benchmark (10). La muestra chica de la propuesta quedó atrás.
 - **Decisión:** pendiente.
 
 ### Comparabilidad (sección 8.2)

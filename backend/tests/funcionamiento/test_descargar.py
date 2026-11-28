@@ -64,13 +64,16 @@ def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
     assert (sitio.cuenta("/DownloadBlob/"), sitio.cuenta("/publicview/")) == (1, 1)
 
 
-def test_el_informe_hereda_la_particion_de_su_emisor(corpus, monkeypatch):
-    filas = [("21/5/2026", "FIX", url(1), CUIT_A, "Uno SA"), ("20/5/2026", "FIX", url(2), CUIT_B, "Dos S.A."),
-             ("19/5/2026", "FIX", url(3), CUIT_B, "Dos S.A.")]
-    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF dos", guid(3): b"%PDF tres"})
+def test_particion_del_emisor_antes_del_corte_y_holdout_desde_el_corte(corpus, monkeypatch):
+    filas = [("1/5/2026", "FIX", url(1), CUIT_A, "Uno SA"), ("30/4/2026", "FIX", url(2), CUIT_A, "Uno SA"),
+             ("20/3/2026", "FIX", url(3), CUIT_B, "Dos S.A."),
+             ("19/3/2026", "FIX", url(4), CUIT_B, "Dos S.A.")]
+    pdfs = {guid(1): PDF, guid(2): b"%PDF dos", guid(3): b"%PDF tres", guid(4): b"%PDF 4"}
+    _sitio(monkeypatch, filas, pdfs)
     assert _descargar().exit_code == 0
-    assert [(fila["cuit"], fila["split"]) for fila in _filas(corpus)[1:]] == [
-        (CUIT_A, "dev"), (CUIT_B, "holdout"), (CUIT_B, "holdout")]
+    assert [(fila["cuit"], fila["report_date"], fila["split"]) for fila in _filas(corpus)[1:]] == [
+        (CUIT_A, "2026-05-01", "holdout"), (CUIT_A, "2026-04-30", "dev"),
+        (CUIT_B, "2026-03-20", "holdout"), (CUIT_B, "2026-03-19", "holdout")]
 
 
 def test_desde_deja_afuera_lo_anterior(corpus, monkeypatch):

@@ -19,9 +19,13 @@ ficha de `reports/experimentos/`.
   - `doc_id` = `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT de la columna `cuit` (el primer campo del nombre del PDF).
     Otro script temporal lo pasó desde `EMISOR-CAL-AAAAMMDD` (calificadora detectada con poppler) y renombró las
     carpetas de `artifacts/ingesta/` y el `doc_id` de su `manifest.json`, sin reconvertir.
-  - `split` por emisor: 2160 `dev` (140 emisores), 352 `test` (31) y 160 `holdout` (19); 4 de los 126 son `test`
-    en el sistema. `holdout` son los emisores que no estaban en el catálogo; un informe nuevo hereda el `split` de
-    su emisor.
+  - `split` (`docs/particion.md`): `dev` = desarrollo, `test` = benchmark (10 emisores del ground truth, enteros) y
+    `holdout` = todo informe desde el 2026-05-01 y los emisores que no estaban en el catálogo. Un script temporal
+    lo reasignó desde la partición anterior (por emisor, al azar) y no tocó otra columna. `oversaight descargar`
+    manda a `holdout` lo que tiene fecha desde el corte; lo anterior hereda el `split` de su emisor
+    (`descarga.py`, `HOLDOUT_DESDE`).
+  - Holdout a anotar: 39 informes sorteados con semilla fija entre los de FIX y Moody's desde el corte, solo con
+    metadatos del catálogo; la lista y las reglas, en `docs/particion.md`.
   - Informes bajados de la CNV con `oversaight descargar`: desde mayo de 2026 y el histórico que el scraper de TT1
     no vio (le faltaban dos páginas de sociedades). Dos scripts temporales corrigieron lo que dejó una versión
     anterior del comando: el `doc_id` de Mercado Pago (tomaba el EMISOR de un `doc_id` `_AAAA-MM-DD`) y un

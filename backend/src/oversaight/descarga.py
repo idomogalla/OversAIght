@@ -38,6 +38,8 @@ SIN_DETECTAR = ("SIN_DETECTAR", "SD")
 PRESENTACION = re.compile(r"var presentation\s*=\s*'(.*?)';", re.DOTALL)
 ADJUNTO = re.compile(r'clave="Adjunto".*?"guid":"([0-9a-f-]{36})"', re.DOTALL)
 DOC_ID = re.compile(r"[0-9]{11}-[A-Z0-9]+-[A-Z]+-[0-9]{8}")  # los `_AAAA-MM-DD` no dan EMISOR
+# Desde esta fecha, todo informe es `holdout`, sea de un emisor conocido o nuevo (docs/particion.md).
+HOLDOUT_DESDE = date(2026, 5, 1)
 CUIT = re.compile(r'<propiedad id="cuit"[^>]*>([0-9-]{11,13})<')
 DENOMINACION = re.compile(r'<propiedad id="denominacion"[^>]*>\s*([^<\s][^<]*)<')
 
@@ -142,8 +144,16 @@ class Catalogo:
                 self.fuentes |= {fila["url"] for fila in csv.DictReader(archivo)}
         self.emisores = {fila.get("cuit"): fila["doc_id"].split("-")[1] for fila in self.filas
                          if DOC_ID.fullmatch(fila["doc_id"])}
-        # La partición es por emisor: un emisor que no estaba en el catálogo va entero a `holdout`.
-        self.particiones = {fila.get("cuit"): fila["split"] for fila in self.filas if fila.get("split")}
+        # Antes del corte, la partición es por emisor (la de sus informes anteriores al corte): un emisor
+        # que no estaba en el catálogo va entero a `holdout`. Desde el corte, todo es `holdout`.
+        self.particiones = {fila.get("cuit"): fila["split"] for fila in self.filas
+                            if fila.get("split") and fila.get("report_date", "") < HOLDOUT_DESDE.isoformat()}
+
+    def particion(self, cuit: str, fecha: date) -> str:
+        """`holdout` desde `HOLDOUT_DESDE`; antes, la del emisor (`holdout` si el emisor es nuevo)."""
+        if fecha >= HOLDOUT_DESDE:
+            return "holdout"
+        return self.particiones.setdefault(cuit, "holdout")
 
     def doc_id(self, cuit: str, razon_social: str, p: Presentacion) -> str:
         """`CUIT-EMISOR-CAL-AAAAMMDD`: el EMISOR que el CUIT ya usa o, si es nuevo, la primera palabra."""
@@ -172,7 +182,7 @@ class Catalogo:
         self.filas.append({"doc_id": doc_id, "file_name": destino.name, "sha256": sha256,
                            "issuer": razon, "cuit": cuit, "agency": calificadora(p.calificadora)[0],
                            "report_date": p.fecha.isoformat(), "source": p.url,
-                           "split": self.particiones.setdefault(cuit, "holdout")})
+                           "split": self.particion(cuit, p.fecha)})
         self.emisores.setdefault(cuit, doc_id.split("-")[1])
         self._escribir(p.url)
         return {"informe": doc_id, "archivo": destino.name}

@@ -135,8 +135,9 @@ oversaight descargar [--desde AAAA-MM-DD]
   (`…_VMOS_S_A_FIX.pdf`); el resto de los nombres no cambia. El `doc_id` es `CUIT-EMISOR-CAL-AAAAMMDD`: EMISOR es el que ese CUIT ya usa en el catálogo
   o, si es nuevo, la primera palabra del nombre limpio; CAL y `agency` salen del nombre de la calificadora en la
   CNV (`SIN_DETECTAR`/`SD` si no está en la tabla de `descarga.py`).
-- **Fila nueva:** `sha256`, `issuer` (razón social de la CNV), `cuit`, `agency`, `report_date`, `split` (el de
-  su emisor; `holdout` si el emisor no estaba en el catálogo) y `source` (URL de la presentación); el resto,
+- **Fila nueva:** `sha256`, `issuer` (razón social de la CNV), `cuit`, `agency`, `report_date`, `split`
+  (`holdout` desde el 2026-05-01, `HOLDOUT_DESDE`; antes, el de su emisor, y `holdout` si el emisor no estaba en el
+  catálogo; `docs/particion.md`) y `source` (URL de la presentación); el resto,
   vacío. El catálogo se reescribe entero (archivo temporal y reemplazo) después de escribir el PDF.
 - **`source`:** las URLs de las presentaciones de ese PDF, separadas por espacio. Una presentación salteada porque
   su `doc_id` ya está (mismo emisor, calificadora y día, aunque la razón social venga escrita distinto), porque
