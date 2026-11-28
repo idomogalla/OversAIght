@@ -57,7 +57,7 @@ def metrica(celda: CeldaLeida) -> MetricObservation:
         "evidence": [_evidencia(cita, table=celda.tabla, row=celda.rotulo, column=celda.encabezado or None)]})
 
 
-def senales_nota(leida: NotaLeida, fecha: date | None, escalas: dict[str, Escala]) -> list[str]:
+def _senales_escala(leida: NotaLeida, fecha: date | None, escalas: dict[str, Escala]) -> list[str]:
     """Lo que impide comprobar la nota contra su escala vigente, o que no está en ella."""
     if not leida.instrumento:
         return ["nota_sin_instrumento"]
@@ -67,6 +67,11 @@ def senales_nota(leida: NotaLeida, fecha: date | None, escalas: dict[str, Escala
         return ["sin_fecha_del_informe"]
     vigente = en_escala(leida.nota, leida.escalas, escalas, fecha)
     return [] if vigente is not None else ["nota_fuera_de_escala"]
+
+
+def senales_nota(leida: NotaLeida, fecha: date | None, escalas: dict[str, Escala]) -> list[str]:
+    """Las señales de la lectura («nota_con_desde») y lo que no cierra contra la escala vigente."""
+    return [*leida.senales, *_senales_escala(leida, fecha, escalas)]
 
 
 def nota(leida: NotaLeida, fecha: date | None, escalas: dict[str, Escala]) -> RatingObservation:

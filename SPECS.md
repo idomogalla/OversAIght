@@ -230,6 +230,21 @@ oversaight cargar --run <run_id>
   anterior del bloque; la perspectiva, de la nota («AA+.ar/EST»), de su columna o del ítem siguiente. La acción
   solo se lee junto a su nota. Una tabla de «calificaciones anteriores» da la nota anterior. Cada nota se comprueba
   contra la versión vigente de su escala (`config/sistema/escalas.yaml`) en la fecha del informe.
+- **Nota de emisor única** (una por informe, tipo y alcance de moneda):
+  - si una tabla da la nota de emisor de un tipo y alcance, las del texto de ese tipo y alcance no se leen;
+  - en «bajó a X desde Y», Y es la nota anterior y no se lee como otra, para cualquier instrumento. Solo las
+    notas de emisor de ese ítem quedan pendientes con la señal `nota_con_desde` (cuál es la vigente lo revisará
+    el LLM de D01b); la de una obligación negociable entra sin señal;
+  - la clave natural de una nota de emisor es tipo y alcance, sin el texto del instrumento: dos notas de emisor
+    distintas del mismo tipo y alcance van las dos a `pendiente` con `clave_repetida`. Así quedan, por ejemplo,
+    la nota de un accionista que las reglas leen como del emisor: reconocer a un tercero queda para el LLM;
+  - en Moody's, «emisor en ME» es moneda extranjera. En FIX el alcance queda `unspecified`, porque su escala
+    `(arg)` es nacional y el informe no dice moneda.
+- **El glosario no es fuente de ninguna variable:** no se leen notas ni se ubican tablas de métricas en una
+  sección `metodologia_glosario` (la sección de cada ítem o tabla sale de `seccionado`, por orden de lectura, la
+  misma que usan los fragmentos), y no se lee una nota en un párrafo de definición, que empieza con la nota y dos
+  puntos («Categoría A(arg): "A" nacional implica…», dentro del dictamen de FIX; «→ BBB.ar: …» en Moody's).
+  `administrativo` no entra en la regla: en Moody's incluye la caja de notas de la portada.
 - **Construir:** todo registro entra a la extracción. Las señales son `periodo_sin_encabezado`,
   `periodo_sin_cierre`, `periodo_sin_meses`, `periodo_sin_tipo`, `monto_sin_escala`, `ltm_no_dura_12`,
   `nota_sin_instrumento`, `instrumento_sin_escala`, `sin_fecha_del_informe`, `nota_fuera_de_escala` e

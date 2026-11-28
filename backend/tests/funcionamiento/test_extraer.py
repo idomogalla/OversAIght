@@ -1,6 +1,7 @@
 """Criterios 9 y 10 de D01: `oversaight extraer` de punta a punta sobre las fixtures de D0b ya ingeridas;
 criterio 7 de D07c: con la tipografía, la base guarda la sección padre y el rótulo; criterios 1 y 4 de D07d:
-la portada de Moody's con su jerarquía y un PDF que PyMuPDF no abre."""
+la portada de Moody's con su jerarquía y un PDF que PyMuPDF no abre; criterio 9 de D01c: a lo sumo una nota de
+emisor vigente por informe, tipo y alcance."""
 import csv
 import json
 import shutil
@@ -11,6 +12,7 @@ import pytest
 from documentos_falsos import (
     con_tipografia,
     fix_integral,
+    fix_notas,
     moodys_portada,
     moodys_tipografia,
     pdf_con_tipografia,
@@ -182,3 +184,34 @@ def test_un_pdf_que_pymupdf_no_abre_se_ingiere_sin_tipografia_en_un_solo_nivel(r
     assert CliRunner().invoke(cli.app, ["extraer", "--doc", "ROTO"]).exit_code == 0
     filas = _fragmentos("seccion_padre", "rotulo")
     assert filas and set(filas) == {(None, None)}
+
+
+CON_TABLA, SIN_TABLA = "30500000003-EMISOR-FIX-20240315", "30500000003-OTRO-FIX-20240315"
+NOTAS_DOBLES = {
+    CON_TABLA: lambda: fix_notas(
+        ["FIX confirmó la calificación de Emisor de Largo Plazo en A(arg).",
+         "Bajó la calificación de Emisor de Largo Plazo a Categoría BBB(arg) desde Categoría A(arg)."],
+        [["Calificación", "Actual"], ["Emisor de Largo Plazo", "A-(arg)"]]),
+    SIN_TABLA: lambda: fix_notas(["FIX asignó en AA(arg) la calificación de emisor de largo plazo.",
+                                  "Sus accionistas están calificados por FIX en 'AAA(arg)'."]),
+}
+VIGENTES = """SELECT n.doc_id, n.tipo_instrumento, n.alcance_moneda, n.nota FROM v_nota_vigente n
+    JOIN v_informe_vigente USING (doc_id) WHERE n.tipo_instrumento LIKE 'issuer%' ORDER BY 1, 4"""
+
+
+def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_alcance(repo, monkeypatch):
+    _ingerir(repo, monkeypatch, NOTAS_DOBLES, {doc_id: pdf_vacio(doc_id) for doc_id in NOTAS_DOBLES})
+    filas = ["doc_id,file_name,cuit", *(f"{d},{d}.pdf,30500000003" for d in NOTAS_DOBLES)]
+    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        estados = dict(conexion.execute("SELECT doc_id, estado FROM informe"))
+        vigentes = conexion.execute(VIGENTES).fetchall()
+    assert estados == {CON_TABLA: "aprobado", SIN_TABLA: "aprobado"}
+    assert vigentes == [(CON_TABLA, "issuer_long_term", "unspecified", "A-(arg)")]
+
+    corrida = max(repo.glob("runs/*-extraccion-*")).name
+    assert CliRunner().invoke(cli.app, ["cargar", "--run", corrida]).exit_code == 0
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        assert conexion.execute(VIGENTES).fetchall() == vigentes

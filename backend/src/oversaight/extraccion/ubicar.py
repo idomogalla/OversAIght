@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 from oversaight.documento import Documento, Item, Tabla
 from oversaight.perfiles import Perfil, Variante
+from oversaight.seccionado import Categorias
+from oversaight.secciones import GLOSARIO
 
 
 @dataclass(frozen=True)
@@ -45,12 +47,15 @@ def contexto(documento: Documento, tabla: Tabla, desde: int) -> str:
     return "\n".join(previos + _encabezado(tabla))
 
 
-def tablas(documento: Documento, variante: Variante) -> list[Ubicada]:
-    """Las tablas cuyo contexto coincide con alguna zona de la variante, en orden de lectura."""
+def tablas(documento: Documento, variante: Variante, categorias: Categorias) -> list[Ubicada]:
+    """Las tablas cuyo contexto coincide con alguna zona de la variante, en orden de lectura; las del
+    glosario, que no es fuente de ninguna variable, no."""
     ubicadas, desde = [], -1
     for tabla in sorted(documento.tablas, key=lambda t: t.orden):
         texto = contexto(documento, tabla, desde)
         desde = tabla.orden
+        if categorias.de(tabla.orden) == GLOSARIO:
+            continue
         for zona in variante.tablas:
             coincidencia = zona.contexto.search(texto)
             if coincidencia and (zona.paginas is None or tabla.pagina in zona.paginas):

@@ -13,6 +13,14 @@
 La acción se lee solo en el ítem o la fila de su nota, nunca en todo el documento. Si la misma nota del mismo
 instrumento aparece dos veces (sin contar lo que va entre paréntesis, como «(ML)»), queda la primera en orden
 de lectura.
+
+Nota de emisor (spec D01c):
+- **La tabla gana:** si una tabla dio la nota de emisor de un tipo y alcance, las del texto de ese tipo y
+  alcance no se leen.
+- **«a X desde Y»:** la nota que sigue a «desde» es la anterior y no se lee como otra nota. Las de emisor del
+  mismo ítem quedan con la señal `nota_con_desde` (pendientes): cuál es la vigente lo revisa el LLM.
+- **Definiciones y glosario:** no se leen notas en un párrafo que empieza con la nota y dos puntos («Categoría
+  A(arg):», «→ BBB.ar:»), ni en tablas ni ítems de una sección `metodologia_glosario`.
 """
 import re
 
@@ -23,10 +31,16 @@ from oversaight.extraccion.ubicar import contexto, cuerpo
 from oversaight.numbers import fold
 from oversaight.perfiles import Variante
 from oversaight.schema import RatingAction
+from oversaight.seccionado import Categorias
+from oversaight.secciones import GLOSARIO
 
 TOPE_CITA = 400
 TOPE_ROTULO = 120  # un ítem más largo es un párrafo, no el rótulo de un instrumento
 _TITULOS = {"section_header", "title"}
+EMISOR = {"issuer_long_term", "issuer_short_term"}
+_DESDE = re.compile(r"\bdesde\s+(?:la\s+)?(?:categor[ií]a\s+)?[\"'“”«]?\s*$", re.IGNORECASE)
+_ANTES_DE_DEFINICION = re.compile(r"^[\W_]*(?:categor[ií]a\s+)?[\"'“«]?$", re.IGNORECASE)
+_DOS_PUNTOS = re.compile(r"^[\"'”»*\s]*:")
 
 
 def cita(texto: str, inicio: int, fin: int) -> str:
@@ -35,6 +49,18 @@ def cita(texto: str, inicio: int, fin: int) -> str:
         return texto
     desde = max(0, min(inicio - TOPE_CITA // 3, fin - TOPE_CITA))
     return texto[desde:desde + TOPE_CITA]
+
+
+def es_definicion(variante: Variante, texto: str) -> bool:
+    """Si el párrafo empieza con una nota y dos puntos: la definición de una categoría de la escala."""
+    primera = variante.nota.search(texto)
+    return bool(primera and _ANTES_DE_DEFINICION.match(texto[:primera.start()])
+                and _DOS_PUNTOS.match(texto[primera.end():]))
+
+
+def es_desde(texto: str, nota: re.Match) -> bool:
+    """Si la nota sigue a «desde» («bajó a BBB(arg) desde A(arg)»): es la anterior, no otra vigente."""
+    return bool(_DESDE.search(texto[max(0, nota.start() - 40):nota.start()]))
 
 
 def accion(variante: Variante, texto: str) -> RatingAction:
@@ -102,13 +128,16 @@ def _de_fila(variante: Variante, tabla: Tabla, fila: int) -> list[NotaLeida]:
     return notas
 
 
-def de_tablas(variante: Variante,
-              documento: Documento) -> tuple[list[tuple[int, NotaLeida]], list[NotaLeida]]:
-    """Las notas de las tablas, con el orden de su tabla, aparte de las de tablas de notas anteriores."""
+def de_tablas(variante: Variante, documento: Documento,
+              categorias: Categorias) -> tuple[list[tuple[int, NotaLeida]], list[NotaLeida]]:
+    """Las notas de las tablas, con el orden de su tabla, aparte de las de tablas de notas anteriores; las
+    tablas del glosario no se leen."""
     vigentes, anteriores, desde = [], [], -1
     for tabla in sorted(documento.tablas, key=lambda t: t.orden):
         titulo = contexto(documento, tabla, desde)
         desde = tabla.orden
+        if categorias.de(tabla.orden) == GLOSARIO:
+            continue
         leidas = [nota for fila in range(len(tabla.filas)) for nota in _de_fila(variante, tabla, fila)]
         if variante.anteriores and variante.anteriores.search(titulo):
             anteriores += leidas
@@ -158,8 +187,12 @@ def _perspectiva_rotulada(variante: Variante, texto: str) -> str | None:
 
 def _de_item(variante: Variante, bloque: list[Item], k: int) -> list[NotaLeida]:
     item, notas = bloque[k], []
+    if es_definicion(variante, item.texto):
+        return []
     siguiente = bloque[k + 1].texto if k + 1 < len(bloque) else ""
-    for coincidencia in variante.nota.finditer(item.texto):
+    todas = list(variante.nota.finditer(item.texto))
+    vigentes = [c for c in todas if not es_desde(item.texto, c)]
+    for coincidencia in vigentes:
         hallado = _instrumento(variante, bloque, k, coincidencia.start())
         campos = _nota(variante, hallado[0] if hallado else None, coincidencia, item.texto)
         campos["perspectiva"] = (campos["perspectiva"]
@@ -169,20 +202,23 @@ def _de_item(variante: Variante, bloque: list[Item], k: int) -> list[NotaLeida]:
                       procedencia=_procedencia_item(item))]
         if hallado and hallado[1] is not item:
             citas.append(Cita(texto=cita(hallado[1].texto, 0, 0), procedencia=_procedencia_item(hallado[1])))
-        notas.append(NotaLeida(**campos, anterior=None, perspectiva_anterior=None, citas=citas))
+        desde = len(vigentes) < len(todas) and campos["instrument_type"] in EMISOR
+        notas.append(NotaLeida(**campos, anterior=None, perspectiva_anterior=None, citas=citas,
+                               senales=["nota_con_desde"] if desde else []))
     return notas
 
 
-def de_texto(variante: Variante, documento: Documento) -> list[tuple[int, NotaLeida]]:
-    """Las notas de los ítems del cuerpo, con su orden de lectura."""
+def de_texto(variante: Variante, documento: Documento, categorias: Categorias) -> list[tuple[int, NotaLeida]]:
+    """Las notas de los ítems del cuerpo, con su orden de lectura; los ítems del glosario no se leen."""
     return [(bloque[k].orden, nota) for bloque in bloques(cuerpo(documento))
-            for k in range(len(bloque)) for nota in _de_item(variante, bloque, k)]
+            for k in range(len(bloque)) if categorias.de(bloque[k].orden) != GLOSARIO
+            for nota in _de_item(variante, bloque, k)]
 
 
 def _clave(nota: NotaLeida) -> str:
     """El instrumento para comparar: tipo y moneda si es el emisor (la tabla y el texto lo nombran distinto);
     si no, su nombre sin lo que va entre paréntesis («(ML)»)."""
-    if nota.instrument_type in {"issuer_long_term", "issuer_short_term"}:
+    if nota.instrument_type in EMISOR:
         return f"{nota.instrument_type}:{nota.currency_scope}"
     return fold(re.sub(r"\([^)]*\)", "", nota.instrumento or ""))
 
@@ -196,14 +232,18 @@ def _con_anterior(nota: NotaLeida, anteriores: dict[str, NotaLeida]) -> NotaLeid
                                    "citas": nota.citas + previa.citas})
 
 
-def leer(variante: Variante, documento: Documento) -> list[NotaLeida]:
-    """Las notas vigentes en orden de lectura, sin repetir la misma nota del mismo instrumento."""
-    vigentes, anteriores = de_tablas(variante, documento)
+def leer(variante: Variante, documento: Documento, categorias: Categorias) -> list[NotaLeida]:
+    """Las notas vigentes en orden de lectura, sin repetir la misma nota del mismo instrumento; la nota de
+    emisor de una tabla gana sobre las del texto del mismo tipo y alcance."""
+    vigentes, anteriores = de_tablas(variante, documento, categorias)
+    de_tabla = {_clave(nota) for _, nota in vigentes if nota.instrument_type in EMISOR}
+    del_texto = [(orden, nota) for orden, nota in de_texto(variante, documento, categorias)
+                 if _clave(nota) not in de_tabla]
     por_instrumento: dict[str, NotaLeida] = {}
     for nota in anteriores:
         por_instrumento.setdefault(_clave(nota), nota)
     vistas, resultado = set(), []
-    for _, nota in sorted(vigentes + de_texto(variante, documento), key=lambda p: p[0]):
+    for _, nota in sorted(vigentes + del_texto, key=lambda p: p[0]):
         if (_clave(nota), normalizar(nota.nota)) not in vistas:
             vistas.add((_clave(nota), normalizar(nota.nota)))
             resultado.append(_con_anterior(nota, por_instrumento))

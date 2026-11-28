@@ -50,7 +50,8 @@ variantes:
       - {patron: 'corto\s+plazo', instrument_type: issuer_short_term, currency_scope: local,
          escalas: [MOODYS_LOCAL_AR_CP]}
       # La escala .ar es la misma en moneda local y extranjera.
-      - {patron: '\bemisor\b(?:(?!local)[^.;\n]){0,40}?moneda\s+extranjera', instrument_type: issuer_long_term, currency_scope: foreign,
+      # «ME» (moneda extranjera) en mayúsculas y como palabra entera: «Calificación de emisor en ME» (spec D01c).
+      - {patron: '\bemisor\b(?:(?!local)[^.;\n]){0,40}?(?:moneda\s+extranjera|(?-i:\bME\b))', instrument_type: issuer_long_term, currency_scope: foreign,
          escalas: [MOODYS_LOCAL_AR]}
       - {patron: '\bemisor\b', instrument_type: issuer_long_term, currency_scope: local, escalas: [MOODYS_LOCAL_AR]}
       - {patron: 'obligaciones\s+negociables|(?-i:\bON\b)|\bclase\b', instrument_type: debt_instrument,

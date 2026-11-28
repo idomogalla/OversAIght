@@ -3,6 +3,8 @@
 - **Archivos** (paquete `backend/src/oversaight/`):
   - `extraccion/notas.py`: la tabla gana sobre el texto y se detecta la frase «a X desde Y»;
   - `extraccion/ubicar.py`: no se ubican tablas en el glosario;
+  - `seccionado.py` (capa 2, *desvío*: no estaba en la lista): la sección de cada ítem, que sale de
+    `base/fragmentos.py` para que la usen los fragmentos y la extracción sin duplicarla;
   - `extraccion/crudos.py` y `extraccion/construir.py`: las señales nuevas de la nota;
   - `base/claves.py`: la clave de una nota de emisor sin el texto del instrumento;
   - `config/sistema/perfiles/MOODYS_LOCAL_AR.yaml`: «ME» como moneda extranjera;
@@ -99,9 +101,12 @@ Decisiones de la persona (2026-11-28, ya respondidas):
    página 8, «Flujo de Caja Operativo (FCO)»). Hay que revisarlos en la revisión previa: puede ser una tabla real
    al lado del glosario o una tabla de definiciones. Para factores lo aplica D04 (aviso).
 
-Para la revisión previa: la extracción corre antes de armar los fragmentos, así que hay que ver cómo sabe
-`extraccion/notas.py` en qué sección está cada ítem. Tiene que usar `secciones` con el título vigente, sin
-duplicar la lógica de `base/fragmentos.py`.
+Resuelto en la implementación: la extracción corre antes de armar los fragmentos, y `extraccion` (capa 3) no
+puede importar `base` (capa 5). La asignación de sección de cada ítem pasa de `base/fragmentos.py` a
+`seccionado.py` (capa 2), que usan los dos. Los tests de los fragmentos pasan sin cambios. Una tabla toma la
+sección del último ítem anterior en orden de lectura. Con eso, las 80 métricas de las «páginas de glosario» se
+conservan: en CTBARRAGAN-FIX-20220510, página 8, la tabla es la continuación del resumen financiero y está antes
+del título «Anexo II. Glosario».
 
 Respondidas:
 - El glosario no da notas (decisión 7).
@@ -153,7 +158,7 @@ Respondidas:
 6. En un informe sin tabla de calificaciones, la nota del emisor y la de un accionista («YPF (calificada por FIX
    en 'AAA(arg)')»), leídas los dos como del emisor de largo plazo, van **las dos** a `pendiente` con
    `clave_repetida`. Ninguna entra al registro final.
-7. Una tabla de métricas dentro de una sección `metodologia_glosario` no da métricas.
+7. Una tabla de métricas o una nota dentro de una sección `metodologia_glosario` no da métricas ni notas.
 8. «Categoría A(arg): "A" nacional implica…», dentro del dictamen de FIX, y «→ BBB.ar: Emisores o emisiones
    calificados en BBB.ar…», en la sección de definiciones de Moody's, no dan ninguna nota. En el mismo dictamen,
    «confirmó en la Categoría A-(arg) a la calificación de Emisor de Largo Plazo» sí la da, y la A2(arg) de la
