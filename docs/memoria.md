@@ -39,4 +39,4 @@ Dudas y cosas que parecen necesarias y no están en la spec: se anotan acá y no
 - **Las alertas del monitoreo van solo a un JSON (`runs/<run_id>/alertas/`): la consulta (D09) no las ve. ¿Tabla `alerta` en la base, con D12?** — decide: la persona; bloquea: nada (2026-11-28).
 - **El monitoreo dispara solo con un downgrade de la nota de emisor de largo plazo. ¿Sumar perspectiva negativa, Rating Watch, retiro y ratios (D12)?** — decide: la persona; bloquea: nada (2026-11-28).
 - **`monitorear` rechaza solo el holdout: corre también sobre informes del benchmark (`test`), y su JSON se lee a mano. ¿Rechazar `test` también?** — decide: la persona; bloquea: nada (2026-11-28).
-- **Si un informe trae dos notas de emisor de largo plazo con el mismo alcance de moneda, la detección del monitoreo usa una sola y no avisa. ¿Señal propia?** — decide: la persona; bloquea: nada (2026-11-28).
+- **Dos notas de emisor del mismo tipo y alcance entran vigentes (154 de 1215 informes `dev`), y el monitoreo usa una sola: dio una alerta falsa en METALFOR.** — decide: la persona; bloquea: confiar en las alertas; spec 03j-D01c (2026-11-28).

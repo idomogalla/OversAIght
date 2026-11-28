@@ -24,6 +24,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01c (2026-11-28):* la primera corrida real (METALFOR, 2025-06-11) dio una alerta falsa: el informe anterior tenía dos notas de emisor de largo plazo vigentes (BBB(arg) en la página 1 y A(arg) leída de «bajó a BBB desde A» en la página 12), y la detección se quedó con la segunda. Lo corrige D01c en la extracción, y la detección no cambia. Hasta que D01c cierre, las alertas de la lista de candidatos pueden venir de notas dobles.
+
 ## Objetivo
 
 Un agente que corre **después de la extracción**, con el informe nuevo ya en la base. Primero decide en código si
