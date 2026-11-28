@@ -92,6 +92,10 @@ Incongruencias y dudas de partida:
    tiene 2115 informes; confirmar que la columna `split` está en los 126 anotados.
 4. **Quién lee el ground truth.** `test_quien_lee_el_ground_truth` hoy no permite ninguna carpeta del sistema:
    hay que permitir `evaluacion/` y nada más.
+5. **Conflicto de partición (sin resolver, ver «Abierto» en `docs/memoria.md`).** «Partición `dev`/`test`» manda
+   usar el `split` del catálogo del sistema y lo describe como temporal, pero ese `split` es por emisor; el temporal
+   es el del catálogo de experimentos. En los 126 anotados no coinciden (solo 4 son `test` en los dos). Hay que
+   decidir con cuál se mide antes de empezar.
 
 Decisiones de la persona (ya tomadas):
 1. Va como 03f, antes de D01b.

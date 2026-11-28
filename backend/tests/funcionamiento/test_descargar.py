@@ -1,0 +1,141 @@
+"""`oversaight descargar` contra un sitio de la CNV falso: PDF y fila nuevos, sin repetir lo que ya está."""
+import csv
+import hashlib
+import json
+
+import pytest
+from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
+from typer.testing import CliRunner
+
+from oversaight import cli, descarga
+
+ENCABEZADO = ("doc_id,file_name,sha256,issuer,cuit,agency,report_date,report_type,split,source,lote,paginas,"
+              "capa_texto")
+VIEJO = f"{CUIT_A}_2024-1-10_UNO_SA.pdf"
+
+
+@pytest.fixture
+def corpus(repo, monkeypatch):
+    """Catálogo con un informe viejo del emisor A, ya visto en la presentación 9, y su PDF."""
+    carpeta = repo / "data/corpus/pdf"
+    carpeta.mkdir(parents=True)
+    (carpeta / VIEJO).write_bytes(b"%PDF viejo")
+    sha256 = hashlib.sha256(b"%PDF viejo").hexdigest()
+    fila = (f"{CUIT_A}-UNO-FIX-20240110,{VIEJO},{sha256},Uno,{CUIT_A},FIX_SCR,2024-01-10,,dev,{url(9)},"
+            "LOTE_3,8,SI")
+    (repo / "data/corpus/manifest.csv").write_text(f"{ENCABEZADO}\n{fila}\n", encoding="utf-8")
+    monkeypatch.setattr(descarga, "PAUSA_S", 0)
+    return repo
+
+
+def _sitio(monkeypatch, filas, pdfs):
+    sitio = SitioFalso(filas + [("10/1/2024", "FIX", url(9), CUIT_A, "Uno SA")], pdfs)
+    monkeypatch.setattr(descarga, "sesion", lambda: sitio)
+    return sitio
+
+
+def _descargar(*argumentos):
+    return CliRunner().invoke(cli.app, ["descargar", *argumentos])
+
+
+def _filas(repo):
+    with (repo / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
+        return list(csv.DictReader(archivo))
+
+
+def _fines(repo):
+    """Eventos de fin y de error de la etapa `descarga` de la última corrida."""
+    carpeta = max((repo / "runs").iterdir(), key=lambda c: c.stat().st_mtime_ns)
+    lineas = (carpeta / "eventos.jsonl").read_text(encoding="utf-8").splitlines()
+    return [e for e in map(json.loads, lineas) if e["etapa"] == "descarga" and e["evento"] != "inicio"]
+
+
+def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
+    sitio = _sitio(monkeypatch, [("21/5/2026", "FIX SCR S.A.", url(1), CUIT_B, "Dos S.A.")], {guid(1): PDF})
+    assert _descargar().exit_code == 0
+    nueva = _filas(corpus)[-1]
+    assert nueva == {"doc_id": f"{CUIT_B}-DOS-FIX-20260521", "file_name": f"{CUIT_B}_2026-5-21_DOS_SA.pdf",
+                     "sha256": hashlib.sha256(PDF).hexdigest(), "issuer": "Dos S.A.", "cuit": CUIT_B,
+                     "agency": "FIX_SCR", "report_date": "2026-05-21", "report_type": "", "split": "holdout",
+                     "source": url(1), "lote": "", "paginas": "", "capa_texto": ""}
+    assert (corpus / "data/corpus/pdf" / nueva["file_name"]).read_bytes() == PDF
+    assert _descargar().exit_code == 0
+    assert len(_filas(corpus)) == 2
+    assert (sitio.cuenta("/DownloadBlob/"), sitio.cuenta("/publicview/")) == (1, 1)
+
+
+def test_el_informe_hereda_la_particion_de_su_emisor(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX", url(1), CUIT_A, "Uno SA"), ("20/5/2026", "FIX", url(2), CUIT_B, "Dos S.A."),
+             ("19/5/2026", "FIX", url(3), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF dos", guid(3): b"%PDF tres"})
+    assert _descargar().exit_code == 0
+    assert [(fila["cuit"], fila["split"]) for fila in _filas(corpus)[1:]] == [
+        (CUIT_A, "dev"), (CUIT_B, "holdout"), (CUIT_B, "holdout")]
+
+
+def test_desde_deja_afuera_lo_anterior(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX", url(1), CUIT_B, "Dos S.A."),
+             ("3/5/2026", "FIX", url(2), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF otro"})
+    assert _descargar("--desde", "2026-05-04").exit_code == 0
+    assert [fila["source"] for fila in _filas(corpus)[1:]] == [url(1)]
+
+
+def test_saltea_con_aviso_y_marca_la_presentacion_como_vista(corpus, monkeypatch):
+    filas = [("21/5/2026", "Moody´s", url(2), CUIT_B, "Dos S.A."),
+             ("10/1/2024", "FIX", url(1), CUIT_A, "Uno SA")]
+    sitio = _sitio(monkeypatch, filas, {guid(1): b"%PDF otro", guid(2): b"%PDF viejo"})
+    assert _descargar().exit_code == 0
+    viejo = f"{CUIT_A}-UNO-FIX-20240110"
+    assert {e["doc_id"]: e["saltado"] for e in _fines(corpus)} == {
+        guid(2): f"mismo sha256 que {viejo}", guid(1): f"mismo doc_id que {viejo}"}
+    assert [fila["source"] for fila in _filas(corpus)] == [f"{url(9)} {url(2)} {url(1)}"]
+    assert not (corpus / f"data/corpus/pdf/{CUIT_B}_2026-5-21_DOS_SA.pdf").exists()
+    assert _descargar().exit_code == 0
+    assert sitio.cuenta("/publicview/") == 2
+
+
+def test_otra_calificadora_el_mismo_dia_lleva_sufijo(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX SCR", url(1), CUIT_B, "Dos S.A."),
+             ("21/5/2026", "MOODY´S LOCAL AR", url(2), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF otro"})
+    assert _descargar().exit_code == 0
+    assert [(fila["doc_id"], fila["file_name"]) for fila in _filas(corpus)[1:]] == [
+        (f"{CUIT_B}-DOS-FIX-20260521", f"{CUIT_B}_2026-5-21_DOS_SA.pdf"),
+        (f"{CUIT_B}-DOS-ML-20260521", f"{CUIT_B}_2026-5-21_DOS_SA_ML.pdf")]
+
+
+def test_saltea_un_doc_id_repetido_aunque_cambie_la_razon_social(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX", url(1), CUIT_B, "Dos S.A."),
+             ("21/5/2026", "FIX", url(2), CUIT_B, "DOS S A")]
+    sitio = _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF otro"})
+    assert _descargar().exit_code == 0
+    saltados = [e["saltado"] for e in _fines(corpus) if "saltado" in e]
+    assert saltados == [f"mismo doc_id que {CUIT_B}-DOS-FIX-20260521"]
+    assert [fila["source"] for fila in _filas(corpus)[1:]] == [f"{url(1)} {url(2)}"]
+    assert sitio.cuenta("/DownloadBlob/") == 1
+
+
+def test_saltea_sin_cuit_o_sin_adjunto_y_las_recuerda(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX", url(1), "", "Fideicomiso Financiero Uno"),
+             ("20/5/2026", "FIX", url(3), CUIT_B, "Dos S.A.")]
+    sitio = _sitio(monkeypatch, filas, {guid(1): PDF})
+    assert _descargar().exit_code == 0
+    motivos = ["la presentación no trae el CUIT del emisor", "la presentación no trae el PDF adjunto"]
+    assert [e["saltado"] for e in _fines(corpus)] == motivos
+    with (corpus / "data/corpus/cnv_salteadas.csv").open(encoding="utf-8", newline="") as archivo:
+        anotadas = [(fila["url"], fila["motivo"]) for fila in csv.DictReader(archivo)]
+    assert anotadas == [(url(1), motivos[0]), (url(3), motivos[1])]
+    assert _descargar().exit_code == 0
+    assert sitio.cuenta("/publicview/") == 2  # la segunda corrida no las vuelve a abrir
+    assert len(_filas(corpus)) == 1
+
+
+def test_un_error_queda_en_eventos_y_sigue(corpus, monkeypatch):
+    filas = [("22/5/2026", "FIX", url(2), CUIT_B, "Dos S.A."),
+             ("21/5/2026", "FIX", url(1), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(2): PDF, guid(1): b"<html>error</html>"})
+    assert _descargar().exit_code == 1
+    errores = [(e["doc_id"], e["tipo"]) for e in _fines(corpus) if e["evento"] == "error"]
+    assert errores == [(guid(1), "ValueError")]
+    assert [fila["source"] for fila in _filas(corpus)[1:]] == [url(2)]

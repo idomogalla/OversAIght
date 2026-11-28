@@ -118,6 +118,39 @@ informe sin alcance de factores no suman TP, FP ni FN.
 `oversaight-exp eval-ingesta` (E1) mide contra el ground truth qué recupera la ingesta con Docling, sin red ni LLM, y
 escribe su reporte y sus tablas en `reports/`.
 
+## Sistema: descarga de la CNV
+
+```
+oversaight descargar [--desde AAAA-MM-DD]
+    → ResultadosBusquedaGlobal?busqueda=Empresas, de a 1000 filas, de la más nueva a la más vieja, hasta --desde
+    → filas con descripObjeto = Empresas: una presentación por URL, salvo las que ya están en `source` del catálogo
+    → publicview: CUIT y razón social (`denominacion`) del emisor y GUID del adjunto en el XML embebido
+    → GetPublicValetKey → POST DownloadBlob → PDF
+    → data/corpus/pdf/{cuit}_{AAAA-M-D}_{RAZON_SOCIAL}.pdf y su fila en data/corpus/manifest.csv
+```
+
+- **Nombre y `doc_id`:** el PDF se nombra como el scraper de TT1, con la razón social del XML (mayúsculas, solo
+  `[A-Z0-9_]`, 50 caracteres; pierde las tildes) y la fecha de la búsqueda, que es la de la tabla de cada emisor.
+  Si ese nombre ya es de un informe de otra calificadora (mismo emisor y día), se le agrega `_{CAL}` al final
+  (`…_VMOS_S_A_FIX.pdf`); el resto de los nombres no cambia. El `doc_id` es `CUIT-EMISOR-CAL-AAAAMMDD`: EMISOR es el que ese CUIT ya usa en el catálogo
+  o, si es nuevo, la primera palabra del nombre limpio; CAL y `agency` salen del nombre de la calificadora en la
+  CNV (`SIN_DETECTAR`/`SD` si no está en la tabla de `descarga.py`).
+- **Fila nueva:** `sha256`, `issuer` (razón social de la CNV), `cuit`, `agency`, `report_date`, `split` (el de
+  su emisor; `holdout` si el emisor no estaba en el catálogo) y `source` (URL de la presentación); el resto,
+  vacío. El catálogo se reescribe entero (archivo temporal y reemplazo) después de escribir el PDF.
+- **`source`:** las URLs de las presentaciones de ese PDF, separadas por espacio. Una presentación salteada porque
+  su `doc_id` ya está (mismo emisor, calificadora y día, aunque la razón social venga escrita distinto), porque
+  ya hay un PDF con ese nombre o porque su `sha256` ya está, suma su URL a la fila de ese PDF: no se vuelve a revisar. Sin `--desde` se recorre todo el
+  histórico de la búsqueda (unos 13 pedidos) y solo se lee lo que no está en `source` ni en las salteadas.
+- **Salteadas sin fila:** una presentación sin CUIT del emisor (algunos fideicomisos financieros), con el adjunto
+  vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo se saltea con aviso y su
+  URL va a `data/corpus/cnv_salteadas.csv` (`url`, `motivo`, `fecha`), que también cuenta como vista. Para
+  reintentar una (la CNV cargó el adjunto), se borra su línea.
+- **Errores:** sin razón social, un blob que no es PDF o un error HTTP tras 3 reintentos (429 y 5xx, con `Retry-After`) van a `eventos.jsonl` y la corrida sigue; termina con código 1.
+  Pausa de 1 s entre pedidos. En los eventos, `doc_id` es el id de la presentación; el `doc_id` del catálogo va
+  como `informe` en el evento de fin.
+- No corre `ingestar` ni `extraer`.
+
 ## Sistema: ingesta con Docling
 
 El paquete del sistema (`backend/src/oversaight/`) tiene su propia entrada, sin nada de experimentos:

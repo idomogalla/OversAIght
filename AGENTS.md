@@ -7,7 +7,8 @@ mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): B1, B1.5,
   B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). **Sistema**
-  (`backend/src/oversaight/`, CLI `oversaight`): `ingestar`, `extraer` (escribe en la base SQLite) y `cargar`.
+  (`backend/src/oversaight/`, CLI `oversaight`): `descargar` (informes nuevos de la CNV), `ingestar`, `extraer`
+  (escribe en la base SQLite) y `cargar`.
 - Todavía no existe `frontend/`. Si te falta algo de esta lista o de los comandos, avisá: no lo improvises.
 
 ## Cómo se trabaja
@@ -44,7 +45,8 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 
 **Los comandos largos o pagos los corre la persona:** la ingesta completa (`oversaight ingestar --all`,
 `oversaight-exp parsear --all`) o con GPU, todo lo que llama a un LLM (`oversaight-exp predict` con `zero_shot`,
-`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), Docker y los tests lentos. Dejá el comando exacto y seguí
+`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), la descarga de la CNV (`oversaight descargar`, usa red),
+Docker y los tests lentos. Dejá el comando exacto y seguí
 desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 
 ## Reglas

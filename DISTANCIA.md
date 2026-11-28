@@ -24,6 +24,13 @@ Se toca solo la fila afectada.
 
 ## Pendiente
 
+### Descubrimiento automático (sección 11.7)
+
+- **Objetivo:** un adaptador de una fuente con sus restricciones documentadas; un scheduler llama a la ingesta con jobs idempotentes y reintentos, y un cambio del sitio es una falla de adquisición.
+- **Hoy:** `oversaight descargar` es el adaptador de la CNV (HTTP público, sin API oficial): lee la búsqueda global de calificaciones, baja lo que no está en el catálogo, con reintentos, y deja cada falla en `eventos.jsonl`. El disparo es un cron del sistema operativo; no encadena `ingestar` ni `extraer`.
+- **Distancia:** falta encadenar la descarga con la ingesta y la extracción, y un scheduler propio si el cron no alcanza.
+- **Decisión:** pendiente.
+
 ### Revisión humana (sección 5)
 
 - **Objetivo:** ingesta autónoma con router determinístico (aprobar, reintentar, derivar, bloquear). La cola muestra el fragmento, el valor y el motivo. La decisión humana vuelve al catálogo.
