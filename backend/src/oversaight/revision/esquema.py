@@ -17,6 +17,7 @@ OBJETOS_HITL = frozenset({
     "v_hitl_hecho_vigente",
     "v_hitl_nota_vigente",
     "v_hitl_factor_vigente",
+    "v_hitl_pendiente_base",
 })
 _EXISTENTES = "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
 

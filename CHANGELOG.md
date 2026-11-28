@@ -143,6 +143,10 @@ ficha de `reports/experimentos/`.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
+- **Interfaz web HITL** (`frontend/`): prototipo multipágina en Streamlit sobre `oversaight.revision` (estado del
+  corpus, bandeja HITL con verificador FTS5 en vivo sobre cada informe, ficha de emisor sin comparar montos en ARS
+  entre informes distintos y vista preparada para alertas). Opera de forma idempotente sobre `oversaight.sqlite`,
+  con lectura opcional de tablas CSV locales de `artifacts/ingesta/`.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -190,7 +194,8 @@ ficha de `reports/experimentos/`.
 - **Workspace de uv** (`pyproject.toml`, `backend/experimentos/pyproject.toml`, `uv.lock`): la raíz es el proyecto
   `oversaight` (0.1.0) y el workspace, con las dependencias del sistema (`docling-core`, `pyyaml`, `typer`,
   `pydantic>=2.12,<3` y `pymupdf>=2.2,<3`, AGPL-3.0 o comercial de Artifex, con nota en `README.md`), los extras
-  `cpu`/`cuda` con Docling, el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
+  `cpu`/`cuda` con Docling, el extra `ui` (`streamlit>=1.41,<2`, `pandas>=3.1,<4`, `altair>=5,<7`) para `frontend/`,
+  el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
   lleva `--all-packages`; los cambios del lock no cambiaron versiones.

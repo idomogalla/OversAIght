@@ -2,6 +2,7 @@
 
 from oversaight.revision.acciones import registrar_revision
 from oversaight.revision.consultas import (
+    contar_pendientes,
     historial_decisiones,
     listar_alertas,
     listar_informes,
@@ -9,7 +10,12 @@ from oversaight.revision.consultas import (
     resumen_corpus,
 )
 from oversaight.revision.esquema import asegurar, asegurar_ruta, existe_esquema
-from oversaight.revision.lecturas_ficha import buscar_en_informe, ficha_emisor, tablas_ingesta_locales
+from oversaight.revision.lecturas_ficha import (
+    buscar_en_informe,
+    ficha_emisor,
+    opciones_filtros,
+    tablas_ingesta_locales,
+)
 from oversaight.revision.modelos import (
     AlertaResumen,
     ConsultaTextoInforme,
@@ -39,12 +45,14 @@ __all__ = [
     "asegurar",
     "asegurar_ruta",
     "buscar_en_informe",
+    "contar_pendientes",
     "existe_esquema",
     "ficha_emisor",
     "historial_decisiones",
     "listar_alertas",
     "listar_informes",
     "listar_pendientes",
+    "opciones_filtros",
     "registrar_revision",
     "resumen_corpus",
     "tablas_ingesta_locales",

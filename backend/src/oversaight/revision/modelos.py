@@ -31,15 +31,12 @@ _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 class _Estricto(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-
 def _exigir_algun_campo(modelo: BaseModel) -> None:
     if not modelo.model_dump(exclude_none=True):
         raise ValueError("indicá al menos un campo para corregir")
 
-
 class CorreccionMetrica(_Estricto):
     """Campos editables de una métrica en revisión humana."""
-
     valor: Decimal | None = Field(default=None, allow_inf_nan=False)
     valor_literal: str | None = Field(default=None, min_length=1)
     escala: Scale | None = None
@@ -203,7 +200,8 @@ class FiltroInformes(_Estricto):
     cuit: str | None = None
     senal: str | None = None
     solo_conflictos: bool = False
-
+    limite: int | None = Field(default=None, ge=1)
+    offset: int = Field(default=0, ge=0)
 
 class FiltroPendientes(_Estricto):
     """Filtros para la bandeja de ítems pendientes, duplicados y conflictos."""
@@ -214,6 +212,8 @@ class FiltroPendientes(_Estricto):
     cuit: str | None = None
     solo_sin_resolver: bool = True
     solo_conflictos: bool = False
+    limite: int | None = Field(default=None, ge=1)
+    offset: int = Field(default=0, ge=0)
 
 
 class ConsultaTextoInforme(_Estricto):

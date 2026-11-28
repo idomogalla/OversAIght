@@ -418,3 +418,33 @@ WHERE p.tipo_dato = 'factor'
       COALESCE(rh.accion, d.decision) IN ('confirmar', 'corregir')
       OR (i.vigente = 1 AND COALESCE(p.dato ->> '$.revision.estado', 'automatico') != 'pendiente')
   );
+
+CREATE VIEW IF NOT EXISTS v_hitl_pendiente_base AS
+SELECT p.id, p.doc_id, p.clave, p.tipo_dato, p.ruta, p.dato, p.senales,
+       p.metodo_extraccion, p.pagina, p.bloque_ref, p.run_id,
+       i.cuit_efectivo AS cuit, i.nombre_efectivo AS emisor, i.calificadora,
+       i.fecha_efectiva AS fecha_publicacion, i.estado_efectivo AS estado_informe,
+       i.vigente AS informe_vigente, i.config_hash,
+       rh.accion AS accion_humana, rh.campos_corregidos, rh.revisor, rh.revisado_en,
+       d.decision AS decision_legado,
+       EXISTS (SELECT 1 FROM json_each(p.senales) WHERE value = 'clave_repetida') AS es_rep,
+       CASE
+           WHEN rh.id IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM json_each(p.senales) WHERE value = 'clave_repetida')
+           THEN ((p.tipo_dato = 'metrica' AND (
+                   (rh.snapshot_extraido ->> '$.valor') IS NOT (p.dato ->> '$.value')
+                   OR (rh.snapshot_extraido ->> '$.escala') IS NOT (p.dato ->> '$.scale')
+                   OR (rh.snapshot_extraido ->> '$.fecha_cierre') IS NOT (p.dato ->> '$.period_end')))
+               OR (p.tipo_dato = 'nota' AND (
+                   (rh.snapshot_extraido ->> '$.nota') IS NOT (p.dato ->> '$.rating')
+                   OR (rh.snapshot_extraido ->> '$.instrumento') IS NOT (p.dato ->> '$.instrument'))))
+           WHEN d.id IS NOT NULL THEN (
+               (p.tipo_dato = 'metrica' AND d.valor_extraido IS NOT (p.dato ->> '$.value'))
+               OR (p.tipo_dato = 'nota' AND d.valor_extraido IS NOT (p.dato ->> '$.rating')))
+           ELSE 0
+       END AS conflicto
+FROM pendiente p
+JOIN v_hitl_informe i ON i.doc_id = p.doc_id
+LEFT JOIN v_ultima_revision_humana rh ON rh.doc_id = p.doc_id AND rh.clave = p.clave
+LEFT JOIN v_ultima_decision d ON d.doc_id = p.doc_id AND d.clave = p.clave
+WHERE p.tipo_dato != 'informe';

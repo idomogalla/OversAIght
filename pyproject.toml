@@ -25,9 +25,11 @@ oversaight = "oversaight.cli:main"
 
 # Docling convierte los PDF. Sin extras no se instala torch y corren los tests rápidos (leen artefactos y usan un
 # convertidor falso). `cpu`: torch de CPU (en macOS, el de PyPI, que trae MPS); `cuda`: torch CUDA 13.2.
+# `ui`: dependencias del prototipo Streamlit (aisladas para no afectar CI ni el Dockerfile).
 [project.optional-dependencies]
 cpu = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
 cuda = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
+ui = ["streamlit>=1.41,<2", "pandas>=3.1,<4", "altair>=5,<7"]
 
 [dependency-groups]
 dev = [

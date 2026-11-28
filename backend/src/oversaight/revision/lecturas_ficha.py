@@ -134,3 +134,28 @@ def tablas_ingesta_locales(doc_id: str, config_hash: str) -> list[dict]:
             filas = list(csv.reader(f))
         tablas.append({"archivo": archivo.name, "filas": filas})
     return tablas
+
+
+_EMISORES_OPC = """SELECT cuit_efectivo AS cuit,
+       MAX(nombre_efectivo) AS nombre,
+       SUM(vigente) AS vigentes
+    FROM v_hitl_informe WHERE cuit_efectivo IS NOT NULL
+    GROUP BY cuit_efectivo ORDER BY COALESCE(MAX(nombre_efectivo), cuit_efectivo), cuit_efectivo"""
+_CALS_OPC = """SELECT DISTINCT calificadora FROM v_hitl_informe
+    WHERE calificadora IS NOT NULL ORDER BY calificadora"""
+_SENALES_INF_OPC = "SELECT DISTINCT s.value AS senal FROM informe i, json_each(i.senales) s ORDER BY 1"
+_SENALES_DAT_OPC = """SELECT DISTINCT s.value AS senal FROM pendiente p, json_each(p.senales) s
+    WHERE p.tipo_dato != 'informe' ORDER BY 1"""
+
+
+def opciones_filtros(conexion: sqlite3.Connection) -> dict:
+    """Devuelve listas acotadas de calificadoras, emisores y señales para poblar filtros de UI."""
+    return {
+        "calificadoras": [r["calificadora"] for r in conexion.execute(_CALS_OPC)],
+        "emisores": [
+            {"cuit": r["cuit"], "nombre": r["nombre"], "vigentes": r["vigentes"] or 0}
+            for r in conexion.execute(_EMISORES_OPC)
+        ],
+        "senales_informe": [r["senal"] for r in conexion.execute(_SENALES_INF_OPC)],
+        "senales_datos": [r["senal"] for r in conexion.execute(_SENALES_DAT_OPC)],
+    }

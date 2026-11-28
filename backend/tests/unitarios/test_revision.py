@@ -20,11 +20,13 @@ from oversaight.revision import (
     asegurar,
     asegurar_ruta,
     buscar_en_informe,
+    contar_pendientes,
     ficha_emisor,
     historial_decisiones,
     listar_alertas,
     listar_informes,
     listar_pendientes,
+    opciones_filtros,
     registrar_revision,
     resumen_corpus,
 )
@@ -331,3 +333,19 @@ def test_ficha_emisor_separa_ratios_de_montos_ars_y_prepara_alertas(conexion):
     assert alertas["eventos_observables"][0]["tipo"] == "upgraded"
     resumen = resumen_corpus(conexion)
     assert resumen["informes"]["aprobados"] == 3 and resumen["datos_pendientes"] == 0
+    ops = opciones_filtros(conexion)
+    assert ops["calificadoras"] == ["FIX SCR"] and len(ops["emisores"]) == 2
+    assert all(e["vigentes"] >= 1 for e in ops["emisores"])
+
+
+def test_paginacion_de_pendientes_no_corta_duplicados(conexion):
+    d1, d2 = _doc_id("2023-03-15"), _doc_id("2024-03-15")
+    _cargar(conexion, d1, "2023-03-15", _metrica("100", metric="ebitda"), _metrica("200", metric="ebitda"))
+    _cargar(conexion, d2, "2024-03-15", _metrica("300", metric="ventas", escala=None,
+            estado="pendiente", senales=("monto_sin_escala",)))
+
+    assert contar_pendientes(conexion) == 2
+    pag1 = listar_pendientes(conexion, FiltroPendientes(limite=1, offset=0))
+    pag2 = listar_pendientes(conexion, FiltroPendientes(limite=1, offset=1))
+    assert len(pag1) == 1 and pag1[0]["es_repetida"] and len(pag1[0]["candidatos"]) == 2
+    assert len(pag2) == 1 and pag2[0]["dato"]["metric"] == "ventas"

@@ -21,7 +21,7 @@ SECCIONES_MEMORIA = ["No repetir", "Abierto"]
 LOCALES = {"data", "runs", "artifacts"}
 # Nombradas a propósito como ausentes, prohibidas o generadas por una corrida.
 AUSENTES = {
-    "frontend/", "workflow/", ".claude/settings.local.json",
+    "workflow/", ".claude/settings.local.json",
     "reports/evaluacion.md",
 }
 # Rutas que se mudaron: la config y los artefactos de experimentos van en su carpeta `experimentos/`, y los
