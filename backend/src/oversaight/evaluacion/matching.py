@@ -2,21 +2,23 @@
 
 Cada `Dato` es un emparejamiento (`acierto`, `valor`, `escala`, `periodo`), un anotado sin extraer
 (`faltante`) o un extraído sin anotación (`inexistente`, `duplicado`). Una métrica en USD es `no_puntuada`. Lo
-que cae fuera del alcance o sobre una celda `NA` no deja dato.
+que cae sobre una celda `NA` no deja dato. En factores, varias citas pueden caer en el mismo factor anotado:
+cada una es `respaldado` (cuenta como correcta) y el factor, una vez, `encontrado` (cuenta como encontrado
+bien).
 
 - **Métricas:** clave (indicador, cierre, meses, tipo). Primero la clave exacta; después, lo que quedó sin
   clave se busca entre las celdas libres del mismo indicador con el mismo valor: es un error de período, uno.
   El valor coincide dentro de media unidad del último decimal anotado; la escala cuenta solo en los montos.
-- **Notas:** el par exige el mismo tipo y un ámbito compatible (`unspecified` va con cualquiera). Se arma de
-  forma voraz por puntaje: parecido de las palabras del instrumento, más la nota igual y el ámbito exacto.
+  `anualizado` se puntúa sobre las celdas `PARCIAL` acertadas.
+- **Atributos** (de celda, de nota o de factor): con valor anotado, `acierto`, `valor` o `faltante` (`null`);
+  vacío en el ground truth y con valor extraído, `inexistente`; vacío en los dos, no deja dato.
 - **Datos del informe:** emisor y tipo sin mayúsculas ni acentos; calificadora y fecha, iguales.
+- Las notas están en `evaluacion.notas` y los factores en `evaluacion.factores`.
 """
-import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-from oversaight.escalas import normalizar
-from oversaight.evaluacion.dataset import DATOS, Celda, Clave, Informe, Nota, en_alcance
+from oversaight.evaluacion.dataset import DATOS, Celda, Clave, Informe
 from oversaight.numbers import fold, parse_value
 
 _PLEGADOS = {"issuer_name", "report_type"}
@@ -36,15 +38,40 @@ class Dato:
     @property
     def anotado(self) -> bool:
         """Si cuenta en el denominador de «encontrados bien»."""
-        return self.tipo in {"acierto", "valor", "escala", "periodo", "faltante"}
+        return self.tipo in {"acierto", "valor", "escala", "periodo", "faltante", "encontrado"}
 
     @property
     def extraido(self) -> bool:
         """Si cuenta en el denominador de «correctos»."""
-        return self.tipo not in {"faltante", "no_puntuada"}
+        return self.tipo not in {"faltante", "no_puntuada", "encontrado"}
+
+    @property
+    def encontrado(self) -> bool:
+        """Si cuenta en el numerador de «encontrados bien»."""
+        return self.tipo in {"acierto", "encontrado"}
+
+    @property
+    def correcto(self) -> bool:
+        """Si cuenta en el numerador de «correctos»."""
+        return self.tipo in {"acierto", "respaldado"}
 
 
-def _estado(dato: dict) -> str:
+def atributo(doc_id: str, variable: str, esperado: object, extraido: object,
+             revision: str | None) -> list[Dato]:
+    """El veredicto de un atributo de un dato ya emparejado; sin valor en ninguno de los dos, ninguno."""
+    if esperado is None and extraido is None:
+        return []
+    if esperado is None:
+        tipo = "inexistente"
+    elif extraido is None:
+        tipo = "faltante"
+    else:
+        tipo = "acierto" if esperado == extraido else "valor"
+    return [Dato(doc_id, variable, tipo, None if extraido is None else revision)]
+
+
+def estado(dato: dict) -> str:
+    """El `revision.estado` de un dato extraído (`automatico` si no tiene)."""
     return (dato.get("revision") or {}).get("estado", "automatico")
 
 
@@ -70,20 +97,29 @@ def _por_clave(metrica: dict, celda: Celda) -> str:
 
 
 def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], list[Dato]]:
-    """Las métricas con valor, dentro del alcance y fuera de celdas `NA`; las de USD, como `no_puntuada`.
+    """Las métricas con valor y fuera de celdas `NA`; las de USD, como `no_puntuada`.
 
     Una métrica sin valor (`null`) no es una extracción: la celda anotada queda como faltante.
     """
-    alcance, puntuables, afuera = informe.alcance_metricas, [], []
+    puntuables, afuera = [], []
     for metrica in metricas:
-        fuera = alcance is not None and metrica["metric"] not in alcance
-        if fuera or metrica["value"] is None or _clave(metrica) in informe.sin_dato:
+        if metrica["value"] is None or _clave(metrica) in informe.sin_dato:
             continue
         if metrica["currency"] == "USD":
-            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", _estado(metrica)))
+            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", estado(metrica)))
         else:
             puntuables.append(metrica)
     return puntuables, afuera
+
+
+def _emparejada(doc_id: str, metrica: dict, celda: Celda) -> list[Dato]:
+    """El veredicto de una métrica con la clave de una celda anotada y, si acierta en un `PARCIAL`, el de
+    `anualizado`."""
+    tipo, revision = _por_clave(metrica, celda), estado(metrica)
+    datos = [Dato(doc_id, celda.clave[0], tipo, revision, _periodo(celda.clave))]
+    if tipo == "acierto" and celda.clave[3] == "interim":
+        datos += atributo(doc_id, "anualizado", celda.anualizado, metrica.get("anualizado"), revision)
+    return datos
 
 
 def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
@@ -92,12 +128,11 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
     libres = {celda.clave: celda for celda in informe.celdas}
     vistas, sin_clave = set(), []
     for metrica in puntuables:
-        clave, estado = _clave(metrica), _estado(metrica)
+        clave = _clave(metrica)
         if clave in vistas:
-            datos.append(Dato(informe.doc_id, clave[0], "duplicado", estado, _periodo(clave)))
+            datos.append(Dato(informe.doc_id, clave[0], "duplicado", estado(metrica), _periodo(clave)))
         elif clave in libres:
-            datos.append(Dato(informe.doc_id, clave[0], _por_clave(metrica, libres.pop(clave)), estado,
-                              _periodo(clave)))
+            datos += _emparejada(informe.doc_id, metrica, libres.pop(clave))
         else:
             sin_clave.append(metrica)
         vistas.add(clave)
@@ -107,59 +142,9 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
         celda = next(mismas, None)
         if celda is not None:
             del libres[celda.clave]
-        datos.append(Dato(informe.doc_id, clave[0], "periodo" if celda else "inexistente", _estado(metrica),
+        datos.append(Dato(informe.doc_id, clave[0], "periodo" if celda else "inexistente", estado(metrica),
                           _periodo(clave)))
     datos += [Dato(informe.doc_id, clave[0], "faltante", periodo=_periodo(clave)) for clave in libres]
-    return datos
-
-
-def _palabras(texto: str | None) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", fold(texto or "")))
-
-
-def _compatibles(nota: dict, anotada: Nota) -> bool:
-    ambitos = {nota["currency_scope"], anotada.ambito}
-    return nota["instrument_type"] == anotada.tipo and ("unspecified" in ambitos or len(ambitos) == 1)
-
-
-def _puntaje(nota: dict, anotada: Nota) -> float:
-    extraidas, anotadas = _palabras(nota["instrument"]), _palabras(anotada.instrumento)
-    parecido = len(extraidas & anotadas) / len(extraidas | anotadas) if extraidas | anotadas else 0.0
-    misma_nota = normalizar(nota["rating"]) == normalizar(anotada.nota)
-    return parecido + 0.5 * misma_nota + 0.3 * (nota["currency_scope"] == anotada.ambito)
-
-
-def _sin_duplicados(doc_id: str, notas: list[dict]) -> tuple[list[dict], list[Dato]]:
-    vistas, unicas, duplicadas = set(), [], []
-    for nota in notas:
-        clave = (fold(nota["instrument"] or ""), nota["instrument_type"], nota["currency_scope"],
-                 normalizar(nota["rating"]))
-        if clave in vistas:
-            duplicadas.append(Dato(doc_id, "notas", "duplicado", _estado(nota)))
-        else:
-            unicas.append(nota)
-        vistas.add(clave)
-    return unicas, duplicadas
-
-
-def notas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
-    """Las notas extraídas contra las anotadas del informe."""
-    en_el_alcance = [n for n in extraidas
-                     if en_alcance(informe.alcance_notas, n["instrument_type"], n["currency_scope"])]
-    unicas, datos = _sin_duplicados(informe.doc_id, en_el_alcance)
-    pares = sorted(((-_puntaje(n, a), i, j) for i, n in enumerate(unicas) for j, a in enumerate(informe.notas)
-                    if _compatibles(n, a)))
-    libres_e, libres_a = set(range(len(unicas))), set(range(len(informe.notas)))
-    for _, i, j in pares:
-        if i in libres_e and j in libres_a:
-            libres_e.remove(i)
-            libres_a.remove(j)
-            nota, anotada = unicas[i], informe.notas[j]
-            tipo = "acierto" if normalizar(nota["rating"]) == normalizar(anotada.nota) else "valor"
-            datos.append(Dato(informe.doc_id, "notas", tipo, _estado(nota),
-                              ambito_exacto=nota["currency_scope"] == anotada.ambito))
-    datos += [Dato(informe.doc_id, "notas", "inexistente", _estado(unicas[i])) for i in sorted(libres_e)]
-    datos += [Dato(informe.doc_id, "notas", "faltante") for _ in libres_a]
     return datos
 
 
@@ -178,12 +163,7 @@ def datos_informe(informe: Informe, reporte: dict | None) -> list[Dato]:
             datos.append(Dato(informe.doc_id, campo, "faltante"))
         else:
             tipo = "acierto" if _igual(campo, extraido, informe.datos[campo]) else "valor"
-            datos.append(Dato(informe.doc_id, campo, tipo, _estado(reporte)))
+            datos.append(Dato(informe.doc_id, campo, tipo, estado(reporte)))
     return datos
 
 
-def informe(anotado: Informe, extraccion: dict | None) -> list[Dato]:
-    """Todos los datos puntuados de un informe; sin extracción, todo lo anotado es faltante."""
-    extraccion = extraccion or {}
-    return (metricas(anotado, extraccion.get("metrics", [])) + notas(anotado, extraccion.get("ratings", []))
-            + datos_informe(anotado, extraccion.get("report")))

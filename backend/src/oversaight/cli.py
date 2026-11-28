@@ -173,7 +173,7 @@ def evaluar(
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     if not (carpeta / "predictions").is_dir():
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
-    salida = evaluacion.evaluar(carpeta, split.value)
+    salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 
 

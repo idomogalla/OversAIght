@@ -7,7 +7,7 @@ La referencia es siempre el ground truth: la salida del sistema solo se compara 
 import json
 from pathlib import Path
 
-from oversaight.evaluacion import dataset, matching, score
+from oversaight.evaluacion import dataset, factores, matching, notas, score
 
 
 def _extraccion(corrida: Path, doc_id: str) -> tuple[dict | None, bool]:
@@ -18,16 +18,29 @@ def _extraccion(corrida: Path, doc_id: str) -> tuple[dict | None, bool]:
     return json.loads(ruta.read_text(encoding="utf-8")).get("extraction"), True
 
 
-def evaluar(corrida: Path, split: str) -> Path:
-    """Puntúa la corrida contra el ground truth y escribe el reporte; devuelve su carpeta."""
-    datos, sin_prediccion, informes = [], [], dataset.cargar()
+def puntuar(anotado: dataset.Informe, extraccion: dict | None) -> list[matching.Dato]:
+    """Todos los datos puntuados de un informe; sin extracción, todo lo anotado es faltante."""
+    extraccion = extraccion or {}
+    return (matching.metricas(anotado, extraccion.get("metrics", []))
+            + notas.puntuar(anotado, extraccion.get("ratings", []))
+            + matching.datos_informe(anotado, extraccion.get("report"))
+            + factores.puntuar(anotado, extraccion.get("factors", [])))
+
+
+def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
+    """Puntúa la corrida contra el ground truth y escribe el reporte; devuelve su carpeta. `agencias` son las
+    calificadoras con perfil: los informes de las demás no entran y se cuentan."""
+    datos, sin_prediccion = [], []
+    informes, sin_perfil = dataset.cargar(agencias)
     for informe in informes:
         extraccion, existe = _extraccion(corrida, informe.doc_id)
         if not existe:
             sin_prediccion.append(informe.doc_id)
-        datos += matching.informe(informe, extraccion)
+        datos += puntuar(informe, extraccion)
     particion = {informe.doc_id: informe.split for informe in informes}
-    resultado = score.resumen(datos, particion, split, sin_prediccion, score.costos(corrida))
+    evaluados = {doc for doc, parte in particion.items() if split in {"all", parte}}
+    resultado = score.resumen(datos, particion, split, sin_prediccion, score.costos(corrida, evaluados))
+    resultado["sin_perfil"] = sin_perfil
     salida = corrida / "evaluacion"
     salida.mkdir(exist_ok=True)
     texto = json.dumps(resultado, ensure_ascii=False, indent=2)

@@ -19,9 +19,11 @@ FIX, MOODYS = "30000000001-INTEGRAL-FIX-20240315", "30000000002-EJEMPLO-ML-20240
 DOCS = {FIX: fix_integral, MOODYS: moodys_portada}
 INFORMES = [
     {"doc_id": "INTEGRAL-FIX-20240315", "emisor": "Emisora Integral S.A.", "calificadora": "FIX SCR",
-     "fecha_informe": "2024-03-15", "tipo_informe": "", "alcance_metricas": "*", "alcance_ratings": "*"},
+     "fecha_informe": "2024-03-15", "tipo_informe": "", "alcance_metricas": "*", "alcance_ratings": "*",
+     "alcance_factores": ""},
     {"doc_id": "EJEMPLO-ML-20240410", "emisor": "Emisora Ejemplo S.A.", "calificadora": "Moody's Local AR",
-     "fecha_informe": "2024-04-10", "tipo_informe": "", "alcance_metricas": "*", "alcance_ratings": "*"},
+     "fecha_informe": "2024-04-10", "tipo_informe": "", "alcance_metricas": "*", "alcance_ratings": "*",
+     "alcance_factores": ""},
 ]
 DIC23, DIC22, DIC21, JUN23 = ("2023-12", 12, "ANUAL"), ("2022-12", 12, "ANUAL"), ("2021-12", 12, "ANUAL"), \
     ("2023-06", 6, "PARCIAL")
@@ -42,10 +44,10 @@ NOTAS = [("INTEGRAL-FIX-20240315", "Emisor de Largo Plazo", "EMISOR_LP", "no_dec
          ("EJEMPLO-ML-20240410", "Emisor en moneda local", "EMISOR_LP", "local", "AA+.ar")]
 
 
-def _csv(ruta, filas: list[dict]) -> None:
+def _csv(ruta, filas: list[dict], columnas: list[str] | None = None) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     with ruta.open("w", encoding="utf-8", newline="") as archivo:
-        escritor = csv.DictWriter(archivo, fieldnames=list(filas[0]))
+        escritor = csv.DictWriter(archivo, fieldnames=columnas or list(filas[0]))
         escritor.writeheader()
         escritor.writerows(filas)
 
@@ -73,10 +75,13 @@ def _corpus_y_ground_truth(repo, monkeypatch) -> None:
                                   for informe, doc_id in zip(INFORMES, (FIX, MOODYS), strict=True)])
     _csv(gt / "gt_observaciones.csv", [
         {"doc_id": doc, "indicador": i, "valor_literal": v, "valor": "", "moneda": "ARS", "escala": e,
-         "fecha_cierre": p[0], "meses": p[1], "tipo_periodo": p[2]}
+         "fecha_cierre": p[0], "meses": p[1], "tipo_periodo": p[2], "anualizado": ""}
         for doc, celdas in CELDAS.items() for i, v, e, p in celdas])
-    _csv(gt / "gt_ratings.csv", [{"doc_id": d, "instrumento": i, "objeto": o, "ambito_moneda": a, "rating": r}
-                                 for d, i, o, a, r in NOTAS])
+    atributos = ("perspectiva", "rating_watch", "accion", "rating_anterior", "perspectiva_anterior")
+    vacios = dict.fromkeys(atributos, "")
+    _csv(gt / "gt_ratings.csv", [{"doc_id": d, "instrumento": i, "objeto": o, "ambito_moneda": a, "rating": r,
+                                  **vacios} for d, i, o, a, r in NOTAS])
+    _csv(gt / "gt_factores.csv", [], ["doc_id", "clase", "categoria", "polaridad", "cita", "region"])
 
 
 def test_extraer_y_evaluar_dejan_el_reporte_sin_red(repo, monkeypatch):
@@ -92,7 +97,8 @@ def test_extraer_y_evaluar_dejan_el_reporte_sin_red(repo, monkeypatch):
     datos = json.loads((corrida / "evaluacion/resultado.json").read_text(encoding="utf-8"))
     assert (datos["informes"], datos["sin_prediccion"]) == (2, [])
     anotados = {g: c["anotados"] for g, c in datos["por_grupo"]["todos"].items()}
-    assert anotados == {"montos": 9, "ratios_pct": 6, "ratios_veces": 3, "notas": 2, "datos_informe": 6}
+    assert anotados == {"montos": 9, "ratios_pct": 6, "ratios_veces": 3, "atributo_celda": 0, "notas": 2,
+                        "atributos_nota": 0, "datos_informe": 6, "factores": 0, "atributos_factor": 0}
     notas = datos["por_variable"]["notas"]
     assert (notas["anotados"], notas["aciertos"]) == (2, 2)
     assert datos["costos"]["corrida"]["duracion_ms"] is not None

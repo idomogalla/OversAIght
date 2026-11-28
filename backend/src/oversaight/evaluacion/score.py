@@ -1,11 +1,13 @@
 """Puntaje de una corrida: encontrados bien (recall), correctos (precisión) y F1 por variable y por grupo,
 errores por tipo, precisión por estado de revisión, costos y el reporte Markdown.
 
-- recall = aciertos / anotados; precisión = aciertos / extraídos; F1 = 2·P·R / (P+R). Sin datos, `null`.
+- recall = encontrados bien / anotados; precisión = correctos / extraídos; F1 = 2·P·R / (P+R). Sin datos,
+  `null`. Salvo en factores (ver `evaluacion.matching`), encontrados bien y correctos son los aciertos.
 - Los totales por grupo van para `dev`, `test` y todos; la tabla por variable y los errores, para la
   partición pedida.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
-  informe y por corrida. Un campo que ningún evento trae es `null`, nunca cero.
+  informe y por corrida, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae
+  es `null`, nunca cero.
 """
 import json
 from collections import Counter
@@ -13,13 +15,20 @@ from dataclasses import asdict
 from pathlib import Path
 
 from oversaight.catalog import METRIC_IDS, POR_ID
-from oversaight.evaluacion.dataset import DATOS
+from oversaight.evaluacion.dataset import ATRIBUTOS_NOTA, DATOS
+from oversaight.evaluacion.factores import CLASE
 from oversaight.evaluacion.matching import Dato
 
 GRUPOS = {"montos": "Montos", "ratios_pct": "Ratios en %", "ratios_veces": "Ratios en veces",
-          "notas": "Notas", "datos_informe": "Datos del informe"}
+          "atributo_celda": "Atributo de celda", "notas": "Notas", "atributos_nota": "Atributos de nota",
+          "datos_informe": "Datos del informe", "factores": "Factores",
+          "atributos_factor": "Atributos de factor"}
 _KIND = {"currency": "montos", "percent": "ratios_pct", "times": "ratios_veces"}
-VARIABLES = (*METRIC_IDS, "notas", *DATOS)
+_GRUPO = {"anualizado": "atributo_celda", "notas": "notas", **dict.fromkeys(ATRIBUTOS_NOTA, "atributos_nota"),
+          **dict.fromkeys(DATOS, "datos_informe"), **dict.fromkeys(CLASE.values(), "factores"),
+          "categoria": "atributos_factor", "polaridad": "atributos_factor"}
+VARIABLES = (*METRIC_IDS, "anualizado", "notas", *ATRIBUTOS_NOTA, *DATOS, *CLASE.values(), "categoria",
+             "polaridad")
 ERRORES = ("faltante", "valor", "escala", "periodo", "inexistente", "duplicado")
 ESTADOS = ("automatico", "pendiente")
 PARTICIONES = ("dev", "test", "todos")
@@ -27,16 +36,14 @@ COSTOS = ("duracion_ms", "tokens_entrada", "tokens_salida", "costo_usd")
 
 
 def grupo(variable: str) -> str:
-    """El grupo de una variable: montos, ratios en % o en veces, notas o datos del informe."""
-    if variable in POR_ID:
-        return _KIND[POR_ID[variable].kind]
-    return "notas" if variable == "notas" else "datos_informe"
+    """El grupo de una variable (`GRUPOS`)."""
+    return _KIND[POR_ID[variable].kind] if variable in POR_ID else _GRUPO[variable]
 
 
-def prf(aciertos: int, anotados: int, extraidos: int) -> dict:
+def prf(encontrados: int, anotados: int, correctos: int, extraidos: int) -> dict:
     """Precisión, recall y F1; `null` donde no hay datos para calcularlos (con datos y nada bien, F1 = 0)."""
-    precision = aciertos / extraidos if extraidos else None
-    recall = aciertos / anotados if anotados else None
+    precision = correctos / extraidos if extraidos else None
+    recall = encontrados / anotados if anotados else None
     f1 = None
     if precision is not None and recall is not None:
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
@@ -44,11 +51,12 @@ def prf(aciertos: int, anotados: int, extraidos: int) -> dict:
 
 
 def cuentas(datos: list[Dato]) -> dict:
-    """Anotados, extraídos, aciertos, sus porcentajes y los errores por tipo."""
+    """Anotados, extraídos, aciertos (encontrados bien), sus porcentajes y los errores por tipo."""
     anotados, extraidos = sum(d.anotado for d in datos), sum(d.extraido for d in datos)
-    aciertos, tipos = sum(d.tipo == "acierto" for d in datos), Counter(d.tipo for d in datos)
+    aciertos, tipos = sum(d.encontrado for d in datos), Counter(d.tipo for d in datos)
     return {"anotados": anotados, "extraidos": extraidos, "aciertos": aciertos,
-            **prf(aciertos, anotados, extraidos), "errores": {tipo: tipos[tipo] for tipo in ERRORES}}
+            **prf(aciertos, anotados, sum(d.correcto for d in datos), extraidos),
+            "errores": {tipo: tipos[tipo] for tipo in ERRORES}}
 
 
 def _por(datos: list, clave) -> dict[str, list]:
@@ -65,7 +73,7 @@ def por_grupo(datos: list[Dato]) -> dict:
 
 
 def _precision_de(puntuados: list[Dato]) -> dict:
-    aciertos = sum(d.tipo == "acierto" for d in puntuados)
+    aciertos = sum(d.correcto for d in puntuados)
     return {"puntuados": len(puntuados), "aciertos": aciertos,
             "precision": aciertos / len(puntuados) if puntuados else None}
 
@@ -85,11 +93,11 @@ def _sumar(eventos: list[dict]) -> dict:
     return sumas
 
 
-def costos(corrida: Path) -> dict:
-    """Costos por informe y de la corrida entera, leídos de `eventos.jsonl`."""
+def costos(corrida: Path, evaluados: set[str]) -> dict:
+    """Costos por informe y de la corrida, leídos de `eventos.jsonl`, solo de los informes `evaluados`."""
     ruta = corrida / "eventos.jsonl"
     lineas = ruta.read_text(encoding="utf-8").splitlines() if ruta.is_file() else []
-    eventos = [json.loads(linea) for linea in lineas if linea.strip()]
+    eventos = [e for e in map(json.loads, filter(str.strip, lineas)) if e.get("doc_id") in evaluados]
     por_informe = _por(eventos, lambda e: e["doc_id"])
     return {"por_informe": {doc: _sumar(del_doc) for doc, del_doc in por_informe.items()},
             "corrida": _sumar(eventos)}
@@ -150,7 +158,7 @@ def _estados(r: dict) -> list[str]:
 def _costos(r: dict) -> list[str]:
     corrida = r["costos"]["corrida"]
     valores = " | ".join("—" if corrida[c] is None else str(corrida[c]) for c in COSTOS)
-    return ["## Costos de la corrida", "", "Todos los informes de `eventos.jsonl`, anotados o no.", "",
+    return ["## Costos de la corrida", "", "Solo los informes evaluados de `eventos.jsonl`.", "",
             "| " + " | ".join(COSTOS) + " |", "|" + "---|" * len(COSTOS),
             f"| {valores} |", "", "Costos por informe y lista de errores: `resultado.json`.", ""]
 
@@ -159,7 +167,8 @@ def markdown(run_id: str, r: dict) -> str:
     """El reporte para leer: tabla por variable, totales por grupo y partición, estados y costos."""
     lineas = [f"# Evaluación de {run_id}", "",
               f"Partición: `{r['split']}`. Informes anotados: {r['informes']}; sin predicción: "
-              f"{len(r['sin_prediccion'])}. Métricas en USD sin puntuar: {r['no_puntuadas_usd']}. Datos "
+              f"{len(r['sin_prediccion'])}; afuera por calificadora sin perfil: {r['sin_perfil']}. "
+              f"Métricas en USD sin puntuar: {r['no_puntuadas_usd']}. Datos "
               f"`pendiente` puntuados: {r['pendientes_puntuados']}.", "", "## Por variable", "",
               _ENCABEZADO.format("Variable")]
     lineas += [_fila(f"{GRUPOS[grupo(v)]} · `{v}`", c) for v, c in r["por_variable"].items()]
