@@ -14,6 +14,9 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "docling-core>=2.107,<3",
+    "langchain-openai>=1,<2",
+    "langgraph>=1,<2",
+    "mlflow>=3,<4",
     "pydantic>=2.12,<3",
     "pymupdf>=2.2,<3",
     "pyyaml>=6.0.3,<7",

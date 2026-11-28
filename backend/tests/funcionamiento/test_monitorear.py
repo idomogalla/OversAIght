@@ -1,0 +1,78 @@
+"""Criterios 5 y 11 de D0h: `oversaight monitorear` de punta a punta, con la fixture y un LLM falso."""
+import json
+
+from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
+from typer.testing import CliRunner
+
+from oversaight import llm, rutas
+from oversaight.cli import app
+from oversaight.monitoreo import trazas
+
+VIEJO, ANTERIOR, NUEVO = doc_id("2022-03-15"), doc_id("2023-03-15"), doc_id("2024-03-15")
+CITA = "La baja refleja el aumento del endeudamiento y la menor liquidez del emisor."
+TEXTO_PRIVADO = "Párrafo del informe que no debe salir en los eventos"
+
+
+def test_monitorear_rechaza_el_holdout_antes_de_abrir_la_base(repo):
+    """Criterio 5."""
+    preparar(repo, [NUEVO], split="holdout")
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+    assert resultado.exit_code != 0 and "holdout" in resultado.output
+    assert not rutas.base().exists() and not (repo / "runs").exists()
+
+
+def test_monitorear_sin_base_pide_extraer_y_no_crea_la_corrida(repo):
+    """Sin base todavía, el mismo mensaje que con un informe sin extraer, y sin carpeta en runs/."""
+    preparar(repo, [NUEVO])
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+    assert resultado.exit_code != 0 and "oversaight extraer" in resultado.output
+    assert not (repo / "runs").exists()
+
+
+def _respuestas() -> list:
+    causa = {"enunciado": "Suba del endeudamiento", "doc_id": NUEVO, "pagina": 2, "cita": CITA}
+    return [llamada("cargar_skill", 1, nombre="analizar_causas"), llamada("leer_informe", 2, doc_id=NUEVO),
+            llamada("leer_informe", 3, doc_id=ANTERIOR), llamada("consultar_historial", 4),
+            llamada("cargar_skill", 5, nombre="redactar_alerta"),
+            llamada("entregar_analisis", 6, causas=[causa],
+                    resumen="La nota bajó de AA(arg) a A+(arg), 2 notches, con un apalancamiento de 3,2x.")]
+
+
+def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeypatch):
+    """Criterio 11."""
+    preparar(repo, [VIEJO, ANTERIOR, NUEVO])
+    cargar(repo, VIEJO, "AA(arg)", paginas("Emisor AA(arg)", TEXTO_PRIVADO))
+    cargar(repo, ANTERIOR, "AA(arg)", paginas("Emisor AA(arg)", "Perspectiva estable."))
+    cargar(repo, NUEVO, "A+(arg)", paginas("Emisor A+(arg)", CITA))
+    falso = LLMFalso(respuestas=_respuestas())
+    monkeypatch.setattr(llm, "modelo", lambda config: falso)
+
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+
+    assert resultado.exit_code == 0, resultado.output
+    [carpeta] = (repo / "runs").iterdir()
+    datos = json.loads((carpeta / "alertas" / f"{NUEVO}.json").read_text(encoding="utf-8"))
+    assert (datos["alerta"], datos["motivo"], datos["comparaciones"][0]["notches"]) == (True, "downgrade", 2)
+    assert [p["doc_id"] for p in datos["previos"]] == [ANTERIOR, VIEJO]
+    assert [(c["doc_id"], c["pagina"], c["cita"]) for c in datos["causas"]] == [(NUEVO, 2, CITA)]
+    assert (datos["resumen_origen"], datos["causas_descartadas"]) == ("llm", [])
+    assert datos["versiones"]["skills"] == {"analizar_causas": "2", "redactar_alerta": "2"}
+    assert (datos["modelo"]["modelo"], datos["uso"]["llamadas"]) == ("openai/gpt-6-luna", 6)
+
+    eventos = (carpeta / "eventos.jsonl").read_text(encoding="utf-8")
+    assert TEXTO_PRIVADO not in eventos and CITA not in eventos
+    etapas = [json.loads(linea)["etapa"] for linea in eventos.splitlines()]
+    assert {"deteccion", "analisis", "llm", "salida"} <= set(etapas) and etapas.count("llm") == 6
+
+    mlflow = trazas._mlflow()
+    [run] = mlflow.search_runs(experiment_names=[trazas.EXPERIMENTO], output_format="list")
+    parametros = {"doc_id": NUEVO, "proveedor": "openrouter", "modelo": "openai/gpt-6-luna",
+                  "temperatura": "0.0", "seed": "1", "prompt": "1", "skill_analizar_causas": "2",
+                  "skill_redactar_alerta": "2"}
+    assert parametros.items() <= run.data.params.items()
+    metricas = run.data.metrics
+    assert (metricas["alerta"], metricas["notches"], metricas["causas_propuestas"]) == (1, 2, 1)
+    assert (metricas["causas_aceptadas"], metricas["llamadas_llm"]) == (1, 6)
+    assert metricas["tokens_entrada"] == 6000
+    assert metricas["costo_usd"] > 0 and metricas["latencia_s"] > 0
+    assert mlflow.search_traces(locations=[run.info.experiment_id], return_type="list")

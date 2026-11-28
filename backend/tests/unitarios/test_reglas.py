@@ -23,9 +23,10 @@ CONFIG_REAL = rutas.RAIZ / "config/sistema"
 
 @pytest.fixture
 def sistema(repo):
-    """El repo de prueba con los perfiles y las escalas del sistema."""
+    """El repo de prueba con los perfiles, las escalas y las secciones del sistema."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
+    shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     return repo
 
 

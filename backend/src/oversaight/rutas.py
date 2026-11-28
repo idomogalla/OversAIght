@@ -50,6 +50,21 @@ def config_escalas() -> Path:
     return RAIZ / "config/sistema/escalas.yaml"
 
 
+def config_agente(nombre: str) -> Path:
+    """Parámetros de un agente (modelo, temperatura, seed y topes): `config/sistema/agentes/<nombre>.yaml`."""
+    return RAIZ / f"config/sistema/agentes/{nombre}.yaml"
+
+
+def config_precios() -> Path:
+    """Precios por modelo, USD por millón de tokens (experimentos lee `config/experimentos/precios.yaml`)."""
+    return RAIZ / "config/sistema/precios.yaml"
+
+
+def carpeta_mlflow() -> Path:
+    """Trazas y runs de MLflow: `artifacts/mlflow/` (fuera de git: las trazas traen texto de los informes)."""
+    return RAIZ / "artifacts/mlflow"
+
+
 def ruta_de_entrada(ruta: Path | str) -> Path:
     """Resuelve `ruta` y la devuelve si queda en data/, artifacts/, runs/ o las carpetas del entorno."""
     resuelta = Path(ruta).resolve()
@@ -66,8 +81,17 @@ def catalogo() -> dict[str, Path]:
         return {fila["doc_id"]: carpeta_pdf() / fila["file_name"] for fila in csv.DictReader(archivo)}
 
 
+def _fila(doc_id: str) -> dict:
+    """La fila del `doc_id` en el catálogo, o `{}` si no figura."""
+    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
+        return next((fila for fila in csv.DictReader(archivo) if fila["doc_id"] == doc_id), {})
+
+
 def cuit(doc_id: str) -> str | None:
     """CUIT del `doc_id` en el catálogo; `None` si no figura o si el catálogo no trae la columna `cuit`."""
-    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
-        fila = next((fila for fila in csv.DictReader(archivo) if fila["doc_id"] == doc_id), {})
-    return fila.get("cuit") or None
+    return _fila(doc_id).get("cuit") or None
+
+
+def particion(doc_id: str) -> str | None:
+    """`split` del `doc_id` en el catálogo (`dev`, `test` o `holdout`); `None` si no figura."""
+    return _fila(doc_id).get("split") or None
