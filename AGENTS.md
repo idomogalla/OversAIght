@@ -7,7 +7,8 @@ mapa: el detalle está en los archivos que enlaza.
 ## Estado
 - Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): B1, B1.5,
   B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). **Sistema**
-  (`backend/src/oversaight/`, CLI `oversaight`): `ingestar`, `extraer` (escribe en la base SQLite) y `cargar`.
+  (`backend/src/oversaight/`, CLI `oversaight`): `descargar` (informes nuevos de la CNV), `ingestar`, `extraer`
+  (escribe en la base SQLite) y `cargar`.
 - Todavía no existe `frontend/`. Si te falta algo de esta lista o de los comandos, avisá: no lo improvises.
 
 ## Cómo se trabaja
@@ -44,13 +45,17 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 
 **Los comandos largos o pagos los corre la persona:** la ingesta completa (`oversaight ingestar --all`,
 `oversaight-exp parsear --all`) o con GPU, todo lo que llama a un LLM (`oversaight-exp predict` con `zero_shot`,
-`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), Docker y los tests lentos. Dejá el comando exacto y seguí
+`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), la descarga de la CNV (`oversaight descargar`, usa red),
+Docker y los tests lentos. Dejá el comando exacto y seguí
 desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 
 ## Reglas
 - La clave va solo en el entorno: nunca en código, notebooks, commits ni en el chat, y no la imprimas.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
 - No cambies el pedido de extracción para que un número de evaluación quede mejor.
+- **El holdout no se usa** (`split = holdout` del catálogo, [`docs/particion.md`](docs/particion.md)): no abras sus
+  PDF, artefactos, extracciones ni filas de la base, ni lo midas, salvo en la medición final que pida la persona.
+  Del benchmark (`test`) mirá solo el número de `evaluar`.
 - El contrato v0.3 (`backend/experimentos/src/oversaight_experimentos/schema.py`) no cambia; el del sistema (0.2,
   `backend/src/oversaight/schema.py`), solo si lo pide una spec.
 - Fuera de git, porque traen texto de los informes o secretos (`artifacts/` se comparte copiando la carpeta): `data/` entera, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` salvo el `README.md`
@@ -70,6 +75,7 @@ desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 | `DISTANCIA.md` | Distancia entre la arquitectura propuesta y el programa |
 | `specs/` | Specs pendientes, su proceso (`specs/README.md`) y su estado (`specs/CHANGELOG.md`) |
 | `docs/memoria.md` | Fallos que no hay que repetir y dudas abiertas |
+| `docs/particion.md` | Desarrollo, benchmark y holdout, sus reglas y los informes del holdout que falta anotar |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios del ground truth, del código y de la configuración. Se escribe al cerrar; no se lee |
 | [`README.md`](README.md) | Instalación, datos, proveedores, clave y Docker |
 | `backend/src/oversaight/base/README.md` | La base SQLite: tablas, relaciones, clave natural y vistas |

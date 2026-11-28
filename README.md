@@ -53,6 +53,14 @@ y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CS
 El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`
 (otra carpeta de PDF con `OVERSAIGHT_DATA_DIR`). Del catálogo lee `doc_id` (`CUIT-EMISOR-CAL-AAAAMMDD`),
 `file_name` y `cuit`, que es el CUIT del emisor en la base.
+`uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
+fila al catálogo, con el `split` de su emisor
+(`holdout` si el emisor es nuevo). Lee la búsqueda global de calificaciones
+(unos 13 pedidos) y solo abre las presentaciones que no están en `source` ni en `data/corpus/cnv_salteadas.csv`
+(las salteadas sin fila: fideicomisos sin CUIT, adjunto vacío); una corrida sin nada nuevo tarda alrededor de un minuto (recorre el histórico entero). `--desde AAAA-MM-DD` corta la búsqueda en esa fecha. Para correrlo solo, una línea de crontab
+(macOS o Linux):
+`0 7 * * * cd /ruta/al/repo; uv run oversaight descargar >> runs/descarga.log 2>&1`; después van `ingestar` y
+`extraer` sobre los informes nuevos (su `doc_id` está como `informe` en `runs/<run_id>/eventos.jsonl`).
 El formato editable está en [la guía de ground truth](backend/experimentos/GUIA_GROUND_TRUTH.md).
 `data/` entera es local y no se versiona. Las corridas van en `runs/`, también fuera de git; se puede cambiar
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
@@ -137,8 +145,9 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Puntuar | `uv run oversaight-exp score runs/agent_gpt-5-mini runs/zero_shot_gpt-5-mini runs/zero_shot_pdf_gpt-5-mini runs/deterministic --split test` |
 | Ingerir PDF | `uv run oversaight-exp ingest "ruta/al/informe.pdf" --provider openai --model gpt-5-mini` |
 | Convertir un informe con Docling | `uv run --all-packages --extra cpu\|cuda oversaight-exp parsear --doc <doc_id>` |
+| Sistema: descargar de la CNV lo nuevo | `uv run oversaight descargar` (`--desde AAAA-MM-DD` para el backfill) |
 | Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
-| Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha) |
+| Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha; saltea lo que ya está en la base, salvo `--force`) |
 | Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
 | Interfaz web HITL (Streamlit) | `uv sync --all-packages --extra ui` y `uv run --no-sync streamlit run frontend/app.py` |
 

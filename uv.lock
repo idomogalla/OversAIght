@@ -1694,6 +1694,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pymupdf" },
     { name = "pyyaml" },
+    { name = "requests" },
     { name = "typer" },
 ]
 
@@ -1734,6 +1735,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pymupdf", specifier = ">=2.2,<3" },
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
+    { name = "requests", specifier = ">=2.32,<3" },
     { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.41,<2" },
     { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight", extra = "cuda" } },
