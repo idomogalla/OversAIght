@@ -35,7 +35,7 @@ class Estado(TypedDict):
     rondas: int
     propuestas: int
     aceptadas: Annotated[list[dict], operator.add]
-    descartadas: Annotated[list[dict], operator.add]
+    descartadas: list[dict]
     errores_ronda: list[str]
     resumen: str | None
     errores_resumen: list[str]
@@ -74,10 +74,19 @@ def _clave(causa: dict) -> tuple:
     return causa["doc_id"], causa["pagina"], control.normalizar(causa["cita"])
 
 
+def _misma_causa(causa: dict) -> tuple:
+    """Una causa corregida en otra ronda puede cambiar página y cita, pero no su enunciado ni su informe."""
+    return causa["doc_id"], control.normalizar(causa["enunciado"])
+
+
 def _controlar(estado: Estado, documentos: dict, datos: list[str]) -> dict:
-    """Controla la última entrega: causas aceptadas (sin repetir) o descartadas, y cifras del resumen."""
+    """Controla la última entrega: causas aceptadas (sin repetir) o descartadas, y cifras del resumen.
+
+    `propuestas` suma las causas distintas de la entrega que no estaban ya aceptadas; una descartada que
+    después se acepta corregida sale de `descartadas`."""
     entrega = control.AnalisisDowngrade.model_validate(_entrega(estado))
     vistas = {_clave(a) for a in estado["aceptadas"]}
+    nuevas = {_clave(c.model_dump()) for c in entrega.causas} - vistas
     aceptadas, descartadas = [], []
     for causa in entrega.causas:
         error = control.error_de_causa(causa, documentos)
@@ -91,8 +100,10 @@ def _controlar(estado: Estado, documentos: dict, datos: list[str]) -> dict:
     errores = [f"- causa «{d['enunciado']}»: {d['error']}" for d in descartadas]
     errores += [f"- el resumen trae {n}, que no está en ninguna cita aceptada ni en los datos"
                 for n in sin_fuente]
-    return {"rondas": estado["rondas"] + 1, "propuestas": estado["propuestas"] + len(entrega.causas),
-            "aceptadas": aceptadas, "descartadas": descartadas, "errores_ronda": errores,
+    corregidas = {_misma_causa(a) for a in [*estado["aceptadas"], *aceptadas]}
+    historial = [d for d in [*estado["descartadas"], *descartadas] if _misma_causa(d) not in corregidas]
+    return {"rondas": estado["rondas"] + 1, "propuestas": estado["propuestas"] + len(nuevas),
+            "aceptadas": aceptadas, "descartadas": historial, "errores_ronda": errores,
             "resumen": entrega.resumen, "errores_resumen": sin_fuente}
 
 
@@ -104,17 +115,20 @@ def _corregir(estado: Estado) -> dict:
 
 def _herramientas(tools: list) -> Callable[[Estado], dict]:
     """Corre las tool calls válidas y responde con un error cada una con JSON inválido: ninguna queda sin
-    respuesta, que el proveedor rechazaría la conversación."""
+    respuesta, que el proveedor rechazaría la conversación. Una inválida sin `id` no admite `ToolMessage`:
+    el error le llega al analista como mensaje de la persona."""
     nodo = ToolNode(tools)
 
     def correr(estado: Estado) -> dict:
         """Las respuestas a todas las tool calls del último mensaje."""
         ultimo = estado["messages"][-1]
         respuestas = nodo.invoke(estado)["messages"] if ultimo.tool_calls else []
-        respuestas += [ToolMessage(f"Error: argumentos que no son JSON válido para {c.get('name')}; volvé a "
-                                   "llamarla con JSON válido.", tool_call_id=c["id"],
-                                   name=c.get("name") or "", status="error")
-                       for c in ultimo.invalid_tool_calls]
+        for c in ultimo.invalid_tool_calls:
+            texto = (f"Error: argumentos que no son JSON válido para {c.get('name')}; volvé a llamarla con "
+                     "JSON válido.")
+            nombre, con_id = c.get("name") or "", c.get("id")
+            respuestas.append(ToolMessage(texto, tool_call_id=con_id, name=nombre, status="error")
+                              if con_id else HumanMessage(texto))
         return {"messages": respuestas}
 
     return correr

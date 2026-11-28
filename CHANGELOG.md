@@ -181,7 +181,11 @@ ficha de `reports/experimentos/`.
     `monitoreo/skills/<nombre>/SKILL.md` con un prompt versionado.
   - Control determinístico (`control.py`): la cita literal en su página del documento.md (sin distinguir
     mayúsculas ni marcas de Markdown) y cada cifra del resumen, entera, en una cita o en los datos aprobados. Los
-    errores vuelven al analista una vez; lo que sigue fallando queda descartado en el JSON.
+    errores vuelven al analista una vez; lo que sigue fallando queda descartado en el JSON. Una cita corta
+    descarta solo su causa, una causa aceptada en el reintento sale de las descartadas y no se cuenta dos veces,
+    y una tool call inválida sin id recibe el error como mensaje. Las skills piden citas de al menos 4 palabras y,
+    en el resumen, solo el año de cada fecha y ningún número de página. `monitorear` sin base pide correr
+    `extraer` sin crear la corrida.
   - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con tokens y costo) y un run de
     MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
     LangChain); la clave sale solo del entorno.

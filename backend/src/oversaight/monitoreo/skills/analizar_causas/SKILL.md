@@ -1,7 +1,7 @@
 ---
 name: analizar_causas
 description: Cómo encontrar en los informes las causas de una baja de calificación, cada una con su cita literal y su página.
-version: 1
+version: 2
 ---
 # Analizar las causas de un downgrade
 
@@ -28,7 +28,7 @@ version: 1
 
 - `enunciado`: una frase propia, breve y fiel a lo que dice el informe.
 - `doc_id` y `pagina`: dónde está la cita. La página es el número de la marca `<!-- página N -->` que la precede.
-- `cita`: un fragmento **copiado literal y contiguo** de esa página, de 10 a 400 caracteres, sin agregar ni quitar
+- `cita`: un fragmento **copiado literal y contiguo** de esa página, de al menos 4 palabras y hasta 400 caracteres, sin agregar ni quitar
   palabras. Sirve copiar una oración entera. No incluyas la marca de página.
 
 Proponé de 1 a 5 causas, de la más importante a la menos importante. Mejor pocas y bien citadas que muchas.

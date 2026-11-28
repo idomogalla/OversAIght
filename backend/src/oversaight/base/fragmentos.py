@@ -3,14 +3,13 @@
 La sección de cada ítem la da `seccionado.recorrer`, que también usa la extracción. Se toman los ítems de la
 capa `body` en orden de lectura. Un título (`title` o `section_header`) abre una
 sección: su texto queda como `seccion` de los fragmentos que siguen, con la categoría que le dan las reglas
-de `secciones`. Un título falso no abre sección y su texto sigue en la sección anterior. Es falso si las
-reglas lo dicen, si es el comienzo de un encabezado o pie del mismo informe o si se repite en
-`REPETIDO_EN_PAGINAS` páginas o más. Cada texto va bajo el último título de su página o de la anterior
-cuya franja horizontal se superpone con la suya (así la barra lateral de la portada no se queda con el texto
-de la columna principal); si ninguno se superpone, o falta la caja, bajo el último. El texto anterior al
-primer título real queda sin sección, con la categoría que su calificadora declara en `sin_titulo` (`otra` si
-no declara ninguna o si no se conoce la calificadora). Desde el texto que abre el descargo legal hasta el
-próximo título real no se guarda nada.
+de `secciones`. Un título falso no abre sección y su texto sigue en la sección anterior; cuándo es falso lo
+decide `seccionado` (reglas, encabezados y pies, `seccionado.REPETIDO_EN_PAGINAS`). Cada texto va bajo el
+último título de su página o de la anterior cuya franja horizontal se superpone con la suya (así la barra
+lateral de la portada no se queda con el texto de la columna principal); si ninguno se superpone, o falta
+la caja, bajo el último. El texto anterior al primer título real queda sin sección, con la categoría que su
+calificadora declara en `sin_titulo` (`otra` si no declara ninguna o si no se conoce la calificadora). Desde
+el texto que abre el descargo legal hasta el próximo título real no se guarda nada.
 
 Jerarquía (la tipografía de la ingesta, en `Item.nivel` e `Item.rotulo`): un título de nivel 2 es subsección
 del último título real de nivel 1 cuya franja horizontal se superpone con la suya, que queda como

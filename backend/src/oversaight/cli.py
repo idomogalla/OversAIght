@@ -187,11 +187,14 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, no de
         raise typer.BadParameter(f"{doc} no está en el catálogo")
     if rutas.particion(doc) == "holdout":
         raise typer.BadParameter(f"{doc} es del holdout, que no se usa (docs/particion.md)")
+    sin_extraer = f"{doc} no está en la base: corré antes `oversaight extraer`"
+    if not rutas.base().exists():
+        raise typer.BadParameter(sin_extraer)
     config = llm.cargar_config("monitoreo")
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
         corrida.documento(doc, 1, 1)
         if not leer.escrito(conexion, doc):
-            raise typer.BadParameter(f"{doc} no está en la base: corré antes `oversaight extraer`")
+            raise typer.BadParameter(sin_extraer)
         datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
     estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
     typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")

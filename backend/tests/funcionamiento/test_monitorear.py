@@ -21,6 +21,14 @@ def test_monitorear_rechaza_el_holdout_antes_de_abrir_la_base(repo):
     assert not rutas.base().exists() and not (repo / "runs").exists()
 
 
+def test_monitorear_sin_base_pide_extraer_y_no_crea_la_corrida(repo):
+    """Sin base todavía, el mismo mensaje que con un informe sin extraer, y sin carpeta en runs/."""
+    preparar(repo, [NUEVO])
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+    assert resultado.exit_code != 0 and "oversaight extraer" in resultado.output
+    assert not (repo / "runs").exists()
+
+
 def _respuestas() -> list:
     causa = {"enunciado": "Suba del endeudamiento", "doc_id": NUEVO, "pagina": 2, "cita": CITA}
     return [llamada("cargar_skill", 1, nombre="analizar_causas"), llamada("leer_informe", 2, doc_id=NUEVO),
@@ -48,7 +56,7 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert [p["doc_id"] for p in datos["previos"]] == [ANTERIOR, VIEJO]
     assert [(c["doc_id"], c["pagina"], c["cita"]) for c in datos["causas"]] == [(NUEVO, 2, CITA)]
     assert (datos["resumen_origen"], datos["causas_descartadas"]) == ("llm", [])
-    assert datos["versiones"]["skills"] == {"analizar_causas": "1", "redactar_alerta": "1"}
+    assert datos["versiones"]["skills"] == {"analizar_causas": "2", "redactar_alerta": "2"}
     assert (datos["modelo"]["modelo"], datos["uso"]["llamadas"]) == ("openai/gpt-6-luna", 6)
 
     eventos = (carpeta / "eventos.jsonl").read_text(encoding="utf-8")
@@ -59,8 +67,8 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     mlflow = trazas._mlflow()
     [run] = mlflow.search_runs(experiment_names=[trazas.EXPERIMENTO], output_format="list")
     parametros = {"doc_id": NUEVO, "proveedor": "openrouter", "modelo": "openai/gpt-6-luna",
-                  "temperatura": "0.0", "seed": "1", "prompt": "1", "skill_analizar_causas": "1",
-                  "skill_redactar_alerta": "1"}
+                  "temperatura": "0.0", "seed": "1", "prompt": "1", "skill_analizar_causas": "2",
+                  "skill_redactar_alerta": "2"}
     assert parametros.items() <= run.data.params.items()
     metricas = run.data.metrics
     assert (metricas["alerta"], metricas["notches"], metricas["causas_propuestas"]) == (1, 2, 1)

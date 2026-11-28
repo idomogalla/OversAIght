@@ -197,7 +197,32 @@ def test_una_causa_repetida_se_acepta_una_sola_vez(repo):
     entrega = llamada("entregar_analisis", 1, causas=[causa, causa, repetida],
                       resumen="Bajó 2 notches por 3,2x.")
     analisis, _, _ = _correr(repo, [entrega])
-    assert len(analisis.aceptadas) == 1 and analisis.propuestas == 3
+    assert len(analisis.aceptadas) == 1 and analisis.propuestas == 1
+
+
+def test_una_cita_corta_descarta_solo_su_causa(repo):
+    """La cita de pocas palabras no invalida la entrega: la otra causa se controla y se acepta."""
+    _dos_informes(repo)
+    buena = {"enunciado": "Más endeudamiento", "doc_id": NUEVO, "pagina": 2, "cita": CITA}
+    corta = {"enunciado": "Mayor deuda", "doc_id": NUEVO, "pagina": 2, "cita": "Mayor deuda."}
+    entrega = llamada("entregar_analisis", 1, causas=[buena, corta], resumen="Bajó 2 notches por 3,2x.")
+    analisis, _, _ = _correr(repo, [entrega, entrega], reintentos_control=0)
+    assert [a["enunciado"] for a in analisis.aceptadas] == ["Más endeudamiento"]
+    assert [d["enunciado"] for d in analisis.descartadas] == ["Mayor deuda"]
+    assert "menos de 4 palabras" in analisis.descartadas[0]["error"]
+
+
+def test_un_reintento_no_recuenta_lo_aceptado_ni_deja_descartada_la_causa_corregida(repo):
+    """Ronda 1: una aceptada y otra con la página mal. Ronda 2: las dos de nuevo, la segunda corregida."""
+    _dos_informes(repo)
+    buena = {"enunciado": "Más endeudamiento", "doc_id": NUEVO, "pagina": 2, "cita": CITA}
+    otra = {"enunciado": "Menor liquidez", "doc_id": NUEVO, "pagina": 1, "cita": CITA[:-1] + " y algo"}
+    corregida = otra | {"pagina": 2, "cita": "el aumento del endeudamiento a 3,2x y la menor liquidez"}
+    analisis, _, _ = _correr(repo, [
+        llamada("entregar_analisis", 1, causas=[buena, otra], resumen="Bajó 2 notches por 3,2x."),
+        llamada("entregar_analisis", 2, causas=[buena, corregida], resumen="Bajó 2 notches por 3,2x.")])
+    assert analisis.rondas == 2 and len(analisis.aceptadas) == 2
+    assert (analisis.propuestas, analisis.descartadas) == (3, [])
 
 
 def test_una_tool_call_con_json_invalido_recibe_su_error(repo):
@@ -208,6 +233,15 @@ def test_una_tool_call_con_json_invalido_recibe_su_error(repo):
     analisis, _, _ = _correr(repo, [invalida, _entregar(2)])
     [error] = [m for m in analisis.mensajes if isinstance(m, ToolMessage) and m.tool_call_id == "x1"]
     assert error.status == "error" and len(analisis.aceptadas) == 1
+
+
+def test_una_tool_call_invalida_sin_id_recibe_su_error_sin_romper_el_grafo(repo):
+    """Sin id no hay ToolMessage posible: el error llega como mensaje de la persona."""
+    _dos_informes(repo)
+    invalida = AIMessage("", invalid_tool_calls=[{"name": "entregar_analisis", "args": "{malo", "id": None,
+                                                  "error": "JSON", "type": "invalid_tool_call"}])
+    analisis, modelo, _ = _correr(repo, [invalida, _entregar(2)])
+    assert "JSON válido" in modelo.recibidos[1][-1].content and len(analisis.aceptadas) == 1
 
 
 def test_con_una_entrega_invalida_y_otra_valida_se_controla_la_valida(repo):

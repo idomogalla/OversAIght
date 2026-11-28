@@ -558,11 +558,15 @@ oversaight monitorear --doc <doc_id>
   busca una más vieja.
 - **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
   palabras y está literal en esa página del documento.md; antes de comparar se quitan las marcas de Markdown y los
-  espacios repetidos, y no se distinguen mayúsculas de minúsculas (los acentos sí cuentan). Una causa repetida se acepta una vez. Cada número del resumen tiene que figurar **entero**
+  espacios repetidos, y no se distinguen mayúsculas de minúsculas (los acentos sí cuentan). Una cita corta
+  descarta solo su causa, no la entrega. Una causa repetida se acepta una vez, y `causas_propuestas` cuenta las
+  distintas: lo ya aceptado que vuelve en un reintento no suma. Cada número del resumen tiene que figurar **entero**
   en una cita aceptada o en los datos aprobados (notas, notches, valores, períodos y año de publicación; nunca el
   CUIT, el `doc_id` ni la fecha entera). Una tool call con JSON inválido recibe un error, y un informe sin
-  documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`). Los errores vuelven al
-  analista `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error, y un
+  documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`); a una tool call inválida
+  sin id, que no admite respuesta de tool, el error le llega como mensaje. Los errores vuelven al analista
+  `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error (una causa
+  que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
   resumen con cifras sin fuente se reemplaza por una plantilla (`resumen_origen: plantilla`).
 - **Skills:** `backend/src/oversaight/monitoreo/skills/<nombre>/SKILL.md`, junto al código del agente, con
   frontmatter `name`, `description` y `version`: `analizar_causas` y `redactar_alerta`. El prompt de sistema

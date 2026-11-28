@@ -27,7 +27,7 @@ class Causa(BaseModel):
     enunciado: str = Field(min_length=5, max_length=400, description="Síntesis breve y fiel de la causa.")
     doc_id: str = Field(description="Informe de donde sale la cita.")
     pagina: int = Field(ge=1, description="Página de la marca <!-- página N --> que precede a la cita.")
-    cita: str = Field(min_length=20, max_length=400, description="Fragmento literal de esa página.")
+    cita: str = Field(max_length=400, description="Fragmento literal de esa página, de al menos 4 palabras.")
 
 
 class AnalisisDowngrade(BaseModel):
