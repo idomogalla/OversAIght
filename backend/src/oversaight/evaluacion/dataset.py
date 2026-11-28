@@ -9,8 +9,8 @@ Se leen `gt_informes.csv` (datos del informe y alcance), `gt_observaciones.csv` 
   `sha256`, y el informe toma el `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`).
 - **Alcance:** `*` es todo; una lista con `;` es solo eso; vacío es nada.
 - **Celdas:** `valor` si está (punto decimal); si no, la lectura de `valor_literal`. La precisión es la
-  cantidad de decimales impresa. Una celda `NA` o `-` no se puntúa y se guarda aparte, para no puntuar lo
-  extraído sobre ella.
+  cantidad de decimales impresa en `valor_literal` (`2,0x` se anota con `valor` 2 y tiene un decimal). Una
+  celda `NA` o `-` no se puntúa y se guarda aparte, para no puntuar lo extraído sobre ella.
 """
 import csv
 from dataclasses import dataclass
@@ -99,10 +99,8 @@ def _agregar_celda(informe: Informe, fila: dict) -> None:
     if lectura.missing:
         informe.sin_dato.add(clave)
         return
-    if fila["valor"]:
-        valor, decimales = Decimal(fila["valor"]), len(fila["valor"].partition(".")[2])
-    else:
-        valor, decimales = lectura.value, len(fila["valor_literal"].partition(",")[2].rstrip("xX%) "))
+    valor = Decimal(fila["valor"]) if fila["valor"] else lectura.value
+    decimales = len(fila["valor_literal"].partition(",")[2].rstrip("xX%) "))
     informe.celdas.append(Celda(clave, valor, lectura.qualifier, decimales, fila["escala"] or None))
 
 

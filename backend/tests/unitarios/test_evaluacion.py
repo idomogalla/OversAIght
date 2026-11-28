@@ -69,9 +69,9 @@ def _ground_truth(repo, informes: dict, celdas: dict, notas: dict) -> None:
     _csv(gt / "gt_informes.csv", [
         {"doc_id": GT_ID[d], "sha256": f"hash-{d}", **INFORME, **informes.get(d, {})} for d in GT_ID])
     _csv(gt / "gt_observaciones.csv", [
-        {"doc_id": GT_ID[d], "indicador": i, "valor_literal": literal, "valor": "", "moneda": "ARS",
-         "escala": escala, "fecha_cierre": p[0], "meses": p[1], "tipo_periodo": p[2]}
-        for d in GT_ID for i, literal, escala, p in celdas.get(d, CELDAS)])
+        {"doc_id": GT_ID[d], "indicador": i, "valor_literal": literal, "valor": "".join(valor),
+         "moneda": "ARS", "escala": escala, "fecha_cierre": p[0], "meses": p[1], "tipo_periodo": p[2]}
+        for d in GT_ID for i, literal, escala, p, *valor in celdas.get(d, CELDAS)])
     _csv(gt / "gt_ratings.csv", [
         {"doc_id": GT_ID[d], "instrumento": i, "objeto": o, "ambito_moneda": a, "rating": r}
         for d in GT_ID for i, o, a, r in notas.get(d, NOTAS)])
@@ -118,6 +118,17 @@ def test_escala_valor_y_periodo_son_un_error_cada_uno(repo):
     periodo = _variable(resultado, "deuda_total_ebitda")
     assert (periodo["anotados"], periodo["extraidos"], periodo["errores"]["faltante"],
             periodo["errores"]["inexistente"]) == (1, 1, 0, 0)
+
+
+def test_la_precision_sale_del_literal_aunque_valor_tenga_menos_decimales(repo):
+    """`2,0x` se anota con `valor` 2: se acepta ±0,05 y no ±0,5."""
+    celdas = [("deuda_total_ebitda", "2,0x", "", ANUAL, "2")]
+    lejos, cerca = (extraccion([metrica("deuda_total_ebitda", v)]) for v in ("2,3x", "2,04x"))
+
+    resultado = evaluar(repo, {DEV: lejos, TEST: cerca}, celdas={DEV: celdas, TEST: celdas})
+
+    deuda = _variable(resultado, "deuda_total_ebitda")
+    assert (deuda["aciertos"], deuda["errores"]["valor"]) == (1, 1)
 
 
 def test_lo_que_esta_fuera_del_alcance_no_suma_ni_resta(repo):
