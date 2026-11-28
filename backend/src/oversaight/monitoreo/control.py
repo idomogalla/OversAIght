@@ -2,8 +2,9 @@
 
 Lo hace el código, no un LLM. Una causa pasa si su `doc_id` es uno de los informes permitidos, la página
 existe en su `documento.md` y la cita está literal en el texto de esa página. Antes de comparar, cita y página
-pierden las marcas de Markdown (`*`, `#`, `|`, `_`, `` ` ``) y los espacios repetidos: no se cambian palabras
-ni mayúsculas. Una cita de menos de 4 palabras no pasa.
+pierden las marcas de Markdown (`*`, `#`, `|`, `_`, `` ` ``), los espacios repetidos y la diferencia entre
+mayúsculas y minúsculas («la baja» es «La baja»); no se cambian palabras ni acentos. Una cita de menos de 4
+palabras no pasa.
 El resumen pasa si cada número que trae figura entero (sin separadores) en una cita aceptada o en los datos
 aprobados: notas, notches, valores, períodos y años de publicación, nunca CUIT ni `doc_id`.
 """
@@ -45,8 +46,8 @@ def paginas(markdown: str) -> dict[int, str]:
 
 
 def normalizar(texto: str) -> str:
-    """Sin marcas de Markdown ni espacios repetidos."""
-    return " ".join(_MARKDOWN.sub(" ", texto).split())
+    """Sin marcas de Markdown ni espacios repetidos, y en minúsculas (`casefold`)."""
+    return " ".join(_MARKDOWN.sub(" ", texto).split()).casefold()
 
 
 def error_de_causa(causa: Causa, documentos: dict[str, dict[int, str]]) -> str | None:

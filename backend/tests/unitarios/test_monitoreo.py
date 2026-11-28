@@ -137,6 +137,8 @@ def test_el_control_rechaza_citas_fuera_de_su_pagina_inventadas_o_ajenas_y_cifra
 
     assert error() is None
     assert error(cita="**La baja refleja**   el aumento del endeudamiento") is None  # Markdown y espacios
+    assert error(cita="la baja refleja el AUMENTO del endeudamiento") is None  # mayúsculas
+    assert "no está en el informe" in error(cita="La baja refleja el aumento del endeudamíento")  # acento
     assert "está en la página 2" in error(pagina=1)
     assert "no está en el informe" in error(cita="La baja refleja la caída de las ventas.")
     assert "no es uno de los informes permitidos" in error(doc_id=ANTERIOR)

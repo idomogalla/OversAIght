@@ -558,7 +558,7 @@ oversaight monitorear --doc <doc_id>
   busca una más vieja.
 - **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
   palabras y está literal en esa página del documento.md; antes de comparar se quitan las marcas de Markdown y los
-  espacios repetidos. Una causa repetida se acepta una vez. Cada número del resumen tiene que figurar **entero**
+  espacios repetidos, y no se distinguen mayúsculas de minúsculas (los acentos sí cuentan). Una causa repetida se acepta una vez. Cada número del resumen tiene que figurar **entero**
   en una cita aceptada o en los datos aprobados (notas, notches, valores, períodos y año de publicación; nunca el
   CUIT, el `doc_id` ni la fecha entera). Una tool call con JSON inválido recibe un error, y un informe sin
   documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`). Los errores vuelven al

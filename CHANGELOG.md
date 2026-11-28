@@ -171,6 +171,20 @@ ficha de `reports/experimentos/`.
     duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl`.
   - Totales de `dev`, `test` y todos, con el `split` del catálogo. Sin red ni LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
+- **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
+  `extraer` y rechaza el holdout.
+  - Detección en código (`deteccion.py`): la nota de emisor de largo plazo vigente del informe nuevo contra la del
+    anterior del mismo CUIT y calificadora (por `fecha_publicacion`), en notches de la escala vigente. Sin
+    downgrade, el JSON trae `alerta: false` y un motivo fijo con su detalle, y no se llama al LLM.
+  - Con downgrade, un grafo de LangGraph (`grafo.py`): un analista ReAct con tools (`herramientas.py`: leer solo
+    el nuevo y sus 2 previos, el historial vigente por consultas fijas, cargar una skill y entregar) y skills en
+    `monitoreo/skills/<nombre>/SKILL.md` con un prompt versionado.
+  - Control determinístico (`control.py`): la cita literal en su página del documento.md (sin distinguir
+    mayúsculas ni marcas de Markdown) y cada cifra del resumen, entera, en una cita o en los datos aprobados. Los
+    errores vuelven al analista una vez; lo que sigue fallando queda descartado en el JSON.
+  - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con tokens y costo) y un run de
+    MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
+    LangChain); la clave sale solo del entorno.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
@@ -225,7 +239,8 @@ ficha de `reports/experimentos/`.
   `cpu`/`cuda` con Docling, el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
-  lleva `--all-packages`; los cambios del lock no cambiaron versiones.
+  lleva `--all-packages`. El monitoreo suma `langgraph`, `langchain-openai` y `mlflow` (el lock baja
+  `python-dateutil` a 2.9).
 - **Configuración del sistema** (`config/sistema/`):
   - `docling.yaml`: umbral de caracteres por página para el OCR, imágenes de figuras, `device: auto`.
   - `perfiles/`: solo FIX y Moody's Local (sin UNTREF: otra calificadora sale con `extraction: null`), con las
@@ -236,6 +251,9 @@ ficha de `reports/experimentos/`.
   - `secciones.yaml`: categorías con su descripción y, por calificadora y en común, regex de títulos falsos,
     prefijos que se quitan, comienzo del descargo legal y cada categoría; `sin_titulo` por calificadora
     (`fundamentos` en FIX SCR, `administrativo` en Moody's Local AR).
+  - `agentes/monitoreo.yaml`: parámetros fijos del agente de monitoreo (`openai/gpt-6-luna` por OpenRouter,
+    temperatura 0, seed, previos, tope de llamadas y reintentos), para que dos corridas sean comparables.
+  - `precios.yaml`: copia de la de experimentos, para el costo de cada llamada al LLM.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
   Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
   `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en
