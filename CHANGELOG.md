@@ -8,14 +8,30 @@ ficha de `reports/experimentos/`.
 
 ## Ground truth y corpus
 
-- **Catálogo del sistema** (`data/corpus/manifest.csv`): 2115 informes de 2022 a 2026 (1277 FIX, 682 Moody's, 74
-  UNTREF, 57 S&P, 10 Professional Rating Services, 9 Evaluadora Latinoamericana y 6 sin detectar), armado con un
-  script temporal sobre 2141 PDF. Los 126 de experimentos conservan su fila; los nuevos van con `lote=LOTE_3` y
-  `report_date` y `cuit` del nombre del archivo.
+- **`source` del catálogo:** las URLs de las presentaciones de cada PDF, separadas por espacio. Un script temporal
+  las copió de `calificaciones.csv` del scraper de TT1 (por nombre de archivo y, para los PDF fuera del catálogo,
+  por `sha256`); las filas que ya tenían texto lo conservan delante de las URLs.
+- **Catálogo del sistema** (`data/corpus/manifest.csv`): 2672 informes de 2022 a 2026 de 190 emisores (1630 FIX,
+  874 Moody's, 82 UNTREF, 58 S&P, 11 Professional Rating Services, 9 Evaluadora Latinoamericana y 8 sin detectar).
+  Los primeros 2115 salieron de un script temporal sobre 2141 PDF: los 126 de experimentos conservan su fila, y los
+  nuevos van con `lote=LOTE_3` y `report_date` y `cuit` del nombre del archivo. El resto, de `oversaight descargar`
+  (sin `lote`).
   - `doc_id` = `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT de la columna `cuit` (el primer campo del nombre del PDF).
     Otro script temporal lo pasó desde `EMISOR-CAL-AAAAMMDD` (calificadora detectada con poppler) y renombró las
     carpetas de `artifacts/ingesta/` y el `doc_id` de su `manifest.json`, sin reconvertir.
-  - `split` por emisor: 1798 `dev` y 317 `test` (31 de 171 emisores); 4 de los 126 son `test` en el sistema.
+  - `split` (`docs/particion.md`): `dev` = desarrollo, `test` = benchmark (10 emisores del ground truth, enteros) y
+    `holdout` = todo informe desde el 2026-05-01 y los emisores que no estaban en el catálogo. Un script temporal
+    lo reasignó desde la partición anterior (por emisor, al azar) y no tocó otra columna. `oversaight descargar`
+    manda a `holdout` lo que tiene fecha desde el corte; lo anterior hereda el `split` de su emisor
+    (`descarga.py`, `HOLDOUT_DESDE`).
+  - Holdout a anotar: 39 informes sorteados con semilla fija entre los de FIX y Moody's desde el corte, solo con
+    metadatos del catálogo; la lista y las reglas, en `docs/particion.md`.
+  - Informes bajados de la CNV con `oversaight descargar`: desde mayo de 2026 y el histórico que el scraper de TT1
+    no vio (le faltaban dos páginas de sociedades). Dos scripts temporales corrigieron lo que dejó una versión
+    anterior del comando: el `doc_id` de Mercado Pago (tomaba el EMISOR de un `doc_id` `_AAAA-MM-DD`) y un
+    `doc_id` repetido de Profertil (se borró el segundo PDF y su URL pasó al `source` del primero); otro pasó los
+    informes `holdout` de emisores que ya tenían partición a la de su emisor, y otro sacó de `source` las
+    presentaciones salteadas por un nombre de otra calificadora del mismo día, para bajarlas con el sufijo.
   - Fuera quedan 26: 2 `.docx` con extensión `.pdf` (Plaza Logística 2023-05-29 y Meranol 2024-04-25) y 24
     repetidos por `sha256`, de los que queda el más viejo (resubidas, informes de grupo y archivos de Oiltanking
     Ebytem rotulados con otro emisor).
@@ -59,6 +75,16 @@ ficha de `reports/experimentos/`.
   en Windows y en Linux, sin salirse de ella). Cada corrida deja `runs/<run_id>/eventos.jsonl` y `resumen.json`;
   `Corrida.documento` registra la etapa `documento` con `posicion` y `total` («(i/N)» en el log) y `Corrida.etapa`
   deja que la etapa sume datos al evento de fin.
+- **Descarga de la CNV** (`descarga.py`, `oversaight descargar [--desde AAAA-MM-DD]`): portada del scraper de TT1,
+  sin Playwright ni recorrer la tabla de cada emisor. Lee la búsqueda global de calificaciones (Empresas) de la más
+  nueva a la más vieja; de cada presentación que no está en `source`, el CUIT, la razón social y el GUID del XML;
+  baja el PDF con la clave pública del blob (`GetPublicValetKey` y POST a `DownloadBlob`). El PDF conserva el
+  nombre del scraper (con la razón social del XML, y `_{CAL}` al final si el nombre es de otra calificadora del
+  mismo día); la fila nueva lleva `doc_id` `CUIT-EMISOR-CAL-AAAAMMDD`, el `split` de su emisor (`holdout` si el
+  emisor es nuevo) y la URL de la presentación en `source`. Un `doc_id`, un nombre o un `sha256` ya presentes se
+  saltean con aviso y suman la URL al `source` de esa fila; una presentación sin CUIT (fideicomisos), con el
+  adjunto vacío o con el nombre de un PDF fuera del catálogo se saltea con aviso y su URL va a
+  `data/corpus/cnv_salteadas.csv`, que también cuenta como vista.
 - **Ingesta** (`ingesta/`, `oversaight ingestar --doc <doc_id> | --all [--force]`): Docling en CPU, CUDA o MPS, con
   OCR de zonas si una página queda sin texto, y unión de tablas partidas (los grupos van al manifest, no a
   `docling.json`). Artefacto en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/` (antes
@@ -87,9 +113,11 @@ ficha de `reports/experimentos/`.
   meses; `RatingObservation` deja opcionales `instrument` e `instrument_type`; `ReportInfo`, `issuer_name`, y suma
   `revision`. Métricas con nombre estándar y alias comunes (clave canónica, exacta o parcial) y categorías de
   factores; números, meses y números por celda (también «−»); perfiles y escalas validados con Pydantic al cargar.
-- **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all`): salida en
+- **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all [--force]`): salida en
   `runs/<run_id>/predictions/`, `reglas/`, `meta.json` y `observaciones.csv` (`salida.py`: una fila por valor, con
   las columnas del ground truth de experimentos más `periodo_original`, `estado_revision` y `senales`).
+  - Saltea los informes que ya están en la base (evento `saltado`; `meta.json` cuenta solo los extraídos), salvo
+    `--force`, que hace falta para que lo ya escrito tome un cambio de reglas, perfiles o escalas.
   - Ubican la variante y las tablas, y leen cada celda por el período de su columna, no por posición: tablas de 1
     o 2 períodos, filas de período que se juntan, mes de cierre del contexto o de las filas de la tabla, escala a
     mitad de tabla. «nT AAAA» son 3n meses; más de 12 meses no cuenta como duración.
@@ -184,6 +212,7 @@ ficha de `reports/experimentos/`.
 
 - **Workspace de uv** (`pyproject.toml`, `backend/experimentos/pyproject.toml`, `uv.lock`): la raíz es el proyecto
   `oversaight` (0.1.0) y el workspace, con las dependencias del sistema (`docling-core`, `pyyaml`, `typer`,
+  `requests`,
   `pydantic>=2.12,<3` y `pymupdf>=2.2,<3`, AGPL-3.0 o comercial de Artifex, con nota en `README.md`), los extras
   `cpu`/`cuda` con Docling, el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.

@@ -80,6 +80,43 @@ def test_extraer_deja_la_salida_los_null_y_el_log(ingerido):
     assert not [texto for texto in textos if len(texto) > 15 and texto in log]
 
 
+def _eventos_reglas(corrida) -> dict[str, str]:
+    lineas = (corrida / "eventos.jsonl").read_text(encoding="utf-8").splitlines()
+    return {e["doc_id"]: e["evento"] for e in map(json.loads, lineas) if e["etapa"] == "reglas"}
+
+
+def _extraer(repo, *argumentos: str):
+    """Corre `extraer` y devuelve su salida y la carpeta de la corrida nueva (dos pueden caer en el mismo
+    segundo, y entonces `max` no las ordena)."""
+    antes = set(repo.glob("runs/*-extraccion-*"))
+    resultado = CliRunner().invoke(cli.app, ["extraer", *argumentos])
+    assert resultado.exit_code == 0, resultado.output
+    (corrida,) = set(repo.glob("runs/*-extraccion-*")) - antes
+    return resultado.output, corrida
+
+
+def test_extraer_saltea_los_informes_que_ya_estan_en_la_base(ingerido):
+    _extraer(ingerido, "--doc", "FIX")
+
+    salida, corrida = _extraer(ingerido, "--all")
+
+    assert "1 ya en la base" in salida
+    assert _eventos_reglas(corrida) == {"FIX": "saltado", "MOODYS": "fin", "UNTREF": "fin"}
+    assert sorted(p.stem for p in (corrida / "predictions").glob("*.json")) == ["MOODYS", "UNTREF"]
+    assert _leer(corrida / "meta.json")["documents"] == 2
+
+
+def test_extraer_con_force_reextrae_los_que_ya_estan_en_la_base(ingerido):
+    _extraer(ingerido, "--all")
+
+    _, corrida = _extraer(ingerido, "--all", "--force")
+
+    assert set(_eventos_reglas(corrida).values()) == {"fin"}
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        run_ids = {fila[0] for fila in conexion.execute("SELECT run_id FROM informe")}
+    assert run_ids == {corrida.name}
+
+
 def test_la_corrida_deja_observaciones_csv_con_una_fila_por_valor(ingerido):
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
 
