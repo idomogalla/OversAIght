@@ -22,7 +22,7 @@ st.set_page_config(page_title="OversAIght · Revisión HITL", layout="wide")
 def _barra_lateral() -> tuple[str, bool]:
     with st.sidebar:
         st.title("OversAIght")
-        st.caption("Prototipo HITL sobre SQLite")
+        st.caption("Interfaz HITL sobre SQLite")
         ruta_default = str(ruta_base_actual())
         ruta_in = st.text_input("Base SQLite (`OVERSAIGHT_BASE`)", value=ruta_default, key="base_ruta_input")
         st.session_state["base_ruta"] = ruta_in.strip() or ruta_default

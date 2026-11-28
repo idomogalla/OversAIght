@@ -171,7 +171,7 @@ ficha de `reports/experimentos/`.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
-- **Interfaz web HITL** (`frontend/`): prototipo multipágina en Streamlit sobre `oversaight.revision` (estado del
+- **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
   corpus, bandeja HITL con verificador FTS5 en vivo sobre cada informe, ficha de emisor sin comparar montos en ARS
   entre informes distintos y vista preparada para alertas). Opera de forma idempotente sobre `oversaight.sqlite`,
   con lectura opcional de tablas CSV locales de `artifacts/ingesta/`.
