@@ -132,7 +132,13 @@ narrativo».
 | 6    | `revision.consultas`  | Lecturas de solo lectura para estado del corpus, bandeja HITL, auditoría y alertas. |
 | 6    | `revision.lecturas_ficha` | Búsqueda FTS5 y recorrido por página acotados a un informe, ficha de emisor (sin comparar ARS entre informes) y lectura opcional de tablas CSV locales. |
 | 6    | `revision.acciones`   | Persistencia transaccional en `revision_humana` con doble escritura compatible en `decision`. |
-| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo) y `oversaight cargar --run <run_id>` (recarga una corrida). |
+| 6    | `evaluacion.__init__` | Puntúa una corrida de `extraer` contra el ground truth y escribe `runs/<run_id>/evaluacion/reporte.md` y `runs/<run_id>/evaluacion/resultado.json`. Es el único módulo del sistema que lee el ground truth. |
+| 6    | `evaluacion.dataset`  | Lee el ground truth de los informes anotados (datos del informe, celdas, notas con sus atributos y factores) y lo cruza por `sha256` con el catálogo, de donde toma el `doc_id` y el `split`; deja afuera el `holdout` y las calificadoras sin perfil, y rechaza un alcance con lista. |
+| 6    | `evaluacion.matching` | Empareja las métricas y los datos del informe con lo anotado y clasifica cada dato: acierto, faltante, valor, escala, período, inexistente o duplicado; puntúa `anualizado` y cualquier atributo de un dato emparejado. |
+| 6    | `evaluacion.notas`    | Empareja las notas con las anotadas y puntúa sus cinco atributos. |
+| 6    | `evaluacion.factores` | Empareja los factores con la regla de experimentos (cita dentro de la `region`, misma clase) y puntúa categoría y polaridad. |
+| 6    | `evaluacion.score`    | Encontrados bien, correctos y F1 por variable, grupo y partición; precisión por estado de revisión; costos de `eventos.jsonl`; reporte Markdown. |
+| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo), `oversaight cargar --run <run_id>` (recarga una corrida) y `oversaight evaluar --run <run_id>` (`--split` `dev`, `test` o `all`; mide la corrida contra el ground truth). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight
