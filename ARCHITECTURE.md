@@ -72,6 +72,11 @@ Son deuda actual, no permisos para capas enteras. El test exige que cada pareja 
 
 Los nombres son relativos a `oversaight`. Cada spec de la fase D suma las filas de sus módulos.
 
+Recorrido de la descarga: CLI `descargar` → búsqueda global de calificaciones de la CNV (de la más nueva a la más
+vieja, hasta `--desde`) → presentaciones de Empresas que no están en `source` del catálogo → XML de la presentación
+(CUIT y razón social del emisor y GUID del adjunto) → PDF en la carpeta de PDF y su fila en `data/corpus/manifest.csv`. Después
+corren `ingestar` y `extraer`; el disparo (cron o a demanda) queda fuera del programa.
+
 Recorrido de la ingesta: CLI `ingestar` → hash del PDF y de la configuración → conversión con Docling (o
 reutilización del artefacto) → escritura del artefacto → tipografía del PDF (tipografia.json, también sobre un
 artefacto reutilizado). Las etapas siguientes (`extraer`, `cargar`) leen el artefacto solo con
@@ -105,6 +110,7 @@ narrativo».
 | 2    | `ingesta.tablas`      | Agrupa los fragmentos de las tablas que Docling parte entre páginas.               |
 | 2    | `ingesta.artefactos`  | Escribe docling.json, imagenes/, documento.md, tablas/*.csv y, al final, manifest.json; después, tipografia.json y documento.md con la tipografía aplicada. |
 | 2    | `ingesta.tipografia`  | Lee del PDF (PyMuPDF) el nivel de cada título, los títulos que Docling partió en dos líneas y los rótulos en negrita: tipografia.json (reglas en `backend/src/oversaight/ingesta/README.md`). |
+| 2    | `descarga`            | Descarga de la CNV los informes de Empresas que faltan: búsqueda global de calificaciones, CUIT, razón social y GUID del XML de cada presentación y PDF del blob; nombra el PDF como el scraper de TT1 y suma su fila al catálogo con su `split` (`holdout` desde `HOLDOUT_DESDE`; antes, el de su emisor), o la URL al `source` de la fila que ya tiene ese PDF (o a `data/corpus/cnv_salteadas.csv` si no hay fila). |
 | 2    | `documento`           | Lee el artefacto: ítems y tablas (unidas) con su procedencia, orden de lectura y páginas con OCR; aplica tipografia.json en formato Docling y da el nivel y el rótulo de cada ítem. |
 | 3    | `extraccion.__init__` | Delimita la extracción.                                                            |
 | 3    | `extraccion.crudos`   | Modelos de los registros crudos (celda, nota, dato del informe), su estado al construir y los `null`. |
@@ -120,7 +126,7 @@ narrativo».
 | 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
 | 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
-| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
+| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo) y `oversaight cargar --run <run_id>` (recarga una corrida). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight

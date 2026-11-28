@@ -1,4 +1,4 @@
-"""CLI `oversaight`. Subcomandos: `ingestar`, `extraer` (que también escribe en la base) y `cargar`."""
+"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (que también escribe en la base) y `cargar`."""
 import json
 import logging
 from contextlib import closing
@@ -8,8 +8,8 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
-from oversaight import base, documento, escalas, ingesta, perfiles, rutas
-from oversaight.base import escribir
+from oversaight import base, descarga, documento, escalas, ingesta, perfiles, rutas
+from oversaight.base import escribir, leer
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
@@ -42,6 +42,30 @@ def _documentos(doc: str | None, todos: bool) -> list[str]:
 
 
 @app.command()
+def descargar(
+    desde: Annotated[datetime | None, typer.Option(formats=["%Y-%m-%d"], help="Desde esta fecha")] = None,
+) -> None:
+    """Baja de la CNV los informes de Empresas que faltan: PDF en data/corpus/pdf/ y fila en el catálogo."""
+    s, catalogo = descarga.sesion(), descarga.Catalogo()
+    nuevas = [p for p in descarga.presentaciones(s, desde and desde.date()) if p.url not in catalogo.fuentes]
+    fallidos, guardados = [], 0
+    with Corrida("descarga") as corrida:
+        for posicion, p in enumerate(nuevas, 1):
+            presentacion = p.url.rsplit("/", 1)[1]  # el doc_id sale del XML: va como `informe` en el fin
+            corrida.documento(presentacion, posicion, len(nuevas))
+            try:
+                with corrida.etapa(presentacion, "descarga", fuente=p.url) as fin:
+                    fin.update(catalogo.guardar(s, p))
+                guardados += "archivo" in fin
+            except Exception:  # el error ya quedó en eventos.jsonl; sigue la presentación siguiente
+                fallidos.append(presentacion)
+    typer.echo(f"{len(nuevas)} presentación(es) sin ver, {guardados} guardada(s), {len(fallidos)} con error. "
+               f"Log: {corrida.carpeta}")
+    if fallidos:
+        raise typer.Exit(1)
+
+
+@app.command()
 def ingestar(
     doc: DocOpcion = None,
     todos: TodosOpcion = False,
@@ -64,16 +88,25 @@ def ingestar(
 
 
 @app.command()
-def extraer(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
-    """Extrae con las reglas sobre lo ya ingerido y escribe cada informe en la base; log en runs/<run_id>/."""
+def extraer(
+    doc: DocOpcion = None,
+    todos: TodosOpcion = False,
+    force: Annotated[bool, typer.Option(help="Reextrae los informes que ya están en la base")] = False,
+) -> None:
+    """Extrae con las reglas lo ya ingerido y escribe en la base cada informe que no está (todos con
+    `--force`, que hace falta tras cambiar reglas, perfiles o escalas); log en runs/<run_id>/."""
     doc_ids, inicio = _documentos(doc, todos), datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
-    fallidos = []
+    fallidos, salteados = [], []
     with Corrida("extraccion") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
         for posicion, doc_id in enumerate(doc_ids, 1):
             corrida.documento(doc_id, posicion, len(doc_ids))
+            if not force and leer.escrito(conexion, doc_id):
+                corrida.evento(doc_id, "reglas", "saltado")
+                salteados.append(doc_id)
+                continue
             try:
                 with corrida.etapa(doc_id, "reglas") as fin:
                     carpeta = ingesta.carpeta(doc_id, config_hash)
@@ -88,8 +121,9 @@ def extraer(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
                     fin.update(escribir.informe(conexion, corrida.run_id, doc_id, extraccion, leido))
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(doc_id)
-        salida.meta(corrida, config_hash, len(doc_ids), inicio)
-    typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error. Salida y log: {corrida.carpeta}")
+        salida.meta(corrida, config_hash, len(doc_ids) - len(salteados), inicio)
+    typer.echo(f"{len(doc_ids)} documento(s), {len(salteados)} ya en la base, {len(fallidos)} con error. "
+               f"Salida y log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
 
