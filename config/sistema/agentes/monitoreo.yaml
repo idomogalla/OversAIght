@@ -1,0 +1,9 @@
+# Agente de monitoreo y alertas (`oversaight monitorear`). Fijo para que las métricas de dos corridas sean
+# comparables: cambiar el modelo, la temperatura o un tope es un cambio versionado, y cada traza lo registra.
+proveedor: openrouter          # openai, openrouter, gemini u ollama (endpoint compatible con OpenAI)
+modelo: openai/gpt-6-luna      # el mejor y el más barato en EXP-003; sin medir todavía en análisis de causas
+temperatura: 0
+seed: 1
+previos: 2                     # informes anteriores de la misma calificadora, además del nuevo
+max_pasos: 12                  # llamadas al LLM por ejecución (ReAct): al llegar, se exporta lo que haya
+reintentos_control: 1          # veces que los errores del control vuelven al analista

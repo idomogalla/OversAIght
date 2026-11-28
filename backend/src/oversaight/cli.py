@@ -1,5 +1,6 @@
-"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (que también escribe en la base), `cargar` y
-`evaluar`."""
+"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (escribe en la base), `cargar`, `evaluar` y
+`monitorear`.
+"""
 import json
 import logging
 from contextlib import closing
@@ -10,12 +11,13 @@ from typing import Annotated
 import typer
 from pydantic import ValidationError
 
-from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, perfiles, rutas
+from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, llm, perfiles, rutas
 from oversaight.base import escribir, leer
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
 from oversaight.ingesta.conversion import convertir
+from oversaight.monitoreo import recorrido
 from oversaight.registro import Corrida
 from oversaight.schema import ReportExtraction
 
@@ -175,6 +177,24 @@ def evaluar(
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
     salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
+
+
+@app.command()
+def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, no del holdout")]) -> None:
+    """Detecta un downgrade del informe contra el anterior y, si lo hay, explica sus causas con un LLM (tiene
+    costo); JSON en runs/<run_id>/alertas/ y traza en artifacts/mlflow/."""
+    if doc not in rutas.catalogo():
+        raise typer.BadParameter(f"{doc} no está en el catálogo")
+    if rutas.particion(doc) == "holdout":
+        raise typer.BadParameter(f"{doc} es del holdout, que no se usa (docs/particion.md)")
+    config = llm.cargar_config("monitoreo")
+    with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
+        corrida.documento(doc, 1, 1)
+        if not leer.escrito(conexion, doc):
+            raise typer.BadParameter(f"{doc} no está en la base: corré antes `oversaight extraer`")
+        datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
+    estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
+    typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
 
 
 def _validar(extraccion: dict | None) -> ReportExtraction | None:

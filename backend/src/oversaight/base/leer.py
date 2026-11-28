@@ -1,4 +1,5 @@
-"""Lecturas de la base por emisor y fecha de corte, sobre la conexión de solo lectura (`base.lectura`).
+"""Lecturas de la base por emisor y fecha de corte, y por informe, sobre la conexión de solo lectura
+(`base.lectura`).
 
 Ninguna lectura ve el futuro: solo cuentan los informes publicados **antes** de la fecha de corte. Los hechos
 salen de `v_hecho_vigente` (con las decisiones humanas aplicadas) y los valores vuelven como `Decimal`. Hechos
@@ -28,6 +29,43 @@ _BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_h
       AND (f.categoria = :categoria
            OR :categoria IS NULL AND f.categoria NOT IN (SELECT value FROM json_each(:fijo)))
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
+
+
+_INFORME = """SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, config_hash
+    FROM informe WHERE doc_id = :doc_id"""
+_PREVIOS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, config_hash
+    FROM informe
+    WHERE cuit = :cuit AND calificadora = :calificadora AND fecha_publicacion < :corte
+    ORDER BY fecha_publicacion DESC, doc_id DESC LIMIT :n"""
+_NOTAS = """SELECT n.* FROM v_nota_vigente n JOIN v_informe_vigente i USING (doc_id)
+    WHERE n.doc_id = :doc_id ORDER BY n.clave"""
+_HECHOS_DE = """SELECT h.* FROM v_hecho_vigente h JOIN v_informe_vigente i USING (doc_id)
+    WHERE h.doc_id = :doc_id ORDER BY h.clave"""
+
+
+def informe(conexion: sqlite3.Connection, doc_id: str) -> dict | None:
+    """El informe `doc_id` (cualquier estado) con CUIT, calificadora, fecha y `config_hash`, o `None`."""
+    fila = conexion.execute(_INFORME, {"doc_id": doc_id}).fetchone()
+    return dict(fila) if fila else None
+
+
+def informes_previos(conexion: sqlite3.Connection, cuit: str, calificadora: str, fecha_corte: str,
+                     n: int) -> list[dict]:
+    """Los `n` últimos informes del emisor y la calificadora publicados antes del corte, del más nuevo al más
+    viejo, de cualquier estado: su texto parseado vale aunque sus datos estén pendientes."""
+    parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n}
+    return [dict(fila) for fila in conexion.execute(_PREVIOS, parametros)]
+
+
+def notas(conexion: sqlite3.Connection, doc_id: str) -> list[dict]:
+    """Las notas vigentes del informe; vacío si el informe no está vigente."""
+    return [dict(fila) for fila in conexion.execute(_NOTAS, {"doc_id": doc_id})]
+
+
+def hechos_de(conexion: sqlite3.Connection, doc_id: str) -> list[dict]:
+    """Las métricas vigentes del informe, con `valor` en `Decimal`; vacío si el informe no está vigente."""
+    return [dict(fila) | {"valor": None if fila["valor"] is None else Decimal(fila["valor"])}
+            for fila in conexion.execute(_HECHOS_DE, {"doc_id": doc_id})]
 
 
 def escrito(conexion: sqlite3.Connection, doc_id: str) -> bool:

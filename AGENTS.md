@@ -8,7 +8,8 @@ mapa: el detalle está en los archivos que enlaza.
 - Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): B1, B1.5,
   B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). **Sistema**
   (`backend/src/oversaight/`, CLI `oversaight`): `descargar` (informes nuevos de la CNV), `ingestar`, `extraer`
-  (escribe en la base SQLite), `cargar` y `evaluar` (mide una corrida contra el ground truth).
+  (escribe en la base SQLite), `cargar`, `evaluar` (mide una corrida contra el ground truth) y `monitorear`
+  (agente LangGraph de alertas por downgrade).
 - Todavía no existe `frontend/`. Si te falta algo de esta lista o de los comandos, avisá: no lo improvises.
 
 ## Cómo se trabaja
@@ -45,7 +46,7 @@ Los tests marcados `corpus` se saltean solos si no están los PDF.
 
 **Los comandos largos o pagos los corre la persona:** la ingesta completa (`oversaight ingestar --all`,
 `oversaight-exp parsear --all`) o con GPU, todo lo que llama a un LLM (`oversaight-exp predict` con `zero_shot`,
-`zero_shot_pdf` o `agent`; `oversaight-exp ingest`), la descarga de la CNV (`oversaight descargar`, usa red),
+`zero_shot_pdf` o `agent`; `oversaight-exp ingest`; `oversaight monitorear`), la descarga de la CNV (`oversaight descargar`, usa red),
 Docker y los tests lentos. Dejá el comando exacto y seguí
 desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 
@@ -62,7 +63,7 @@ desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
   de cada ficha de `reports/experimentos/` (no las borres). `uv.lock` sí se versiona. Las carpetas se cambian con `OVERSAIGHT_DATA_DIR`,
   `OVERSAIGHT_RUNS_DIR` y `OVERSAIGHT_BASE` ([`README.md`](README.md)).
 - Los tests comprueban el resto, y su mensaje dice cómo corregirlo: capas e imports (solo `llm.py` importa
-  `openai`; ningún CUIT ni `doc_id` concreto; el sistema y experimentos no se importan), quién lee el ground truth,
+  `openai` y `langchain_openai`; ningún CUIT ni `doc_id` concreto; el sistema y experimentos no se importan), quién lee el ground truth,
   archivos versionados, cotas de versión (`backend/tests/test_repo_rules.py`), las reglas del sistema
   (`ARCHITECTURE.md`, `backend/src/oversaight/ruff.toml`) y que las rutas y comandos de la documentación existan y
   `docs/memoria.md` no pase de 60 líneas (`backend/tests/test_docs.py`).

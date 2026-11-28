@@ -14,6 +14,8 @@
 
 *Aviso de D07a (2026-11-26):* el paso 7 ya ocurre dentro de `oversaight extraer` (etapa `base`), y `oversaight cargar --run` recarga una corrida. La base es un archivo SQLite local: no hace falta red para alcanzarla.
 
+*Aviso de D0h (2026-11-28):* para el monitoreo, la decisión central ya está tomada: es un grafo de LangGraph híbrido, con la detección y el control en código y un analista ReAct (`backend/src/oversaight/monitoreo/grafo.py`). Las trazas van a MLflow local. Para la extracción, la decisión sigue abierta. El paso 9 (alertas) puede llamar a `monitoreo.recorrido.ejecutar`.
+
 ## Objetivo
 
 Procesar un informe ya ingerido de punta a punta, en este orden:

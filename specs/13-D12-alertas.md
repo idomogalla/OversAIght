@@ -9,6 +9,8 @@
 
 *Aviso de D07a (2026-11-26):* la base SQLite ya existe, sin tabla de alertas: la suma esta spec o D07, con una migración nueva. Los datos aprobados se leen de `v_hecho_vigente` y `v_nota_vigente`.
 
+*Aviso de D0h (2026-11-28):* el monitoreo (`oversaight monitorear`) ya cubre el cambio de nota de emisor de largo plazo, solo para un downgrade y con datos vigentes, y escribe un JSON (sin tabla en la base). Además infiere las causas con un LLM, cuyas citas controla el código. Esta spec suma los demás tipos y la persistencia, y puede reusar `monitoreo.deteccion` y `monitoreo.control`.
+
 ## Objetivo
 
 Comparar los datos aprobados del informe nuevo con el informe anterior del mismo emisor y calificadora, según el

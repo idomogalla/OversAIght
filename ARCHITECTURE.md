@@ -94,13 +94,22 @@ escalas en `config/sistema/escalas.yaml` y las categorías de sección en `confi
 recorrido del texto, de punta a punta (tipografía, fragmentos, categoría y búsqueda), está en `SPECS.md`, «Texto
 narrativo».
 
+Recorrido del monitoreo, después de `extraer`: CLI `monitorear --doc` → rechaza el holdout → **detección** en código
+(nota de emisor de largo plazo vigente contra la del informe anterior del mismo CUIT y calificadora, en notches) →
+sin downgrade, el JSON con `alerta: false` y su motivo, sin LLM → con downgrade, el **grafo de LangGraph**: un
+analista ReAct (`llm`) lee el documento.md del nuevo y de sus 2 previos, consulta el historial vigente, carga sus
+skills (`monitoreo/skills/`) y entrega causas con cita; el **control** en código acepta solo las citas literales
+en su página y devuelve los errores una vez → `runs/<run_id>/alertas/<doc_id>.json`, `eventos.jsonl` y un run de
+MLflow en `artifacts/mlflow/`. Los parámetros fijos del agente (modelo, temperatura, seed y topes) están en
+`config/sistema/agentes/monitoreo.yaml`. El detalle, en `SPECS.md`, «Monitoreo (MVP)».
+
 | Capa | Módulo                | Responsabilidad                                                                    |
 |------|-----------------------|------------------------------------------------------------------------------------|
 | 0    | `__init__`            | Delimita el paquete del sistema.                                                   |
 | 0    | `schema`              | Contrato del sistema, versión 0.2: parte del v0.3 de experimentos, pero todo entra (lo que falta queda `null` y el dato, con `revision` pendiente y sus señales). |
 | 0    | `catalog`             | Catálogo cerrado de métricas (nombre estándar y alias comunes) y de categorías de factores; reconoce un rótulo por su clave canónica, exacta o parcial. |
 | 0    | `numbers`             | Normaliza textos y lee números con la convención argentina, meses y cuántos números trae una celda. |
-| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos, la configuración y la base; lee el catálogo (y el CUIT de cada `doc_id`) y rechaza rutas de entrada fuera de las permitidas («Reglas del paquete nuevo»). |
+| 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos, la configuración (también la de cada agente y los precios), MLflow y la base; lee el catálogo (el CUIT y la partición de cada `doc_id`) y rechaza rutas de entrada fuera de las permitidas («Reglas del paquete nuevo»). |
 | 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento. |
 | 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
 | 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
@@ -119,20 +128,30 @@ narrativo».
 | 3    | `extraccion.notas`    | Paso 2: las notas de tablas y de ítems del mismo bloque, con instrumento, perspectiva, acción y nota anterior. |
 | 3    | `extraccion.campos`   | Paso 2: emisor, fecha y tipo de informe en la primera página.                      |
 | 3    | `extraccion.construir`| Paso 3: cada registro crudo en el contrato, con la nota comprobada contra la escala vigente. |
+| 3    | `llm`                 | El único módulo que conoce al proveedor del LLM: arma el `ChatOpenAI` (LangChain) de un agente desde `config/sistema/agentes/<nombre>.yaml`, con la clave solo del entorno, y calcula tokens y costo con lo que informa el proveedor o `config/sistema/precios.yaml`. |
 | 3    | `extraccion.reglas`   | Encadena los tres pasos para un informe y lista lo que quedó `null`.               |
 | 5    | `extraccion.salida`   | Escribe `runs/<run_id>/predictions/`, `runs/<run_id>/reglas/`, `runs/<run_id>/observaciones.csv` y `runs/<run_id>/meta.json`. |
 | 5    | `base.__init__`       | Base SQLite del sistema (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`): conexión de escritura, conexión de solo lectura y migraciones `.sql` numeradas (`base/migraciones/`, `PRAGMA user_version`). Esquema explicado en `backend/src/oversaight/base/README.md`. |
 | 5    | `base.claves`         | Clave natural de cada dato dentro de su informe (indicador y período, instrumento, factor), que liga las decisiones humanas con el dato reextraído, y su contenido: misma clave y mismo contenido son un dato; con otro, `clave_repetida`. |
 | 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
-| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
+| 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo); por informe: el informe, sus notas y métricas vigentes, y sus previos del mismo emisor y calificadora. |
+| 5    | `monitoreo.__init__`  | Delimita el agente de monitoreo y alertas. |
+| 5    | `monitoreo.deteccion` | Detecta en código el downgrade de la nota de emisor de largo plazo contra el informe anterior (mismo CUIT y calificadora, por `fecha_publicacion`), en notches de la escala vigente, o el motivo fijo de que no haya alerta. |
+| 5    | `monitoreo.skills`    | Carga las skills del agente (`monitoreo/skills/<nombre>/SKILL.md`, con frontmatter) y arma el prompt de sistema versionado (`monitoreo/prompt_sistema.md`) con su lista. |
+| 5    | `monitoreo.control`   | Control determinístico de lo que propone el analista: la cita literal en su página del documento.md y cada cifra del resumen con fuente; esquema de la entrega. |
+| 5    | `monitoreo.herramientas` | Tools del analista: leer solo los informes permitidos, el historial vigente por consultas fijas, cargar una skill y entregar. |
+| 5    | `monitoreo.grafo`     | Grafo de LangGraph del análisis: analista ReAct, tools, control y reintento con los errores, con tope de pasos. |
+| 5    | `monitoreo.salida`    | El JSON de cada ejecución en `runs/<run_id>/alertas/<doc_id>.json`, con o sin alerta, y el resumen de plantilla si el del analista no pasa el control. |
+| 5    | `monitoreo.trazas`    | Runs y trazas de MLflow locales (`artifacts/mlflow/`), con la telemetría apagada. |
+| 5    | `monitoreo.recorrido` | Una ejecución de punta a punta: detección, análisis solo con downgrade, JSON, eventos y trazas. |
 | 6    | `evaluacion.__init__` | Puntúa una corrida de `extraer` contra el ground truth y escribe `runs/<run_id>/evaluacion/reporte.md` y `runs/<run_id>/evaluacion/resultado.json`. Es el único módulo del sistema que lee el ground truth. |
 | 6    | `evaluacion.dataset`  | Lee el ground truth de los informes anotados (datos del informe, celdas, notas con sus atributos y factores) y lo cruza por `sha256` con el catálogo, de donde toma el `doc_id` y el `split`; deja afuera el `holdout` y las calificadoras sin perfil, y rechaza un alcance con lista. |
 | 6    | `evaluacion.matching` | Empareja las métricas y los datos del informe con lo anotado y clasifica cada dato: acierto, faltante, valor, escala, período, inexistente o duplicado; puntúa `anualizado` y cualquier atributo de un dato emparejado. |
 | 6    | `evaluacion.notas`    | Empareja las notas con las anotadas y puntúa sus cinco atributos. |
 | 6    | `evaluacion.factores` | Empareja los factores con la regla de experimentos (cita dentro de la `region`, misma clase) y puntúa categoría y polaridad. |
 | 6    | `evaluacion.score`    | Encontrados bien, correctos y F1 por variable, grupo y partición; precisión por estado de revisión; costos de `eventos.jsonl`; reporte Markdown. |
-| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo), `oversaight cargar --run <run_id>` (recarga una corrida) y `oversaight evaluar --run <run_id>` (`--split` `dev`, `test` o `all`; mide la corrida contra el ground truth). |
+| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo), `oversaight cargar --run <run_id>` (recarga una corrida), `oversaight evaluar --run <run_id>` (`--split` `dev`, `test` o `all`; mide la corrida contra el ground truth) y `oversaight monitorear --doc <doc_id>` (rechaza el holdout). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight

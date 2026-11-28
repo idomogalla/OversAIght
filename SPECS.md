@@ -515,6 +515,64 @@ Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
 8. El texto anterior al primer título real toma la categoría `sin_titulo` de su calificadora: `fundamentos` en
    FIX y `administrativo` en Moody's; sin declaración o sin calificadora, `otra`.
 
+## Sistema: monitoreo y alertas (MVP)
+
+Corre después de `extraer`, con el informe nuevo ya en la base. Por ahora, el único disparador es una baja de la
+nota de emisor de largo plazo.
+
+```
+oversaight monitorear --doc <doc_id>
+    → rechaza un doc_id con split = holdout, antes de abrir la base
+    → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
+      (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
+    → sin downgrade: JSON con alerta: false y su motivo, sin llamar al LLM
+    → con downgrade: grafo de LangGraph
+        analista (ReAct) ⇄ tools: leer_informe, consultar_historial, cargar_skill, entregar_analisis
+        → control (código): cita literal en su página y cifras con fuente; los errores vuelven una vez
+    → runs/<run_id>/alertas/<doc_id>.json, eventos.jsonl y un run de MLflow en artifacts/mlflow/
+```
+
+- **Datos:** las variables (notas y métricas) son solo las vigentes, es decir aprobadas o confirmadas por una
+  persona. El texto parseado (documento.md del artefacto) entra siempre, aunque el informe esté pendiente. El
+  analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
+  más: con otro `doc_id`, `leer_informe` devuelve un error.
+- **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
+- **Motivos sin alerta** (para auditar): `sin_cambio`, `suba`, `sin_anterior`, `anterior_sin_nota_aprobada`,
+  `nota_nueva_sin_aprobar`, `nota_fuera_de_escala` y `sin_fecha`, cada uno con su detalle. El anterior es el
+  último informe publicado del emisor y la calificadora, de cualquier estado. Si su nota no está vigente, no se
+  busca una más vieja.
+- **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
+  palabras y está literal en esa página del documento.md; antes de comparar se quitan las marcas de Markdown y los
+  espacios repetidos. Una causa repetida se acepta una vez. Cada número del resumen tiene que figurar **entero**
+  en una cita aceptada o en los datos aprobados (notas, notches, valores, períodos y año de publicación; nunca el
+  CUIT, el `doc_id` ni la fecha entera). Una tool call con JSON inválido recibe un error, y un informe sin
+  documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`). Los errores vuelven al
+  analista `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error, y un
+  resumen con cifras sin fuente se reemplaza por una plantilla (`resumen_origen: plantilla`).
+- **Skills:** `backend/src/oversaight/monitoreo/skills/<nombre>/SKILL.md`, junto al código del agente, con
+  frontmatter `name`, `description` y `version`: `analizar_causas` y `redactar_alerta`. El prompt de sistema
+  (`monitoreo/prompt_sistema.md`, versionado) lista solo nombre y descripción, y el agente lee cada cuerpo con
+  `cargar_skill`. Otro agente tendrá las suyas junto a su módulo.
+- **Modelo fijo:** `config/sistema/agentes/monitoreo.yaml` fija openai/gpt-6-luna por OpenRouter, con
+  temperatura 0, seed 1, 12 llamadas como tope y 1 reintento, para que las métricas de dos corridas sean
+  comparables. `llm.py` arma el `ChatOpenAI` (LangChain), con la clave solo del entorno (`OPENROUTER_API_KEY`), y
+  el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`.
+- **Trazas:** MLflow local (`artifacts/mlflow/mlflow.db`, fuera de git porque las trazas traen texto de los
+  informes), con `mlflow.langchain.autolog()` y la telemetría apagada. Cada ejecución es un run del experimento
+  `monitoreo`:
+  - parámetros: `doc_id`, modelo y versiones;
+  - métricas: `alerta`, notches, causas aceptadas y descartadas, llamadas, tokens, costo y latencia;
+  - artefacto: el JSON.
+
+  La UI se abre con `uv run mlflow ui --backend-store-uri sqlite:///artifacts/mlflow/mlflow.db`.
+- **Por qué LangGraph:** el análisis es un bucle ReAct, que no tiene un orden fijo de tools, con un reintento
+  condicionado por el control, y van a sumarse otros disparadores. La detección y el control quedan en código.
+- **Fuera del MVP:**
+  - otros disparadores (perspectiva, Rating Watch, ratios, reexpresión);
+  - guardar las alertas en la base;
+  - recalcular cuando se carga un informe en orden inverso;
+  - un ground truth para medir el monitoreo.
+
 ## Fuera de este programa
 
 No hay interfaz web ni API HTTP. El historial es SQLite, no PostgreSQL. Los PDF no se versionan.

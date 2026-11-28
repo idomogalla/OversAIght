@@ -38,6 +38,8 @@ y la latencia que escribe `llm.py` en el registro de la corrida (criterio 6) son
 
 *Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 
+*Aviso de D0h (2026-11-28):* `llm.py` ya existe y lo creó el monitoreo, con LangChain (`ChatOpenAI` de `langchain-openai`) y no con el SDK de OpenAI directo. Arma el modelo de un agente desde `config/sistema/agentes/<nombre>.yaml` y calcula tokens y costo con `config/sistema/precios.yaml`, que también ya existe. Esta spec construye sobre ese módulo. La regla de imports ahora cubre `openai` y `langchain_openai`.
+
 ## Objetivo
 
 Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que ninguno de esos valores se apruebe
