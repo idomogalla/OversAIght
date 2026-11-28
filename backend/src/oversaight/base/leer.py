@@ -30,6 +30,11 @@ _BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_h
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
 
 
+def escrito(conexion: sqlite3.Connection, doc_id: str) -> bool:
+    """Si el informe `doc_id` ya está en la base, aprobado o pendiente."""
+    return conexion.execute("SELECT 1 FROM informe WHERE doc_id = ?", (doc_id,)).fetchone() is not None
+
+
 def hechos(conexion: sqlite3.Connection, cuit: str, fecha_corte: str,
            calificadora: str | None = None) -> list[dict]:
     """Las métricas vigentes del emisor publicadas antes de `fecha_corte` (ISO), con `valor` en `Decimal`."""

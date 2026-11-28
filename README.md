@@ -147,7 +147,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Convertir un informe con Docling | `uv run --all-packages --extra cpu\|cuda oversaight-exp parsear --doc <doc_id>` |
 | Sistema: descargar de la CNV lo nuevo | `uv run oversaight descargar` (`--desde AAAA-MM-DD` para el backfill) |
 | Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
-| Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha) |
+| Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha; saltea lo que ya está en la base, salvo `--force`) |
 | Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
 
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta

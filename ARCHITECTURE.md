@@ -126,7 +126,7 @@ narrativo».
 | 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
 | 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
-| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
+| 7    | `cli`                 | Expone `oversaight descargar` (`--desde AAAA-MM-DD`), `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`, y `--force`; saltea lo que ya está en la base y escribe cada informe nuevo) y `oversaight cargar --run <run_id>` (recarga una corrida). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight

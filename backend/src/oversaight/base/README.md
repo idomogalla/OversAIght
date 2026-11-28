@@ -1,7 +1,7 @@
 # Base SQLite del sistema
 
 Un solo archivo SQLite: `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversaight.sqlite` (fuera de git: trae
-texto de los informes). La llena `oversaight extraer`, un informe por vez al terminarlo, y
+texto de los informes). La llena `oversaight extraer`, un informe por vez al terminarlo (saltea los que ya están, salvo `--force`), y
 `oversaight cargar --run <run_id>` la rearma desde `runs/<run_id>/predictions/` y la ingesta, sin reextraer. La
 base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo único que escribe una persona.
 

@@ -194,7 +194,8 @@ oversaight ingestar --doc <doc_id> | --all [--force]
 ## Sistema: reglas de extracción
 
 ```
-oversaight extraer --doc <doc_id> | --all
+oversaight extraer --doc <doc_id> | --all [--force]
+    → saltea el informe que ya está en la base, salvo --force (hace falta tras cambiar reglas, perfiles o escalas)
     → artefacto vigente de la ingesta (sin él, error «sin ingerir»; no hace falta el PDF)
     → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
     → ubicar las tablas → leer registros crudos → construir el contrato del sistema

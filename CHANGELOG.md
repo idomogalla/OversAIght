@@ -109,9 +109,11 @@ ficha de `reports/experimentos/`.
   meses; `RatingObservation` deja opcionales `instrument` e `instrument_type`; `ReportInfo`, `issuer_name`, y suma
   `revision`. Métricas con nombre estándar y alias comunes (clave canónica, exacta o parcial) y categorías de
   factores; números, meses y números por celda (también «−»); perfiles y escalas validados con Pydantic al cargar.
-- **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all`): salida en
+- **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all [--force]`): salida en
   `runs/<run_id>/predictions/`, `reglas/`, `meta.json` y `observaciones.csv` (`salida.py`: una fila por valor, con
   las columnas del ground truth de experimentos más `periodo_original`, `estado_revision` y `senales`).
+  - Saltea los informes que ya están en la base (evento `saltado`; `meta.json` cuenta solo los extraídos), salvo
+    `--force`, que hace falta para que lo ya escrito tome un cambio de reglas, perfiles o escalas.
   - Ubican la variante y las tablas, y leen cada celda por el período de su columna, no por posición: tablas de 1
     o 2 períodos, filas de período que se juntan, mes de cierre del contexto o de las filas de la tabla, escala a
     mitad de tabla. «nT AAAA» son 3n meses; más de 12 meses no cuenta como duración.
