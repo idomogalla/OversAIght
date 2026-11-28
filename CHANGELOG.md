@@ -127,6 +127,19 @@ ficha de `reports/experimentos/`.
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
     sigue en el texto.
+- **Revisión humana** (`revision/`): capa HITL en Capa 6 (`esquema.sql`, `esquema.py`, `modelos.py`,
+  `acciones.py`, `consultas.py`, `lecturas_ficha.py`), inicializada de forma idempotente sin modificar las
+  migraciones de `base/`.
+  - Tabla `revision_humana` solo de alta y sin clave foránea hacia `informe` (sobrevive a `extraer` y `cargar`),
+    con vistas `v_ultima_revision_humana`, `v_hitl_informe`, `v_hitl_hecho_vigente`, `v_hitl_nota_vigente` y
+    `v_hitl_factor_vigente`.
+  - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, escalas y períodos),
+    soporta `confirmar`, `corregir`, `no_esta` y `resolver_duplicado` (`clave_repetida`), actualiza `emisor` al
+    resolver un CUIT nuevo y realiza doble escritura compatible en `decision`.
+  - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus, cola filtrable con detección de `conflicto`
+    tras reproceso, búsqueda FTS5 y recorrido por página acotados a `doc_id` (incluidos pendientes), ficha de
+    emisor sin comparar montos en ARS entre informes distintos, lectura opcional de tablas CSV locales y
+    adaptador `listar_alertas`.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).

@@ -120,6 +120,12 @@ narrativo».
 | 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
 | 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
+| 6    | `revision.__init__`   | Delimita la capa de revisión humana (HITL) sobre la base SQLite del sistema. |
+| 6    | `revision.esquema`    | Inicializa de forma idempotente `revision_humana` y las vistas `v_hitl_*` sin modificar `base/migraciones/`. |
+| 6    | `revision.modelos`    | Contratos Pydantic de solicitudes, correcciones, filtros y alertas para la capa HITL. |
+| 6    | `revision.consultas`  | Lecturas de solo lectura para estado del corpus, bandeja HITL, auditoría y alertas. |
+| 6    | `revision.lecturas_ficha` | Búsqueda FTS5 y recorrido por página acotados a un informe, ficha de emisor (sin comparar ARS entre informes) y lectura opcional de tablas CSV locales. |
+| 6    | `revision.acciones`   | Persistencia transaccional en `revision_humana` con doble escritura compatible en `decision`. |
 | 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
