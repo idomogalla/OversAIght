@@ -127,6 +127,14 @@ ficha de `reports/experimentos/`.
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
     sigue en el texto.
+- **Evaluación** (`evaluacion/`, `oversaight evaluar --run <run_id> [--split dev|test|all]`): mide una corrida de
+  `extraer` contra el ground truth de los informes anotados, cruzado por `sha256` con el catálogo, y deja
+  `runs/<run_id>/evaluacion/reporte.md` y `resultado.json`.
+  - Mide los indicadores, las notas y los datos del informe dentro del alcance anotado. Da encontrados bien,
+    correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala, período, inexistente,
+    duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl`.
+  - Totales de `dev`, `test` y todos, con el `split` del catálogo. Sin red ni LLM.
+  - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).

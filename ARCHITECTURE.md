@@ -120,7 +120,11 @@ narrativo».
 | 5    | `base.fragmentos`     | Arma los fragmentos de texto narrativo por sección (capa body, sin tablas, furniture ni descargo legal), con su categoría, sección padre, rótulo, páginas y `bloque_ref` (reglas en `SPECS.md`, «Texto narrativo»). |
 | 5    | `base.escribir`       | Reemplaza un informe en la base en una transacción: registro final (lo que no está `pendiente`, de un informe aprobado), staging (`pendiente`) y fragmentos; nunca toca `decision`. |
 | 5    | `base.leer`           | Lecturas por emisor y fecha de corte: hechos vigentes como `Decimal` y búsqueda FTS5 en los fragmentos, por categoría (sin categoría, saltea el texto fijo). |
-| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base) y `oversaight cargar --run <run_id>` (recarga una corrida). |
+| 6    | `evaluacion.__init__` | Puntúa una corrida de `extraer` contra el ground truth y escribe `runs/<run_id>/evaluacion/reporte.md` y `runs/<run_id>/evaluacion/resultado.json`. Es el único módulo del sistema que lee el ground truth. |
+| 6    | `evaluacion.dataset`  | Lee el ground truth de los informes anotados (datos del informe, celdas, notas y alcance) y lo cruza por `sha256` con el catálogo, de donde toma el `doc_id` y el `split`. |
+| 6    | `evaluacion.matching` | Empareja lo extraído con lo anotado dentro del alcance y clasifica cada dato: acierto, faltante, valor, escala, período, inexistente o duplicado. |
+| 6    | `evaluacion.score`    | Encontrados bien, correctos y F1 por variable, grupo y partición; precisión por estado de revisión; costos de `eventos.jsonl`; reporte Markdown. |
+| 7    | `cli`                 | Expone `oversaight ingestar` (`--doc <doc_id>` o `--all`, y `--force`), `oversaight extraer` (`--doc` o `--all`; escribe cada informe en la base), `oversaight cargar --run <run_id>` (recarga una corrida) y `oversaight evaluar --run <run_id>` (`--split` `dev`, `test` o `all`; mide la corrida contra el ground truth). |
 | 7    | `__main__`            | Habilita `python -m oversaight`.                                                   |
 
 ## Excepciones · oversaight

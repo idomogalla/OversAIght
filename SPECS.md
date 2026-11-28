@@ -1,6 +1,6 @@
 # Especificación del pipeline
 
-El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta, las reglas de extracción y la base SQLite: secciones «Sistema»; el texto, en «Texto narrativo»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
+El programa que corre es el de experimentos: el paquete `oversaight-experimentos` (`backend/experimentos/`), congelado. Esta especificación describe lo que hace hoy; el paquete del sistema (`backend/src/oversaight/`) suma su parte a medida que la construye (hoy, la ingesta, las reglas de extracción, la base SQLite y la evaluación: secciones «Sistema»; el texto, en «Texto narrativo»). El diseño más largo está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`. La propuesta inicial, del 29 de octubre de 2026, está en `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_1.md`. La distancia entre las dos está en `DISTANCIA.md`. Si se contradicen, manda el código y esta ficha.
 
 ## Recorrido
 
@@ -229,6 +229,46 @@ oversaight cargar --run <run_id>
     acentos y una categoría de sección. Cómo se arman, de punta a punta: «Texto narrativo», abajo.
   - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
     corte.
+
+## Sistema: evaluación
+
+```
+oversaight evaluar --run <run_id> [--split dev|test|all]
+    → ground truth de los 126 (data/experimentos/ground_truth/: gt_informes, gt_observaciones, gt_ratings)
+    → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split
+    → runs/<run_id>/predictions/ y eventos.jsonl → runs/<run_id>/evaluacion/reporte.md y resultado.json
+```
+
+Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo lee dentro del sistema.
+- **Qué se mide:** los 14 indicadores, las notas y los datos del informe (emisor, calificadora, fecha y tipo). Los
+  factores y las alertas no se miden.
+- **Alcance:** solo dentro del `alcance_*` de cada informe. Lo extraído fuera del alcance, sobre una celda `NA` o
+  `-` del ground truth, o en USD no suma ni resta; lo que está en USD se cuenta como no puntuado.
+- **Métricas:**
+  - La clave es indicador, cierre, meses y tipo.
+  - El valor se compara dentro de media unidad del último decimal anotado (`valor`, o la lectura de
+    `valor_literal`). La escala cuenta solo en los montos.
+  - Errores: `faltante` (anotado sin extraer, o `null`); `valor`; `escala` (mismo valor, otra escala); `periodo`
+    (mismo indicador y valor en una celda libre de otro período: un solo error); `inexistente`; `duplicado` (la
+    misma clave dos veces).
+  - La clave exacta va primero: si existe la celda anotada, otro valor es `valor` aunque ese valor figure en
+    otro período. Una columna corrida un año da `valor` en las celdas que se superponen.
+- **Notas:** el par exige el mismo tipo (`EMISOR_LP`→`issuer_long_term`, `EMISOR_CP`→`issuer_short_term`,
+  `INSTRUMENTO_DEUDA`→`debt_instrument`, `ACCIONES`→`equity`, `OTRO`→`other`) y un ámbito compatible
+  (`local`→`local`, `extranjera`→`foreign`; `unspecified`/`no_declarado` va con cualquiera, también en el
+  alcance `objeto:ámbito`). Se emparejan por parecido de las palabras del instrumento, y
+  acierta si la nota coincide sin espacios ni mayúsculas. La exactitud del ámbito se informa aparte.
+- **Datos del informe:** emisor y tipo se comparan sin mayúsculas ni acentos; calificadora y fecha, iguales.
+- **Resultado:**
+  - Por variable y por grupo (montos, ratios en %, ratios en veces, notas, datos del informe): encontrados bien
+    (aciertos / anotados), correctos (aciertos / extraídos), F1 y errores por tipo. Sin datos, `null`.
+  - Totales de `dev`, `test` y todos, con el `split` del catálogo, que es por emisor (un `holdout` entra solo en
+    todos). `--split` elige los informes de la tabla por variable y de la lista de errores.
+  - Correctos por `revision.estado` de lo extraído (`automatico`, `pendiente`), por grupo, sin umbrales.
+  - Un informe anotado sin predicción cuenta todo como faltante.
+  - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de
+    `eventos.jsonl`. El total de la corrida suma todos sus informes, anotados o no. Un campo que ningún evento
+    trae es `null`. Con datos y ningún acierto, F1 es 0.
 
 ## Texto narrativo
 

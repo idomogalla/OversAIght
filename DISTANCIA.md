@@ -55,8 +55,8 @@ Se toca solo la fila afectada.
 ### Parseo (secciones 3 y 4)
 
 - **Objetivo:** Docling conserva tablas, celdas y procedencia. Un preparador genérico arma candidatos. B2 es otro extractor, solo para comparar.
-- **Hoy:** en experimentos, `parsing.py` usa `pdftotext -layout` (o pdfplumber o pypdf) y B2 lee la tabla en ARS por posición y alias exacto. En el sistema, Docling es el único parser: `oversaight ingestar` guarda el DoclingDocument con la procedencia de cada ítem y tabla, más la tipografía del PDF (niveles de título y rótulos), y `oversaight extraer` lee tablas y notas por perfil y variante de diseño (solo FIX y Moody's Local), sin posición en caracteres. Lo que falta queda `null` y pendiente. Corrió sobre los 2115 informes del catálogo (detalle: `SPECS.md`).
-- **Distancia:** falta un evaluador del sistema contra el ground truth y el respaldo LLM de lo que queda `null` o pendiente.
+- **Hoy:** en experimentos, `parsing.py` usa `pdftotext -layout` (o pdfplumber o pypdf) y B2 lee la tabla en ARS por posición y alias exacto. En el sistema, Docling es el único parser: `oversaight ingestar` guarda el DoclingDocument con la procedencia de cada ítem y tabla, más la tipografía del PDF (niveles de título y rótulos), y `oversaight extraer` lee tablas y notas por perfil y variante de diseño (solo FIX y Moody's Local), sin posición en caracteres. Lo que falta queda `null` y pendiente. Corrió sobre los 2115 informes del catálogo (detalle: `SPECS.md`). `oversaight evaluar` mide una corrida contra el ground truth de los 126: encontrados bien, correctos y F1 por variable y grupo, errores por tipo, correctos por estado de revisión, costos y partición `dev`/`test`, sin intervalos de confianza.
+- **Distancia:** falta el respaldo LLM de lo que queda `null` o pendiente, y los intervalos por bootstrap y la evidencia verificada de la sección 10.1.
 - **Decisión:** pendiente.
 
 ### Agente de consulta (sección 11)

@@ -210,10 +210,9 @@ def test_solo_llm_importa_openai(paquete):
 
 
 @pytest.mark.parametrize(("paquete", "permitidas"), [("oversaight_experimentos", {"evaluation"}),
-                                                    ("oversaight", set())])
+                                                    ("oversaight", {"evaluacion"})])
 def test_quien_lee_el_ground_truth(paquete, permitidas):
-    # En experimentos también lo leen sus scripts, fuera del paquete. En el sistema lo decide una spec
-    # posterior.
+    # En experimentos también lo leen sus scripts, fuera del paquete. En el sistema, solo el evaluador.
     errores = errores_ground_truth(PAQUETES[paquete], permitidas)
     assert not errores, "Menciones de ground_truth prohibidas:\n" + "\n".join(errores)
 
