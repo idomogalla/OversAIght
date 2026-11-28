@@ -108,7 +108,8 @@ Decisiones de la persona:
    - la clave solo del entorno, sin aparecer en logs ni errores;
    - salida estructurada con el esquema que se pase;
    - reintentos acotados por límite y por conexión;
-   - tokens, costo y latencia al registro de corrida, sin el texto del informe;
+   - tokens, costo y latencia al registro de corrida, sin el texto del informe, en los campos que suma
+     `oversaight evaluar`: `tokens_entrada`, `tokens_salida`, `costo_usd` y `duracion_ms`;
    - un modelo falso con respuestas fijas para los tests.
 2. Prompt versionado, con el patrón de pedido del documento de diseño (sección 4.4):
    - solo los ids del catálogo que se piden;

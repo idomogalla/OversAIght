@@ -1,14 +1,16 @@
-"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (que también escribe en la base) y `cargar`."""
+"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (que también escribe en la base), `cargar` y
+`evaluar`."""
 import json
 import logging
 from contextlib import closing
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated
 
 import typer
 from pydantic import ValidationError
 
-from oversaight import base, descarga, documento, escalas, ingesta, perfiles, rutas
+from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, perfiles, rutas
 from oversaight.base import escribir, leer
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
@@ -152,6 +154,27 @@ def cargar(run: Annotated[str, typer.Option(help="run_id de una corrida de `extr
     typer.echo(f"{len(predicciones)} documento(s), {len(fallidos)} con error. Log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
+
+
+class Particion(StrEnum):
+    """Informes que entran en la tabla por variable y en la lista de errores."""
+
+    dev = "dev"
+    test = "test"
+    all = "all"
+
+
+@app.command()
+def evaluar(
+    run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer`")],
+    split: Annotated[Particion, typer.Option(help="Partición de la tabla por variable")] = Particion.all,
+) -> None:
+    """Mide la corrida contra el ground truth, sin red ni LLM; reporte en runs/<run_id>/evaluacion/."""
+    carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
+    if not (carpeta / "predictions").is_dir():
+        raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
+    salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
+    typer.echo(f"Reporte: {salida / 'reporte.md'}")
 
 
 def _validar(extraccion: dict | None) -> ReportExtraction | None:
