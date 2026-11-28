@@ -9,7 +9,7 @@
   - tests unitarios y de funcionamiento con un LLM falso;
   - `ARCHITECTURE.md`, `SPECS.md`.
 - **Depende de:** D01 (lista de `null` con su fragmento), D0b (registro de corrida).
-- **Va después de:** 03e-D07d.
+- **Va después de:** 03f-D0e.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -30,6 +30,11 @@ la herencia de la categoría, `otra` bajó a 0,23 % del texto de FIX y 0,73 % de
 los dos formatos de portada. El texto anterior al primer título toma la categoría `sin_titulo` de su calificadora
 (`fundamentos` en FIX). `otra` queda en 0,16 % del texto de FIX y 0,57 % del de Moody's, sobre todo fideicomisos
 (`SPECS.md`, «Texto narrativo»).
+
+*Aviso de D0e (2026-11-27):* va antes de esta spec el benchmark del extractor (`03f-D0e`): `oversaight evaluar --run
+<run_id>` mide las reglas contra el ground truth de los 126 informes (recall, precisión y F1 por variable, costos y
+partición `dev`/`test`). La medición opcional EXP-004b (decisión 7) se hace con ese comando, y los tokens, el costo
+y la latencia que escribe `llm.py` en el registro de la corrida (criterio 6) son los que el reporte suma.
 
 *Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 
