@@ -1,4 +1,5 @@
 """Tests unitarios de la capa HITL (`oversaight.revision`) sobre base SQLite v6 temporal."""
+import json
 import shutil
 import sqlite3
 from decimal import Decimal
@@ -24,6 +25,7 @@ from oversaight.revision import (
     ficha_emisor,
     historial_decisiones,
     holdout_ids,
+    leer_despliegue,
     listar_alertas,
     listar_informes,
     listar_pendientes,
@@ -475,3 +477,16 @@ def test_buscar_ficha_alertas_y_paginacion_duplicados(conexion):
     assert listar_alertas(conexion)["eventos_observables"][0]["tipo"] == "upgraded"
     assert contar_pendientes(conexion) == 1
     assert len(listar_pendientes(conexion, FiltroPendientes(limite=1, offset=0))[0]["candidatos"]) == 2
+
+
+def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):
+    assert leer_despliegue() is None
+
+    registro = {"rama": "main", "commit": "4ef58b4" + "0" * 33, "titulo": "docs(despliegue): base al día",
+                "fecha_commit": "2026-11-29T12:10:00-03:00", "desplegado_en": "2026-11-29T12:14:03-03:00",
+                "commit_base": "4ef58b4" + "0" * 33,
+                "reextraccion": {"estado": "ok", "inicio": "2026-11-29T12:14:30-03:00",
+                                 "fin": "2026-11-29T12:24:10-03:00"}}
+    rutas.despliegue().parent.mkdir(parents=True)
+    rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
+    assert leer_despliegue() == registro

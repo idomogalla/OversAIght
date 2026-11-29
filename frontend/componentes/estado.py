@@ -1,5 +1,7 @@
 """Acceso centralizado de solo lectura/escritura a `oversaight.revision` y caché de Streamlit."""
+import tempfile
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
@@ -17,6 +19,7 @@ from oversaight.revision import (
     contar_pendientes,
     ficha_emisor,
     historial_decisiones,
+    leer_despliegue,
     listar_alertas,
     listar_informes,
     listar_pendientes,
@@ -41,6 +44,32 @@ def inicializar_base(ruta_str: str) -> bool:
         with closing(base.escritura(ruta)) as escritora:
             base.migrar(escritora)
     return True
+
+
+@st.cache_data(ttl=30)
+def leer_despliegue_cache() -> dict | None:
+    """Registro del último deploy (`None` en local), con caché corta: cambia mientras se reextrae."""
+    return leer_despliegue()
+
+
+def hace(fecha_iso: str, ahora: datetime | None = None) -> str:
+    """«hace 3 min», «hace 2 h» o «hace 4 d» desde una fecha ISO 8601 con zona."""
+    segundos = ((ahora or datetime.now().astimezone()) - datetime.fromisoformat(fecha_iso)).total_seconds()
+    minutos = max(int(segundos // 60), 0)
+    if minutos < 60:
+        return f"hace {minutos} min"
+    if minutos < 24 * 60:
+        return f"hace {minutos // 60} h"
+    return f"hace {minutos // (24 * 60)} d"
+
+
+def copia_de_la_base() -> bytes:
+    """Copia entera de `rutas.base()` (nunca de la ruta escrita en la barra) para bajarla. La llama
+    `st.download_button` al hacer clic, en un hilo sin sesión de Streamlit."""
+    with tempfile.TemporaryDirectory() as carpeta:
+        destino = Path(carpeta) / "copia.sqlite"
+        base.copiar(destino, rutas.base())
+        return destino.read_bytes()
 
 
 def ruta_base_actual() -> Path:

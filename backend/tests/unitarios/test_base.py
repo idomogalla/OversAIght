@@ -1,7 +1,8 @@
 """Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
-de D07d (portada)."""
+de D07d (portada), y 5 de D0k (copia de la base)."""
 import shutil
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from decimal import Decimal
 
@@ -481,3 +482,28 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         assert {i["doc_id"] for i in ficha["informes"]} == {doc_v5, doc_cuit}
     finally:
         con.close()
+
+
+def _conteos(conexion) -> dict[str, int]:
+    tablas = [fila[0] for fila in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    return {tabla: conexion.execute(f'SELECT count(*) FROM "{tabla}"').fetchone()[0] for tabla in tablas}
+
+
+def test_la_copia_tiene_las_mismas_tablas_y_filas_aunque_otra_conexion_este_escribiendo(conexion, repo):
+    _cargar(conexion, "2023-03-15", _metrica(), items=[_item(0, "Fundamentos", "section_header"),
+                                                       _item(1, "Sólida liquidez.")])
+    _cargar(conexion, "2024-03-15", _metrica("120,0"))
+    original = _conteos(conexion)
+    assert original["hecho"] == 2 and original["informe"] == 2
+
+    escritora = base.escritura()
+    escritora.execute("BEGIN IMMEDIATE")
+    escritora.execute("DELETE FROM hecho")
+    try:
+        base.copiar(repo / "copia.sqlite")
+    finally:
+        escritora.execute("ROLLBACK")
+        escritora.close()
+
+    with closing(sqlite3.connect(repo / "copia.sqlite")) as copia:
+        assert _conteos(copia) == original

@@ -6,6 +6,7 @@ escritura (WAL y claves foráneas) y la de lectura, que no puede escribir (`mode
 SQL lleva parámetros; los decimales van en `TEXT` y se leen como `Decimal`.
 """
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from oversaight import rutas
@@ -32,6 +33,13 @@ def lectura(ruta: Path | None = None) -> sqlite3.Connection:
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA query_only = ON")
     return conexion
+
+
+def copiar(destino: Path, ruta: Path | None = None) -> None:
+    """Copia la base entera a `destino` con la API de backup de SQLite, en un solo paso desde la conexión de
+    lectura: sale consistente aunque otra conexión esté escribiendo (no copia lo que esa no confirmó)."""
+    with closing(lectura(ruta)) as origen, closing(sqlite3.connect(destino)) as copia:
+        origen.backup(copia)
 
 
 def version(conexion: sqlite3.Connection) -> int:
