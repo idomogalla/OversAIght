@@ -110,15 +110,29 @@ def test_los_costos_se_suman_por_informe_y_por_corrida_y_sin_campo_son_null(repo
                                  "costo_usd": pytest.approx(0.03)}
 
 
-def test_la_particion_separa_dev_y_test_y_split_dev_no_cuenta_test(repo):
+def test_por_grupo_separa_dev_y_test_aunque_el_split_sea_dev(repo):
     mal = extraccion([metrica("ebitda", "1", "millones")])
 
     resultado = evaluar(repo, {DEV: IDENTICA, TEST: mal}, split="dev")
 
     assert (resultado["por_grupo"]["dev"]["montos"]["recall"],
             resultado["por_grupo"]["test"]["montos"]["recall"]) == (1.0, 0.0)
-    assert _variable(resultado, "ebitda")["aciertos"] == 1 and _variable(resultado, "ebitda")["anotados"] == 1
-    assert resultado["informes"] == 1 and not [e for e in resultado["errores"] if e["doc_id"] == TEST]
+
+
+@pytest.mark.parametrize(("split", "aciertos"), [("dev", 1), ("test", 0)])
+def test_el_split_elige_los_informes_de_la_tabla_por_variable(repo, split, aciertos):
+    mal = extraccion([metrica("ebitda", "1", "millones")])
+
+    resultado = evaluar(repo, {DEV: IDENTICA, TEST: mal}, split=split)
+
+    ebitda = _variable(resultado, "ebitda")
+    assert (ebitda["anotados"], ebitda["aciertos"], resultado["informes"]) == (1, aciertos, 1)
+
+
+def test_el_split_elige_los_informes_sin_prediccion(repo):
+    resultado = evaluar(repo, {TEST: IDENTICA}, split="test")
+
+    assert (resultado["informes"], resultado["sin_prediccion"]) == (1, [])
 
 
 @pytest.mark.parametrize(("split", "listados"), [("dev", {DEV}), ("test", set()), ("all", {DEV})])

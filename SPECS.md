@@ -286,7 +286,8 @@ oversaight cargar --run <run_id>
 oversaight evaluar --run <run_id> [--split dev|test|all]
     → ground truth de los 126 (data/experimentos/ground_truth/: gt_informes, gt_observaciones, gt_ratings,
       gt_factores)
-    → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split
+    → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split (una fila
+      fuera del catálogo hace fallar a evaluar)
     → runs/<run_id>/predictions/ y eventos.jsonl → runs/<run_id>/evaluacion/reporte.md y resultado.json
 ```
 
@@ -296,7 +297,8 @@ Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo 
   fecha y tipo) y los factores con categoría y polaridad. Las alertas no se miden.
 - **Lo pedido es estándar:** la misma lista para todos los informes. El `alcance_*` solo puede ser `*` o vacío y
   no recorta: lo extraído donde el informe no publica es inexistente. Una lista de ids u objetos hace fallar a
-  `evaluar` con el informe. Los informes de una calificadora sin perfil (UNTREF) no entran y se cuentan aparte.
+  `evaluar` con el informe. Los informes de una calificadora sin perfil (UNTREF) no entran y se cuentan aparte,
+  por partición.
 - Lo extraído sobre una celda `NA` o `-` del ground truth, o en USD, no suma ni resta; lo que está en USD se
   cuenta como no puntuado.
 - **Métricas:**
@@ -331,9 +333,10 @@ Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo 
     datos del informe, factores, atributos de factor): encontrados bien (aciertos / anotados), correctos
     (aciertos / extraídos), F1 y errores por tipo. Sin datos, `null`.
   - Totales de `dev`, `test` y todos, con el `split` del catálogo, que es por emisor. El `holdout` no cuenta en
-    ningún número. `--split` elige los informes de todo lo demás: la tabla por variable, los correctos por
-    estado, el ámbito de las notas, los informes sin predicción, las métricas en USD sin puntuar y los costos por
-    informe. La lista de errores es siempre solo de `dev`: del benchmark (`test`) se mira solo el número.
+    ningún número. Los totales por grupo no dependen de `--split`; `--split` elige los informes de todo lo
+    demás: tabla por variable, informes, sin predicción, USD sin puntuar, `pendiente` puntuados, correctos por
+    estado, ámbito de notas, calificadoras sin perfil y costos. La lista de errores es siempre solo de `dev`: del
+    benchmark (`test`) se mira solo el número.
   - Correctos por `revision.estado` de lo extraído (`automatico`, `pendiente`), por grupo, sin umbrales.
   - Un informe anotado sin predicción cuenta todo como faltante.
   - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de
@@ -441,14 +444,17 @@ PDF
 
 ### Cifras
 
-Sobre los 2115 informes del catálogo (corrida `20261126-213645-extraccion-110002`): 52388 fragmentos.
-- Texto en `otra`: FIX 0,16 % y Moody's 0,57 % (antes de la tipografía, 2,15 % y 0,85 %; antes de D07d, 0,23 % y
-  1,07 %). Lo que queda en Moody's son sobre todo fideicomisos, que la taxonomía no cubre.
-- Portada de Moody's: la portada vieja deja un fragmento sin título en cada uno de 286 informes; 269 quedan en
-  `administrativo` y los 17 de informes sin extracción, en `otra`. Los 645 fragmentos que cuelgan de «INFORME DE
+Sobre los 2258 informes de `dev` y `test` del catálogo (el `holdout` no se mide; corrida
+`20261129-124648-extraccion-98058a`, y la base actual da lo mismo): 56871 fragmentos.
+- Texto en `otra`: FIX 0,17 % y Moody's 0,53 % (sobre los 2115 informes de entonces: antes de la tipografía,
+  2,15 % y 0,85 %; antes de D07d, 0,23 % y 1,07 %). Lo que queda en Moody's son sobre todo fideicomisos, que la
+  taxonomía no cubre.
+- Portada de Moody's: la portada vieja deja un fragmento sin título en cada uno de 336 informes; 319 quedan en
+  `administrativo` y los 17 de informes sin extracción, en `otra`. Los 657 fragmentos que cuelgan de «INFORME DE
   CALIFICACIÓN» (portada nueva) quedan todos en `administrativo`.
-- Títulos partidos unidos: 16 en 16 informes (15 verdaderos; ver abajo el otro).
-- Rótulos: 8661 en FIX y 518 en Moody's.
+- Títulos partidos unidos: 17 en 17 informes (7 de `dev` y 10 de `test`; uno falso, ver abajo; los de `test` no
+  se revisan).
+- Rótulos: 9265 en FIX y 506 en Moody's.
 
 ### Decisiones
 
@@ -464,7 +470,7 @@ rótulos; el texto anterior al primer título toma una categoría por calificado
   quedan como subsección con la categoría correcta de su padre, pero con ese texto en `seccion` (D07d).
 - SION-ML-20230505: un párrafo con la descripción del negocio queda en el texto anterior al primer título, en
   `administrativo` (Docling no marcó «Sion S.A. Principales Indicadores» como título) (D07d).
-- Moody's sin extracción (17 de los 286 informes con portada vieja): sin calificadora, su texto anterior al
+- Moody's sin extracción (17 de los 336 informes de `dev` y `test` con portada vieja): sin calificadora, su texto anterior al
   primer título queda en `otra` (`docs/memoria.md`, «Abierto»).
 - La barra lateral de Moody's: el orden de lectura reparte los teléfonos de los analistas entre CONTACTOS y
   CALIFICACIONES ACTUALES (todo texto fijo), y en SION-ML-20260115 notas al pie de la columna principal caen en

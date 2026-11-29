@@ -30,7 +30,7 @@ def puntuar(anotado: dataset.Informe, extraccion: dict | None) -> list[matching.
 
 def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
     """Puntúa la corrida contra el ground truth y escribe el reporte; devuelve su carpeta. `agencias` son las
-    calificadoras con perfil: los informes de las demás no entran y se cuentan."""
+    calificadoras con perfil: los informes de las demás no entran y se cuentan, en la partición elegida."""
     datos, sin_prediccion = [], []
     informes, sin_perfil = dataset.cargar(agencias)
     for informe in informes:
@@ -41,7 +41,7 @@ def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
     particion = {informe.doc_id: informe.split for informe in informes}
     evaluados = {doc for doc, parte in particion.items() if split in {"all", parte}}
     resultado = score.resumen(datos, particion, split, sin_prediccion, score.costos(corrida, evaluados))
-    resultado["sin_perfil"] = sin_perfil
+    resultado["sin_perfil"] = sum(n for parte, n in sin_perfil.items() if split in {"all", parte})
     salida = corrida / "evaluacion"
     salida.mkdir(exist_ok=True)
     texto = json.dumps(resultado, ensure_ascii=False, indent=2)

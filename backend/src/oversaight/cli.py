@@ -170,7 +170,8 @@ class Particion(StrEnum):
 def evaluar(
     run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer`")],
     split: Annotated[
-        Particion, typer.Option(help="Partición de todo salvo los totales por grupo")
+        Particion,
+        typer.Option(help="Partición de todo salvo los totales por grupo (la lista de errores, solo de dev)"),
     ] = Particion.all,
 ) -> None:
     """Mide la corrida contra el ground truth, sin red ni LLM; reporte en runs/<run_id>/evaluacion/."""

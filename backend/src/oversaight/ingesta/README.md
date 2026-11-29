@@ -163,7 +163,7 @@ portada): se guardan, pero la búsqueda las saltea si no se las pide.
     - *Revisar si:* el sistema se distribuye con otra licencia; hay licencia comercial de Artifex.
 18. **La tipografía va en un archivo aparte, `tipografia.json`, sin reconvertir** (D07c).
     - *Por qué:* no cambia el `config_hash` ni el artefacto de Docling, así que no hay que reconvertir. Rehacerla
-      para los 2115 informes tarda ~19 min en CPU.
+      para los 2115 informes de la corrida del 2026-11-26 tardó ~19 min en CPU (no se volvió a medir).
     - Tiene versión propia (`VERSION_TIPOGRAFIA`, hoy 2): al subirla, la próxima `ingestar` la reescribe.
 19. **Dos niveles de título más el rótulo, y nada más** (D07c).
     - No se promueven a título los párrafos enteros en negrita: los que se vieron eran todos falsos positivos.
@@ -207,7 +207,7 @@ portada): se guardan, pero la búsqueda las saltea si no se las pide.
       la próxima `ingestar` lo reintenta.
     - Solo se toma así el error de archivo de PyMuPDF (`tipografia.NoAbre`); cualquier otro sigue siendo un fallido,
       para no tapar errores del código.
-    - En los 2115 informes no pasó nunca.
+    - En los 2258 informes de `dev` y `test` no pasó nunca: todos tienen `tipografia.json`.
 
 ## Lo que se sabe que queda mal
 
@@ -244,13 +244,14 @@ En la consola de Windows hace falta `PYTHONIOENCODING=utf-8` para imprimir los t
 
 ## Cifras de la última corrida completa
 
-2115 informes, 52388 fragmentos (corrida `20261126-213645-extraccion-110002`).
+2258 informes de `dev` y `test` (el `holdout` no se mide), 56871 fragmentos (corrida
+`20261129-124648-extraccion-98058a`). Las dos primeras filas son de los 2115 informes de entonces.
 
 | Texto en `otra`  | FIX     | Moody's |
 |------------------|---------|---------|
 | Antes de D07c    | 2,15 %  | 0,85 %  |
 | Antes de D07d    | 0,23 %  | 1,07 %  |
-| Hoy              | 0,16 %  | 0,57 %  |
+| Hoy              | 0,17 %  | 0,53 %  |
 
 Detalle en `SPECS.md`, «Texto narrativo › Cifras».
 

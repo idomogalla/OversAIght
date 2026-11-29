@@ -4,8 +4,8 @@ errores por tipo, precisión por estado de revisión, costos y el reporte Markdo
 - recall = encontrados bien / anotados; precisión = correctos / extraídos; F1 = 2·P·R / (P+R). Sin datos,
   `null`. Salvo en factores (ver `evaluacion.matching`), encontrados bien y correctos son los aciertos.
 - Los totales por grupo van para `dev`, `test` y todos; lo demás (tabla por variable, correctos por
-  estado, ámbito de las notas, informes sin predicción, USD sin puntuar y costos por informe), para la
-  partición pedida.
+  estado, ámbito de las notas, informes sin predicción, USD sin puntuar, calificadoras sin perfil y costos por
+  informe), para la partición pedida.
 - La lista de errores es solo de `dev`, aunque se pida `test` o `all`: del benchmark se mira solo el número.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
   informe y por corrida, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae
@@ -173,7 +173,8 @@ def markdown(run_id: str, r: dict) -> str:
               f"{len(r['sin_prediccion'])}; afuera por calificadora sin perfil: {r['sin_perfil']}. "
               f"Métricas en USD sin puntuar: {r['no_puntuadas_usd']}. Datos "
               f"`pendiente` puntuados: {r['pendientes_puntuados']}.", "", "## Por variable", "",
-              _ENCABEZADO.format("Variable")]
+              f"Cuenta la partición `{r['split']}`. La lista de errores de `resultado.json` es solo "
+              "de `dev`.", "", _ENCABEZADO.format("Variable")]
     lineas += [_fila(f"{GRUPOS[grupo(v)]} · `{v}`", c) for v, c in r["por_variable"].items()]
     lineas += ["", "## Por grupo y partición", "", _ENCABEZADO.format("Grupo")]
     lineas += [_fila(f"{GRUPOS[g]} · {parte}", c) for parte, grupos in r["por_grupo"].items()

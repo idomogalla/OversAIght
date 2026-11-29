@@ -6,17 +6,19 @@ Se leen `gt_informes.csv` (datos del informe y alcance), `gt_observaciones.csv` 
 `backend/experimentos/GUIA_GROUND_TRUTH.md`.
 
 - **Cruce con el sistema:** el `doc_id` del ground truth no lleva el CUIT y el del catálogo sí; se cruzan por
-  `sha256`, y el informe toma el `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`). Solo entran
-  `dev` y `test`: el `holdout` no se mide nunca.
+  `sha256`, y el informe toma el `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`). Una fila
+  cuyo `sha256` no está en el catálogo, con perfil o sin él, es un error que nombra el informe. Solo entran
+  `dev` y `test`: las filas del `holdout` no se leen.
 - **Lo pedido es estándar:** el alcance es `*` o vacío y no recorta nada (vacío = el informe no publica ese
   dato, y lo extraído ahí es inexistente). Una lista de ids o de objetos es un error que nombra el informe.
-- **Calificadora sin perfil:** el informe no entra y se cuenta aparte.
+- **Calificadora sin perfil:** el informe no entra y se cuenta aparte, por partición (`dev` o `test`).
 - **Celdas:** `valor` si está (punto decimal); si no, la lectura de `valor_literal`. La precisión es la
   cantidad de decimales impresa en `valor_literal` (`2,0x` se anota con `valor` 2 y tiene un decimal). Una
   celda `NA` o `-` no se puntúa y se guarda aparte, para no puntuar lo extraído sobre ella.
 - **Factores:** un informe con factores y todas sus `region` vacías es un error que nombra el informe.
 """
 import csv
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -128,33 +130,34 @@ def _factor(fila: dict) -> Factor:
     return Factor(fila["clase"], fila["categoria"], fila["polaridad"], fila["cita"], fila["region"].strip())
 
 
-def _informe(fila: dict, particion: dict[str, tuple[str, str]]) -> Informe:
-    if fila["sha256"] not in particion:
-        raise ValueError(f"{fila['doc_id']} del ground truth no está en el catálogo (sha256)")
+def _informe(fila: dict, doc_id: str, split: str) -> Informe:
     for columna in ("alcance_metricas", "alcance_ratings", "alcance_factores"):
         if fila.get(columna, "").strip() not in {"*", ""}:
             raise ValueError(f"{fila['doc_id']}: {columna} con lista; lo pedido es estándar (`*` o vacío)")
-    doc_id, split = particion[fila["sha256"]]
     return Informe(doc_id, split, {campo: fila[columna] for campo, columna in DATOS.items() if fila[columna]})
 
 
-def _informes(agencias: set[str]) -> tuple[dict[str, Informe], int]:
+def _informes(agencias: set[str]) -> tuple[dict[str, Informe], Counter[str]]:
     """Los informes `dev` y `test` de las calificadoras con perfil, por `doc_id` del ground truth, y cuántos
-    quedaron afuera por calificadora sin perfil."""
-    particion, informes, sin_perfil = _particion(), {}, 0
+    de `dev` y de `test` quedaron afuera por calificadora sin perfil. Toda fila tiene que estar en el
+    catálogo."""
+    particion, informes, sin_perfil = _particion(), {}, Counter()
     for fila in _filas("gt_informes.csv"):
-        if fila["calificadora"] not in agencias:
-            sin_perfil += 1
+        if fila["sha256"] not in particion:
+            raise ValueError(f"{fila['doc_id']} del ground truth no está en el catálogo (sha256)")
+        doc_id, split = particion[fila["sha256"]]
+        if split not in SPLITS:  # el holdout (o lo que no sea dev ni test) no se lee
             continue
-        informe = _informe(fila, particion)
-        if informe.split in SPLITS:
-            informes[fila["doc_id"]] = informe
+        if fila["calificadora"] not in agencias:
+            sin_perfil[split] += 1
+            continue
+        informes[fila["doc_id"]] = _informe(fila, doc_id, split)
     return informes, sin_perfil
 
 
-def cargar(agencias: set[str]) -> tuple[list[Informe], int]:
+def cargar(agencias: set[str]) -> tuple[list[Informe], Counter[str]]:
     """Los informes anotados que se miden (celdas solo en ARS o sin moneda) y cuántos quedaron afuera por
-    calificadora sin perfil; `agencias` son las calificadoras de los perfiles del sistema."""
+    calificadora sin perfil, por partición; `agencias` son las calificadoras de los perfiles del sistema."""
     informes, sin_perfil = _informes(agencias)
     for fila in _filas("gt_observaciones.csv"):
         if fila["doc_id"] in informes and fila["moneda"] in {"", "ARS"}:
