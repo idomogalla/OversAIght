@@ -147,7 +147,7 @@ MLflow en `artifacts/mlflow/`. Los parámetros fijos del agente (modelo, tempera
 | 5    | `monitoreo.trazas`    | Runs y trazas de MLflow locales (`artifacts/mlflow/`), con la telemetría apagada. |
 | 5    | `monitoreo.recorrido` | Una ejecución de punta a punta: detección, análisis solo con downgrade, JSON, eventos y trazas. |
 | 6    | `revision.__init__`   | Delimita la capa de revisión humana (HITL) sobre la tabla `decision` y las vistas vigentes de SQLite. |
-| 6    | `revision.particion`  | Resuelve los `doc_id` con `split = holdout` desde `data/corpus/manifest.csv` (`OVERSAIGHT_DATA_DIR` / `RAIZ`, seguro sin catálogo) para excluirlos en lectura y rechazar su escritura. |
+| 6    | `revision.particion`  | Resuelve los `doc_id` con `split = holdout` del catálogo (`rutas.particiones()`) para excluirlos en lectura y rechazar su escritura; sin catálogo, falla. |
 | 6    | `revision.modelos`    | Contratos Pydantic de solicitudes, correcciones con convención argentina (`numbers`), evidencia opcional, filtros y alertas para la capa HITL. |
 | 6    | `revision.consultas`  | Lecturas de solo lectura para estado del corpus, duración de revisión, bandeja HITL, historial en `decision` y alertas, excluyendo `holdout`. |
 | 6    | `revision.lecturas_ficha` | Búsqueda FTS5 y recorrido por página acotados a un informe o emisor, ficha de emisor (sin comparar ARS entre informes) y lectura opcional de tablas CSV locales, excluyendo `holdout`. |

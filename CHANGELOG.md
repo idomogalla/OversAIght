@@ -166,8 +166,9 @@ ficha de `reports/experimentos/`.
     sigue en el texto.
 - **Revisión humana** (`revision/`): capa HITL en Capa 6 (`particion.py`, `modelos.py`, `acciones.py`,
   `consultas.py`, `lecturas_ficha.py`), sobre `decision` y las vistas unificadas de SQLite (`base.migrar`).
-  - `particion.py` lee el `split` en `data/corpus/manifest.csv` (`OVERSAIGHT_DATA_DIR` o catálogo inyectado):
-    excluye todos los `doc_id` de `holdout` de cada lectura de `revision/` y rechaza su escritura.
+  - `particion.py` lee el `split` del catálogo `data/corpus/manifest.csv` con `rutas.particiones()`: excluye
+    todos los `doc_id` de `holdout` de cada lectura de `revision/` y rechaza su escritura; sin catálogo, falla.
+  - Un informe pendiente que una persona confirma o corrige vuelve vigentes sus datos de staging automáticos.
   - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en
     convención argentina mediante `numbers.parse_value`, escalas, períodos y evidencia opcional en `fragmento` para
     texto narrativo), abre `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando

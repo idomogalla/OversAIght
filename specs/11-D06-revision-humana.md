@@ -40,7 +40,9 @@ Decisiones sobre las incongruencias y puntos abiertos de partida:
 6. **Evidencia de valor corregido:** se conservan `pagina` y `cita` originales del dato; al corregir se permite
    indicar `pagina` y `cita` nuevas opcionales. Si aplican a texto narrativo (`factor` y notas provenientes de
    texto), la cita se valida literal contra `fragmento`; las correcciones numéricas de tablas no se bloquean
-   porque `fragmento` excluye tablas y `artifacts/ingesta/` es opcional.
+   porque `fragmento` excluye tablas y `artifacts/ingesta/` es opcional. Decisión del grupo (2026-11-29): la cita
+   nueva de un dato de tabla, o de un informe sin fragmentos, se guarda sin validar y queda bajo responsabilidad
+   del revisor.
 7. **Revisar bloqueados o ya aprobados:** permitido en cualquier estado (salvo `holdout`), guardando
    `snapshot_extraido` para detectar conflictos cuando un reproceso cambie lo extraído.
 8. **Recálculo de alertas:** guardar una decisión no recalcula alertas en vivo; `oversaight monitorear` lee las

@@ -75,13 +75,13 @@ def _consulta_fts(texto: str) -> str:
 
 
 def buscar_en_informe(
-    conexion: sqlite3.Connection, consulta: ConsultaTextoInforme, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, consulta: ConsultaTextoInforme,
 ) -> list[dict]:
     """Busca o recorre fragmentos de un informe (incluido pendiente), excluyendo `holdout`."""
     params = {
         "doc_id": consulta.doc_id, "categoria": consulta.categoria, "pagina": consulta.pagina,
         "incluir_fijo": int(consulta.incluir_texto_fijo), "fijo": json.dumps(TEXTO_FIJO),
-        "limite": consulta.limite, "holdout": particion.holdout_json(catalogo),
+        "limite": consulta.limite, "holdout": particion.holdout_json(),
     }
     if consulta.texto.split():
         sql = _BUSCAR_DOC
@@ -136,10 +136,10 @@ def _reexpresiones(montos: list[dict]) -> list[dict]:
 
 
 def ficha_emisor(
-    conexion: sqlite3.Connection, cuit: str, calificadora: str | None = None, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, cuit: str, calificadora: str | None = None,
 ) -> dict:
     """Devuelve calificaciones, ratios, montos intra-informe y reexpresiones del emisor (sin `holdout`)."""
-    params = {"cuit": cuit, "calificadora": calificadora, "holdout": particion.holdout_json(catalogo)}
+    params = {"cuit": cuit, "calificadora": calificadora, "holdout": particion.holdout_json()}
     informes = [dict(r) | {"senales": json.loads(r["senales"])}
                 for r in conexion.execute(_EMISOR_DOCS, params)]
     notas = [dict(r) for r in conexion.execute(_NOTAS_EMISOR, params)]
@@ -157,9 +157,9 @@ def ficha_emisor(
     }
 
 
-def tablas_ingesta_locales(doc_id: str, config_hash: str, *, catalogo: Path | None = None) -> list[dict]:
+def tablas_ingesta_locales(doc_id: str, config_hash: str) -> list[dict]:
     """Lee tablas CSV locales de `artifacts/ingesta/<doc_id>/<config_hash[:12]>/tablas/` (sin `holdout`)."""
-    if doc_id in particion.holdout_ids(catalogo):
+    if doc_id in particion.holdout_ids():
         return []
     carpeta = rutas.carpeta_ingesta() / doc_id / config_hash[:12] / "tablas"
     if not carpeta.is_dir():
@@ -173,9 +173,9 @@ def tablas_ingesta_locales(doc_id: str, config_hash: str, *, catalogo: Path | No
     return tablas
 
 
-def opciones_filtros(conexion: sqlite3.Connection, *, catalogo: Path | None = None) -> dict:
+def opciones_filtros(conexion: sqlite3.Connection) -> dict:
     """Devuelve listas acotadas de calificadoras, emisores y señales (excluyendo `holdout`)."""
-    param = {"holdout": particion.holdout_json(catalogo)}
+    param = {"holdout": particion.holdout_json()}
     return {
         "calificadoras": [r["calificadora"] for r in conexion.execute(_CALS_OPC, param)],
         "emisores": [

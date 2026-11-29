@@ -95,3 +95,9 @@ def cuit(doc_id: str) -> str | None:
 def particion(doc_id: str) -> str | None:
     """`split` del `doc_id` en el catálogo (`dev`, `test` o `holdout`); `None` si no figura."""
     return _fila(doc_id).get("split") or None
+
+
+def particiones() -> dict[str, str | None]:
+    """`split` de cada `doc_id` del catálogo; sin catálogo, `FileNotFoundError`."""
+    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
+        return {fila["doc_id"]: fila.get("split") or None for fila in csv.DictReader(archivo)}

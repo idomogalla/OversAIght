@@ -613,14 +613,20 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
     `rating_watch`, `accion` y `pagina`/`cita` opcionales.
   - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales.
   - La evidencia nueva (`pagina`, `cita`) es opcional y se valida literal contra `fragmento` cuando corresponde a
-    texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas.
+    texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas. La cita nueva de
+    un dato de tabla, o de un informe sin fragmentos, se guarda sin validar: queda bajo responsabilidad del revisor.
 - **Vistas vigentes unificadas y reproceso:** las vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`
   y `v_factor_vigente` aplican todos los `campos_corregidos` y exponen `conflicto = 1` cuando `oversaight extraer` o
   `oversaight cargar` producen un snapshot distinto al que vio el revisor. `v_informe_estado` y `v_pendiente_estado`
   exponen la cola paginada y la suma de `duracion_seg` por `doc_id`.
+- **Informe pendiente resuelto:** cuando una persona confirma o corrige un informe pendiente y queda vigente, sus
+  datos de staging que no están `pendiente` (`revision.estado` `automatico`) pasan a `v_hecho_vigente`,
+  `v_nota_vigente` y `v_factor_vigente` sin decidirlos uno por uno, y `base.leer` (y con él `monitorear`) los ve.
+  Los que están `pendiente` o tienen `clave_repetida` siguen fuera hasta que una persona los decida.
 - **Exclusión estricta de `holdout`:** todos los `doc_id` marcados con `split = holdout` en
   `data/corpus/manifest.csv` quedan excluidos de todas las lecturas de `oversaight.revision` (resumen, bandeja,
-  búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`.
+  búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`. El `split` sale de
+  `rutas.particiones()`; sin catálogo, las lecturas y la escritura fallan en vez de mostrar todo.
 
 ## Fuera de este programa
 

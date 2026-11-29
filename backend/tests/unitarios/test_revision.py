@@ -376,10 +376,59 @@ def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, co
     assert historial_decisiones(conexion, doc_hold, "informe") == []
     assert tablas_ingesta_locales(doc_hold, "c0nf1g") == []
 
-    otro_cat = repo / "otro_manifest.csv"
-    otro_cat.write_text(f"doc_id,split\n{doc_dev},holdout\n", encoding="utf-8")
-    assert holdout_ids(catalogo=otro_cat) == frozenset({doc_dev})
-    assert holdout_ids(catalogo=repo / "no_existe.csv") == frozenset()
+    assert holdout_ids() == frozenset({doc_hold})
+
+
+def test_sin_catalogo_la_revision_no_lee_ni_escribe(repo, conexion):
+    doc_id = _doc_id("2023-03-15")
+    _cargar(conexion, doc_id, "2023-03-15", _metrica("100"))
+    (repo / "data/corpus/manifest.csv").unlink()
+
+    for leer_algo in (
+        lambda: listar_informes(conexion),
+        lambda: listar_pendientes(conexion),
+        lambda: resumen_corpus(conexion),
+        lambda: buscar_en_informe(conexion, ConsultaTextoInforme(doc_id=doc_id, pagina=1)),
+    ):
+        with pytest.raises(FileNotFoundError, match="holdout"):
+            leer_algo()
+    with pytest.raises(FileNotFoundError, match="holdout"):
+        registrar_revision(conexion, SolicitudRevision(
+            doc_id=doc_id, clave="informe", tipo_dato="informe", accion="confirmar", revisor="ana",
+        ))
+    assert conexion.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
+
+
+def test_resolver_un_informe_pendiente_vuelve_vigentes_sus_datos_automaticos(conexion, repo):
+    """Corregir o confirmar el informe pasa a vigentes sus datos de staging que no están `pendiente`."""
+    doc_id = _doc_id("2023-03-15")
+    (repo / "data/corpus/manifest.csv").write_text(
+        f"doc_id,file_name,cuit,split\n{doc_id},a.pdf,,dev\n", encoding="utf-8",
+    )
+    automatica = _metrica("500", metric="ventas")
+    con_senal = _metrica(
+        "200", metric="ebitda", escala=None, estado="pendiente", senales=("monto_sin_escala",),
+    )
+    _cargar(conexion, doc_id, "2023-03-15", automatica, con_senal, _nota())
+    assert conexion.execute("SELECT estado FROM informe").fetchone()[0] == "pendiente"
+    assert conexion.execute("SELECT count(*) FROM v_hecho_vigente").fetchone()[0] == 0
+    assert conexion.execute("SELECT count(*) FROM v_nota_vigente").fetchone()[0] == 0
+    assert leer.hechos_de(conexion, doc_id) == []
+    assert leer.notas(conexion, doc_id) == []
+
+    registrar_revision(conexion, SolicitudRevision(
+        doc_id=doc_id, clave="informe", tipo_dato="informe", accion="corregir", revisor="ana",
+        correccion=ResolucionInforme(cuit=CUIT),
+    ))
+
+    # Lo que lee `monitorear` (`base.leer`): la métrica automática y la nota del informe, que pasó a
+    # vigente con el CUIT corregido; la métrica con señal sigue fuera hasta que una persona la decida.
+    assert conexion.execute("SELECT cuit FROM v_informe_vigente").fetchone()[0] == CUIT
+    assert [(h["concepto"], h["estado_revision"]) for h in leer.hechos_de(conexion, doc_id)] == [
+        ("ventas", "automatico"),
+    ]
+    assert [n["nota"] for n in leer.notas(conexion, doc_id)] == ["AA-(arg)"]
+    assert [p["dato"]["metric"] for p in listar_pendientes(conexion)] == ["ebitda"]
 
 
 def test_buscar_ficha_alertas_y_paginacion_duplicados(conexion):

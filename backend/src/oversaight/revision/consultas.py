@@ -1,7 +1,6 @@
 """Consultas de solo lectura sobre `decision` y vistas unificadas, excluyendo `holdout`."""
 import json
 import sqlite3
-from pathlib import Path
 
 from oversaight.revision import particion
 from oversaight.revision.modelos import AlertaResumen, FiltroAlertas, FiltroInformes, FiltroPendientes
@@ -115,19 +114,19 @@ def _params_pend(f: FiltroPendientes, holdout: str) -> dict:
 
 
 def contar_pendientes(
-    conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None,
 ) -> int:
     """Cuenta ítems lógicos pendientes (agrupando `clave_repetida` por `(doc_id, clave)`)."""
-    holdout = particion.holdout_json(catalogo)
+    holdout = particion.holdout_json()
     sql_p = _params_pend(filtro or FiltroPendientes(), holdout)
     return conexion.execute(_PENDIENTES_CONTAR, sql_p).fetchone()[0]
 
 
-def resumen_corpus(conexion: sqlite3.Connection, *, catalogo: Path | None = None) -> dict:
+def resumen_corpus(conexion: sqlite3.Connection) -> dict:
     """Totales del corpus (sin `holdout`), señales pendientes, duración y conflictos."""
-    param = {"holdout": particion.holdout_json(catalogo)}
+    param = {"holdout": particion.holdout_json()}
     totales = dict(conexion.execute(_CONTEOS_INF, param).fetchone())
-    pend_total = contar_pendientes(conexion, FiltroPendientes(solo_sin_resolver=True), catalogo=catalogo)
+    pend_total = contar_pendientes(conexion, FiltroPendientes(solo_sin_resolver=True))
     return {
         "informes": {k: (v or 0) for k, v in totales.items()},
         "emisores": conexion.execute(_CONTEO_EMISORES, param).fetchone()[0],
@@ -143,23 +142,23 @@ def resumen_corpus(conexion: sqlite3.Connection, *, catalogo: Path | None = None
 
 
 def listar_informes(
-    conexion: sqlite3.Connection, filtro: FiltroInformes | None = None, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, filtro: FiltroInformes | None = None,
 ) -> list[dict]:
     """Lista los informes desde `v_informe_estado` excluyendo `holdout`."""
     f = filtro or FiltroInformes()
     params = {"estado": f.estado_efectivo, "calificadora": f.calificadora, "cuit": f.cuit,
               "senal": f.senal, "solo_conflictos": int(f.solo_conflictos),
-              "limite": f.limite, "offset": f.offset, "holdout": particion.holdout_json(catalogo)}
+              "limite": f.limite, "offset": f.offset, "holdout": particion.holdout_json()}
     return [dict(fila) | {"senales": json.loads(fila["senales"])}
             for fila in conexion.execute(_INFORME_FILTRO, params)]
 
 
 def listar_pendientes(
-    conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None,
 ) -> list[dict]:
     """Devuelve los ítems de staging paginados (sin `holdout`) agrupando `clave_repetida`."""
     agrupados: dict[tuple[str, str], dict] = {}
-    params = _params_pend(filtro or FiltroPendientes(), particion.holdout_json(catalogo))
+    params = _params_pend(filtro or FiltroPendientes(), particion.holdout_json())
     for fila in conexion.execute(_PENDIENTES_PAG, params):
         clave_g = (fila["doc_id"], fila["clave"])
         dato, senales = json.loads(fila["dato"]), json.loads(fila["senales"])
@@ -179,10 +178,10 @@ def listar_pendientes(
 
 
 def historial_decisiones(
-    conexion: sqlite3.Connection, doc_id: str, clave: str, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, doc_id: str, clave: str,
 ) -> list[dict]:
     """Devuelve el historial append-only en `decision` para `(doc_id, clave)` (sin `holdout`)."""
-    params = {"doc_id": doc_id, "clave": clave, "holdout": particion.holdout_json(catalogo)}
+    params = {"doc_id": doc_id, "clave": clave, "holdout": particion.holdout_json()}
     return [
         dict(r) | {
             "campos_corregidos": json.loads(r["campos_corregidos"]) if r["campos_corregidos"] else None,
@@ -194,11 +193,11 @@ def historial_decisiones(
 
 
 def listar_alertas(
-    conexion: sqlite3.Connection, filtro: FiltroAlertas | None = None, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, filtro: FiltroAlertas | None = None,
 ) -> dict:
     """Lee alertas si existe la tabla `alerta` (D12) y eventos observables vigentes (sin `holdout`)."""
     f = filtro or FiltroAlertas()
-    holdout_set = particion.holdout_ids(catalogo)
+    holdout_set = particion.holdout_ids()
     holdout = json.dumps(sorted(holdout_set))
     tiene_tabla = bool(conexion.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerta'",

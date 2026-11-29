@@ -7,7 +7,6 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 from oversaight import base
 from oversaight.base import claves
@@ -197,10 +196,10 @@ def _ctx_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_f
 
 
 def registrar_revision(
-    conexion: sqlite3.Connection, solicitud: SolicitudRevision, *, catalogo: Path | None = None,
+    conexion: sqlite3.Connection, solicitud: SolicitudRevision,
 ) -> ResultadoRevision:
     """Valida, captura snapshot y persiste la decisión humana en `decision` atómicamente."""
-    particion.exigir_no_holdout(solicitud.doc_id, catalogo)
+    particion.exigir_no_holdout(solicitud.doc_id)
     if base.version(conexion) < 6:
         base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
