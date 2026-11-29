@@ -146,12 +146,12 @@ MLflow en `artifacts/mlflow/`. Los parámetros fijos del agente (modelo, tempera
 | 5    | `monitoreo.salida`    | El JSON de cada ejecución en `runs/<run_id>/alertas/<doc_id>.json`, con o sin alerta, y el resumen de plantilla si el del analista no pasa el control. |
 | 5    | `monitoreo.trazas`    | Runs y trazas de MLflow locales (`artifacts/mlflow/`), con la telemetría apagada. |
 | 5    | `monitoreo.recorrido` | Una ejecución de punta a punta: detección, análisis solo con downgrade, JSON, eventos y trazas. |
-| 6    | `revision.__init__`   | Delimita la capa de revisión humana (HITL) sobre la base SQLite del sistema. |
-| 6    | `revision.esquema`    | Inicializa de forma idempotente `revision_humana` y las vistas `v_hitl_*` sin modificar `base/migraciones/`. |
-| 6    | `revision.modelos`    | Contratos Pydantic de solicitudes, correcciones, filtros y alertas para la capa HITL. |
-| 6    | `revision.consultas`  | Lecturas de solo lectura para estado del corpus, bandeja HITL, auditoría y alertas. |
-| 6    | `revision.lecturas_ficha` | Búsqueda FTS5 y recorrido por página acotados a un informe, ficha de emisor (sin comparar ARS entre informes) y lectura opcional de tablas CSV locales. |
-| 6    | `revision.acciones`   | Persistencia transaccional en `revision_humana` con doble escritura compatible en `decision`. |
+| 6    | `revision.__init__`   | Delimita la capa de revisión humana (HITL) sobre la tabla `decision` y las vistas vigentes de SQLite. |
+| 6    | `revision.particion`  | Resuelve los `doc_id` con `split = holdout` desde `data/corpus/manifest.csv` (`OVERSAIGHT_DATA_DIR` / `RAIZ`, seguro sin catálogo) para excluirlos en lectura y rechazar su escritura. |
+| 6    | `revision.modelos`    | Contratos Pydantic de solicitudes, correcciones con convención argentina (`numbers`), evidencia opcional, filtros y alertas para la capa HITL. |
+| 6    | `revision.consultas`  | Lecturas de solo lectura para estado del corpus, duración de revisión, bandeja HITL, historial en `decision` y alertas, excluyendo `holdout`. |
+| 6    | `revision.lecturas_ficha` | Búsqueda FTS5 y recorrido por página acotados a un informe o emisor, ficha de emisor (sin comparar ARS entre informes) y lectura opcional de tablas CSV locales, excluyendo `holdout`. |
+| 6    | `revision.acciones`   | Persistencia transaccional bajo `BEGIN IMMEDIATE` en `decision` (solo-alta), arrastre de `campos_corregidos` al confirmar, validación narrativa en `fragmento` y alta/actualización en `emisor`. |
 | 6    | `evaluacion.__init__` | Puntúa una corrida de `extraer` contra el ground truth y escribe `runs/<run_id>/evaluacion/reporte.md` y `runs/<run_id>/evaluacion/resultado.json`. Es el único módulo del sistema que lee el ground truth. |
 | 6    | `evaluacion.dataset`  | Lee el ground truth de los informes anotados (datos del informe, celdas, notas con sus atributos y factores) y lo cruza por `sha256` con el catálogo, de donde toma el `doc_id` y el `split`; deja afuera el `holdout` y las calificadoras sin perfil, y rechaza un alcance con lista. |
 | 6    | `evaluacion.matching` | Empareja las métricas y los datos del informe con lo anotado y clasifica cada dato: acierto, faltante, valor, escala, período, inexistente o duplicado; puntúa `anualizado` y cualquier atributo de un dato emparejado. |

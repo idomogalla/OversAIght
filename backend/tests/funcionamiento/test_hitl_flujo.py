@@ -13,7 +13,6 @@ from oversaight.revision import (
     FiltroInformes,
     ResolucionInforme,
     SolicitudRevision,
-    asegurar_ruta,
     buscar_en_informe,
     ficha_emisor,
     listar_informes,
@@ -59,7 +58,6 @@ def test_flujo_hitl_completo_sobrevive_a_reextraccion(repo, monkeypatch):
     _preparar_repo(repo, monkeypatch)
     assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
-    assert asegurar_ruta() is True
 
     lectora = base.lectura()
     try:

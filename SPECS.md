@@ -592,6 +592,36 @@ oversaight monitorear --doc <doc_id>
   - recalcular cuando se carga un informe en orden inverso;
   - un ground truth para medir el monitoreo.
 
+## Sistema: revisión humana (HITL) e interfaz web
+
+Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web multipágina en Streamlit
+(`frontend/app.py`, extra opcional `ui`).
+
+- **Acciones y persistencia:** `decision` es una tabla única solo de alta (`UPDATE` y `DELETE` bloqueados por
+  trigger; vale la última fila por `(doc_id, clave)`). Admite `confirmar`, `corregir`, `no_esta` y
+  `resolver_duplicado` (para datos con señal `clave_repetida`), registrando `revisor` obligatorio sin espacios
+  laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` y `campos_corregidos` (JSON) bajo transacción
+  `BEGIN IMMEDIATE` previa a leer la foto del dato. Si se confirma (`confirmar`) un dato previamente corregido, se
+  arrastran sus `campos_corregidos` vigentes para conservar la corrección.
+- **Campos corregibles y validaciones:**
+  - **Informes (`informe`):** `cuit` (módulo 11, crea o actualiza `emisor`), `fecha_publicacion` (`YYYY-MM-DD`),
+    `nombre_impreso` y `tipo_informe`.
+  - **Métricas (`hecho`):** `valor_literal` interpretado con convención argentina (`numbers.parse_value`:
+    `1.234` → `1234`, `1.234,5` → `1234.5`), `escala` (solo `currency`), `moneda`, `fecha_cierre`, `meses`,
+    `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
+  - **Calificaciones (`nota`):** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
+    `rating_watch`, `accion` y `pagina`/`cita` opcionales.
+  - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales.
+  - La evidencia nueva (`pagina`, `cita`) es opcional y se valida literal contra `fragmento` cuando corresponde a
+    texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas.
+- **Vistas vigentes unificadas y reproceso:** las vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`
+  y `v_factor_vigente` aplican todos los `campos_corregidos` y exponen `conflicto = 1` cuando `oversaight extraer` o
+  `oversaight cargar` producen un snapshot distinto al que vio el revisor. `v_informe_estado` y `v_pendiente_estado`
+  exponen la cola paginada y la suma de `duracion_seg` por `doc_id`.
+- **Exclusión estricta de `holdout`:** todos los `doc_id` marcados con `split = holdout` en
+  `data/corpus/manifest.csv` quedan excluidos de todas las lecturas de `oversaight.revision` (resumen, bandeja,
+  búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`.
+
 ## Fuera de este programa
 
-No hay interfaz web ni API HTTP. El historial es SQLite, no PostgreSQL. Los PDF no se versionan.
+No hay API HTTP ni servidor de backend separado (la interfaz HITL corre en local con Streamlit sobre SQLite). El historial es SQLite, no PostgreSQL. Los PDF no se versionan.

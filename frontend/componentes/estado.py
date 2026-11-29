@@ -5,7 +5,6 @@ from pathlib import Path
 import streamlit as st
 
 from oversaight import base, rutas
-from oversaight.base import leer
 from oversaight.revision import (
     ConsultaTextoInforme,
     FiltroAlertas,
@@ -13,7 +12,7 @@ from oversaight.revision import (
     FiltroPendientes,
     ResultadoRevision,
     SolicitudRevision,
-    asegurar_ruta,
+    buscar_en_emisor,
     buscar_en_informe,
     contar_pendientes,
     ficha_emisor,
@@ -22,19 +21,26 @@ from oversaight.revision import (
     listar_informes,
     listar_pendientes,
     opciones_filtros,
+    registrar_revision,
     resumen_corpus,
     tablas_ingesta_locales,
 )
-from oversaight.revision.acciones import registrar_revision
+
+VERSION_ESQUEMA = 6
 
 
 @st.cache_resource
 def inicializar_base(ruta_str: str) -> bool:
-    """Inicializa `revision_humana` y `v_hitl_*` si la base existe; devuelve False si no hay archivo."""
+    """Verifica existencia y migra hasta SQLite v6 si hace falta; devuelve False si falta el archivo."""
     ruta = Path(ruta_str)
     if not ruta.is_file():
         return False
-    return asegurar_ruta(ruta)
+    with closing(base.lectura(ruta)) as lectora:
+        actual = base.version(lectora)
+    if actual < VERSION_ESQUEMA:
+        with closing(base.escritura(ruta)) as escritora:
+            base.migrar(escritora)
+    return True
 
 
 def ruta_base_actual() -> Path:
@@ -93,7 +99,7 @@ def leer_informes(
     limite: int,
     offset: int,
 ) -> list[dict]:
-    """Listado paginado de informes desde `v_hitl_informe`."""
+    """Listado paginado de informes desde `v_informe_estado`."""
     filtro = FiltroInformes(
         estado_efectivo=estado,
         calificadora=calificadora,
@@ -209,9 +215,9 @@ def leer_alertas(ruta_str: str, cuit: str | None, calificadora: str | None) -> d
 def leer_buscar_emisor(
     ruta_str: str, texto: str, cuit: str, fecha_corte: str, categoria: str | None,
 ) -> list[dict]:
-    """Búsqueda FTS5 en informes vigentes del emisor hasta `fecha_corte`."""
+    """Búsqueda FTS5 en informes vigentes del emisor hasta `fecha_corte` (sin `holdout`)."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
-        return leer.buscar(conexion, texto, cuit, fecha_corte, categoria)
+        return buscar_en_emisor(conexion, texto, cuit, fecha_corte, categoria)
 
 
 @st.cache_data(ttl=120)

@@ -6,7 +6,7 @@ texto de los informes). La llena `oversaight extraer`, un informe por vez al ter
 base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo único que escribe una persona.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 5). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 6). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -68,7 +68,7 @@ erDiagram
         INTEGER id PK
         TEXT doc_id "sin FK"
         TEXT clave "sin FK"
-        TEXT decision "confirmar | corregir | no_esta"
+        TEXT decision "confirmar | corregir | no_esta | resolver_duplicado"
     }
     fragmento {
         INTEGER id PK
@@ -249,19 +249,23 @@ pendiente puede tener la lista vacía: está acá porque su informe no se aprob�
 
 ### `decision` (staging, solo de alta)
 
-Lo que decidió una persona sobre un dato. Sin clave foránea: sobrevive al reproceso. Dos triggers rechazan
+Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevive al reproceso. Dos triggers rechazan
 `UPDATE` y `DELETE`: para cambiar de opinión se agrega otra fila, y vale la de `id` mayor. Índice
-`decision_dato (doc_id, clave, id)`. Todavía ningún comando la escribe (lo hará la revisión humana, D06).
+`decision_dato (doc_id, clave, id)`. La escribe `oversaight.revision` (migración `0006_revision.sql`).
 
 | Columna | Tipo | Qué guarda |
 |---|---|---|
 | `id` | INTEGER PK | Orden de las decisiones |
-| `doc_id`, `clave` | TEXT NOT NULL | El dato decidido |
-| `decision` | TEXT NOT NULL | `confirmar`, `corregir` o `no_esta` |
-| `valor_corregido` | TEXT | Obligatorio con `corregir` y prohibido sin él (`CHECK`) |
-| `valor_extraido` | TEXT | El valor que vio el revisor: si al reprocesar cambia, la vista marca `conflicto` |
+| `doc_id`, `clave` | TEXT NOT NULL | El dato decidido (`'informe'`, `metrica\|…`, `nota\|…`, `factor\|…`) |
+| `decision` | TEXT NOT NULL | `confirmar`, `corregir`, `no_esta` o `resolver_duplicado` |
+| `valor_corregido` | TEXT | Valor corregido escalar (compatibilidad legado; en `no_esta` es `NULL`) |
+| `campos_corregidos` | TEXT | JSON con todos los campos corregidos por campo; al confirmar arrastra la corrección previa |
+| `valor_extraido` | TEXT | Valor escalar que vio el revisor |
+| `snapshot_extraido` | TEXT | JSON con la foto completa del dato extraído al decidir: detecta `conflicto` tras reproceso |
+| `senales_vistas` | TEXT NOT NULL | JSON con las señales activas al momento de revisar (por defecto `'[]'`) |
 | `revisor` | TEXT NOT NULL | Quién decidió |
 | `revisado_en` | TEXT NOT NULL | Cuándo (ISO) |
+| `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
 | `notas` | TEXT | Comentario libre |
 
 ### `fragmento` y `fragmento_fts` (texto)
@@ -291,16 +295,19 @@ tres triggers la mantienen al día). El tokenizador quita acentos: «calificacio
 | Vista | Qué devuelve |
 |---|---|
 | `v_ultima_decision` | La última decisión (`id` mayor) de cada `(doc_id, clave)` |
-| `v_informe_vigente` | Informes con fecha de publicación que están aprobados, o pendientes con una decisión `confirmar` sobre la clave `informe` |
-| `v_hecho_vigente` | Las métricas del registro final sin las `no_esta`, más las de `pendiente` confirmadas o corregidas, salvo las de una `clave_repetida` |
-| `v_nota_vigente` | Lo mismo para las notas |
+| `v_informe_estado` | Estado efectivo (`aprobado`, `confirmado`, `corregido`, `pendiente`, `excluido`), vigencia, conflicto y suma de `duracion_seg` por `doc_id` |
+| `v_informe_vigente` | Informes vigentes con `cuit`, `tipo`, `nombre_impreso` y `fecha_publicacion` resueltos por `decision` |
+| `v_hecho_vigente` | Métricas vigentes (final sin `no_esta`, `pendiente` resueltas o automáticas de informe vigente y `resolver_duplicado`) aplicando todos los campos de `campos_corregidos` |
+| `v_nota_vigente` | Calificaciones vigentes aplicando todos los campos de `campos_corregidos` |
+| `v_factor_vigente` | Factores cualitativos vigentes aplicando todos los campos de `campos_corregidos` (`tipo`, `categoria`, `polaridad`, `enunciado`, `pagina`, `cita`) |
+| `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión y `conflicto` |
 | `v_historial_notas` | Una fila por nota de un informe aprobado, con CUIT, calificadora y fecha. No aplica decisiones |
 
-En `v_hecho_vigente` y `v_nota_vigente`:
-- `valor` (o `nota`) es el corregido si lo hay;
+En `v_hecho_vigente`, `v_nota_vigente` y `v_factor_vigente`:
+- los campos corregidos en `campos_corregidos` (o `valor_corregido` legado) reemplazan a los extraídos;
 - `estado_revision` pasa a `corregido` o `confirmado` según la decisión;
-- `metodo_extraccion` pasa a `humano` con `corregir` (solo en `v_hecho_vigente`);
-- `conflicto` es 1 si hay decisión y el valor reextraído ya no es el que vio el revisor.
+- `metodo_extraccion` pasa a `humano` con `corregir` / `resolver_duplicado` (o al confirmar una corrección previa);
+- `conflicto` es 1 si hay decisión y el `snapshot_extraido` (o `valor_extraido` legado) ya no coincide tras reprocesar.
 
 Las vistas no filtran por informe vigente: eso lo hace `base.leer`, que las cruza con `v_informe_vigente`.
 

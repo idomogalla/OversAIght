@@ -105,3 +105,53 @@ def test_app_inicializa_base_nueva_y_renderiza_paginas(repo, monkeypatch):
     paginas_at = AppTest.from_string(codigo, default_timeout=20)
     paginas_at.run()
     assert not paginas_at.exception
+
+
+def test_formularios_ui_convencion_argentina_y_diff_only():
+    codigo = (
+        "import sys\n"
+        "from decimal import Decimal\n"
+        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
+        "from componentes.formularios import campos_factor, campos_metrica, campos_nota\n"
+        "item_m = {'dato': {'kind': 'currency', 'value_raw': '100', 'scale': 'miles', 'currency': 'ARS'}}\n"
+        "assert campos_metrica(item_m, None, 'm_noop') is None\n"
+        "item_n = {'dato': {'rating': 'A(arg)', 'instrument': 'ON 1', 'action': 'affirmed', "
+        "'currency_scope': 'local'}}\n"
+        "assert campos_nota(item_n, None, 'n_noop') is None\n"
+        "item_f = {'dato': {'kind': 'rating_driver', 'category': 'entorno_macro', "
+        "'polarity': 'positive', 'statement': 'Entorno estable.'}}\n"
+        "assert campos_factor(item_f, None, 'f_noop') is None\n"
+    )
+    at = AppTest.from_string(codigo, default_timeout=15)
+    at.run()
+    assert not at.exception
+
+    codigo_edit = (
+        "import sys\n"
+        "from decimal import Decimal\n"
+        "import streamlit as st\n"
+        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
+        "from componentes.formularios import campos_factor, campos_metrica, campos_nota\n"
+        "item_m = {'dato': {'kind': 'currency', 'value_raw': '100', 'scale': 'miles', 'currency': 'ARS'}}\n"
+        "cm = campos_metrica(item_m, None, 'm1')\n"
+        "item_n = {'dato': {'rating': 'A(arg)', 'instrument': 'ON 1', 'action': 'affirmed', "
+        "'currency_scope': 'local'}}\n"
+        "cn = campos_nota(item_n, None, 'n1')\n"
+        "item_f = {'dato': {'kind': 'rating_driver', 'category': 'entorno_macro', "
+        "'polarity': 'positive', 'statement': 'Entorno estable.'}}\n"
+        "cf = campos_factor(item_f, None, 'f1')\n"
+        "if cm is not None:\n"
+        "    assert cm.valor == Decimal('1234.5') and cm.escala is None\n"
+        "if cn is not None:\n"
+        "    assert cn.nota == 'AA(arg)' and cn.accion is None and cn.alcance_moneda is None\n"
+        "if cf is not None:\n"
+        "    assert cf.polaridad == 'negative' and cf.tipo is None and cf.categoria is None\n"
+        "st.session_state['ok'] = (cm is not None and cn is not None and cf is not None)\n"
+    )
+    at2 = AppTest.from_string(codigo_edit, default_timeout=15)
+    at2.run()
+    at2.text_input(key="m1_v").set_value("1.234,5")
+    at2.text_input(key="n1_n").set_value("AA(arg)")
+    at2.selectbox(key="f1_fp").set_value("negative")
+    at2.run()
+    assert not at2.exception and at2.session_state["ok"] is True

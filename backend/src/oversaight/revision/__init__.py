@@ -1,4 +1,4 @@
-"""Capa de revisión humana (HITL) sobre la base SQLite del sistema."""
+"""Capa de revisión humana (HITL) sobre la tabla `decision` y vistas vigentes SQLite."""
 
 from oversaight.revision.acciones import registrar_revision
 from oversaight.revision.consultas import (
@@ -9,8 +9,8 @@ from oversaight.revision.consultas import (
     listar_pendientes,
     resumen_corpus,
 )
-from oversaight.revision.esquema import asegurar, asegurar_ruta, existe_esquema
 from oversaight.revision.lecturas_ficha import (
+    buscar_en_emisor,
     buscar_en_informe,
     ficha_emisor,
     opciones_filtros,
@@ -29,6 +29,7 @@ from oversaight.revision.modelos import (
     ResultadoRevision,
     SolicitudRevision,
 )
+from oversaight.revision.particion import holdout_ids
 
 __all__ = [
     "AlertaResumen",
@@ -42,13 +43,12 @@ __all__ = [
     "ResolucionInforme",
     "ResultadoRevision",
     "SolicitudRevision",
-    "asegurar",
-    "asegurar_ruta",
+    "buscar_en_emisor",
     "buscar_en_informe",
     "contar_pendientes",
-    "existe_esquema",
     "ficha_emisor",
     "historial_decisiones",
+    "holdout_ids",
     "listar_alertas",
     "listar_informes",
     "listar_pendientes",

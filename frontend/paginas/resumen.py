@@ -116,6 +116,7 @@ def render(ruta_str: str) -> None:
             "Fecha": r["fecha_efectiva"],
             "Estado": r["estado_efectivo"],
             "Datos pend.": r["datos_pendientes"],
+            "Revisión (min)": round((r.get("duracion_total_seg") or 0) / 60, 1),
             "Señales": ", ".join(r["senales"]),
             "Conflicto": bool(r["conflicto"]),
         }

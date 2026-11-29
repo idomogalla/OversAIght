@@ -34,9 +34,9 @@ Se toca solo la fila afectada.
 ### Revisión humana (sección 5)
 
 - **Objetivo:** ingesta autónoma con router determinístico (aprobar, reintentar, derivar, bloquear). La cola muestra el fragmento, el valor y el motivo. La decisión humana vuelve al catálogo.
-- **Hoy:** `router.py` asigna `approved`, `pending_review` o `blocked`. El reintento está en el loop de `agent.py`. No hay cola, ni estados `rejected` o `superseded`, ni una decisión que actualice el catálogo. En el sistema, la base ya tiene staging: `pendiente`, con el dato, su página y sus señales, y `decision`, solo de alta, que las vistas `v_*_vigente` aplican; todavía ningún comando escribe en `decision`.
-- **Distancia:** falta la cola, el router del sistema y quien escriba la decisión.
-- **Decisión:** pendiente.
+- **Hoy:** la capa `oversaight.revision` (capa 6) y la app web Streamlit (`frontend/app.py`) permiten revisar informes pendientes, datos con señales, conflictos tras reproceso y duplicados (`clave_repetida`), con buscador FTS5 en vivo sobre el informe, parseo en convención argentina y ficha de emisor. Todas las acciones (`confirmar`, `corregir`, `no_esta`, `resolver_duplicado`) se persisten solo-alta en `decision` (SQLite v6) con `duracion_seg` y se aplican en `v_*_vigente` excluyendo `holdout`.
+- **Distancia:** falta el router determinístico (D03) que derive automáticamente; el subcomando batch CSV `revisar`, el exportador de propuestas al GT y `calibration` quedan diferidos en `docs/memoria.md`.
+- **Decisión:** hecho para la UI HITL y persistencia sobre `decision`; router D03 pendiente.
 
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
@@ -85,4 +85,4 @@ Se toca solo la fila afectada.
 Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y los PDF no se versionan.
 
 - **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** En experimentos, el historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`. El sistema tiene su propia base SQLite, no PostgreSQL, que llena `oversaight extraer`: registro final, staging, fragmentos de texto con FTS5 y, en lugar de `v_series_aprobadas`, las vistas `v_*_vigente` y `v_historial_notas` (`backend/src/oversaight/base/README.md`). Faltan los vectores (sqlite-vec), las alertas y las decisiones del router.
-- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es por línea de comandos: `oversaight-exp` y `oversaight`.
+- **FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** La UI HITL local corre en Streamlit (`frontend/app.py`) sobre SQLite, sin API HTTP ni worker separado; las operaciones de pipeline siguen en CLI (`oversaight-exp` y `oversaight`).
