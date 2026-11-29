@@ -12,6 +12,8 @@
 
 *Aviso de D07a (2026-11-26):* la base es SQLite (no PostgreSQL). La conexión de solo lectura es `base.lectura()` (`mode=ro` + `query_only`), y la búsqueda léxica es FTS5 (`base.leer.buscar`, sobre `fragmento_fts`, solo en informes de `v_informe_vigente`). Los vectores dependen de lo que falta de D07.
 
+*Aviso de D0j (2026-11-29):* las alertas del monitoreo se leen de `v_alerta` y sus causas, de `monitoreo_causa`, con las lecturas de `base.leer` (spec 03l).
+
 ## Objetivo
 
 Responder preguntas sobre emisores con un router que elige el camino:

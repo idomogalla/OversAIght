@@ -57,6 +57,8 @@
 >   `revision.estado` distinto de `pendiente`, de un informe aprobado (`base/escribir.py`). El router de D03 reemplaza ese criterio, y el puntaje de
 >   D02 puede pedir columnas nuevas en `pendiente` (con su migración `0004_…`).
 
+*Aviso de D0j (2026-11-29):* las alertas del monitoreo ya tienen tablas en la base SQLite (`monitoreo` y `monitoreo_causa`, migración 7, spec 03l). Esta spec no las crea otra vez.
+
 ## Objetivo
 
 Una sola base PostgreSQL donde vive el **registro final**. Va antes que staging (D05) y que la revisión (D06), para que
