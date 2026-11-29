@@ -1,4 +1,5 @@
 """Smoke tests de la aplicación Streamlit (`frontend/app.py`) y sus 4 vistas con AppTest."""
+import json
 import shutil
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
+st = pytest.importorskip("streamlit")
 
 from oversaight import base, rutas  # noqa: E402
 from oversaight.base import escribir  # noqa: E402
@@ -155,3 +157,46 @@ def test_formularios_ui_convencion_argentina_y_diff_only():
     at2.selectbox(key="f1_fp").set_value("negative")
     at2.run()
     assert not at2.exception and at2.session_state["ok"] is True
+
+
+def _barra(at) -> dict[str, list[str]]:
+    return {tipo: [e.value for e in getattr(at.sidebar, tipo)]
+            for tipo in ("markdown", "caption", "success", "warning", "error")}
+
+
+def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch):
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=15)
+    at.run()
+    assert not at.exception
+    assert "Local, sin despliegue" in _barra(at)["caption"]
+
+
+@pytest.mark.parametrize(("estado", "inicio", "fin", "tipo", "texto"), [
+    ("no_hace_falta", None, None, "success", "Base: al día"),
+    ("ok", "12:14:30", "12:24:10", "success", "Base: al día (reextraída 12:24)"),
+    ("en_curso", "12:14:30", None, "warning", "Base: reextrayendo desde 12:14"),
+    ("fallida", "12:14:30", "12:20:00", "error", "Base: reextracción fallida (12:20)"),
+    ("falta_ingestar", None, None, "warning", "Base: falta ingestar"),
+])
+def test_barra_lateral_muestra_el_deploy_y_el_estado_de_la_base(repo, monkeypatch, estado, inicio, fin, tipo,
+                                                                 texto):
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+    dia = "2026-11-29T{}-03:00"
+    registro = {"rama": "main", "commit": "abc1234" + "f" * 33, "titulo": "fix(perfiles): escala de FIX",
+                "fecha_commit": dia.format("12:10:00"), "desplegado_en": dia.format("12:14:03"),
+                "commit_base": "abc1234" + "f" * 33,
+                "reextraccion": {"estado": estado, "inicio": inicio and dia.format(inicio),
+                                 "fin": fin and dia.format(fin)}}
+    rutas.despliegue().parent.mkdir(parents=True)
+    rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=15)
+    at.run()
+    assert not at.exception
+    barra = _barra(at)
+    assert "main · `abc1234` · fix(perfiles): escala de FIX" in barra["markdown"]
+    fecha = "(29/11/2026 12:14)"
+    assert any(c.startswith("Desplegado hace ") and c.endswith(fecha) for c in barra["caption"])
+    assert any(valor.startswith(texto) for valor in barra[tipo]), barra[tipo]

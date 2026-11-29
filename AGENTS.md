@@ -25,6 +25,8 @@ mapa: el detalle está en los archivos que enlaza.
 - Un script de un solo uso (migración, importación) no entra al repo: correlo desde una carpeta temporal y anotá en
   `CHANGELOG.md` qué hizo.
 - Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
+- Si cambiás un archivo que cambia lo que se extrae o se ingiere y no está en `deploy/rutas-*.txt`, sumalo: el
+  deploy del servidor reextrae o marca «falta ingestar» según esas listas.
 - Terminaste cuando pasa entera la «Verificación» de la spec: mostrá la salida de los comandos.
 - Commits, tags y push los pide la persona. Idioma: español en código, comentarios y documentación.
 

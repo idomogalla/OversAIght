@@ -670,6 +670,15 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   `data/corpus/manifest.csv` quedan excluidos de todas las lecturas de `oversaight.revision` (resumen, bandeja,
   búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`. El `split` sale de
   `rutas.particiones()`; sin catálogo, las lecturas y la escritura fallan en vez de mostrar todo.
+- **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
+  título, «desplegado hace X») y el estado de la base: al día, reextrayendo, reextracción fallida o falta ingestar.
+  Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
+  `OVERSAIGHT_BASE`, holdout incluido: la regla del holdout queda a cargo de quien la baja. La copia se arma al
+  hacer clic, con la API de backup de SQLite.
+- **Deploy que reextrae (`deploy/desplegar.sh`):** si el diff desde el último commit con la base al día toca
+  `deploy/rutas-extraccion.txt`, corre `extraer --all --force` después de levantar la imagen; si toca
+  `deploy/rutas-ingesta.txt`, no reextrae y marca `falta_ingestar` (la ingesta la corre la persona, y después
+  `deploy/desplegar.sh reextraer`). El estado queda en `runs/despliegue.json`.
 
 ## Fuera de este programa
 

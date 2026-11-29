@@ -15,7 +15,8 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 | Archivo | Qué hace |
 |---|---|
 | `compose.yaml` (raíz) | `ui` (Streamlit), `cloudflared` (túnel) y `tareas` (perfil aparte: no arranca con `up`) |
-| `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` |
+| `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` y, si hace falta, reextrae la base (§6) |
+| `rutas-extraccion.txt`, `rutas-ingesta.txt` | Prefijos de archivo que hacen reextraer o marcar «falta ingestar» |
 | `oversaight-deploy.*` | Corre `desplegar.sh` cada 5 minutos |
 | `oversaight-tareas.*` | Corre `tareas` todos los días a las 3:00. Se instala sin activar |
 
@@ -25,7 +26,7 @@ Debian 13, 4 vCPU con **tipo de CPU `host`** (torch necesita AVX2, que `kvm64` n
 60 GB de disco. La primera build baja torch y los modelos de Docling: tarda.
 
 ```bash
-sudo apt install git curl gh
+sudo apt install git curl gh jq
 curl -fsSL https://get.docker.com | sudo sh
 sudo useradd -m -G docker oversaight
 sudo mkdir -p /srv/oversaight /srv/oversaight-datos/data /srv/oversaight-datos/artifacts /srv/oversaight-datos/runs
@@ -98,17 +99,40 @@ journalctl -u oversaight-deploy -f
 
 Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toca `/etc/systemd/system/`.
 
+Qué hace solo el deploy, después de levantar la imagen nueva, según el diff entre el último commit con la base al
+día y `origin/main`:
+- si toca `deploy/rutas-ingesta.txt`: no reextrae (fallaría: `extraer` pide la ingesta con la configuración vigente)
+  y marca `falta_ingestar` (§7);
+- si toca `deploy/rutas-extraccion.txt`: corre `docker compose run --rm tareas oversaight extraer --all --force`
+  (unos 10 minutos de CPU). La interfaz nueva queda arriba mientras tanto;
+- si no: `no_hace_falta`.
+
+El primer deploy con este script, aunque no haya commit nuevo, solo escribe el registro con `no_hace_falta`
+(la base se dejó al día en §5). El estado queda en `/srv/oversaight-datos/runs/despliegue.json` (rama, commit, título, fechas, `commit_base` y
+`reextraccion` con `estado`, `inicio` y `fin`), y la barra lateral de la interfaz lo muestra. El timer no reintenta
+una reextracción fallida: la reintenta el deploy siguiente, o `reextraer` (§7). El deploy y `reextraer` no corren a
+la vez: el segundo espera al primero (`flock` sobre `runs/.desplegar.lock`).
+
+```bash
+cat /srv/oversaight-datos/runs/despliegue.json
+```
+
 ## 7. Informes nuevos (apagado)
 
 No lo actives todavía: todo informe que baja `descargar` hoy es del holdout, que la interfaz no muestra. Está
-anotado en «Abierto» de `docs/memoria.md`, junto con la reextracción tras un deploy y las alertas.
+anotado en «Abierto» de `docs/memoria.md`, junto con las alertas.
 
 Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
 `sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la
 interfaz. `monitorear` no está incluido: llama al LLM y tiene costo.
 
-Después de un cambio de reglas, perfiles o escalas, la base queda vieja hasta reextraer. No se hace sola:
+Reextraer a mano sobre el commit desplegado sirve después de una reextracción fallida o cortada (el registro
+queda `fallida` o `en_curso`) o de un `falta_ingestar`. La ingesta no la corre el deploy (son horas): con
+`falta_ingestar`, primero ingestá y después reextraé. Si cambió el código de la ingesta y no `docling.yaml`, ingestá
+con `--force`: sin él, `ingestar` saltea lo que ya está con la configuración vigente. `reextraer` actualiza el
+registro y, si termina bien, deja la base al día.
 
 ```bash
-docker compose run --rm tareas oversaight extraer --all --force
+docker compose run --rm tareas oversaight ingestar --all   # solo con falta_ingestar
+bash /srv/oversaight/deploy/desplegar.sh reextraer
 ```

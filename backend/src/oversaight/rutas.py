@@ -20,6 +20,11 @@ def carpeta_corridas() -> Path:
     return Path(os.getenv("OVERSAIGHT_RUNS_DIR") or RAIZ / "runs")
 
 
+def despliegue() -> Path:
+    """Registro del último deploy del servidor, que escribe `deploy/desplegar.sh` (en local no existe)."""
+    return carpeta_corridas() / "despliegue.json"
+
+
 def carpeta_ingesta() -> Path:
     """Artefactos de la ingesta del sistema (los de experimentos están en `artifacts/experimentos/`)."""
     return RAIZ / "artifacts/ingesta"
