@@ -11,6 +11,8 @@
 
 *Aviso de D0h (2026-11-28):* el monitoreo (`oversaight monitorear`) ya cubre el cambio de nota de emisor de largo plazo, solo para un downgrade y con datos vigentes, y escribe un JSON (sin tabla en la base). Además infiere las causas con un LLM, cuyas citas controla el código. Esta spec suma los demás tipos y la persistencia, y puede reusar `monitoreo.deteccion` y `monitoreo.control`.
 
+*Aviso de D0j (2026-11-29):* la spec 03l guarda cada ejecución del monitoreo en la base (tablas `monitoreo` y `monitoreo_causa`, vistas `v_ultimo_monitoreo` y `v_alerta`), solo de alta y sin clave foránea a `informe`. Esta spec decide si los demás tipos van ahí o a una tabla propia, y cómo los lee `listar_alertas`.
+
 ## Objetivo
 
 Comparar los datos aprobados del informe nuevo con el informe anterior del mismo emisor y calificadora, según el
