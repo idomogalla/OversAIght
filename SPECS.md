@@ -537,7 +537,7 @@ nota de emisor de largo plazo.
 
 ```
 oversaight monitorear --doc <doc_id>
-    → rechaza un doc_id con split = holdout, antes de abrir la base
+    → acepta solo un doc_id con split = dev (rechaza holdout, test y un split vacío), antes de abrir la base
     → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
       (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
     → sin downgrade: JSON con alerta: false y su motivo, sin llamar al LLM
@@ -553,19 +553,24 @@ oversaight monitorear --doc <doc_id>
   más: con otro `doc_id`, `leer_informe` devuelve un error.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
 - **Motivos sin alerta** (para auditar): `sin_cambio`, `suba`, `sin_anterior`, `anterior_sin_nota_aprobada`,
-  `nota_nueva_sin_aprobar`, `nota_fuera_de_escala` y `sin_fecha`, cada uno con su detalle. El anterior es el
+  `nota_nueva_sin_aprobar` (la nota de emisor de largo plazo existe pero no está vigente), `sin_nota_de_emisor`
+  (el informe no trae ninguna, en ningún estado), `nota_fuera_de_escala`, `sin_fecha`, `sin_cuit` y
+  `sin_calificadora`, cada uno con su detalle. Solo se monitorean notas vigentes: una baja escrita «a X desde Y»
+  queda pendiente (`nota_con_desde`) y no se ve hasta que D01b la proponga y una persona la valide. El anterior es el
   último informe publicado del emisor y la calificadora, de cualquier estado. Si su nota no está vigente, no se
   busca una más vieja.
 - **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
-  palabras y está literal en esa página del documento.md; antes de comparar se quitan las marcas de Markdown y los
+  palabras y está literal en esa página del documento.md; antes de comparar se quitan los escapes de Docling
+  (entidades HTML como `&amp;` o `&#124;` y la barra de `\_`), las marcas de Markdown y los
   espacios repetidos, y no se distinguen mayúsculas de minúsculas (los acentos sí cuentan). Una cita corta
   descarta solo su causa, no la entrega. Una causa repetida se acepta una vez, y `causas_propuestas` cuenta las
-  distintas: lo ya aceptado que vuelve en un reintento no suma. Cada número del resumen tiene que figurar **entero**
+  distintas entre todas las rondas: lo ya propuesto (aceptado o descartado) que vuelve en un reintento no suma. Cada número del resumen tiene que figurar **entero**
   en una cita aceptada o en los datos aprobados (notas, notches, valores, períodos y año de publicación; nunca el
   CUIT, el `doc_id` ni la fecha entera). Una tool call con JSON inválido recibe un error, y un informe sin
   documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`); a una tool call inválida
   sin id, que no admite respuesta de tool, el error le llega como mensaje. Los errores vuelven al analista
-  `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error (una causa
+  `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error, una entrada
+  por rechazo con `ronda` e `id` «ronda-posición» (único en el JSON y el mismo en dos corridas iguales; una causa
   que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
   resumen con cifras sin fuente se reemplaza por una plantilla (`resumen_origen: plantilla`).
 - **Skills:** `backend/src/oversaight/monitoreo/skills/<nombre>/SKILL.md`, junto al código del agente, con
@@ -575,7 +580,9 @@ oversaight monitorear --doc <doc_id>
 - **Modelo fijo:** `config/sistema/agentes/monitoreo.yaml` fija openai/gpt-6-luna por OpenRouter, con
   temperatura 0, seed 1, 12 llamadas como tope y 1 reintento, para que las métricas de dos corridas sean
   comparables. `llm.py` arma el `ChatOpenAI` (LangChain), con la clave solo del entorno (`OPENROUTER_API_KEY`), y
-  el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`.
+  el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`. Una respuesta sin datos de uso da
+  tokens y costo `null`, nunca cero, y el total del JSON queda `null` si a alguna llamada le falta. El evento `llm`
+  usa los campos numéricos que suma `evaluar` (`tokens_entrada`, `tokens_salida`, `costo_usd`).
 - **Trazas:** MLflow local (`artifacts/mlflow/mlflow.db`, fuera de git porque las trazas traen texto de los
   informes), con `mlflow.langchain.autolog()` y la telemetría apagada. Cada ejecución es un run del experimento
   `monitoreo`:

@@ -5,7 +5,9 @@ El anterior es el último informe del mismo CUIT y la misma calificadora publica
 `fecha_publicacion`), de cualquier estado; sus notas cuentan solo si están vigentes (aprobadas o confirmadas).
 Las dos notas se emparejan por alcance de moneda y se comparan por su posición en la versión de la escala
 vigente en la fecha de cada informe: un número mayor es una nota peor. Sin downgrade, la detección devuelve un
-motivo fijo con el detalle de lo que llevó a él, para auditar.
+motivo fijo con el detalle de lo que llevó a él, para auditar. Solo se monitorean notas vigentes: una nota de
+emisor que existe pero sigue pendiente da `nota_nueva_sin_aprobar`, y un informe sin ninguna,
+`sin_nota_de_emisor`.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -79,13 +81,18 @@ def detectar(conexion, doc_id: str, n_previos: int, perfiles: Sequence[Perfil],
     nuevo = leer.informe(conexion, doc_id)
     if nuevo["fecha_publicacion"] is None:
         return Deteccion(False, "sin_fecha", {"estado": nuevo["estado"]}, nuevo)
+    for campo in ("cuit", "calificadora"):
+        if nuevo[campo] is None:
+            return Deteccion(False, f"sin_{campo}", {"estado": nuevo["estado"]}, nuevo)
     previos = tuple(leer.informes_previos(conexion, nuevo["cuit"], nuevo["calificadora"],
                                           nuevo["fecha_publicacion"], n_previos))
     if not previos:
         return Deteccion(False, "sin_anterior", {"calificadora": nuevo["calificadora"]}, nuevo)
     anterior, nuevas = previos[0], _largo_plazo(conexion, doc_id)
     if not nuevas:
-        return Deteccion(False, "nota_nueva_sin_aprobar", {"estado": nuevo["estado"]}, nuevo, previos)
+        pendiente = leer.tiene_nota(conexion, doc_id, LARGO_PLAZO)
+        motivo = "nota_nueva_sin_aprobar" if pendiente else "sin_nota_de_emisor"
+        return Deteccion(False, motivo, {"estado": nuevo["estado"]}, nuevo, previos)
     anteriores = _largo_plazo(conexion, anterior["doc_id"])
     pares = [(nueva, anteriores[alcance]) for alcance, nueva in nuevas.items() if alcance in anteriores]
     if not pares:

@@ -37,10 +37,9 @@ def metricas(datos: dict) -> dict[str, float]:
         valores |= {"causas_propuestas": datos["causas_propuestas"], "causas_aceptadas": len(datos["causas"]),
                     "causas_descartadas": len(datos["causas_descartadas"]),
                     "rondas_de_control": datos["rondas_de_control"], "llamadas_llm": uso["llamadas"],
-                    "tokens_entrada": uso["tokens_entrada"], "tokens_salida": uso["tokens_salida"],
                     "resumen_llm": float(datos["resumen_origen"] == "llm")}
-        if uso["costo_usd"] is not None:
-            valores["costo_usd"] = float(uso["costo_usd"])
+        valores |= {campo: float(uso[campo]) for campo in ("tokens_entrada", "tokens_salida", "costo_usd")
+                    if uso[campo] is not None}
     return {clave: float(valor) for clave, valor in valores.items()}
 
 

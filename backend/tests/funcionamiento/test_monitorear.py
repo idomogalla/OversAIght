@@ -1,6 +1,7 @@
 """Criterios 5 y 11 de D0h: `oversaight monitorear` de punta a punta, con la fixture y un LLM falso."""
 import json
 
+import pytest
 from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
 from typer.testing import CliRunner
 
@@ -18,6 +19,15 @@ def test_monitorear_rechaza_el_holdout_antes_de_abrir_la_base(repo):
     preparar(repo, [NUEVO], split="holdout")
     resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
     assert resultado.exit_code != 0 and "holdout" in resultado.output
+    assert not rutas.base().exists() and not (repo / "runs").exists()
+
+
+@pytest.mark.parametrize(("split", "mensaje"), [("test", "benchmark"), ("", "partición")])
+def test_monitorear_corre_solo_sobre_dev_y_rechaza_antes_de_abrir_la_base(repo, split, mensaje):
+    """Solo `dev`: el benchmark (`test`) y un `split` vacío en el catálogo no pasan."""
+    preparar(repo, [NUEVO], split=split)
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+    assert resultado.exit_code != 0 and mensaje in resultado.output
     assert not rutas.base().exists() and not (repo / "runs").exists()
 
 
@@ -63,6 +73,8 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert TEXTO_PRIVADO not in eventos and CITA not in eventos
     etapas = [json.loads(linea)["etapa"] for linea in eventos.splitlines()]
     assert {"deteccion", "analisis", "llm", "salida"} <= set(etapas) and etapas.count("llm") == 6
+    llamadas = [json.loads(linea) for linea in eventos.splitlines() if json.loads(linea)["etapa"] == "llm"]
+    assert all(isinstance(e["tokens_entrada"], int) and isinstance(e["costo_usd"], float) for e in llamadas)
 
     mlflow = trazas._mlflow()
     [run] = mlflow.search_runs(experiment_names=[trazas.EXPERIMENTO], output_format="list")

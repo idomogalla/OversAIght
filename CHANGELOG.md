@@ -185,21 +185,25 @@ ficha de `reports/experimentos/`.
   - Totales de `dev`, `test` y todos, con el `split` del catálogo. Sin red ni LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
 - **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
-  `extraer` y rechaza el holdout.
+  `extraer` y acepta solo informes de `dev`: el benchmark (`test`) queda para cuando se mida el monitoreo.
   - Detección en código (`deteccion.py`): la nota de emisor de largo plazo vigente del informe nuevo contra la del
     anterior del mismo CUIT y calificadora (por `fecha_publicacion`), en notches de la escala vigente. Sin
-    downgrade, el JSON trae `alerta: false` y un motivo fijo con su detalle, y no se llama al LLM.
+    downgrade, el JSON trae `alerta: false` y un motivo fijo con su detalle (también `sin_cuit`,
+    `sin_calificadora` y `sin_nota_de_emisor`, aparte de la nota pendiente), y no se llama al LLM. Solo se
+    monitorean notas vigentes.
   - Con downgrade, un grafo de LangGraph (`grafo.py`): un analista ReAct con tools (`herramientas.py`: leer solo
     el nuevo y sus 2 previos, el historial vigente por consultas fijas, cargar una skill y entregar) y skills en
     `monitoreo/skills/<nombre>/SKILL.md` con un prompt versionado.
   - Control determinístico (`control.py`): la cita literal en su página del documento.md (sin distinguir
     mayúsculas ni marcas de Markdown) y cada cifra del resumen, entera, en una cita o en los datos aprobados. Los
-    errores vuelven al analista una vez; lo que sigue fallando queda descartado en el JSON. Una cita corta
-    descarta solo su causa, una causa aceptada en el reintento sale de las descartadas y no se cuenta dos veces,
+    errores vuelven al analista una vez, y la comparación ignora los escapes de Docling (`&amp;`, `\_`); lo que sigue fallando queda descartado en el JSON. Una cita corta
+    descarta solo su causa, una causa aceptada en el reintento sale de las descartadas, cada rechazo queda con un
+    `id` «ronda-posición», y `causas_propuestas` cuenta una vez lo que vuelve en el reintento,
     y una tool call inválida sin id recibe el error como mensaje. Las skills piden citas de al menos 4 palabras y,
     en el resumen, solo el año de cada fecha y ningún número de página. `monitorear` sin base pide correr
     `extraer` sin crear la corrida.
-  - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con tokens y costo) y un run de
+  - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con `tokens_entrada`,
+    `tokens_salida` y `costo_usd` numéricos, `null` si el proveedor no informa el uso) y un run de
     MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
     LangChain); la clave sale solo del entorno.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en

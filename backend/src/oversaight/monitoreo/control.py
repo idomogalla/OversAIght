@@ -1,19 +1,22 @@
-"""Control determinístico de lo que propone el analista: cada cita en su página y cada cifra con fuente.
+r"""Control determinístico de lo que propone el analista: cada cita en su página y cada cifra con fuente.
 
 Lo hace el código, no un LLM. Una causa pasa si su `doc_id` es uno de los informes permitidos, la página
 existe en su `documento.md` y la cita está literal en el texto de esa página. Antes de comparar, cita y página
-pierden las marcas de Markdown (`*`, `#`, `|`, `_`, `` ` ``), los espacios repetidos y la diferencia entre
-mayúsculas y minúsculas («la baja» es «La baja»); no se cambian palabras ni acentos. Una cita de menos de 4
-palabras no pasa.
+pierden los escapes que deja Docling (entidades HTML como `&amp;` o `&#124;`, y la barra de `\_`), las
+marcas de Markdown (`*`, `#`, `|`, `_`, `` ` ``), los espacios repetidos y la diferencia entre mayúsculas y
+minúsculas («la baja» es «La baja»); no se cambian palabras ni acentos. Una cita de menos de 4 palabras no
+pasa.
 El resumen pasa si cada número que trae figura entero (sin separadores) en una cita aceptada o en los datos
 aprobados: notas, notches, valores, períodos y años de publicación, nunca CUIT ni `doc_id`.
 """
+import html
 import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
 MARCA_PAGINA = re.compile(r"<!-- página (\d+) -->")
 _MARKDOWN = re.compile(r"[*#|_`]+")
+_ESCAPE = re.compile(r"\\(?=[\\`*_{}\[\]()#+\-.!|<>~])")  # la barra de un escape de Markdown (`\_`)
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)*")
 _PALABRA = re.compile(r"[^\W\d_]{2,}")
 MIN_PALABRAS = 4
@@ -46,8 +49,9 @@ def paginas(markdown: str) -> dict[int, str]:
 
 
 def normalizar(texto: str) -> str:
-    """Sin marcas de Markdown ni espacios repetidos, y en minúsculas (`casefold`)."""
-    return " ".join(_MARKDOWN.sub(" ", texto).split()).casefold()
+    """Sin escapes de Docling, marcas de Markdown ni espacios repetidos, y en minúsculas (`casefold`)."""
+    sin_escapes = _ESCAPE.sub("", html.unescape(texto))
+    return " ".join(_MARKDOWN.sub(" ", sin_escapes).split()).casefold()
 
 
 def error_de_causa(causa: Causa, documentos: dict[str, dict[int, str]]) -> str | None:

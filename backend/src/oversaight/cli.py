@@ -180,13 +180,18 @@ def evaluar(
 
 
 @app.command()
-def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, no del holdout")]) -> None:
+def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de dev")]) -> None:
     """Detecta un downgrade del informe contra el anterior y, si lo hay, explica sus causas con un LLM (tiene
     costo); JSON en runs/<run_id>/alertas/ y traza en artifacts/mlflow/."""
     if doc not in rutas.catalogo():
         raise typer.BadParameter(f"{doc} no está en el catálogo")
-    if rutas.particion(doc) == "holdout":
+    particion = rutas.particion(doc)
+    if particion == "holdout":
         raise typer.BadParameter(f"{doc} es del holdout, que no se usa (docs/particion.md)")
+    if particion == "test":
+        raise typer.BadParameter(f"{doc} es del benchmark (test): el monitoreo corre solo sobre dev")
+    if particion != "dev":
+        raise typer.BadParameter(f"{doc} no tiene partición dev en el catálogo (docs/particion.md)")
     sin_extraer = f"{doc} no está en la base: corré antes `oversaight extraer`"
     if not rutas.base().exists():
         raise typer.BadParameter(sin_extraer)

@@ -34,6 +34,7 @@ class Estado(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     rondas: int
     propuestas: int
+    claves_propuestas: Annotated[list[tuple], operator.add]
     aceptadas: Annotated[list[dict], operator.add]
     descartadas: list[dict]
     errores_ronda: list[str]
@@ -82,16 +83,18 @@ def _misma_causa(causa: dict) -> tuple:
 def _controlar(estado: Estado, documentos: dict, datos: list[str]) -> dict:
     """Controla la última entrega: causas aceptadas (sin repetir) o descartadas, y cifras del resumen.
 
-    `propuestas` suma las causas distintas de la entrega que no estaban ya aceptadas; una descartada que
-    después se acepta corregida sale de `descartadas`."""
+    `propuestas` suma las causas distintas de la entrega que no se habían propuesto en otra ronda (aceptadas
+    o descartadas). Cada rechazo es una entrada, con `id` «ronda-posición» (único en el JSON y el mismo en dos
+    corridas iguales); una descartada que después se acepta corregida sale de `descartadas`."""
     entrega = control.AnalisisDowngrade.model_validate(_entrega(estado))
-    vistas = {_clave(a) for a in estado["aceptadas"]}
-    nuevas = {_clave(c.model_dump()) for c in entrega.causas} - vistas
+    ronda, vistas = estado["rondas"] + 1, {_clave(a) for a in estado["aceptadas"]}
+    nuevas = {_clave(c.model_dump()) for c in entrega.causas} - set(estado["claves_propuestas"])
     aceptadas, descartadas = [], []
-    for causa in entrega.causas:
+    for posicion, causa in enumerate(entrega.causas, start=1):
         error = control.error_de_causa(causa, documentos)
         if error:
-            descartadas.append(causa.model_dump() | {"error": error, "ronda": estado["rondas"] + 1})
+            descartadas.append(causa.model_dump() | {"id": f"{ronda}-{posicion}", "error": error,
+                                                     "ronda": ronda})
         elif _clave(causa.model_dump()) not in vistas:
             vistas.add(_clave(causa.model_dump()))
             aceptadas.append(causa.model_dump())
@@ -102,7 +105,8 @@ def _controlar(estado: Estado, documentos: dict, datos: list[str]) -> dict:
                 for n in sin_fuente]
     corregidas = {_misma_causa(a) for a in [*estado["aceptadas"], *aceptadas]}
     historial = [d for d in [*estado["descartadas"], *descartadas] if _misma_causa(d) not in corregidas]
-    return {"rondas": estado["rondas"] + 1, "propuestas": estado["propuestas"] + len(nuevas),
+    return {"rondas": ronda, "propuestas": estado["propuestas"] + len(nuevas),
+            "claves_propuestas": sorted(nuevas),
             "aceptadas": aceptadas, "descartadas": historial, "errores_ronda": errores,
             "resumen": entrega.resumen, "errores_resumen": sin_fuente}
 
@@ -189,8 +193,9 @@ def analizar(contexto: Contexto, modelo: BaseChatModel, sistema: str, config: Co
              datos: list[str]) -> Analisis:
     """Corre el grafo hasta que el analista entrega y pasa el control, agota reintentos o llega al tope."""
     grafo = armar_grafo(contexto, modelo, sistema, config, datos)
-    inicial = {"messages": [HumanMessage(PEDIDO)], "rondas": 0, "propuestas": 0, "aceptadas": [],
-               "descartadas": [], "errores_ronda": [], "resumen": None, "errores_resumen": []}
+    inicial = {"messages": [HumanMessage(PEDIDO)], "rondas": 0, "propuestas": 0, "claves_propuestas": [],
+               "aceptadas": [], "descartadas": [], "errores_ronda": [], "resumen": None,
+               "errores_resumen": []}
     final = grafo.invoke(inicial, {"recursion_limit": 4 * config.max_pasos + 10})
     return Analisis(final["aceptadas"], final["descartadas"], final["propuestas"], final["resumen"],
                     final["errores_resumen"], final["rondas"], final["messages"])

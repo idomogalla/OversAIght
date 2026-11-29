@@ -32,13 +32,17 @@ def plantilla(deteccion: Deteccion) -> str:
             + "; ".join(partes) + ".")
 
 
+def _total(valores: list):
+    return None if None in valores else sum(valores)
+
+
 def uso(mensajes: list, config: ConfigAgente) -> dict:
-    """Llamadas, tokens y costo del analista; el costo es `None` si alguna llamada no tiene precio."""
+    """Llamadas, tokens y costo del analista; cada total es `None` si a alguna llamada le falta ese dato."""
     respuestas = [m for m in mensajes if isinstance(m, AIMessage)]
     costos = [llm.costo(config.modelo, m) for m in respuestas]
     tokens = [llm.uso(m) for m in respuestas]
-    return {"llamadas": len(respuestas), "tokens_entrada": sum(t["entrada"] for t in tokens),
-            "tokens_salida": sum(t["salida"] for t in tokens),
+    return {"llamadas": len(respuestas), "tokens_entrada": _total([t["tokens_entrada"] for t in tokens]),
+            "tokens_salida": _total([t["tokens_salida"] for t in tokens]),
             "costo_usd": None if None in costos else str(sum(costos, Decimal(0)))}
 
 

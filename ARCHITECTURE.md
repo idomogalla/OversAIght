@@ -94,7 +94,7 @@ escalas en `config/sistema/escalas.yaml` y las categorías de sección en `confi
 recorrido del texto, de punta a punta (tipografía, fragmentos, categoría y búsqueda), está en `SPECS.md`, «Texto
 narrativo».
 
-Recorrido del monitoreo, después de `extraer`: CLI `monitorear --doc` → rechaza el holdout → **detección** en código
+Recorrido del monitoreo, después de `extraer`: CLI `monitorear --doc` → acepta solo `dev` → **detección** en código
 (nota de emisor de largo plazo vigente contra la del informe anterior del mismo CUIT y calificadora, en notches) →
 sin downgrade, el JSON con `alerta: false` y su motivo, sin LLM → con downgrade, el **grafo de LangGraph**: un
 analista ReAct (`llm`) lee el documento.md del nuevo y de sus 2 previos, consulta el historial vigente, carga sus

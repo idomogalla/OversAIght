@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
-from oversaight.monitoreo import control, grafo, herramientas, recorrido, skills, trazas
+from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
 from oversaight.monitoreo.deteccion import detectar
 from oversaight.registro import Corrida
 
@@ -63,10 +63,23 @@ def test_cada_motivo_sin_alerta_sale_en_su_caso_con_su_detalle(repo):
     deteccion = _detectar(NUEVO)
     assert (deteccion.motivo, deteccion.detalle) == ("nota_nueva_sin_aprobar", {"estado": "aprobado"})
 
+    cargar(repo, NUEVO, None, TEXTO_NUEVO)
+    assert _detectar(NUEVO).motivo == "sin_nota_de_emisor"
+
     cargar(repo, NUEVO, "ZZ(arg)", TEXTO_NUEVO)
     deteccion = _detectar(NUEVO)
     assert (deteccion.alerta, deteccion.motivo) == (False, "nota_fuera_de_escala")
     assert deteccion.detalle["anterior"] == ANTERIOR and deteccion.comparaciones[0]["notches"] is None
+
+
+@pytest.mark.parametrize("campo", ["cuit", "calificadora"])
+def test_un_informe_sin_cuit_o_sin_calificadora_tiene_su_motivo(repo, campo):
+    """Sin CUIT o sin calificadora no hay a quién buscarle el anterior: no es `sin_anterior`."""
+    _dos_informes(repo)
+    with closing(base.escritura()) as conexion, conexion:
+        conexion.execute(f"UPDATE informe SET {campo} = NULL WHERE doc_id = ?", (NUEVO,))
+    deteccion = _detectar(NUEVO)
+    assert (deteccion.alerta, deteccion.motivo) == (False, f"sin_{campo}")
 
 
 def test_ni_otra_calificadora_ni_lo_publicado_desde_la_fecha_cuentan_como_anterior(repo):
@@ -156,7 +169,9 @@ def test_los_errores_del_control_vuelven_una_vez_y_despues_la_causa_se_descarta(
     analisis, modelo, _ = _correr(repo, [_entregar(1, cita=mala, resumen="Bajó por un ratio de 9,9x."),
                                          _entregar(2, cita=mala)])
     assert analisis.rondas == 2 and analisis.aceptadas == []
-    assert [(d["cita"], d["ronda"]) for d in analisis.descartadas] == [(mala, 1), (mala, 2)]
+    rechazos = [(d["id"], d["cita"], d["ronda"]) for d in analisis.descartadas]
+    assert rechazos == [("1-1", mala, 1), ("2-1", mala, 2)]
+    assert analisis.propuestas == 1
     reintento = modelo.recibidos[1][-1].content
     assert "rechazó" in reintento and "no aparece literal" in reintento and "9,9" in reintento
     assert len(modelo.recibidos) == 2
@@ -279,3 +294,25 @@ def test_un_informe_sin_documento_da_error_al_analista_y_queda_en_el_evento(repo
     eventos = [json.loads(linea) for linea in lineas]
     assert next(e for e in eventos if e["etapa"] == "analisis")["sin_texto"] == [ANTERIOR]
     assert len(datos["causas"]) == 1
+
+
+def test_una_respuesta_sin_datos_de_uso_da_tokens_y_costo_null_no_cero(repo):
+    """Sin `usage_metadata` no se inventan ceros: tokens y costo `None`, y el total del JSON también."""
+    preparar(repo, [NUEVO])
+    config = llm.cargar_config("monitoreo").model_copy(update={"modelo": "gpt-5-mini"})
+    sin_uso = AIMessage("sin datos de uso")
+    con_uso = AIMessage("", usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15})
+    assert set(llm.uso(sin_uso).values()) == {None} and llm.costo(config.modelo, sin_uso) is None
+    assert llm.costo(config.modelo, con_uso) is not None
+    assert salida.uso([con_uso, sin_uso], config) == {"llamadas": 2, "tokens_entrada": None,
+                                                      "tokens_salida": None, "costo_usd": None}
+
+
+def test_la_cita_pasa_aunque_el_documento_traiga_escapes_de_docling():
+    """`documento.md` trae `&amp;`, `&#124;`, `&lt;` y `\\_`: la cita con o sin escapes es la misma."""
+    pagina = r"La deuda\_neta de S&amp;P &#124; subió a 3,2x &lt;5 años según el informe."
+    documentos = {NUEVO: {1: pagina}}
+    for cita in ("La deuda_neta de S&P | subió a 3,2x <5 años",
+                 r"deuda\_neta de S&amp;P &#124; subió a 3,2x"):
+        causa = control.Causa(enunciado="Más deuda", doc_id=NUEVO, pagina=1, cita=cita)
+        assert control.error_de_causa(causa, documentos) is None, cita

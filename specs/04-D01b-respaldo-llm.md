@@ -42,6 +42,13 @@ y la latencia que escribe `llm.py` en el registro de la corrida (criterio 6) son
 
 *Aviso de D01c (2026-11-28):* una nota de emisor leída de una frase «a X desde Y» queda `pendiente` con la señal `nota_con_desde`, y dos notas de emisor distintas del mismo tipo y alcance van las dos a `pendiente` con `clave_repetida`. Esta spec decide cómo las revisa el LLM: cuál es la vigente, cuál la anterior y qué acción hubo, con la cita. Lo que proponga sigue pendiente.
 
+*Aviso de la revisión del monitoreo (2026-11-29):* tema a tratar en esta spec. El monitoreo ve solo notas
+vigentes, así que una baja escrita «bajó a BBB(arg) desde A(arg)» en un informe sin tabla queda pendiente por
+`nota_con_desde`, y `monitorear` responde `nota_nueva_sin_aprobar`: no se alerta. Esa baja entra al monitoreo
+cuando esta spec la proponga y una persona la valide; la detección no lee notas pendientes. Además, `llm.uso`
+ya devuelve `tokens_entrada`, `tokens_salida`, `tokens_cache` y `tokens_cache_escrita` (`null` sin datos de uso),
+y el evento `llm` del monitoreo guarda `costo_usd` como número: el formato que suma `evaluar`.
+
 ## Objetivo
 
 Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que ninguno de esos valores se apruebe

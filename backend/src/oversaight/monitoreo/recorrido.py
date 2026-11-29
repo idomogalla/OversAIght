@@ -2,7 +2,8 @@
 
 El modelo se crea con `crear_modelo` recién cuando hay downgrade: sin downgrade no se llama al LLM ni hace
 falta la clave. Cada etapa deja su evento en `runs/<run_id>/eventos.jsonl` (sin texto del informe), y cada
-llamada al LLM, un evento `llm` con modelo, tokens, costo y versión del prompt.
+llamada al LLM, un evento `llm` con modelo, tokens, costo y versión del prompt, con los mismos campos
+numéricos (`tokens_entrada`, `tokens_salida`, `costo_usd`) que suma `evaluacion.score`.
 """
 import json
 import time
@@ -48,8 +49,9 @@ def _analizar(corrida: Corrida, conexion, deteccion: Deteccion, config: ConfigAg
 
     def al_responder(mensaje: AIMessage) -> None:
         """Cada llamada al LLM deja su evento al llegar: si el grafo se cae, el gasto ya quedó."""
+        costo = llm.costo(config.modelo, mensaje)
         corrida.evento(doc_id, "llm", "fin", modelo=config.modelo, prompt=version, **llm.uso(mensaje),
-                       costo_usd=llm.costo(config.modelo, mensaje))
+                       costo_usd=None if costo is None else float(costo))
 
     contexto = herramientas.Contexto([deteccion.nuevo, *deteccion.previos], historial, disponibles,
                                      al_responder=al_responder)
