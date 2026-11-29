@@ -1,0 +1,228 @@
+"""Acceso centralizado de solo lectura/escritura a `oversaight.revision` y caché de Streamlit."""
+from contextlib import closing
+from pathlib import Path
+
+import streamlit as st
+
+from oversaight import base, rutas
+from oversaight.revision import (
+    ConsultaTextoInforme,
+    FiltroAlertas,
+    FiltroInformes,
+    FiltroPendientes,
+    ResultadoRevision,
+    SolicitudRevision,
+    buscar_en_emisor,
+    buscar_en_informe,
+    contar_pendientes,
+    ficha_emisor,
+    historial_decisiones,
+    listar_alertas,
+    listar_informes,
+    listar_pendientes,
+    opciones_filtros,
+    registrar_revision,
+    resumen_corpus,
+    tablas_ingesta_locales,
+)
+
+VERSION_ESQUEMA = 6
+
+
+@st.cache_resource
+def inicializar_base(ruta_str: str) -> bool:
+    """Verifica existencia y migra hasta SQLite v6 si hace falta; devuelve False si falta el archivo."""
+    ruta = Path(ruta_str)
+    if not ruta.is_file():
+        return False
+    with closing(base.lectura(ruta)) as lectora:
+        actual = base.version(lectora)
+    if actual < VERSION_ESQUEMA:
+        with closing(base.escritura(ruta)) as escritora:
+            base.migrar(escritora)
+    return True
+
+
+def ruta_base_actual() -> Path:
+    """Ruta SQLite configurada en sesión o desde `OVERSAIGHT_BASE` / valor por defecto."""
+    if "base_ruta" not in st.session_state:
+        st.session_state["base_ruta"] = str(rutas.base())
+    return Path(st.session_state["base_ruta"])
+
+
+def exigir_revisor() -> str | None:
+    """Devuelve el nombre de revisor activo si no está vacío."""
+    return st.session_state.get("revisor", "").strip() or None
+
+
+def mostrar_aviso_sin_base(ruta: Path) -> None:
+    """Informa de forma clara cómo generar o conectar la base SQLite si aún no existe."""
+    st.warning(f"No se encontró la base SQLite en `{ruta}`.")
+    st.markdown(
+        "Para generar o conectar la base:\n"
+        "- Corré `uv run oversaight extraer --all` (o `uv run oversaight cargar --run <run_id>`), **o**\n"
+        "- Definí la variable `OVERSAIGHT_BASE` apuntando a un archivo `.sqlite` existente, **o**\n"
+        "- Ingresá la ruta del `.sqlite` en la barra lateral izquierda."
+    )
+
+
+def guardar_revision(ruta_str: str, solicitud: SolicitudRevision) -> ResultadoRevision:
+    """Persiste una decisión humana en conexión de escritura e invalida la caché de lecturas."""
+    with closing(base.escritura(Path(ruta_str))) as conexion:
+        resultado = registrar_revision(conexion, solicitud)
+    st.cache_data.clear()
+    return resultado
+
+
+@st.cache_data(ttl=120)
+def leer_resumen(ruta_str: str) -> dict:
+    """Resumen general del corpus (SQLite RO)."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return resumen_corpus(conexion)
+
+
+@st.cache_data(ttl=120)
+def leer_opciones(ruta_str: str) -> dict:
+    """Valores distintos de calificadoras, emisores y señales para filtros."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return opciones_filtros(conexion)
+
+
+@st.cache_data(ttl=120)
+def leer_informes(
+    ruta_str: str,
+    estado: str | None,
+    calificadora: str | None,
+    cuit: str | None,
+    senal: str | None,
+    solo_conflictos: bool,
+    limite: int,
+    offset: int,
+) -> list[dict]:
+    """Listado paginado de informes desde `v_informe_estado`."""
+    filtro = FiltroInformes(
+        estado_efectivo=estado,
+        calificadora=calificadora,
+        cuit=cuit,
+        senal=senal,
+        solo_conflictos=solo_conflictos,
+        limite=limite,
+        offset=offset,
+    )
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return listar_informes(conexion, filtro)
+
+
+@st.cache_data(ttl=120)
+def contar_pendientes_ui(
+    ruta_str: str,
+    doc_id: str | None,
+    tipo_dato: str | None,
+    senal: str | None,
+    calificadora: str | None,
+    cuit: str | None,
+    solo_sin_resolver: bool,
+    solo_conflictos: bool,
+) -> int:
+    """Cantidad de ítems lógicos en bandeja para paginar sin cargar todo en memoria."""
+    filtro = FiltroPendientes(
+        doc_id=doc_id,
+        tipo_dato=tipo_dato,
+        senal=senal,
+        calificadora=calificadora,
+        cuit=cuit,
+        solo_sin_resolver=solo_sin_resolver,
+        solo_conflictos=solo_conflictos,
+    )
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return contar_pendientes(conexion, filtro)
+
+
+@st.cache_data(ttl=120)
+def leer_pendientes(
+    ruta_str: str,
+    doc_id: str | None,
+    tipo_dato: str | None,
+    senal: str | None,
+    calificadora: str | None,
+    cuit: str | None,
+    solo_sin_resolver: bool,
+    solo_conflictos: bool,
+    limite: int,
+    offset: int,
+) -> list[dict]:
+    """Página de ítems pendientes/duplicados/conflictos desde staging."""
+    filtro = FiltroPendientes(
+        doc_id=doc_id,
+        tipo_dato=tipo_dato,
+        senal=senal,
+        calificadora=calificadora,
+        cuit=cuit,
+        solo_sin_resolver=solo_sin_resolver,
+        solo_conflictos=solo_conflictos,
+        limite=limite,
+        offset=offset,
+    )
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return listar_pendientes(conexion, filtro)
+
+
+@st.cache_data(ttl=120)
+def leer_texto_informe(
+    ruta_str: str,
+    doc_id: str,
+    texto: str,
+    pagina: int | None,
+    categoria: str | None,
+    incluir_fijo: bool,
+    limite: int = 30,
+) -> list[dict]:
+    """Búsqueda FTS5 o recorrido secuencial por página dentro de un informe."""
+    consulta = ConsultaTextoInforme(
+        doc_id=doc_id,
+        texto=texto,
+        pagina=pagina,
+        categoria=categoria,
+        incluir_texto_fijo=incluir_fijo,
+        limite=limite,
+    )
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return buscar_en_informe(conexion, consulta)
+
+
+@st.cache_data(ttl=120)
+def leer_ficha_emisor(ruta_str: str, cuit: str, calificadora: str | None) -> dict:
+    """Calificaciones, ratios, montos intra-informe y reexpresiones del emisor."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return ficha_emisor(conexion, cuit, calificadora)
+
+
+@st.cache_data(ttl=120)
+def leer_historial(ruta_str: str, doc_id: str, clave: str) -> list[dict]:
+    """Historial append-only de decisiones sobre `(doc_id, clave)`."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return historial_decisiones(conexion, doc_id, clave)
+
+
+@st.cache_data(ttl=120)
+def leer_alertas(ruta_str: str, cuit: str | None, calificadora: str | None) -> dict:
+    """Lectura de tabla `alerta` (si existe) y eventos observables vigentes."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return listar_alertas(conexion, FiltroAlertas(cuit=cuit, calificadora=calificadora))
+
+
+@st.cache_data(ttl=120)
+def leer_buscar_emisor(
+    ruta_str: str, texto: str, cuit: str, fecha_corte: str, categoria: str | None,
+) -> list[dict]:
+    """Búsqueda FTS5 en informes vigentes del emisor hasta `fecha_corte` (sin `holdout`)."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return buscar_en_emisor(conexion, texto, cuit, fecha_corte, categoria)
+
+
+@st.cache_data(ttl=120)
+def leer_tablas_locales(doc_id: str, config_hash: str | None) -> list[dict]:
+    """Tablas CSV locales de `artifacts/ingesta/` si existen en disco."""
+    if not config_hash:
+        return []
+    return tablas_ingesta_locales(doc_id, config_hash)

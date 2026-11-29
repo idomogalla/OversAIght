@@ -149,6 +149,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
 | Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha; saltea lo que ya está en la base, salvo `--force`) |
 | Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
+| Interfaz web HITL (Streamlit) | `uv sync --all-packages --extra ui` y `uv run --no-sync streamlit run frontend/app.py` |
 
 La ruta del PDF de ingesta es un marcador: reemplazala por un archivo existente; para varios PDF, pasá cada ruta
 como argumento separado, entre comillas si tiene espacios. No hace falta expansión de comodines de bash.

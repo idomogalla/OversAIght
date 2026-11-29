@@ -135,17 +135,18 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0005_jerarquia.sql` aplicadas por `PRAGMA user_version`.
+  migraciones `migraciones/0001_registro.sql` a `0006_revision.sql` aplicadas por `PRAGMA user_version`.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
-    alta: un trigger impide `UPDATE` y `DELETE`); texto (`fragmento`, `fragmento_fts` con FTS5
-    `unicode61 remove_diacritics 2`). Vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente` (última
-    decisión y `conflicto`) y `v_historial_notas`.
+    alta: un trigger impide `UPDATE` y `DELETE`, con `campos_corregidos` JSON, `snapshot_extraido`, `senales_vistas`,
+    `duracion_seg` y acción `resolver_duplicado`); texto (`fragmento`, `fragmento_fts` con FTS5
+    `unicode61 remove_diacritics 2`). Vistas unificadas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`,
+    `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última decisión y `conflicto`) y
+    `v_historial_notas`.
   - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
     al registro final, y lo demás a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
-    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica. La clave de
-    una nota de emisor es tipo y alcance, sin el texto del instrumento (antes, «Emisor de Largo Plazo» y «emisor de
-    largo plazo» eran claves distintas; ninguna decisión usaba la vieja).
+    otro contenido, los dos van a staging con `clave_repetida` (que solo aplica al resolver con `resolver_duplicado`).
+    La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
   - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
     o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
   - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
@@ -163,6 +164,18 @@ ficha de `reports/experimentos/`.
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
     sigue en el texto.
+- **Revisión humana** (`revision/`): capa HITL en Capa 6 (`particion.py`, `modelos.py`, `acciones.py`,
+  `consultas.py`, `lecturas_ficha.py`), sobre `decision` y las vistas unificadas de SQLite (`base.migrar`).
+  - `particion.py` lee el `split` del catálogo `data/corpus/manifest.csv` con `rutas.particiones()`: excluye
+    todos los `doc_id` de `holdout` de cada lectura de `revision/` y rechaza su escritura; sin catálogo, falla.
+  - Un informe pendiente que una persona confirma o corrige vuelve vigentes sus datos de staging automáticos.
+  - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en
+    convención argentina mediante `numbers.parse_value`, escalas, períodos y evidencia opcional en `fragmento` para
+    texto narrativo), abre `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando
+    `campos_corregidos` vigentes), `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
+  - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
+    filtrable con detección de `conflicto` tras reproceso, búsqueda FTS5 acotada a `doc_id` o emisor, ficha de
+    emisor (sin comparar montos ARS entre informes), lectura opcional de tablas CSV locales y `listar_alertas`.
 - **Evaluación** (`evaluacion/`, `oversaight evaluar --run <run_id> [--split dev|test|all]`): mide una corrida de
   `extraer` contra el ground truth de los informes anotados, cruzado por `sha256` con el catálogo, y deja
   `runs/<run_id>/evaluacion/reporte.md` y `resultado.json`.
@@ -192,6 +205,10 @@ ficha de `reports/experimentos/`.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
+- **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
+  corpus, bandeja HITL con verificador FTS5 en vivo, parsing de valores en convención argentina y envíos diff-only,
+  ficha de emisor sin comparar montos en ARS entre informes distintos y vista preparada para alertas). Migra
+  automáticamente a SQLite v6 cuando hace falta y lee tablas CSV locales de `artifacts/ingesta/` de forma opcional.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -240,7 +257,8 @@ ficha de `reports/experimentos/`.
   `oversaight` (0.1.0) y el workspace, con las dependencias del sistema (`docling-core`, `pyyaml`, `typer`,
   `requests`,
   `pydantic>=2.12,<3` y `pymupdf>=2.2,<3`, AGPL-3.0 o comercial de Artifex, con nota en `README.md`), los extras
-  `cpu`/`cuda` con Docling, el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
+  `cpu`/`cuda` con Docling, el extra `ui` (`streamlit>=1.41,<2`, `pandas>=3.1,<4`, `altair>=5,<7`) para `frontend/`,
+  el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
   lleva `--all-packages`. El monitoreo suma `langgraph`, `langchain-openai` y `mlflow` (el lock baja
