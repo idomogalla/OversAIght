@@ -1,0 +1,102 @@
+# Servidor
+
+Esta guía deja el sistema funcionando en una VM: la interfaz HITL en `https://oversaight.domogalla.me`, detrás de
+Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. La cadena de informes nuevos
+(descargar → ingestar → extraer) queda instalada y apagada. No incluye experimentos.
+
+```
+/srv/oversaight/          clon del repo: lo actualiza desplegar.sh, no se edita a mano
+/srv/oversaight-datos/    fuera del clon y de git
+  data/corpus/            manifest.csv y pdf/
+  artifacts/              ingesta/ (artefactos de Docling) y base/oversaight.sqlite
+  runs/                   logs de cada corrida
+```
+
+| Archivo | Qué hace |
+|---|---|
+| `compose.yaml` (raíz) | `ui` (Streamlit), `cloudflared` (túnel) y `tareas` (perfil aparte: no arranca con `up`) |
+| `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` |
+| `oversaight-deploy.*` | Corre `desplegar.sh` cada 5 minutos |
+| `oversaight-tareas.*` | Corre `tareas` todos los días a las 3:00. Se instala sin activar |
+
+## 1. La VM (Proxmox)
+
+Debian 13, 4 vCPU con **tipo de CPU `host`** (torch necesita AVX2, que `kvm64` no expone), 8 GB de RAM o más y
+60 GB de disco. La primera build baja torch y los modelos de Docling: tarda.
+
+```bash
+sudo apt install git curl gh
+curl -fsSL https://get.docker.com | sudo sh
+sudo useradd -m -G docker oversaight
+sudo mkdir -p /srv/oversaight /srv/oversaight-datos/data /srv/oversaight-datos/artifacts /srv/oversaight-datos/runs
+sudo chown -R oversaight: /srv/oversaight /srv/oversaight-datos
+```
+
+## 2. El repo (privado)
+
+Como `oversaight`, con un token *fine-grained* de GitHub solo para este repo, con permisos de lectura de
+**Contents** y **Actions**. `gh` lo usa para clonar, para `git fetch` y para leer el estado del CI:
+
+```bash
+sudo -iu oversaight
+gh auth login --with-token < token.txt ; rm token.txt
+gh auth setup-git
+gh repo clone idomogalla/OversAIght /srv/oversaight
+```
+
+## 3. Los datos
+
+Desde la PC con los datos, en PowerShell (el `scp` de Windows), solo lo que usa el sistema:
+
+```powershell
+scp -r data/corpus oversaight@<ip-vm>:/srv/oversaight-datos/data/
+scp -r artifacts/ingesta artifacts/base oversaight@<ip-vm>:/srv/oversaight-datos/artifacts/
+```
+
+Sin `data/corpus/manifest.csv` la interfaz no arranca: lo necesita para excluir el holdout.
+
+## 4. Cloudflare
+
+1. **Túnel:** Zero Trust → Networks → Tunnels → *Create a tunnel* (Cloudflared). Copiá el token. En *Public
+   Hostname*: `oversaight.domogalla.me`, servicio `HTTP`, URL `ui:8501`.
+2. **Access:** Zero Trust → Access → Applications → *Self-hosted*, dominio `oversaight.domogalla.me`, política
+   *Allow* con *Include → Emails* de cada compañero. Login con *One-time PIN*. Sin esto, cualquiera con la URL ve
+   y edita la base: Streamlit no tiene login propio.
+
+## 5. Arrancar
+
+`/srv/oversaight/.env` (ignorado por git, `chmod 600`):
+
+```bash
+OVERSAIGHT_DATOS=/srv/oversaight-datos
+TUNNEL_TOKEN=<token del túnel>
+```
+
+```bash
+cd /srv/oversaight
+docker compose up -d --build
+docker compose logs -f ui
+```
+
+## 6. Deploy automático
+
+```bash
+sudo cp /srv/oversaight/deploy/oversaight-*.service /srv/oversaight/deploy/oversaight-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now oversaight-deploy.timer
+journalctl -u oversaight-deploy -f
+```
+
+Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toca `/etc/systemd/system/`.
+
+## 7. Informes nuevos (apagado)
+
+Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
+`sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la
+interfaz. `monitorear` no está incluido: llama al LLM y tiene costo.
+
+Después de un cambio de reglas, perfiles o escalas, la base queda vieja hasta reextraer. No se hace sola:
+
+```bash
+docker compose run --rm tareas oversaight extraer --all --force
+```

@@ -306,6 +306,10 @@ ficha de `reports/experimentos/`.
   `python:3.13-slim-trixie`, poppler 25.03 y Docling con modelos en el build, sin tests, Git ni `data/`, con `CMD oversaight-exp --help`. El CI, en
   Ubuntu y sin secretos ni modelos, comprueba el lock, sincroniza `--all-packages` y corre lint, reglas y tests de
   experimentos en pasos separados.
+- **Servidor:** target `ui` del `Dockerfile` (prod más Streamlit y `frontend/`), `compose.yaml` con la interfaz, el
+  túnel de Cloudflare y el servicio `tareas` (descargar, ingestar y extraer), y `deploy/` con el script y las
+  unidades de systemd: deploy de `main` cada 5 minutos si su CI pasó, e informes nuevos a diario (instalado sin
+  activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`.
 
 ## Repositorio
 

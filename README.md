@@ -194,7 +194,8 @@ hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se constr
   pipeline y la ingesta con Docling, sin tests ni dependencias de desarrollo.
 - **Sistema** (`Dockerfile` de la raíz): el paquete `oversaight`, sin nada de experimentos. El target `prod` trae
   Docling en CPU con sus modelos (layout, TableFormer y el OCR en español) y corre `oversaight ingestar` sin red;
-  `dev` le suma las dependencias de desarrollo para trabajar con el repo montado. Si el build no resuelve el CDN
+  `dev` le suma las dependencias de desarrollo para trabajar con el repo montado; `ui`, la interfaz web, que en un
+  servidor se levanta con `compose.yaml` (túnel de Cloudflare y deploy de `main`: [`deploy/README.md`](deploy/README.md)). Si el build no resuelve el CDN
   de los modelos de OCR (`cdn-lfs-cn-1.modelscope.cn`), sumá `--add-host cdn-lfs-cn-1.modelscope.cn=<IP>`: es un
   arreglo de DNS de la red local, no algo que pida Docling.
 
@@ -202,6 +203,7 @@ hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se constr
 docker build -f backend/experimentos/Dockerfile -t oversaight-exp .
 docker build --target prod -t oversaight .
 docker build --target dev -t oversaight-dev .
+docker build --target ui -t oversaight-ui .
 ```
 
 El resto de esta sección usa la de experimentos. Trae Docling con torch de CPU, sus modelos (layout, TableFormer y

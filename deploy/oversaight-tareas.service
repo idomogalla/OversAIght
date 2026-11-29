@@ -1,0 +1,11 @@
+[Unit]
+Description=OversAIght: descargar, ingestar y extraer los informes nuevos
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=oversaight
+WorkingDirectory=/srv/oversaight
+ExecStart=/usr/bin/docker compose --profile tareas run --rm tareas
+TimeoutStartSec=infinity
