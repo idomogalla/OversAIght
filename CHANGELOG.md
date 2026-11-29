@@ -224,6 +224,9 @@ ficha de `reports/experimentos/`.
   corpus, bandeja HITL con verificador FTS5 en vivo, parsing de valores en convención argentina y envíos diff-only,
   ficha de emisor sin comparar montos en ARS entre informes distintos y vista preparada para alertas). Migra
   automáticamente a SQLite v6 cuando hace falta y lee tablas CSV locales de `artifacts/ingesta/` de forma opcional.
+  La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo) y el estado de la base, y
+  tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
+  `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -272,7 +275,7 @@ ficha de `reports/experimentos/`.
   `oversaight` (0.1.0) y el workspace, con las dependencias del sistema (`docling-core`, `pyyaml`, `typer`,
   `requests`,
   `pydantic>=2.12,<3` y `pymupdf>=2.2,<3`, AGPL-3.0 o comercial de Artifex, con nota en `README.md`), los extras
-  `cpu`/`cuda` con Docling, el extra `ui` (`streamlit>=1.41,<2`, `pandas>=3.1,<4`, `altair>=5,<7`) para `frontend/`,
+  `cpu`/`cuda` con Docling, el extra `ui` (`streamlit>=1.52,<2`, por el `download_button` con callable; `pandas>=3.1,<4`, `altair>=5,<7`) para `frontend/`,
   el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
@@ -309,7 +312,12 @@ ficha de `reports/experimentos/`.
 - **Servidor:** target `ui` del `Dockerfile` (prod más Streamlit y `frontend/`), `compose.yaml` con la interfaz, el
   túnel de Cloudflare y el servicio `tareas` (descargar, ingestar y extraer), y `deploy/` con el script y las
   unidades de systemd: deploy de `main` cada 5 minutos si su CI pasó, e informes nuevos a diario (instalado sin
-  activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`.
+  activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`. El deploy deja la base al día: si el diff
+  desde el último commit con la base al día toca `deploy/rutas-extraccion.txt`, corre `extraer --all --force`; si
+  toca `deploy/rutas-ingesta.txt`, marca `falta_ingestar` (la ingesta sigue a mano, y después
+  `desplegar.sh reextraer`). Deja su estado en `runs/despliegue.json` (con `jq`; en un merge, el título es el del
+  PR), y el deploy y `reextraer` corren en fila (`flock`). Un test exige que las listas cubran los imports de la
+  extracción y la ingesta.
 
 ## Repositorio
 
