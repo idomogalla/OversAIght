@@ -166,10 +166,15 @@ ficha de `reports/experimentos/`.
 - **Evaluación** (`evaluacion/`, `oversaight evaluar --run <run_id> [--split dev|test|all]`): mide una corrida de
   `extraer` contra el ground truth de los informes anotados, cruzado por `sha256` con el catálogo, y deja
   `runs/<run_id>/evaluacion/reporte.md` y `resultado.json`.
-  - Mide los indicadores, las notas y los datos del informe dentro del alcance anotado. Da encontrados bien,
-    correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala, período, inexistente,
-    duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl`.
-  - Totales de `dev`, `test` y todos, con el `split` del catálogo. Sin red ni LLM.
+  - Mide todo lo que anota el ground truth salvo los eventos, con la misma lista para todos los informes:
+    indicadores, `anualizado`, notas y sus cinco atributos, datos del informe y factores (regla de experimentos,
+    con categoría y polaridad), aunque el sistema todavía no los extraiga. Una acción `not_stated` cuenta como
+    faltante.
+  - Da encontrados bien, correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala,
+    período, inexistente, duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl` de los
+    informes evaluados.
+  - Totales de `dev`, `test` y todos, con el `split` del catálogo; la lista de errores es solo de `dev`. El
+    `holdout` y las calificadoras sin perfil quedan afuera. Sin red ni LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
 - **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
   `extraer` y rechaza el holdout.

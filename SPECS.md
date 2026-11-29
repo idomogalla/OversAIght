@@ -317,7 +317,7 @@ Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo 
   acierto, `valor` o `faltante` (`null`); vacío en el ground truth y con valor extraído, `inexistente`.
   - `anualizado`, en las celdas `PARCIAL` acertadas.
   - De nota: `perspectiva`, `rating_watch`, `accion` (`affirmed`→`MANTIENE`, `assigned`→`ASIGNA`,
-    `upgraded`→`SUBE`, `downgraded`→`BAJA`, `withdrawn`→`RETIRA`, `not_stated`→`INDETERMINADA`), `rating_anterior`
+    `upgraded`→`SUBE`, `downgraded`→`BAJA`, `withdrawn`→`RETIRA`; `not_stated` es `null`, faltante), `rating_anterior`
     (como la nota) y `perspectiva_anterior`, sobre cada par aunque la nota no coincida.
 - **Factores:** la regla de experimentos (`match_factors`): misma clase (`rating_driver`→`factor_calificacion`,
   `upgrade_trigger`→`condicion_suba`, `downgrade_trigger`→`condicion_baja`) y la cita dentro de la `region` del
@@ -330,7 +330,8 @@ Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo 
     datos del informe, factores, atributos de factor): encontrados bien (aciertos / anotados), correctos
     (aciertos / extraídos), F1 y errores por tipo. Sin datos, `null`.
   - Totales de `dev`, `test` y todos, con el `split` del catálogo, que es por emisor. El `holdout` no cuenta en
-    ningún número. `--split` elige los informes de la tabla por variable y de la lista de errores.
+    ningún número. `--split` elige los informes de la tabla por variable. La lista de errores es siempre
+    solo de `dev`: del benchmark (`test`) se mira solo el número.
   - Correctos por `revision.estado` de lo extraído (`automatico`, `pendiente`), por grupo, sin umbrales.
   - Un informe anotado sin predicción cuenta todo como faltante.
   - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de

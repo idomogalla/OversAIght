@@ -159,7 +159,7 @@ def cargar(run: Annotated[str, typer.Option(help="run_id de una corrida de `extr
 
 
 class Particion(StrEnum):
-    """Informes que entran en la tabla por variable y en la lista de errores."""
+    """Informes que entran en la tabla por variable (la lista de errores es siempre solo de `dev`)."""
 
     dev = "dev"
     test = "test"

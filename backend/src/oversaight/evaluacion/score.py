@@ -3,8 +3,8 @@ errores por tipo, precisión por estado de revisión, costos y el reporte Markdo
 
 - recall = encontrados bien / anotados; precisión = correctos / extraídos; F1 = 2·P·R / (P+R). Sin datos,
   `null`. Salvo en factores (ver `evaluacion.matching`), encontrados bien y correctos son los aciertos.
-- Los totales por grupo van para `dev`, `test` y todos; la tabla por variable y los errores, para la
-  partición pedida.
+- Los totales por grupo van para `dev`, `test` y todos; la tabla por variable, para la partición pedida.
+- La lista de errores es solo de `dev`, aunque se pida `test` o `all`: del benchmark se mira solo el número.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
   informe y por corrida, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae
   es `null`, nunca cero.
@@ -127,7 +127,7 @@ def resumen(datos: list[Dato], particion: dict[str, str], split: str, sin_predic
         "ambito_notas": {"pares": len(pares), "exactos": sum(d.ambito_exacto for d in pares)},
         "costos": {"por_informe": {doc: gastos["por_informe"].get(doc, sin_costo) for doc in informes},
                    "corrida": gastos["corrida"]},
-        "errores": [asdict(d) for d in elegidos if d.tipo in ERRORES],
+        "errores": [asdict(d) for d in elegidos if d.tipo in ERRORES and particion[d.doc_id] == "dev"],
     }
 
 
@@ -160,7 +160,8 @@ def _costos(r: dict) -> list[str]:
     valores = " | ".join("—" if corrida[c] is None else str(corrida[c]) for c in COSTOS)
     return ["## Costos de la corrida", "", "Solo los informes evaluados de `eventos.jsonl`.", "",
             "| " + " | ".join(COSTOS) + " |", "|" + "---|" * len(COSTOS),
-            f"| {valores} |", "", "Costos por informe y lista de errores: `resultado.json`.", ""]
+            f"| {valores} |", "",
+            "Costos por informe y lista de errores (solo de `dev`): `resultado.json`.", ""]
 
 
 def markdown(run_id: str, r: dict) -> str:

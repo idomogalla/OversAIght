@@ -36,6 +36,8 @@ los dos formatos de portada. El texto anterior al primer título toma la categor
 partición `dev`/`test`). La medición opcional EXP-004b (decisión 7) se hace con ese comando, y los tokens, el costo
 y la latencia que escribe `llm.py` en el registro de la corrida (criterio 6) son los que el reporte suma.
 
+*Aviso de cierre de D0e (2026-11-29):* la línea de base está en la fila de 03f de `specs/CHANGELOG.md`. `evaluar` cuenta la acción `not_stated` como `null` (faltante): las reglas aciertan la acción cuando la leen (85,7 %) pero la encuentran en el 6,5 % de las notas emparejadas, así que el respaldo se mide por cuánto sube ese recall. Lo `pendiente` no acierta nunca porque le falta justo la clave (cierre, meses, tipo o escala) que el evaluador exige: completarla es lo que lo vuelve puntuable. El evento `llm` del monitoreo todavía escribe `entrada`/`salida` (ver «Abierto» en `docs/memoria.md`): esta spec usa los campos que lee `evaluar`.
+
 *Aviso de D07a (2026-11-26):* ya existe la base SQLite (`backend/src/oversaight/base/`). `extraer` escribe cada informe en ella, y todo dato con `revision.estado = pendiente` (o de un informe pendiente) va a la tabla de staging `pendiente`, no al registro final. Lo que complete el LLM (siempre `pendiente`) entra ahí solo si pasa por `base.escribir.informe`. La decisión 5 queda respondida por esa tabla.
 
 *Aviso de D0h (2026-11-28):* `llm.py` ya existe y lo creó el monitoreo, con LangChain (`ChatOpenAI` de `langchain-openai`) y no con el SDK de OpenAI directo. Arma el modelo de un agente desde `config/sistema/agentes/<nombre>.yaml` y calcula tokens y costo con `config/sistema/precios.yaml`, que también ya existe. Esta spec construye sobre ese módulo. La regla de imports ahora cubre `openai` y `langchain_openai`.

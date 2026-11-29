@@ -5,8 +5,9 @@
   coincide sin espacios ni mayúsculas.
 - **Atributos** (`perspectiva`, `rating_watch`, `accion`, `rating_anterior`, `perspectiva_anterior`):
   sobre cada par, aunque la nota no coincida; una nota faltante no suma faltantes a sus atributos. La acción
-  se traduce al vocabulario del ground truth como en experimentos (`affirmed` → `MANTIENE`, `not_stated` →
-  `INDETERMINADA`…); la nota anterior se compara como la nota.
+  se traduce al vocabulario del ground truth (`affirmed` → `MANTIENE`…). `not_stated` es `null` (faltante), no
+  `INDETERMINADA`: el sistema lo pone cuando la regla no encontró la acción. La nota anterior se compara
+  como la nota.
 """
 import re
 
@@ -16,7 +17,7 @@ from oversaight.evaluacion.matching import Dato, atributo, estado
 from oversaight.numbers import fold
 
 ACCION = {"assigned": "ASIGNA", "affirmed": "MANTIENE", "upgraded": "SUBE", "downgraded": "BAJA",
-          "withdrawn": "RETIRA", "not_stated": "INDETERMINADA"}
+          "withdrawn": "RETIRA", "not_stated": None}
 _CAMPO = {"perspectiva": "outlook", "rating_watch": "rating_watch", "accion": "action",
           "rating_anterior": "previous_rating", "perspectiva_anterior": "previous_outlook"}
 
