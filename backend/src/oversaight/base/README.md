@@ -4,9 +4,11 @@ Un solo archivo SQLite: `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversa
 texto de los informes). La llena `oversaight extraer`, un informe por vez al terminarlo (saltea los que ya están, salvo `--force`), y
 `oversaight cargar --run <run_id>` la rearma desde `runs/<run_id>/predictions/` y la ingesta, sin reextraer. La
 base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo único que escribe una persona.
+`monitoreo` y `monitoreo_causa` tampoco dependen de `informe`: las escribe `oversaight monitorear`, y
+`oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 6). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 7). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -17,6 +19,7 @@ que usa `base.leer`. Todas las tablas son `STRICT`.
 | Registro final | `emisor`, `informe`, `hecho`, `nota`, `factor` | Los datos aprobados: lo que no está `pendiente`, de un informe aprobado |
 | Staging | `pendiente`, `decision` | Lo que espera a un agente o a una persona, y lo que la persona decidió |
 | Texto | `fragmento`, `fragmento_fts` | El texto narrativo por sección, con búsqueda FTS5 |
+| Monitoreo | `monitoreo`, `monitoreo_causa` | Cada ejecución de `oversaight monitorear`, con o sin alerta, y sus causas |
 
 ```mermaid
 erDiagram
@@ -31,6 +34,8 @@ erDiagram
     nota |o..o{ decision : "doc_id + clave"
     factor |o..o{ decision : "doc_id + clave"
     pendiente |o..o{ decision : "doc_id + clave"
+    informe |o..o{ monitoreo : "doc_id"
+    monitoreo ||--o{ monitoreo_causa : "monitoreo_id (cascada)"
 
     emisor {
         TEXT cuit PK
@@ -83,12 +88,25 @@ erDiagram
         TEXT seccion
         TEXT texto
     }
+    monitoreo {
+        INTEGER id PK
+        TEXT run_id "UNIQUE con doc_id"
+        TEXT doc_id "sin FK"
+        TEXT motivo
+        TEXT comparaciones "JSON"
+    }
+    monitoreo_causa {
+        INTEGER id PK
+        INTEGER monitoreo_id FK
+        INTEGER aceptada "UNIQUE con monitoreo_id y orden"
+        INTEGER orden
+    }
 ```
 
 - **Línea continua:** clave foránea. Las cinco que salen de `informe` son `ON DELETE CASCADE`: se borran con el
   informe.
 - **Línea punteada:** sin clave foránea. `decision` se liga por `(doc_id, clave)` con `hecho`, `nota`, `factor` o
-  `pendiente`, y sobrevive al reproceso; `fragmento_fts` es una tabla virtual FTS5 cuyo `rowid` es `fragmento.id`.
+  `pendiente`, y sobrevive al reproceso; `monitoreo` se liga a `informe` por `doc_id`, y también sobrevive; `fragmento_fts` es una tabla virtual FTS5 cuyo `rowid` es `fragmento.id`.
 - El diagrama muestra solo las claves y algunas columnas de referencia; el detalle está en [Tablas](#tablas).
 
 ## Cómo se escribe un informe
@@ -268,6 +286,65 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 | `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
 | `notas` | TEXT | Comentario libre |
 
+### `monitoreo` y `monitoreo_causa` (solo de alta)
+
+Una fila por ejecución de `oversaight monitorear`, con o sin alerta (migración `0007_monitoreo.sql`). La escribe
+`base.ejecuciones.escribir` desde el contenido del JSON (`runs/<run_id>/alertas/<doc_id>.json`), en una
+transacción, después de escribir el JSON; si la base falla no quedan filas a medias, y la ejecución se recupera con
+`cargar --run`. El JSON sigue siendo la salida completa: la configuración entera del agente, los tokens de caché,
+las notas de cada previo, el resumen descartado y las cifras sin fuente quedan solo ahí. Solo se lee el formato
+del JSON posterior a D0i (con `nuevo.notas`). Cuatro triggers rechazan `UPDATE` y `DELETE` en las dos tablas:
+repetir el monitoreo agrega una fila. `UNIQUE (run_id, doc_id)`: si la ejecución ya está, se saltea, así que
+recargar una corrida no la duplica. Índices `monitoreo_informe (doc_id, ejecutado_en, id)` y
+`monitoreo_emisor_fecha (cuit, calificadora, fecha_publicacion)`.
+
+`cuit`, `calificadora` y las fechas repiten datos de `informe` a propósito: son la foto de lo que vio la
+detección, porque el informe puede cambiar al reprocesarlo. `alerta` no es columna: la calculan las vistas.
+
+| Columna | Tipo | Qué guarda |
+|---|---|---|
+| `id` | INTEGER PK | |
+| `run_id` | TEXT NOT NULL | La corrida de `monitorear` |
+| `ejecutado_en` | TEXT | Inicio de la ejecución (ISO, segundos, hora local); `NULL` en corridas anteriores a D0j |
+| `mlflow_run_id` | TEXT | El run de MLflow; ídem |
+| `doc_id` | TEXT NOT NULL | El informe monitoreado (sin clave foránea) |
+| `cuit` | TEXT | CUIT del informe nuevo; ídem |
+| `calificadora`, `fecha_publicacion` | TEXT | Del informe nuevo |
+| `doc_id_anterior`, `fecha_anterior` | TEXT | El anterior (`previos[0]`); `NULL` sin previos |
+| `motivo` | TEXT NOT NULL | `downgrade`, `upgrade`, `sin_cambio`, `nota_fuera_de_escala`, `sin_fecha`, `sin_cuit`, `sin_calificadora`, `sin_anterior`, `nota_nueva_sin_aprobar`, `sin_nota_de_emisor` o `anterior_sin_nota_aprobada` |
+| `comparaciones` | TEXT NOT NULL | JSON, siempre una lista (`[]` sin comparación): las notas que comparó la detección |
+| `resumen`, `resumen_origen` | TEXT | El resumen y `llm` o `plantilla`; los dos `NULL` sin alerta |
+| `causas_propuestas`, `rondas_de_control` | INTEGER | Del análisis; `NULL` sin alerta |
+| `modelo` | TEXT NOT NULL | El modelo configurado |
+| `version_prompt`, `versiones_skills` | TEXT | Versión del prompt y JSON con la de cada skill usada; `NULL` sin alerta |
+| `llamadas`, `tokens_entrada`, `tokens_salida` | INTEGER | Uso del LLM; `NULL` sin alerta o si el proveedor no lo informó |
+| `costo_usd` | TEXT | `Decimal` en texto (puede venir en notación científica); `NULL` si falta |
+| `duracion_ms`, `duracion_llm_ms` | INTEGER | La ejecución entera y las llamadas al LLM, en milisegundos (`>= 0`) |
+
+Cada elemento de `comparaciones` es una nota de `nuevo.notas` cuyo tipo y alcance también están en el anterior,
+con los nombres de columna de `nota` (la nota del informe anterior va en `anterior.nota`, para no confundirla con
+`nota.nota_anterior`, que es la que menciona el informe). Hoy `tipo` vale solo `nota`; D12 sumará otros tipos
+como elementos nuevos:
+
+```json
+{"tipo": "nota", "tipo_instrumento": "issuer_long_term", "alcance_moneda": "local", "instrumento": "Emisor",
+ "anterior": {"nota": "A-.ar", "perspectiva": "estable"}, "nueva": {"nota": "BB.ar", "perspectiva": null},
+ "notches": 5}
+```
+
+`notches` positivo es baja; `null`, fuera de escala.
+
+`monitoreo_causa`, una fila por causa aceptada (`aceptada = 1`) o descartada (`0`), con `monitoreo_id` →
+`monitoreo` en cascada, `orden` (posición en su lista del JSON: `causas` o `causas_descartadas`), `enunciado`,
+`doc_id`, `pagina` y `cita`. Una descartada trae además `error`, `ronda` y `posicion` (de su `id`
+«ronda-posición»); en una aceptada son `NULL`, porque el JSON no dice en qué ronda pasó. `UNIQUE (monitoreo_id,
+aceptada, orden)`.
+
+Una revisión humana futura nombrará una ejecución por su clave natural `(run_id, doc_id)`, y una causa por
+`(run_id, doc_id, aceptada, orden)`: así sobrevive a borrar la base y rearmarla con `cargar`, donde cambian los
+`id`. Una migración que rearme `monitoreo` (por un valor nuevo de `motivo`) tiene que tener en cuenta que, con las
+claves foráneas activas, `DROP TABLE monitoreo` dispara la cascada sobre `monitoreo_causa`, que es de solo alta.
+
 ### `fragmento` y `fragmento_fts` (texto)
 
 El texto de la capa body de Docling por sección, sin tablas, furniture ni descargo legal. Cómo se arman, de
@@ -302,6 +379,8 @@ tres triggers la mantienen al día). El tokenizador quita acentos: «calificacio
 | `v_factor_vigente` | Factores cualitativos vigentes aplicando todos los campos de `campos_corregidos` (`tipo`, `categoria`, `polaridad`, `enunciado`, `pagina`, `cita`) |
 | `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión y `conflicto` |
 | `v_historial_notas` | Una fila por nota de un informe aprobado, con CUIT, calificadora y fecha. No aplica decisiones |
+| `v_ultimo_monitoreo` | La última ejecución del monitoreo de cada `doc_id` (por `ejecutado_en` y después por `id`), con `alerta` (1 si algún elemento de `comparaciones` bajó) y `notches_max` |
+| `v_alerta` | Las de `v_ultimo_monitoreo` con `alerta = 1`: una fila por informe |
 
 En `v_hecho_vigente`, `v_nota_vigente` y `v_factor_vigente`:
 - los campos corregidos en `campos_corregidos` (o `valor_corregido` legado) reemplazan a los extraídos;
@@ -320,10 +399,18 @@ esa fecha.
 - `buscar(conexion, texto, cuit, fecha_corte, categoria=None)`: hasta 10 fragmentos con todas las palabras
   (cada una como frase FTS5, nunca como sintaxis), ordenados por `bm25` (el título pesa el doble), con un
   `extracto`. Sin categoría saltea el texto fijo (`metodologia_glosario` y `administrativo`).
+- `alertas(conexion, cuit=None, calificadora=None)`: las filas de `v_alerta`, con el nombre del emisor y `bajas`,
+  las comparaciones que bajaron. `causas(conexion, monitoreo_id)`: las causas aceptadas de una ejecución, en su
+  orden. No filtran el holdout: eso lo hace `revision.listar_alertas`.
 
 ## Consultas de ejemplo
 
 ```sql
+-- Alertas vigentes: cada nota que bajó, con su alcance y sus notches.
+SELECT a.doc_id, a.calificadora, c.value ->> '$.alcance_moneda' AS alcance,
+       c.value ->> '$.anterior.nota' AS antes, c.value ->> '$.nueva.nota' AS ahora, c.value ->> '$.notches'
+FROM v_alerta a, json_each(a.comparaciones) c WHERE c.value ->> '$.notches' > 0;
+
 -- Cuántos informes hay por estado y por qué quedaron pendientes.
 SELECT estado, senales, COUNT(*) FROM informe GROUP BY estado, senales ORDER BY 3 DESC;
 

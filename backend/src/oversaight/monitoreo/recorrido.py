@@ -5,16 +5,20 @@ falta la clave. Cada etapa deja su evento en `runs/<run_id>/eventos.jsonl` (sin 
 llamada al LLM, un evento `llm` con su duración, el modelo pedido y el que respondió, tokens, costo y versión
 del prompt, con los mismos campos numéricos (`tokens_entrada`, `tokens_salida`, `costo_usd`) que suma
 `evaluacion.score`. La duración de la ejecución (con la apertura del run de MLflow) va al JSON y a MLflow
-(`latencia_s`).
+(`latencia_s`). Después del JSON, `guardar` escribe la ejecución en la base; si falla, el JSON alcanza para
+recuperarla con `oversaight cargar --run`.
 """
 import json
 import time
 from collections.abc import Callable
+from contextlib import closing
+from datetime import datetime
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
-from oversaight import escalas, llm, perfiles
+from oversaight import base, escalas, llm, perfiles
+from oversaight.base import ejecuciones
 from oversaight.llm import ConfigAgente
 from oversaight.monitoreo import grafo, herramientas, salida, skills, trazas
 from oversaight.monitoreo.deteccion import Deteccion, detectar
@@ -79,8 +83,8 @@ def _parametros(doc_id: str, config: ConfigAgente) -> dict:
 def ejecutar(corrida: Corrida, conexion, doc_id: str, config: ConfigAgente,
              crear_modelo: Callable[[], BaseChatModel]) -> dict:
     """Monitorea el informe `doc_id`, que tiene que estar en la base, y devuelve el contenido del JSON."""
-    inicio = time.perf_counter()
-    with trazas.run(doc_id, _parametros(doc_id, config)):
+    inicio, ejecutado_en = time.perf_counter(), datetime.now().isoformat(timespec="seconds")
+    with trazas.run(doc_id, _parametros(doc_id, config)) as mlflow_run_id:
         with corrida.etapa(doc_id, "deteccion") as fin:
             deteccion = detectar(conexion, doc_id, config.previos, perfiles.cargar(), escalas.cargar())
             fin.update(alerta=deteccion.alerta, motivo=deteccion.motivo)
@@ -88,8 +92,21 @@ def ejecutar(corrida: Corrida, conexion, doc_id: str, config: ConfigAgente,
         if deteccion.alerta:
             analisis, versiones = _analizar(corrida, conexion, deteccion, config, crear_modelo)
         with corrida.etapa(doc_id, "salida") as fin:
-            datos = salida.armar(deteccion, analisis, config, versiones, time.perf_counter() - inicio)
+            ejecucion = {"ejecutado_en": ejecutado_en, "mlflow_run_id": mlflow_run_id,
+                         "duracion_s": time.perf_counter() - inicio}
+            datos = salida.armar(deteccion, analisis, config, versiones, ejecucion)
             ruta = salida.escribir(corrida.carpeta, datos)
             trazas.registrar(datos, ruta)
             fin.update(archivo=str(ruta.relative_to(corrida.carpeta)))
     return datos
+
+
+def guardar(corrida: Corrida, datos: dict) -> bool:
+    """Escribe la ejecución en la base (conexión de escritura); `False` si falló, sin filas a medias."""
+    try:
+        with corrida.etapa(datos["doc_id"], "base") as fin, closing(base.escritura()) as conexion:
+            base.migrar(conexion)
+            fin.update(ejecuciones.escribir(conexion, corrida.run_id, datos))
+    except Exception:  # el error ya quedó en eventos.jsonl
+        return False
+    return True

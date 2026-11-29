@@ -135,7 +135,7 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0006_revision.sql` aplicadas por `PRAGMA user_version`.
+  migraciones `migraciones/0001_registro.sql` a `0007_monitoreo.sql` aplicadas por `PRAGMA user_version`.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
     alta: un trigger impide `UPDATE` y `DELETE`, con `campos_corregidos` JSON, `snapshot_extraido`, `senales_vistas`,
     `duracion_seg` y acción `resolver_duplicado`); texto (`fragmento`, `fragmento_fts` con FTS5
@@ -151,6 +151,14 @@ ficha de `reports/experimentos/`.
     o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
   - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
     sin categoría, `buscar` saltea `metodologia_glosario` y `administrativo`.
+  - Monitoreo (`0007_monitoreo.sql`, `ejecuciones.py`): `monitoreo`, una fila por ejecución con o sin alerta
+    (motivo, notas comparadas en `comparaciones`, resumen, rondas, costo como `Decimal` en texto, tokens y
+    milisegundos), y `monitoreo_causa`, sus causas aceptadas y descartadas con página, cita, error, ronda y
+    posición. Las dos son de solo alta, se ligan al informe por `doc_id` sin clave foránea (sobreviven a
+    `extraer --force`) y no se reemplazan: `UNIQUE (run_id, doc_id)`. `alerta` y `notches_max` los calculan
+    `v_ultimo_monitoreo` (la última ejecución de cada informe) y `v_alerta`; `leer.alertas` y `leer.causas` las
+    leen. `cargar --run` rearma las filas desde una corrida de `monitorear`, saltea lo que ya está y no carga el
+    formato del JSON anterior a las notas por informe.
 - **Secciones y fragmentos** (`secciones.py`, `seccionado.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
   `seccion_padre` y `rotulo`): `fragmentos.armar` arma un fragmento por sección.
   - Categoría de una lista cerrada de 17 (temáticas con los nombres de `catalog.FACTOR_CATEGORIES`, bloques del
@@ -216,14 +224,18 @@ ficha de `reports/experimentos/`.
     LLM con su duración, el modelo que respondió y `tokens_entrada`, `tokens_salida` y `costo_usd` numéricos,
     `null` si el proveedor no informa el uso) y un run de
     MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
-    LangChain); la clave sale solo del entorno.
+    LangChain); la clave sale solo del entorno. El JSON trae también el inicio de la ejecución, el id del run de
+    MLflow y el CUIT del informe nuevo.
+  - Después del JSON, la ejecución queda en la base (`recorrido.guardar`). Si la base falla, no quedan filas a
+    medias, `monitorear` sale con 1 y avisa que se recupera con `cargar --run <run_id>`, sin llamar al LLM.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
 - **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
   corpus, bandeja HITL con verificador FTS5 en vivo, parsing de valores en convención argentina y envíos diff-only,
-  ficha de emisor sin comparar montos en ARS entre informes distintos y vista preparada para alertas). Migra
-  automáticamente a SQLite v6 cuando hace falta y lee tablas CSV locales de `artifacts/ingesta/` de forma opcional.
+  ficha de emisor sin comparar montos en ARS entre informes distintos y alertas del monitoreo de `v_alerta`, una
+  por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los
+  eventos observables). Aplica sola las migraciones que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma opcional.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 

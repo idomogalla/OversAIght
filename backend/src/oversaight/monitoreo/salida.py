@@ -1,8 +1,9 @@
 """El JSON de cada ejecución: `runs/<run_id>/alertas/<doc_id>.json`, haya alerta o no.
 
-Siempre trae el motivo de la detección, la duración de la ejecución, el informe nuevo y los previos, cada uno
-con sus notas vigentes de emisor de largo plazo (las del nuevo, con sus notches contra el anterior), y la
-configuración entera del agente con su endpoint. Con downgrade suma las causas aceptadas y las descartadas
+Siempre trae el motivo de la detección, cuándo empezó la ejecución (`ejecutado_en`), su duración, el id del
+run de MLflow, el informe nuevo (con su CUIT) y los previos, cada uno con sus notas vigentes de emisor de
+largo plazo (las del nuevo, con sus notches contra el anterior), y la configuración entera del agente con su
+endpoint. Con downgrade suma las causas aceptadas y las descartadas
 con su error, el resumen (`origen`: `llm`, o `plantilla` si el del analista no pasó el control de cifras), el
 modelo que respondió y el uso del modelo. El detalle de cada llamada está en `eventos.jsonl`. Si `causas` está
 vacía, `rondas_de_control` dice por qué: 0 es que el analista no entregó; más, que el control rechazó todo.
@@ -77,13 +78,16 @@ def _modelo(config: ConfigAgente, analisis: Analisis | None) -> dict:
 
 
 def armar(deteccion: Deteccion, analisis: Analisis | None, config: ConfigAgente, versiones: dict,
-          duracion_s: float) -> dict:
-    """El contenido del JSON."""
+          ejecucion: dict) -> dict:
+    """El contenido del JSON; `ejecucion` trae `ejecutado_en`, `mlflow_run_id` y `duracion_s`."""
     notches = {c["alcance_moneda"]: c["notches"] for c in deteccion.comparaciones}
     notas = deteccion.notas
+    nuevo = {"cuit": deteccion.nuevo["cuit"]} | _informe(
+        deteccion.nuevo, notas.get(deteccion.nuevo["doc_id"], []), notches)
     datos = {"doc_id": deteccion.nuevo["doc_id"], "alerta": deteccion.alerta, "motivo": deteccion.motivo,
-             "duracion_s": round(duracion_s, 3),
-             "nuevo": _informe(deteccion.nuevo, notas.get(deteccion.nuevo["doc_id"], []), notches),
+             "ejecutado_en": ejecucion["ejecutado_en"], "mlflow_run_id": ejecucion["mlflow_run_id"],
+             "duracion_s": round(ejecucion["duracion_s"], 3),
+             "nuevo": nuevo,
              "previos": [_informe(p, notas.get(p["doc_id"], [])) for p in deteccion.previos],
              "modelo": _modelo(config, analisis), "versiones": versiones}
     return datos | (_analisis(deteccion, analisis, config) if analisis else {})

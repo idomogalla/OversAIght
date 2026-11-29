@@ -15,6 +15,7 @@ ANTERIOR, NUEVO = doc_id("2023-03-15"), doc_id("2024-03-15")
 CITA = "La baja refleja el aumento del endeudamiento a 3,2x y la menor liquidez."
 TEXTO_NUEVO = paginas("Emisor A+(arg)", CITA)
 TEXTO_ANTERIOR = paginas("Emisor AA(arg)", "Una suba sostenida del apalancamiento podría llevar a una baja.")
+EJECUCION = {"ejecutado_en": "2026-11-29T10:00:00", "mlflow_run_id": None, "duracion_s": 0.1}
 
 
 def _detectar(doc: str):
@@ -105,7 +106,7 @@ def test_cada_informe_lleva_sus_notas_vigentes_y_solo_las_del_nuevo_sus_notches(
     cargar(repo, viejo, "AA+(arg)", TEXTO_ANTERIOR, estado_nota="pendiente")
     cargar(repo, ANTERIOR, "AA(arg)", TEXTO_ANTERIOR)
     cargar(repo, NUEVO, "A+(arg)", TEXTO_NUEVO)
-    datos = salida.armar(_detectar(NUEVO), None, llm.cargar_config("monitoreo"), {}, 0.1)
+    datos = salida.armar(_detectar(NUEVO), None, llm.cargar_config("monitoreo"), {}, EJECUCION)
     nota = {"tipo_instrumento": "issuer_long_term", "alcance_moneda": "local",
             "instrumento": "Emisor de largo plazo", "perspectiva": "estable"}
     assert datos["nuevo"]["notas"] == [nota | {"nota": "A+(arg)", "notches": 2}]
@@ -119,20 +120,21 @@ def test_con_dos_alcances_cada_nota_lleva_sus_notches_y_sin_par_o_fuera_de_escal
     escala también; con `openai`, el endpoint es `null` (el de OpenAI por defecto)."""
     preparar(repo, [ANTERIOR, NUEVO])
     nota = {"tipo_instrumento": "issuer_long_term", "instrumento": "Emisor", "perspectiva": None}
-    informe = {"calificadora": "FIX SCR", "fecha_publicacion": "2024-03-15", "estado": "aprobado"}
+    informe = {"cuit": None, "calificadora": "FIX SCR", "fecha_publicacion": "2024-03-15",
+               "estado": "aprobado"}
     deteccion = Deteccion(True, "downgrade", informe | {"doc_id": NUEVO}, (informe | {"doc_id": ANTERIOR},),
                           ({"alcance_moneda": "local", "notches": 2},),
                           {NUEVO: [nota | {"alcance_moneda": "local", "nota": "A+(arg)"},
                                    nota | {"alcance_moneda": "foreign", "nota": "BBB(arg)"}],
                            ANTERIOR: [nota | {"alcance_moneda": "local", "nota": "AA(arg)"}]})
     config = llm.cargar_config("monitoreo").model_copy(update={"proveedor": "openai"})
-    datos = salida.armar(deteccion, None, config, {}, 0.1)
+    datos = salida.armar(deteccion, None, config, {}, EJECUCION)
     notches = [(n["alcance_moneda"], n["notches"]) for n in datos["nuevo"]["notas"]]
     assert notches == [("local", 2), ("foreign", None)]
     assert datos["modelo"]["endpoint"] is None
 
     _dos_informes(repo, "AA(arg)", "ZZ(arg)")
-    datos = salida.armar(_detectar(NUEVO), None, config, {}, 0.1)
+    datos = salida.armar(_detectar(NUEVO), None, config, {}, EJECUCION)
     assert (datos["motivo"], datos["nuevo"]["notas"][0]["notches"]) == ("nota_fuera_de_escala", None)
 
 
@@ -235,7 +237,7 @@ def test_un_resumen_con_una_cifra_sin_fuente_sale_de_la_plantilla_con_el_descart
     rechazado = "La nota bajó 2 notches por un ratio de 9,9x."
     analisis, _, _ = _correr(repo, [_entregar(1, resumen=rechazado)], reintentos_control=0)
     config = llm.cargar_config("monitoreo")
-    resumen = salida.armar(_detectar(NUEVO), analisis, config, {}, 0.1)["resumen"]
+    resumen = salida.armar(_detectar(NUEVO), analisis, config, {}, EJECUCION)["resumen"]
     assert (resumen["origen"], resumen["descartado"], resumen["cifras_sin_fuente"]) == (
         "plantilla", rechazado, ["9,9"])
     assert resumen["texto"].startswith("Baja de la calificación de emisor de largo plazo de FIX SCR")

@@ -26,12 +26,13 @@ from oversaight.revision import (
     tablas_ingesta_locales,
 )
 
-VERSION_ESQUEMA = 6
+# La última migración del sistema: sin fijarla a mano, una migración nueva no queda sin aplicar en la web.
+VERSION_ESQUEMA = max(int(m.name[:4]) for m in base.MIGRACIONES.glob("[0-9][0-9][0-9][0-9]_*.sql"))
 
 
 @st.cache_resource
 def inicializar_base(ruta_str: str) -> bool:
-    """Verifica existencia y migra hasta SQLite v6 si hace falta; devuelve False si falta el archivo."""
+    """Verifica existencia y aplica las migraciones que falten; devuelve False si falta el archivo."""
     ruta = Path(ruta_str)
     if not ruta.is_file():
         return False
@@ -206,7 +207,7 @@ def leer_historial(ruta_str: str, doc_id: str, clave: str) -> list[dict]:
 
 @st.cache_data(ttl=120)
 def leer_alertas(ruta_str: str, cuit: str | None, calificadora: str | None) -> dict:
-    """Lectura de tabla `alerta` (si existe) y eventos observables vigentes."""
+    """Alertas del monitoreo (`v_alerta`) con sus causas y eventos observables vigentes."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return listar_alertas(conexion, FiltroAlertas(cuit=cuit, calificadora=calificadora))
 

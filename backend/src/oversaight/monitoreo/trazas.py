@@ -44,8 +44,8 @@ def metricas(datos: dict) -> dict[str, float]:
 
 
 @contextmanager
-def run(doc_id: str, parametros: dict) -> Iterator[None]:
-    """Un run de MLflow con sus parámetros y la traza automática de LangChain y LangGraph."""
+def run(doc_id: str, parametros: dict) -> Iterator[str]:
+    """Un run de MLflow con sus parámetros y la traza automática de LangChain y LangGraph; da su id."""
     mlflow, carpeta = _mlflow(), rutas.carpeta_mlflow()
     carpeta.mkdir(parents=True, exist_ok=True)
     mlflow.set_tracking_uri(f"sqlite:///{(carpeta / 'mlflow.db').as_posix()}")
@@ -53,9 +53,9 @@ def run(doc_id: str, parametros: dict) -> Iterator[None]:
         mlflow.create_experiment(EXPERIMENTO, artifact_location=(carpeta / "artefactos").as_uri())
     mlflow.set_experiment(EXPERIMENTO)
     mlflow.langchain.autolog(silent=True)
-    with mlflow.start_run(run_name=doc_id):
+    with mlflow.start_run(run_name=doc_id) as activo:
         mlflow.log_params(parametros)
-        yield
+        yield activo.info.run_id
 
 
 def registrar(datos: dict, ruta_json: Path) -> None:
