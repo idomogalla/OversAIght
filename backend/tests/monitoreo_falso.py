@@ -80,9 +80,10 @@ def cargar(repo, doc: str, nota: str | None, texto: str, estado_nota: str = "aut
 
 
 def llamada(tool: str, numero: int, **args) -> AIMessage:
-    """Una respuesta del modelo que pide una tool, con uso de tokens."""
+    """Una respuesta del modelo que pide una tool, con uso de tokens y el modelo que respondió."""
     return AIMessage("", tool_calls=[{"name": tool, "args": args, "id": f"c{numero}", "type": "tool_call"}],
-                     usage_metadata={"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100})
+                     usage_metadata={"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100},
+                     response_metadata={"model_name": "openai/gpt-6-luna-20260101"})
 
 
 class LLMFalso(BaseChatModel):

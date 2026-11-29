@@ -5,12 +5,12 @@ El anterior es el último informe del mismo CUIT y la misma calificadora publica
 `fecha_publicacion`), de cualquier estado; sus notas cuentan solo si están vigentes (aprobadas o confirmadas).
 Las dos notas se emparejan por alcance de moneda y se comparan por su posición en la versión de la escala
 vigente en la fecha de cada informe: un número mayor es una nota peor. Sin downgrade, la detección devuelve un
-motivo fijo con el detalle de lo que llevó a él, para auditar. Solo se monitorean notas vigentes: una nota de
-emisor que existe pero sigue pendiente da `nota_nueva_sin_aprobar`, y un informe sin ninguna,
-`sin_nota_de_emisor`.
+motivo fijo (`upgrade`, `sin_cambio`, `sin_anterior`…). Solo se monitorean notas vigentes: una nota de emisor
+que existe pero sigue pendiente da `nota_nueva_sin_aprobar`, y un informe sin ninguna, `sin_nota_de_emisor`.
+Para auditar, la detección deja también las notas vigentes de emisor de largo plazo de cada informe que miró.
 """
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from oversaight.base import leer
@@ -22,14 +22,17 @@ LARGO_PLAZO = "issuer_long_term"
 
 @dataclass(frozen=True)
 class Deteccion:
-    """Lo que decidió el código: si hay alerta, por qué, y los informes que mira el análisis."""
+    """Lo que decidió el código: si hay alerta, por qué, y los informes que mira el análisis.
+
+    `comparaciones` trae las dos notas con su página y su cita (las ve el analista); `notas`, las notas
+    vigentes de emisor de largo plazo de cada informe, por `doc_id`."""
 
     alerta: bool
     motivo: str
-    detalle: dict
     nuevo: dict
     previos: tuple[dict, ...] = ()  # el anterior primero
     comparaciones: tuple[dict, ...] = field(default_factory=tuple)
+    notas: dict[str, list[dict]] = field(default_factory=dict)
 
 
 def escalas_largo_plazo(perfiles: Sequence[Perfil], calificadora: str) -> list[str]:
@@ -72,36 +75,42 @@ def _motivo(comparaciones: list[dict]) -> str:
         return "nota_fuera_de_escala"
     if max(notches) > 0:
         return "downgrade"
-    return "suba" if min(notches) < 0 else "sin_cambio"
+    return "upgrade" if min(notches) < 0 else "sin_cambio"
 
 
 def detectar(conexion, doc_id: str, n_previos: int, perfiles: Sequence[Perfil],
              escalas: dict[str, Escala]) -> Deteccion:
     """Compara el informe `doc_id`, que tiene que estar en la base, con su anterior."""
+    deteccion = _detectar(conexion, doc_id, n_previos, perfiles, escalas)
+    informes = (deteccion.nuevo, *deteccion.previos)
+    return replace(deteccion, notas={i["doc_id"]: list(_largo_plazo(conexion, i["doc_id"]).values())
+                                     for i in informes})
+
+
+def _detectar(conexion, doc_id: str, n_previos: int, perfiles: Sequence[Perfil],
+              escalas: dict[str, Escala]) -> Deteccion:
+    """La decisión, sin las notas de cada informe."""
     nuevo = leer.informe(conexion, doc_id)
     if nuevo["fecha_publicacion"] is None:
-        return Deteccion(False, "sin_fecha", {"estado": nuevo["estado"]}, nuevo)
+        return Deteccion(False, "sin_fecha", nuevo)
     for campo in ("cuit", "calificadora"):
         if nuevo[campo] is None:
-            return Deteccion(False, f"sin_{campo}", {"estado": nuevo["estado"]}, nuevo)
+            return Deteccion(False, f"sin_{campo}", nuevo)
     previos = tuple(leer.informes_previos(conexion, nuevo["cuit"], nuevo["calificadora"],
                                           nuevo["fecha_publicacion"], n_previos))
     if not previos:
-        return Deteccion(False, "sin_anterior", {"calificadora": nuevo["calificadora"]}, nuevo)
+        return Deteccion(False, "sin_anterior", nuevo)
     anterior, nuevas = previos[0], _largo_plazo(conexion, doc_id)
     if not nuevas:
         pendiente = leer.tiene_nota(conexion, doc_id, LARGO_PLAZO)
         motivo = "nota_nueva_sin_aprobar" if pendiente else "sin_nota_de_emisor"
-        return Deteccion(False, motivo, {"estado": nuevo["estado"]}, nuevo, previos)
+        return Deteccion(False, motivo, nuevo, previos)
     anteriores = _largo_plazo(conexion, anterior["doc_id"])
     pares = [(nueva, anteriores[alcance]) for alcance, nueva in nuevas.items() if alcance in anteriores]
     if not pares:
-        detalle = {"anterior": anterior["doc_id"], "estado": anterior["estado"],
-                   "alcances_nuevos": sorted(nuevas), "alcances_anteriores": sorted(anteriores)}
-        return Deteccion(False, "anterior_sin_nota_aprobada", detalle, nuevo, previos)
+        return Deteccion(False, "anterior_sin_nota_aprobada", nuevo, previos)
     nombres = escalas_largo_plazo(perfiles, nuevo["calificadora"])
     fechas = (nuevo["fecha_publicacion"], anterior["fecha_publicacion"])
     comparaciones = [_comparar(nueva, vieja, fechas, nombres, escalas) for nueva, vieja in pares]
     motivo = _motivo(comparaciones)
-    return Deteccion(motivo == "downgrade", motivo, {"anterior": anterior["doc_id"], "escalas": nombres},
-                     nuevo, previos, tuple(comparaciones))
+    return Deteccion(motivo == "downgrade", motivo, nuevo, previos, tuple(comparaciones))

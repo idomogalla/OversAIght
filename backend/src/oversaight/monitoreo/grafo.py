@@ -10,6 +10,7 @@ las causas cuya cita está literal en su página y descarta las demás; los erro
 `reintentos_control` veces. Al llegar a `max_pasos` llamadas al LLM, el grafo termina con lo que haya.
 """
 import operator
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, TypedDict
@@ -40,6 +41,7 @@ class Estado(TypedDict):
     errores_ronda: list[str]
     resumen: str | None
     errores_resumen: list[str]
+    duraciones: Annotated[list[float], operator.add]  # segundos de cada llamada al LLM, en orden
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class Analisis:
     errores_resumen: list[str]
     rondas: int
     mensajes: list[AnyMessage]
+    duraciones: list[float]
 
 
 def _pasos(estado: Estado) -> int:
@@ -171,9 +174,11 @@ def armar_grafo(contexto: Contexto, modelo: BaseChatModel, sistema: str, config:
 
     def analista(estado: Estado) -> dict:
         """Una llamada al LLM con el prompt de sistema y la conversación."""
+        inicio = time.perf_counter()
         respuesta = con_tools.invoke([SystemMessage(sistema), *estado["messages"]])
-        contexto.al_responder(respuesta)
-        return {"messages": [respuesta]}
+        segundos = time.perf_counter() - inicio
+        contexto.al_responder(respuesta, segundos)
+        return {"messages": [respuesta], "duraciones": [segundos]}
 
     grafo = StateGraph(Estado)
     grafo.add_node("analista", analista)
@@ -195,7 +200,7 @@ def analizar(contexto: Contexto, modelo: BaseChatModel, sistema: str, config: Co
     grafo = armar_grafo(contexto, modelo, sistema, config, datos)
     inicial = {"messages": [HumanMessage(PEDIDO)], "rondas": 0, "propuestas": 0, "claves_propuestas": [],
                "aceptadas": [], "descartadas": [], "errores_ronda": [], "resumen": None,
-               "errores_resumen": []}
+               "errores_resumen": [], "duraciones": []}
     final = grafo.invoke(inicial, {"recursion_limit": 4 * config.max_pasos + 10})
     return Analisis(final["aceptadas"], final["descartadas"], final["propuestas"], final["resumen"],
-                    final["errores_resumen"], final["rondas"], final["messages"])
+                    final["errores_resumen"], final["rondas"], final["messages"], final["duraciones"])

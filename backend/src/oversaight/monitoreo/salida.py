@@ -1,10 +1,11 @@
 """El JSON de cada ejecución: `runs/<run_id>/alertas/<doc_id>.json`, haya alerta o no.
 
-Sin downgrade trae `alerta: false`, el motivo fijo de la detección y su detalle, para auditar. Con downgrade
-trae las comparaciones de notas (con página y cita), las causas aceptadas y las descartadas con su error, el
-resumen y de dónde salió (`llm`, o `plantilla` si el del analista no pasó el control de cifras), y el uso del
-modelo. Si ninguna causa pasó el control, `motivo_sin_causas` dice por qué (`control_fallido` o
-`sin_entrega`).
+Siempre trae el motivo de la detección, la duración de la ejecución, el informe nuevo y los previos, cada uno
+con sus notas vigentes de emisor de largo plazo (las del nuevo, con sus notches contra el anterior), y la
+configuración entera del agente con su endpoint. Con downgrade suma las causas aceptadas y las descartadas
+con su error, el resumen (`origen`: `llm`, o `plantilla` si el del analista no pasó el control de cifras), el
+modelo que respondió y el uso del modelo. El detalle de cada llamada está en `eventos.jsonl`. Si `causas` está
+vacía, `rondas_de_control` dice por qué: 0 es que el analista no entregó; más, que el control rechazó todo.
 """
 import json
 from decimal import Decimal
@@ -17,9 +18,16 @@ from oversaight.llm import ConfigAgente
 from oversaight.monitoreo.deteccion import Deteccion
 from oversaight.monitoreo.grafo import Analisis
 
+_NOTA = ("tipo_instrumento", "alcance_moneda", "instrumento", "nota", "perspectiva")
 
-def _informe(informe: dict) -> dict:
-    return {c: informe[c] for c in ("doc_id", "calificadora", "fecha_publicacion", "estado")}
+
+def _informe(informe: dict, notas: list[dict], notches: dict[str, int | None] | None = None) -> dict:
+    """Un informe con sus notas; con `notches` (por alcance), cada nota lleva los suyos."""
+    filas = [{c: n[c] for c in _NOTA} for n in notas]
+    if notches is not None:
+        filas = [fila | {"notches": notches.get(fila["alcance_moneda"])} for fila in filas]
+    datos = {c: informe[c] for c in ("doc_id", "calificadora", "fecha_publicacion", "estado")}
+    return datos | {"notas": filas}
 
 
 def plantilla(deteccion: Deteccion) -> str:
@@ -36,38 +44,48 @@ def _total(valores: list):
     return None if None in valores else sum(valores)
 
 
-def uso(mensajes: list, config: ConfigAgente) -> dict:
-    """Llamadas, tokens y costo del analista; cada total es `None` si a alguna llamada le falta ese dato."""
+def uso(mensajes: list, duraciones: list[float], config: ConfigAgente) -> dict:
+    """Llamadas, tokens, costo y segundos del analista; cada total es `None` si a alguna llamada le falta ese
+    dato."""
     respuestas = [m for m in mensajes if isinstance(m, AIMessage)]
     costos = [llm.costo(config.modelo, m) for m in respuestas]
     tokens = [llm.uso(m) for m in respuestas]
-    return {"llamadas": len(respuestas), "tokens_entrada": _total([t["tokens_entrada"] for t in tokens]),
-            "tokens_salida": _total([t["tokens_salida"] for t in tokens]),
-            "costo_usd": None if None in costos else str(sum(costos, Decimal(0)))}
+    totales = {campo: _total([t[campo] for t in tokens]) for campo in llm.USO}
+    return {"llamadas": len(respuestas)} | totales | {
+        "costo_usd": None if None in costos else str(sum(costos, Decimal(0))),
+        "duracion_llm_s": round(sum(duraciones), 3)}
 
 
 def _analisis(deteccion: Deteccion, analisis: Analisis, config: ConfigAgente) -> dict:
     con_llm = analisis.resumen is not None and not analisis.errores_resumen
-    sin_causas = None if analisis.aceptadas else ("control_fallido" if analisis.rondas else "sin_entrega")
-    return {"causas_propuestas": analisis.propuestas, "causas": analisis.aceptadas,
-            "causas_descartadas": analisis.descartadas,
-            "motivo_sin_causas": sin_causas,
-            "resumen": analisis.resumen if con_llm else plantilla(deteccion),
-            "resumen_origen": "llm" if con_llm else "plantilla",
-            "resumen_descartado": None if con_llm else analisis.resumen,
-            "cifras_sin_fuente": analisis.errores_resumen, "rondas_de_control": analisis.rondas,
-            "uso": uso(analisis.mensajes, config)}
+    resumen = {"texto": analisis.resumen if con_llm else plantilla(deteccion),
+               "origen": "llm" if con_llm else "plantilla",
+               "descartado": None if con_llm else analisis.resumen,
+               "cifras_sin_fuente": analisis.errores_resumen}
+    return {"causas": analisis.aceptadas, "causas_descartadas": analisis.descartadas,
+            "causas_propuestas": analisis.propuestas, "rondas_de_control": analisis.rondas,
+            "resumen": resumen, "uso": uso(analisis.mensajes, analisis.duraciones, config)}
 
 
-def armar(deteccion: Deteccion, analisis: Analisis | None, config: ConfigAgente, versiones: dict) -> dict:
+def _modelo(config: ConfigAgente, analisis: Analisis | None) -> dict:
+    """La configuración entera del agente y su endpoint; con análisis, los modelos que respondieron."""
+    datos = config.model_dump() | {"endpoint": llm.endpoint(config)}
+    if analisis is None:
+        return datos
+    respuestas = [llm.respondio(m) for m in analisis.mensajes if isinstance(m, AIMessage)]
+    return datos | {"respondio": sorted({r for r in respuestas if r is not None})}
+
+
+def armar(deteccion: Deteccion, analisis: Analisis | None, config: ConfigAgente, versiones: dict,
+          duracion_s: float) -> dict:
     """El contenido del JSON."""
+    notches = {c["alcance_moneda"]: c["notches"] for c in deteccion.comparaciones}
+    notas = deteccion.notas
     datos = {"doc_id": deteccion.nuevo["doc_id"], "alerta": deteccion.alerta, "motivo": deteccion.motivo,
-             "detalle": deteccion.detalle, "nuevo": _informe(deteccion.nuevo),
-             "previos": [_informe(p) for p in deteccion.previos],
-             "comparaciones": list(deteccion.comparaciones),
-             "modelo": {"proveedor": config.proveedor, "modelo": config.modelo,
-                        "temperatura": config.temperatura, "seed": config.seed},
-             "versiones": versiones}
+             "duracion_s": round(duracion_s, 3),
+             "nuevo": _informe(deteccion.nuevo, notas.get(deteccion.nuevo["doc_id"], []), notches),
+             "previos": [_informe(p, notas.get(p["doc_id"], [])) for p in deteccion.previos],
+             "modelo": _modelo(config, analisis), "versiones": versiones}
     return datos | (_analisis(deteccion, analisis, config) if analisis else {})
 
 

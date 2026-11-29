@@ -62,12 +62,19 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert resultado.exit_code == 0, resultado.output
     [carpeta] = (repo / "runs").iterdir()
     datos = json.loads((carpeta / "alertas" / f"{NUEVO}.json").read_text(encoding="utf-8"))
-    assert (datos["alerta"], datos["motivo"], datos["comparaciones"][0]["notches"]) == (True, "downgrade", 2)
+    assert (datos["alerta"], datos["motivo"], datos["nuevo"]["notas"][0]["notches"]) == (True, "downgrade", 2)
+    assert not {"comparaciones", "detalle", "motivo_sin_causas"} & set(datos) and datos["duracion_s"] > 0
     assert [p["doc_id"] for p in datos["previos"]] == [ANTERIOR, VIEJO]
     assert [(c["doc_id"], c["pagina"], c["cita"]) for c in datos["causas"]] == [(NUEVO, 2, CITA)]
-    assert (datos["resumen_origen"], datos["causas_descartadas"]) == ("llm", [])
+    assert (datos["resumen"]["origen"], datos["resumen"]["descartado"], datos["causas_descartadas"]) == (
+        "llm", None, [])
     assert datos["versiones"]["skills"] == {"analizar_causas": "2", "redactar_alerta": "2"}
-    assert (datos["modelo"]["modelo"], datos["uso"]["llamadas"]) == ("openai/gpt-6-luna", 6)
+    assert datos["modelo"] == llm.cargar_config("monitoreo").model_dump() | {
+        "endpoint": "https://openrouter.ai/api/v1", "respondio": ["openai/gpt-6-luna-20260101"]}
+    uso = datos["uso"]
+    assert (uso["llamadas"], uso["tokens_entrada"], uso["tokens_cache"], uso["tokens_cache_escrita"]) == (
+        6, 6000, 0, 0)
+    assert isinstance(uso["duracion_llm_s"], float)
 
     eventos = (carpeta / "eventos.jsonl").read_text(encoding="utf-8")
     assert TEXTO_PRIVADO not in eventos and CITA not in eventos
@@ -75,6 +82,8 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert {"deteccion", "analisis", "llm", "salida"} <= set(etapas) and etapas.count("llm") == 6
     llamadas = [json.loads(linea) for linea in eventos.splitlines() if json.loads(linea)["etapa"] == "llm"]
     assert all(isinstance(e["tokens_entrada"], int) and isinstance(e["costo_usd"], float) for e in llamadas)
+    assert all(isinstance(e["duracion_ms"], int) and e["modelo_respondio"] == "openai/gpt-6-luna-20260101"
+               for e in llamadas)
 
     mlflow = trazas._mlflow()
     [run] = mlflow.search_runs(experiment_names=[trazas.EXPERIMENTO], output_format="list")
@@ -86,5 +95,5 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert (metricas["alerta"], metricas["notches"], metricas["causas_propuestas"]) == (1, 2, 1)
     assert (metricas["causas_aceptadas"], metricas["llamadas_llm"]) == (1, 6)
     assert metricas["tokens_entrada"] == 6000
-    assert metricas["costo_usd"] > 0 and metricas["latencia_s"] > 0
+    assert metricas["costo_usd"] > 0 and metricas["latencia_s"] == datos["duracion_s"]
     assert mlflow.search_traces(locations=[run.info.experiment_id], return_type="list")

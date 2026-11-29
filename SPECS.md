@@ -552,11 +552,11 @@ oversaight monitorear --doc <doc_id>
   analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
   más: con otro `doc_id`, `leer_informe` devuelve un error.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
-- **Motivos sin alerta** (para auditar): `sin_cambio`, `suba`, `sin_anterior`, `anterior_sin_nota_aprobada`,
+- **Motivos sin alerta** (para auditar): `sin_cambio`, `upgrade`, `sin_anterior`, `anterior_sin_nota_aprobada`,
   `nota_nueva_sin_aprobar` (la nota de emisor de largo plazo existe pero no está vigente), `sin_nota_de_emisor`
   (el informe no trae ninguna, en ningún estado), `nota_fuera_de_escala`, `sin_fecha`, `sin_cuit` y
-  `sin_calificadora`, cada uno con su detalle. Solo se monitorean notas vigentes: una baja escrita «a X desde Y»
-  queda pendiente (`nota_con_desde`) y no se ve hasta que D01b la proponga y una persona la valide. El anterior es el
+  `sin_calificadora`. Lo que llevó al motivo se lee de los informes y sus notas en el JSON. Solo se monitorean
+  notas vigentes: una baja escrita «a X desde Y» queda pendiente (`nota_con_desde`) y no se ve hasta que D01b la proponga y una persona la valide. El anterior es el
   último informe publicado del emisor y la calificadora, de cualquier estado. Si su nota no está vigente, no se
   busca una más vieja.
 - **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
@@ -572,7 +572,21 @@ oversaight monitorear --doc <doc_id>
   `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error, una entrada
   por rechazo con `ronda` e `id` «ronda-posición» (único en el JSON y el mismo en dos corridas iguales; una causa
   que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
-  resumen con cifras sin fuente se reemplaza por una plantilla (`resumen_origen: plantilla`).
+  resumen con cifras sin fuente se reemplaza por una plantilla (`resumen.origen: plantilla`).
+- **El JSON** (`runs/<run_id>/alertas/<doc_id>.json`), haya alerta o no:
+  - siempre: `doc_id`, `alerta`, `motivo`, `duracion_s` (la ejecución entera, con
+    la apertura del run de MLflow), `nuevo` y
+    `previos` (cada uno con `doc_id`, calificadora, fecha, estado y `notas`), `modelo` y `versiones`;
+  - `notas` de cada informe: sus notas vigentes de emisor de largo plazo, con `tipo_instrumento`,
+    `alcance_moneda`, `instrumento`, `nota` y `perspectiva` (vacía si no tiene). Las del nuevo llevan `notches`
+    contra la del anterior con el mismo tipo y alcance (positivo es baja; `null` sin par o fuera de escala). La
+    página y la cita de cada nota están en la base, no en el JSON (el analista sí las ve en el prompt);
+  - `modelo`: la configuración entera del agente, `endpoint` (`null` es el de OpenAI) y, con downgrade,
+    `respondio`, los modelos que informó el proveedor;
+  - con downgrade: `causas`, `causas_descartadas`, `causas_propuestas`, `rondas_de_control`, `resumen`
+    (`texto`, `origen`, `descartado` y `cifras_sin_fuente`) y `uso` (llamadas, tokens de entrada, salida y caché,
+    costo y `duracion_llm_s`). Con `causas` vacía, `rondas_de_control` 0 es que el analista no entregó; más, que
+    el control rechazó todo.
 - **Skills:** `backend/src/oversaight/monitoreo/skills/<nombre>/SKILL.md`, junto al código del agente, con
   frontmatter `name`, `description` y `version`: `analizar_causas` y `redactar_alerta`. El prompt de sistema
   (`monitoreo/prompt_sistema.md`, versionado) lista solo nombre y descripción, y el agente lee cada cuerpo con
@@ -582,12 +596,15 @@ oversaight monitorear --doc <doc_id>
   comparables. `llm.py` arma el `ChatOpenAI` (LangChain), con la clave solo del entorno (`OPENROUTER_API_KEY`), y
   el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`. Una respuesta sin datos de uso da
   tokens y costo `null`, nunca cero, y el total del JSON queda `null` si a alguna llamada le falta. El evento `llm`
-  usa los campos numéricos que suma `evaluar` (`tokens_entrada`, `tokens_salida`, `costo_usd`).
+  (uno por llamada, el único lugar con el detalle de cada una) usa los campos numéricos que suma `evaluar`
+  (`tokens_entrada`, `tokens_salida`, `costo_usd`) y trae también los tokens de caché, `duracion_ms` y
+  `modelo_respondio`.
 - **Trazas:** MLflow local (`artifacts/mlflow/mlflow.db`, fuera de git porque las trazas traen texto de los
   informes), con `mlflow.langchain.autolog()` y la telemetría apagada. Cada ejecución es un run del experimento
   `monitoreo`:
   - parámetros: `doc_id`, modelo y versiones;
-  - métricas: `alerta`, notches, causas aceptadas y descartadas, llamadas, tokens, costo y latencia;
+  - métricas: `alerta`, notches, causas aceptadas y descartadas, llamadas, tokens, costo y latencia (la
+    `duracion_s` del JSON);
   - artefacto: el JSON.
 
   La UI se abre con `uv run mlflow ui --backend-store-uri sqlite:///artifacts/mlflow/mlflow.db`.

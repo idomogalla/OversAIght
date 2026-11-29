@@ -188,7 +188,7 @@ ficha de `reports/experimentos/`.
   `extraer` y acepta solo informes de `dev`: el benchmark (`test`) queda para cuando se mida el monitoreo.
   - Detección en código (`deteccion.py`): la nota de emisor de largo plazo vigente del informe nuevo contra la del
     anterior del mismo CUIT y calificadora (por `fecha_publicacion`), en notches de la escala vigente. Sin
-    downgrade, el JSON trae `alerta: false` y un motivo fijo con su detalle (también `sin_cuit`,
+    downgrade, el JSON trae `alerta: false` y un motivo fijo (`upgrade`, `sin_cambio`; también `sin_cuit`,
     `sin_calificadora` y `sin_nota_de_emisor`, aparte de la nota pendiente), y no se llama al LLM. Solo se
     monitorean notas vigentes.
   - Con downgrade, un grafo de LangGraph (`grafo.py`): un analista ReAct con tools (`herramientas.py`: leer solo
@@ -202,8 +202,12 @@ ficha de `reports/experimentos/`.
     y una tool call inválida sin id recibe el error como mensaje. Las skills piden citas de al menos 4 palabras y,
     en el resumen, solo el año de cada fecha y ningún número de página. `monitorear` sin base pide correr
     `extraer` sin crear la corrida.
-  - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con `tokens_entrada`,
-    `tokens_salida` y `costo_usd` numéricos, `null` si el proveedor no informa el uso) y un run de
+  - Salida en `runs/<run_id>/alertas/<doc_id>.json`: cada informe (nuevo y previos) con sus notas vigentes de
+    emisor (las del nuevo con sus notches), la configuración entera del agente con su endpoint y el modelo que
+    respondió, la duración de la ejecución y, con downgrade, las causas, el resumen como objeto y el uso con
+    tokens de caché y tiempo del LLM; sin detalle del motivo ni lista de comparaciones. Eventos (cada llamada al
+    LLM con su duración, el modelo que respondió y `tokens_entrada`, `tokens_salida` y `costo_usd` numéricos,
+    `null` si el proveedor no informa el uso) y un run de
     MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
     LangChain); la clave sale solo del entorno.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en

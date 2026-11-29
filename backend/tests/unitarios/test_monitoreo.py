@@ -8,7 +8,7 @@ from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
 from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
-from oversaight.monitoreo.deteccion import detectar
+from oversaight.monitoreo.deteccion import Deteccion, detectar
 from oversaight.registro import Corrida
 
 ANTERIOR, NUEVO = doc_id("2023-03-15"), doc_id("2024-03-15")
@@ -30,7 +30,7 @@ def _dos_informes(repo, nota_anterior="AA(arg)", nota_nueva="A+(arg)", **nuevo):
 
 @pytest.mark.parametrize(("anterior", "nueva", "motivo", "notches"), [
     ("AA(arg)", "A+(arg)", "downgrade", 2),
-    ("A+(arg)", "AA(arg)", "suba", -2),
+    ("A+(arg)", "AA(arg)", "upgrade", -2),
     ("AA(arg)", "AA(arg)", "sin_cambio", 0),
 ])
 def test_los_notches_contra_el_anterior_deciden_el_downgrade(repo, anterior, nueva, motivo, notches):
@@ -41,27 +41,28 @@ def test_los_notches_contra_el_anterior_deciden_el_downgrade(repo, anterior, nue
     assert [c["notches"] for c in deteccion.comparaciones] == [notches]
 
 
-def test_cada_motivo_sin_alerta_sale_en_su_caso_con_su_detalle(repo):
-    """Criterios 2 y 4 (una nota pendiente no dispara la alerta)."""
+def test_cada_motivo_sin_alerta_sale_en_su_caso(repo):
+    """Criterios 2 y 4 (una nota pendiente no dispara la alerta). Lo que lleva al motivo se lee de las notas
+    de cada informe, sin `detalle`."""
     solo, sin_fecha = doc_id("2022-01-10", emisor="SOLO"), f"{doc_id('2022-01-10')[:-9]}-SINFECHA"
     preparar(repo, [ANTERIOR, NUEVO, solo, sin_fecha])
     cargar(repo, solo, "AA(arg)", TEXTO_ANTERIOR)
     cargar(repo, sin_fecha, "AA(arg)", TEXTO_ANTERIOR, impresa=None)
     deteccion = _detectar(solo)
-    assert (deteccion.motivo, deteccion.detalle) == ("sin_anterior", {"calificadora": "FIX SCR"})
+    assert (deteccion.motivo, deteccion.previos) == ("sin_anterior", ())
     deteccion = _detectar(sin_fecha)
-    assert (deteccion.motivo, deteccion.detalle) == ("sin_fecha", {"estado": "pendiente"})
+    assert (deteccion.motivo, deteccion.nuevo["estado"]) == ("sin_fecha", "pendiente")
 
     cargar(repo, ANTERIOR, "AA(arg)", TEXTO_ANTERIOR, estado_nota="pendiente")
     cargar(repo, NUEVO, "A+(arg)", TEXTO_NUEVO)
     deteccion = _detectar(NUEVO)
-    assert (deteccion.motivo, deteccion.detalle) == ("anterior_sin_nota_aprobada", {
-        "anterior": ANTERIOR, "estado": "aprobado", "alcances_nuevos": ["local"], "alcances_anteriores": []})
+    assert (deteccion.motivo, deteccion.notas[ANTERIOR]) == ("anterior_sin_nota_aprobada", [])
+    assert [n["alcance_moneda"] for n in deteccion.notas[NUEVO]] == ["local"]
 
     cargar(repo, ANTERIOR, "AA(arg)", TEXTO_ANTERIOR)
     cargar(repo, NUEVO, "CCC(arg)", TEXTO_NUEVO, estado_nota="pendiente")
     deteccion = _detectar(NUEVO)
-    assert (deteccion.motivo, deteccion.detalle) == ("nota_nueva_sin_aprobar", {"estado": "aprobado"})
+    assert (deteccion.motivo, deteccion.notas[NUEVO]) == ("nota_nueva_sin_aprobar", [])
 
     cargar(repo, NUEVO, None, TEXTO_NUEVO)
     assert _detectar(NUEVO).motivo == "sin_nota_de_emisor"
@@ -69,7 +70,7 @@ def test_cada_motivo_sin_alerta_sale_en_su_caso_con_su_detalle(repo):
     cargar(repo, NUEVO, "ZZ(arg)", TEXTO_NUEVO)
     deteccion = _detectar(NUEVO)
     assert (deteccion.alerta, deteccion.motivo) == (False, "nota_fuera_de_escala")
-    assert deteccion.detalle["anterior"] == ANTERIOR and deteccion.comparaciones[0]["notches"] is None
+    assert deteccion.previos[0]["doc_id"] == ANTERIOR and deteccion.comparaciones[0]["notches"] is None
 
 
 @pytest.mark.parametrize("campo", ["cuit", "calificadora"])
@@ -94,6 +95,57 @@ def test_ni_otra_calificadora_ni_lo_publicado_desde_la_fecha_cuentan_como_anteri
     deteccion = _detectar(NUEVO)
     assert [p["doc_id"] for p in deteccion.previos] == [ANTERIOR]
     assert deteccion.comparaciones[0]["anterior"]["nota"] == "AA(arg)"
+
+
+def test_cada_informe_lleva_sus_notas_vigentes_y_solo_las_del_nuevo_sus_notches(repo):
+    """Criterio 2 de la salida: nota, perspectiva e instrumento junto al `doc_id` de su informe, sin clave,
+    página ni cita, y sin `comparaciones`; un previo con la nota pendiente trae `notas: []`."""
+    viejo = doc_id("2022-03-15")
+    preparar(repo, [viejo, ANTERIOR, NUEVO])
+    cargar(repo, viejo, "AA+(arg)", TEXTO_ANTERIOR, estado_nota="pendiente")
+    cargar(repo, ANTERIOR, "AA(arg)", TEXTO_ANTERIOR)
+    cargar(repo, NUEVO, "A+(arg)", TEXTO_NUEVO)
+    datos = salida.armar(_detectar(NUEVO), None, llm.cargar_config("monitoreo"), {}, 0.1)
+    nota = {"tipo_instrumento": "issuer_long_term", "alcance_moneda": "local",
+            "instrumento": "Emisor de largo plazo", "perspectiva": "estable"}
+    assert datos["nuevo"]["notas"] == [nota | {"nota": "A+(arg)", "notches": 2}]
+    assert [(p["doc_id"], p["notas"]) for p in datos["previos"]] == [(ANTERIOR, [nota | {"nota": "AA(arg)"}]),
+                                                                     (viejo, [])]
+    assert not {"comparaciones", "detalle", "motivo_sin_causas"} & set(datos)
+
+
+def test_con_dos_alcances_cada_nota_lleva_sus_notches_y_sin_par_o_fuera_de_escala_null(repo):
+    """Los notches van por alcance: una nota extranjera sin par en el anterior queda `null`, y una fuera de
+    escala también; con `openai`, el endpoint es `null` (el de OpenAI por defecto)."""
+    preparar(repo, [ANTERIOR, NUEVO])
+    nota = {"tipo_instrumento": "issuer_long_term", "instrumento": "Emisor", "perspectiva": None}
+    informe = {"calificadora": "FIX SCR", "fecha_publicacion": "2024-03-15", "estado": "aprobado"}
+    deteccion = Deteccion(True, "downgrade", informe | {"doc_id": NUEVO}, (informe | {"doc_id": ANTERIOR},),
+                          ({"alcance_moneda": "local", "notches": 2},),
+                          {NUEVO: [nota | {"alcance_moneda": "local", "nota": "A+(arg)"},
+                                   nota | {"alcance_moneda": "foreign", "nota": "BBB(arg)"}],
+                           ANTERIOR: [nota | {"alcance_moneda": "local", "nota": "AA(arg)"}]})
+    config = llm.cargar_config("monitoreo").model_copy(update={"proveedor": "openai"})
+    datos = salida.armar(deteccion, None, config, {}, 0.1)
+    notches = [(n["alcance_moneda"], n["notches"]) for n in datos["nuevo"]["notas"]]
+    assert notches == [("local", 2), ("foreign", None)]
+    assert datos["modelo"]["endpoint"] is None
+
+    _dos_informes(repo, "AA(arg)", "ZZ(arg)")
+    datos = salida.armar(_detectar(NUEVO), None, config, {}, 0.1)
+    assert (datos["motivo"], datos["nuevo"]["notas"][0]["notches"]) == ("nota_fuera_de_escala", None)
+
+
+def test_el_analista_ve_las_dos_notas_con_su_pagina_y_su_cita_como_antes(repo):
+    """El JSON cambió de forma, el prompt no: `$deteccion` trae cada comparación con las dos notas."""
+    _dos_informes(repo)
+    bloque = recorrido._valores_prompt(_detectar(NUEVO))["deteccion"]
+    deteccion = json.loads(bloque.removeprefix("```json\n").removesuffix("\n```"))
+    lado = {"perspectiva": "estable", "pagina": 1}
+    assert deteccion == {"calificadora": "FIX SCR", "comparaciones": [{
+        "alcance_moneda": "local", "notches": 2,
+        "nueva": lado | {"nota": "A+(arg)", "cita": "Emisor A+(arg)"},
+        "anterior": lado | {"nota": "AA(arg)", "cita": "Emisor AA(arg)"}}]}
 
 
 def _correr(repo, respuestas, **config):
@@ -177,6 +229,18 @@ def test_los_errores_del_control_vuelven_una_vez_y_despues_la_causa_se_descarta(
     assert len(modelo.recibidos) == 2
 
 
+def test_un_resumen_con_una_cifra_sin_fuente_sale_de_la_plantilla_con_el_descartado(repo):
+    """El objeto `resumen` con `origen: plantilla` guarda el texto rechazado y la cifra sin fuente."""
+    _dos_informes(repo)
+    rechazado = "La nota bajó 2 notches por un ratio de 9,9x."
+    analisis, _, _ = _correr(repo, [_entregar(1, resumen=rechazado)], reintentos_control=0)
+    config = llm.cargar_config("monitoreo")
+    resumen = salida.armar(_detectar(NUEVO), analisis, config, {}, 0.1)["resumen"]
+    assert (resumen["origen"], resumen["descartado"], resumen["cifras_sin_fuente"]) == (
+        "plantilla", rechazado, ["9,9"])
+    assert resumen["texto"].startswith("Baja de la calificación de emisor de largo plazo de FIX SCR")
+
+
 def test_sin_downgrade_no_se_llama_al_llm(repo, monkeypatch):
     """Criterio 8: el modelo no se crea; el JSON trae el motivo."""
     _dos_informes(repo, "AA(arg)", "AA(arg)")
@@ -188,6 +252,7 @@ def test_sin_downgrade_no_se_llama_al_llm(repo, monkeypatch):
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
         datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"), no_llamar)
     assert (datos["alerta"], datos["motivo"], "causas" in datos) == (False, "sin_cambio", False)
+    assert isinstance(datos["duracion_s"], float) and "respondio" not in datos["modelo"]
     assert (corrida.carpeta / "alertas" / f"{NUEVO}.json").is_file()
 
 
@@ -304,8 +369,13 @@ def test_una_respuesta_sin_datos_de_uso_da_tokens_y_costo_null_no_cero(repo):
     con_uso = AIMessage("", usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15})
     assert set(llm.uso(sin_uso).values()) == {None} and llm.costo(config.modelo, sin_uso) is None
     assert llm.costo(config.modelo, con_uso) is not None
-    assert salida.uso([con_uso, sin_uso], config) == {"llamadas": 2, "tokens_entrada": None,
-                                                      "tokens_salida": None, "costo_usd": None}
+    con_cache = AIMessage("", usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15,
+                                              "input_token_details": {"cache_read": 4, "cache_creation": 1}})
+    totales = salida.uso([con_uso, con_cache], [0.5, 0.25], config)
+    assert (totales["tokens_entrada"], totales["tokens_cache"], totales["tokens_cache_escrita"]) == (20, 4, 1)
+    assert salida.uso([con_uso, sin_uso], [0.5, 0.25], config) == {
+        "llamadas": 2, "tokens_entrada": None, "tokens_salida": None, "tokens_cache": None,
+        "tokens_cache_escrita": None, "costo_usd": None, "duracion_llm_s": 0.75}
 
 
 def test_la_cita_pasa_aunque_el_documento_traiga_escapes_de_docling():

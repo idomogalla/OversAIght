@@ -143,7 +143,7 @@ MLflow en `artifacts/mlflow/`. Los parámetros fijos del agente (modelo, tempera
 | 5    | `monitoreo.control`   | Control determinístico de lo que propone el analista: la cita literal en su página del documento.md y cada cifra del resumen con fuente; esquema de la entrega. |
 | 5    | `monitoreo.herramientas` | Tools del analista: leer solo los informes permitidos, el historial vigente por consultas fijas, cargar una skill y entregar. |
 | 5    | `monitoreo.grafo`     | Grafo de LangGraph del análisis: analista ReAct, tools, control y reintento con los errores, con tope de pasos. |
-| 5    | `monitoreo.salida`    | El JSON de cada ejecución en `runs/<run_id>/alertas/<doc_id>.json`, con o sin alerta, y el resumen de plantilla si el del analista no pasa el control. |
+| 5    | `monitoreo.salida`    | El JSON de cada ejecución en `runs/<run_id>/alertas/<doc_id>.json`, con o sin alerta: cada informe con sus notas, configuración, tiempos y el resumen de plantilla si el del analista no pasa el control. |
 | 5    | `monitoreo.trazas`    | Runs y trazas de MLflow locales (`artifacts/mlflow/`), con la telemetría apagada. |
 | 5    | `monitoreo.recorrido` | Una ejecución de punta a punta: detección, análisis solo con downgrade, JSON, eventos y trazas. |
 | 6    | `revision.__init__`   | Delimita la capa de revisión humana (HITL) sobre la tabla `decision` y las vistas vigentes de SQLite. |

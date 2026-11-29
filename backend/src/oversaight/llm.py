@@ -53,14 +53,25 @@ def cargar_config(nombre: str) -> ConfigAgente:
     return ConfigAgente.model_validate(datos)
 
 
+def endpoint(config: ConfigAgente) -> str | None:
+    """El endpoint del proveedor; `None` es el de OpenAI por defecto."""
+    return PROVEEDORES[config.proveedor][0]
+
+
 def modelo(config: ConfigAgente) -> BaseChatModel:
     """El modelo de chat del agente; `FaltaClaveError` si el proveedor pide una clave que no está."""
-    endpoint, variable = PROVEEDORES[config.proveedor]
+    variable = PROVEEDORES[config.proveedor][1]
     clave = os.getenv(variable) if variable else "local"
     if not clave:
         raise FaltaClaveError(f"Falta {variable} en el entorno para el proveedor {config.proveedor}.")
     return ChatOpenAI(model=config.modelo, temperature=config.temperatura, seed=config.seed,
-                      base_url=endpoint, api_key=SecretStr(clave))
+                      base_url=endpoint(config), api_key=SecretStr(clave))
+
+
+def respondio(mensaje: AIMessage) -> str | None:
+    """El modelo que informó el proveedor en la respuesta (OpenRouter puede rutear a otro); `None` si no lo
+    informa."""
+    return mensaje.response_metadata.get("model_name")
 
 
 def _precios() -> dict:
