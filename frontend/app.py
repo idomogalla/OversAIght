@@ -124,3 +124,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+# La barra lateral muestra el estado del deploy (deploy/desplegar.sh).
