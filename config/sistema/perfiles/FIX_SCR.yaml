@@ -65,3 +65,4 @@ variantes:
       ebitda: ['EBITDA Operativo']
       deuda_total_ebitda: ['Deuda Total con Deuda Asimilable al Patrimonio / EBITDA', 'Deuda / EBITDA']
       deuda_neta_ebitda: ['Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA']
+# Un cambio en este archivo hace que el deploy reextraiga la base.
