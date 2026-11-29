@@ -12,3 +12,4 @@ do_cell_matching: true
 images_scale: 2
 # auto: CUDA si está disponible (torch con CUDA), luego MPS (Apple), luego CPU.
 device: auto
+# Un cambio en este archivo deja la base en falta_ingestar.
