@@ -186,8 +186,10 @@ ficha de `reports/experimentos/`.
   - Da encontrados bien, correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala,
     período, inexistente, duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl` de los
     informes evaluados.
-  - Totales de `dev`, `test` y todos, con el `split` del catálogo; la lista de errores es solo de `dev`. El
-    `holdout` y las calificadoras sin perfil quedan afuera. Sin red ni LLM.
+  - Totales de `dev`, `test` y todos, con el `split` del catálogo. `--split` elige todo lo demás (tabla por
+    variable, estados, costos); la lista de errores es siempre solo de `dev`, y el reporte lo aclara. El
+    `holdout` y las calificadoras sin perfil quedan afuera; estas se cuentan en la partición elegida. Sin red ni
+    LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
 - **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
   `extraer` y acepta solo informes de `dev`: el benchmark (`test`) queda para cuando se mida el monitoreo.

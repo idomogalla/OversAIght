@@ -50,6 +50,24 @@ def test_calificadora_sin_perfil_no_entra_y_se_cuenta(repo):
     assert resultado["por_grupo"]["todos"]["montos"]["recall"] == 1.0
 
 
+@pytest.mark.parametrize(("parte", "split"), [("dev", "test"), ("holdout", "all")])
+def test_la_calificadora_sin_perfil_no_se_cuenta_fuera_de_la_particion_elegida(repo, parte, split):
+    resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, split=split,
+                        particion={DEV: "dev", TEST: "test", UNTREF: parte},
+                        informes={UNTREF: {"calificadora": "UNTREF ACR UP"}})
+
+    assert resultado["sin_perfil"] == 0
+
+
+def test_un_informe_del_holdout_no_se_lee(repo):
+    particion = {DEV: "dev", TEST: "test", HOLDOUT: "holdout"}
+
+    resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, particion=particion,
+                        informes={HOLDOUT: {"alcance_metricas": "ebitda;ventas"}})
+
+    assert resultado["informes"] == 2
+
+
 def test_holdout_no_cuenta_en_ningun_numero_ni_en_los_costos(repo):
     eventos = [{"doc_id": d, "evento": "fin", "duracion_ms": ms} for d, ms in ((DEV, 10), (HOLDOUT, 1000))]
 
@@ -113,7 +131,7 @@ def test_atributo_vacio_en_el_ground_truth_y_extraido_es_inexistente(repo):
 
 
 def test_accion_not_stated_es_faltante(repo):
-    """`not_stated` es `null`: la regla no encontró la acción. No cuenta como el valor `INDETERMINADA`."""
+    """`not_stated` es `null`: la regla no encontró la acción."""
     sin_accion = nota("Emisor de largo plazo", "issuer_long_term", "local", "AA(arg)")
 
     accion = _notas(repo, sin_accion)["accion"]
