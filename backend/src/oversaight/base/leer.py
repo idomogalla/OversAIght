@@ -39,6 +39,9 @@ _PREVIOS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, conf
     ORDER BY fecha_publicacion DESC, doc_id DESC LIMIT :n"""
 _NOTAS = """SELECT n.* FROM v_nota_vigente n JOIN v_informe_vigente i USING (doc_id)
     WHERE n.doc_id = :doc_id ORDER BY n.clave"""
+_TIENE_NOTA = """SELECT EXISTS (SELECT 1 FROM nota WHERE doc_id = :doc_id AND tipo_instrumento = :tipo)
+    OR EXISTS (SELECT 1 FROM pendiente WHERE doc_id = :doc_id AND tipo_dato = 'nota'
+               AND COALESCE(dato ->> '$.instrument_type', :tipo) = :tipo)"""
 _HECHOS_DE = """SELECT h.* FROM v_hecho_vigente h JOIN v_informe_vigente i USING (doc_id)
     WHERE h.doc_id = :doc_id ORDER BY h.clave"""
 
@@ -60,6 +63,12 @@ def informes_previos(conexion: sqlite3.Connection, cuit: str, calificadora: str,
 def notas(conexion: sqlite3.Connection, doc_id: str) -> list[dict]:
     """Las notas vigentes del informe; vacío si el informe no está vigente."""
     return [dict(fila) for fila in conexion.execute(_NOTAS, {"doc_id": doc_id})]
+
+
+def tiene_nota(conexion: sqlite3.Connection, doc_id: str, tipo: str) -> bool:
+    """Si el informe trae alguna nota del tipo de instrumento, en cualquier estado (una pendiente sin tipo
+    cuenta: podría ser de ese tipo)."""
+    return bool(conexion.execute(_TIENE_NOTA, {"doc_id": doc_id, "tipo": tipo}).fetchone()[0])
 
 
 def hechos_de(conexion: sqlite3.Connection, doc_id: str) -> list[dict]:

@@ -1,0 +1,59 @@
+"""Capa de revisión humana (HITL) sobre la tabla `decision` y vistas vigentes SQLite."""
+
+from oversaight.revision.acciones import registrar_revision
+from oversaight.revision.consultas import (
+    contar_pendientes,
+    historial_decisiones,
+    listar_alertas,
+    listar_informes,
+    listar_pendientes,
+    resumen_corpus,
+)
+from oversaight.revision.lecturas_ficha import (
+    buscar_en_emisor,
+    buscar_en_informe,
+    ficha_emisor,
+    opciones_filtros,
+    tablas_ingesta_locales,
+)
+from oversaight.revision.modelos import (
+    AlertaResumen,
+    ConsultaTextoInforme,
+    CorreccionFactor,
+    CorreccionMetrica,
+    CorreccionNota,
+    FiltroAlertas,
+    FiltroInformes,
+    FiltroPendientes,
+    ResolucionInforme,
+    ResultadoRevision,
+    SolicitudRevision,
+)
+from oversaight.revision.particion import holdout_ids
+
+__all__ = [
+    "AlertaResumen",
+    "ConsultaTextoInforme",
+    "CorreccionFactor",
+    "CorreccionMetrica",
+    "CorreccionNota",
+    "FiltroAlertas",
+    "FiltroInformes",
+    "FiltroPendientes",
+    "ResolucionInforme",
+    "ResultadoRevision",
+    "SolicitudRevision",
+    "buscar_en_emisor",
+    "buscar_en_informe",
+    "contar_pendientes",
+    "ficha_emisor",
+    "historial_decisiones",
+    "holdout_ids",
+    "listar_alertas",
+    "listar_informes",
+    "listar_pendientes",
+    "opciones_filtros",
+    "registrar_revision",
+    "resumen_corpus",
+    "tablas_ingesta_locales",
+]

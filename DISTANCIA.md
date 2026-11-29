@@ -18,7 +18,7 @@ Se toca solo la fila afectada.
 
 - **Ingesta por hash.** El mismo PDF no se reprocesa salvo `force` (`pipeline.py`). Hecho.
 - **Alcance de la primera iteración (sección 12.1).** Pedía ventas, EBITDA, margen, deuda, deuda/EBITDA, rating de emisor, perspectiva y una muestra de factores, cada uno con período, moneda, escala y evidencia. El contrato v0.3 de experimentos cubre eso y suma métricas (`schema.py`). Hecho, con otro contrato: no hay `match_status`, `confidence` ni `local_id`, y `period_end` es obligatorio (en el contrato 0.2 del sistema es opcional).
-- **Alertas (sección 8.4).** Pedía caída de EBITDA, cambio de nota o de perspectiva y cercanía a un umbral, solo sobre series validadas. El modelo redacta y no decide. `alerts.py` cubre cambio de nota con notches, perspectiva, retiro, umbral, variación de un ratio y reexpresión. Los montos en pesos no se comparan entre informes. Hecho en los tipos. Que también entren observaciones `pending_review` queda en la fila de comparabilidad. En el sistema, `oversaight monitorear` (MVP) detecta en código la baja de la nota de emisor de largo plazo con datos vigentes, y un agente LangGraph explica las causas con citas que el código controla. Los demás tipos de D12 siguen pendientes. Para que la detección compare una sola nota, la extracción deja a lo sumo una nota de emisor vigente por informe, tipo y alcance: lo dudoso va a `pendiente` (spec D01c).
+- **Alertas (sección 8.4).** Pedía caída de EBITDA, cambio de nota o de perspectiva y cercanía a un umbral, solo sobre series validadas. El modelo redacta y no decide. `alerts.py` cubre cambio de nota con notches, perspectiva, retiro, umbral, variación de un ratio y reexpresión. Los montos en pesos no se comparan entre informes. Hecho en los tipos. Que también entren observaciones `pending_review` queda en la fila de comparabilidad. En el sistema, `oversaight monitorear` (MVP) detecta en código la baja de la nota de emisor de largo plazo con datos vigentes, y un agente LangGraph explica las causas con citas que el código controla; el JSON deja cada informe con sus notas vigentes, la configuración del agente y los tiempos, todavía fuera de la base. Los demás tipos de D12 siguen pendientes. Para que la detección compare una sola nota, la extracción deja a lo sumo una nota de emisor vigente por informe, tipo y alcance: lo dudoso va a `pendiente` (spec D01c).
 - **Baselines y métricas (sección 9).** Hay B1, B1.5 y B2, con precisión, recall, F1, bootstrap por documento, tokens y latencia. Hecho. B1.5 no estaba en la propuesta.
 - **Entorno (sección 14).** Hay dos `Dockerfile`: el de experimentos corre el pipeline y el de la raíz, el sistema. Hecho para un contenedor.
 
@@ -34,9 +34,9 @@ Se toca solo la fila afectada.
 ### Revisión humana (sección 5)
 
 - **Objetivo:** ingesta autónoma con router determinístico (aprobar, reintentar, derivar, bloquear). La cola muestra el fragmento, el valor y el motivo. La decisión humana vuelve al catálogo.
-- **Hoy:** `router.py` asigna `approved`, `pending_review` o `blocked`. El reintento está en el loop de `agent.py`. No hay cola, ni estados `rejected` o `superseded`, ni una decisión que actualice el catálogo. En el sistema, la base ya tiene staging: `pendiente`, con el dato, su página y sus señales, y `decision`, solo de alta, que las vistas `v_*_vigente` aplican; todavía ningún comando escribe en `decision`.
-- **Distancia:** falta la cola, el router del sistema y quien escriba la decisión.
-- **Decisión:** pendiente.
+- **Hoy:** la capa `oversaight.revision` (capa 6) y la app web Streamlit (`frontend/app.py`) permiten revisar informes pendientes, datos con señales, conflictos tras reproceso y duplicados (`clave_repetida`), con buscador FTS5 en vivo sobre el informe, parseo en convención argentina y ficha de emisor. Todas las acciones (`confirmar`, `corregir`, `no_esta`, `resolver_duplicado`) se persisten solo-alta en `decision` (SQLite v6) con `duracion_seg` y se aplican en `v_*_vigente` excluyendo `holdout`.
+- **Distancia:** falta el router determinístico (D03) que derive automáticamente; el subcomando batch CSV `revisar`, el exportador de propuestas al GT y `calibration` quedan diferidos en `docs/memoria.md`.
+- **Decisión:** hecho para la UI HITL y persistencia sobre `decision`; router D03 pendiente.
 
 ### Ground truth y tiempo humano (secciones 9 y 10)
 
@@ -85,4 +85,4 @@ Se toca solo la fila afectada.
 Lo dice `SPECS.md`: no hay interfaz web ni API HTTP, el historial es SQLite y los PDF no se versionan.
 
 - **PostgreSQL, pgvector y la vista `v_series_aprobadas` (secciones 3 y 6).** En experimentos, el historial es SQLite (`store.py`): JSON crudo en `extraction_run` y filas en `rating_obs`, `metric_obs`, `factor_obs` y `alert`. El sistema tiene su propia base SQLite, no PostgreSQL, que llena `oversaight extraer`: registro final, staging, fragmentos de texto con FTS5 y, en lugar de `v_series_aprobadas`, las vistas `v_*_vigente` y `v_historial_notas` (`backend/src/oversaight/base/README.md`). Faltan los vectores (sqlite-vec), las alertas y las decisiones del router.
-- **Streamlit, FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** El uso es por línea de comandos: `oversaight-exp` y `oversaight`.
+- **FastAPI y Docker Compose con worker (secciones 3.5 y 11.8).** La UI HITL local corre en Streamlit (`frontend/app.py`) sobre SQLite, sin API HTTP ni worker separado; las operaciones de pipeline siguen en CLI (`oversaight-exp` y `oversaight`).

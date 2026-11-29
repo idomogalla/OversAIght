@@ -33,7 +33,7 @@ class Contexto:
     historial: list[dict]
     skills: dict[str, Skill]
     usadas: list[str] = field(default_factory=list)
-    al_responder: Callable[[AIMessage], None] = lambda mensaje: None  # cada respuesta del LLM
+    al_responder: Callable[[AIMessage, float], None] = lambda mensaje, segundos: None  # respuesta y segundos
 
     def texto(self, doc_id: str) -> str | None:
         """El `documento.md` del artefacto con el que se extrajo el informe; `None` si no está."""

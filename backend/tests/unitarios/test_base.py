@@ -8,9 +8,10 @@ from decimal import Decimal
 import pytest
 import yaml
 
-from oversaight import base, rutas, secciones
+from oversaight import base, revision, rutas, secciones
 from oversaight.base import escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
+from oversaight.revision import CorreccionMetrica, ResolucionInforme, SolicitudRevision, registrar_revision
 from oversaight.schema import Evidence, MetricObservation, ReportExtraction, ReportInfo, Revision
 
 CONFIG_SECCIONES = rutas.config_secciones()
@@ -90,11 +91,12 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 5
+    assert base.migrar(conexion) == 6
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 5
+    assert base.migrar(conexion) == 6
     assert _filas(conexion, esquema) == antes
-    assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts"} <= {n for _, n, _ in antes}
+    assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
+            "v_factor_vigente"} <= {n for _, n, _ in antes}
 
 
 def test_lo_automatico_va_al_registro_y_lo_pendiente_a_staging(conexion):
@@ -419,3 +421,63 @@ def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calif
                                          ("Sensibilidad de la calificación", "sensibilidad")]
     assert categorias(moodys, "Moody's Local AR") == [(None, "administrativo")]
     assert categorias(moodys, None) == [(None, "otra")]
+
+
+def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo):
+    (repo / "data/corpus").mkdir(parents=True)
+    doc_v5, doc_cuit = _doc_id("2023-03-15"), _doc_id("2024-03-15")
+    (repo / "data/corpus/manifest.csv").write_text(
+        f"doc_id,file_name,cuit\n{doc_v5},2023.pdf,{CUIT}\n{doc_cuit},2024.pdf,\n", encoding="utf-8",
+    )
+    (repo / "config/sistema").mkdir(parents=True)
+    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
+    con = base.escritura(repo / "v5.sqlite")
+    try:
+        for archivo in sorted(base.MIGRACIONES.glob("000[1-5]_*.sql")):
+            con.executescript(f"BEGIN IMMEDIATE;\n{archivo.read_text(encoding='utf-8')}\nCOMMIT;")
+        assert base.version(con) == 5
+
+        escribir.informe(
+            con, "r1", doc_v5, _extraccion("2023-03-15", _metrica("101.978,5")), _documento(doc_v5),
+        )
+        _decidir(con, "corregir", "102000", "101978.5")
+        previa = _filas(
+            con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
+        )
+        sin_esc = MetricObservation(
+            metric="ebitda", label_original="EBITDA", value_raw="1.500", kind="currency",
+            currency="ARS", scale=None, period_raw="2024", period_end=None, period_months=None,
+            period_type=None, revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
+            metodo_extraccion="regla", evidence=_evidencia(),
+        )
+        escribir.informe(con, "r1", doc_cuit, _extraccion("2024-03-15", sin_esc), _documento(doc_cuit))
+
+        assert base.migrar(con) == 6
+        despues = _filas(
+            con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
+        )
+        assert despues == previa
+        assert _filas(con, "SELECT valor, estado_revision FROM v_hecho_vigente") == [("102000", "corregido")]
+
+        registrar_revision(con, SolicitudRevision(
+            doc_id=doc_cuit, clave="informe", tipo_dato="informe", accion="corregir", revisor="ana",
+            correccion=ResolucionInforme(cuit=CUIT, fecha_publicacion="2024-03-15", tipo_informe="Integral"),
+        ))
+        clave_eb = con.execute(
+            "SELECT clave FROM pendiente WHERE doc_id = ? AND tipo_dato = 'metrica'", (doc_cuit,),
+        ).fetchone()[0]
+        registrar_revision(con, SolicitudRevision(
+            doc_id=doc_cuit, clave=clave_eb, tipo_dato="metrica", accion="corregir", revisor="ana",
+            correccion=CorreccionMetrica(escala="millones", fecha_cierre="2024-03"),
+        ))
+
+        assert [h["escala"] for h in leer.hechos(con, CUIT, "2025-01-01")
+                if h["concepto"] == "ebitda"] == ["millones"]
+        assert [h["escala"] for h in leer.hechos_de(con, doc_cuit)] == ["millones"]
+        assert _filas(con, "SELECT cuit, tipo FROM v_informe_vigente WHERE doc_id = ?", doc_cuit) == [
+            (CUIT, "Integral"),
+        ]
+        ficha = revision.ficha_emisor(con, CUIT)
+        assert {i["doc_id"] for i in ficha["informes"]} == {doc_v5, doc_cuit}
+    finally:
+        con.close()

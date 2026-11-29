@@ -538,7 +538,7 @@ nota de emisor de largo plazo.
 
 ```
 oversaight monitorear --doc <doc_id>
-    → rechaza un doc_id con split = holdout, antes de abrir la base
+    → acepta solo un doc_id con split = dev (rechaza holdout, test y un split vacío), antes de abrir la base
     → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
       (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
     → sin downgrade: JSON con alerta: false y su motivo, sin llamar al LLM
@@ -553,22 +553,41 @@ oversaight monitorear --doc <doc_id>
   analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
   más: con otro `doc_id`, `leer_informe` devuelve un error.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
-- **Motivos sin alerta** (para auditar): `sin_cambio`, `suba`, `sin_anterior`, `anterior_sin_nota_aprobada`,
-  `nota_nueva_sin_aprobar`, `nota_fuera_de_escala` y `sin_fecha`, cada uno con su detalle. El anterior es el
+- **Motivos sin alerta** (para auditar): `sin_cambio`, `upgrade`, `sin_anterior`, `anterior_sin_nota_aprobada`,
+  `nota_nueva_sin_aprobar` (la nota de emisor de largo plazo existe pero no está vigente), `sin_nota_de_emisor`
+  (el informe no trae ninguna, en ningún estado), `nota_fuera_de_escala`, `sin_fecha`, `sin_cuit` y
+  `sin_calificadora`. Lo que llevó al motivo se lee de los informes y sus notas en el JSON. Solo se monitorean
+  notas vigentes: una baja escrita «a X desde Y» queda pendiente (`nota_con_desde`) y no se ve hasta que D01b la proponga y una persona la valide. El anterior es el
   último informe publicado del emisor y la calificadora, de cualquier estado. Si su nota no está vigente, no se
   busca una más vieja.
 - **Control** (`monitoreo/control.py`): cada causa trae `doc_id`, página y cita. Pasa si la cita tiene al menos 4
-  palabras y está literal en esa página del documento.md; antes de comparar se quitan las marcas de Markdown y los
+  palabras y está literal en esa página del documento.md; antes de comparar se quitan los escapes de Docling
+  (entidades HTML como `&amp;` o `&#124;` y la barra de `\_`), las marcas de Markdown y los
   espacios repetidos, y no se distinguen mayúsculas de minúsculas (los acentos sí cuentan). Una cita corta
   descarta solo su causa, no la entrega. Una causa repetida se acepta una vez, y `causas_propuestas` cuenta las
-  distintas: lo ya aceptado que vuelve en un reintento no suma. Cada número del resumen tiene que figurar **entero**
+  distintas entre todas las rondas: lo ya propuesto (aceptado o descartado) que vuelve en un reintento no suma. Cada número del resumen tiene que figurar **entero**
   en una cita aceptada o en los datos aprobados (notas, notches, valores, períodos y año de publicación; nunca el
   CUIT, el `doc_id` ni la fecha entera). Una tool call con JSON inválido recibe un error, y un informe sin
   documento.md da un error al analista y queda en el evento `analisis` (`sin_texto`); a una tool call inválida
   sin id, que no admite respuesta de tool, el error le llega como mensaje. Los errores vuelven al analista
-  `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error (una causa
+  `reintentos_control` veces (1). Lo que sigue fallando queda en `causas_descartadas` con su error, una entrada
+  por rechazo con `ronda` e `id` «ronda-posición» (único en el JSON y el mismo en dos corridas iguales; una causa
   que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
-  resumen con cifras sin fuente se reemplaza por una plantilla (`resumen_origen: plantilla`).
+  resumen con cifras sin fuente se reemplaza por una plantilla (`resumen.origen: plantilla`).
+- **El JSON** (`runs/<run_id>/alertas/<doc_id>.json`), haya alerta o no:
+  - siempre: `doc_id`, `alerta`, `motivo`, `duracion_s` (la ejecución entera, con
+    la apertura del run de MLflow), `nuevo` y
+    `previos` (cada uno con `doc_id`, calificadora, fecha, estado y `notas`), `modelo` y `versiones`;
+  - `notas` de cada informe: sus notas vigentes de emisor de largo plazo, con `tipo_instrumento`,
+    `alcance_moneda`, `instrumento`, `nota` y `perspectiva` (vacía si no tiene). Las del nuevo llevan `notches`
+    contra la del anterior con el mismo tipo y alcance (positivo es baja; `null` sin par o fuera de escala). La
+    página y la cita de cada nota están en la base, no en el JSON (el analista sí las ve en el prompt);
+  - `modelo`: la configuración entera del agente, `endpoint` (`null` es el de OpenAI) y, con downgrade,
+    `respondio`, los modelos que informó el proveedor;
+  - con downgrade: `causas`, `causas_descartadas`, `causas_propuestas`, `rondas_de_control`, `resumen`
+    (`texto`, `origen`, `descartado` y `cifras_sin_fuente`) y `uso` (llamadas, tokens de entrada, salida y caché,
+    costo y `duracion_llm_s`). Con `causas` vacía, `rondas_de_control` 0 es que el analista no entregó; más, que
+    el control rechazó todo.
 - **Skills:** `backend/src/oversaight/monitoreo/skills/<nombre>/SKILL.md`, junto al código del agente, con
   frontmatter `name`, `description` y `version`: `analizar_causas` y `redactar_alerta`. El prompt de sistema
   (`monitoreo/prompt_sistema.md`, versionado) lista solo nombre y descripción, y el agente lee cada cuerpo con
@@ -576,12 +595,17 @@ oversaight monitorear --doc <doc_id>
 - **Modelo fijo:** `config/sistema/agentes/monitoreo.yaml` fija openai/gpt-6-luna por OpenRouter, con
   temperatura 0, seed 1, 12 llamadas como tope y 1 reintento, para que las métricas de dos corridas sean
   comparables. `llm.py` arma el `ChatOpenAI` (LangChain), con la clave solo del entorno (`OPENROUTER_API_KEY`), y
-  el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`.
+  el costo sale de lo que informa OpenRouter o de `config/sistema/precios.yaml`. Una respuesta sin datos de uso da
+  tokens y costo `null`, nunca cero, y el total del JSON queda `null` si a alguna llamada le falta. El evento `llm`
+  (uno por llamada, el único lugar con el detalle de cada una) usa los campos numéricos que suma `evaluar`
+  (`tokens_entrada`, `tokens_salida`, `costo_usd`) y trae también los tokens de caché, `duracion_ms` y
+  `modelo_respondio`.
 - **Trazas:** MLflow local (`artifacts/mlflow/mlflow.db`, fuera de git porque las trazas traen texto de los
   informes), con `mlflow.langchain.autolog()` y la telemetría apagada. Cada ejecución es un run del experimento
   `monitoreo`:
   - parámetros: `doc_id`, modelo y versiones;
-  - métricas: `alerta`, notches, causas aceptadas y descartadas, llamadas, tokens, costo y latencia;
+  - métricas: `alerta`, notches, causas aceptadas y descartadas, llamadas, tokens, costo y latencia (la
+    `duracion_s` del JSON);
   - artefacto: el JSON.
 
   La UI se abre con `uv run mlflow ui --backend-store-uri sqlite:///artifacts/mlflow/mlflow.db`.
@@ -593,6 +617,42 @@ oversaight monitorear --doc <doc_id>
   - recalcular cuando se carga un informe en orden inverso;
   - un ground truth para medir el monitoreo.
 
+## Sistema: revisión humana (HITL) e interfaz web
+
+Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web multipágina en Streamlit
+(`frontend/app.py`, extra opcional `ui`).
+
+- **Acciones y persistencia:** `decision` es una tabla única solo de alta (`UPDATE` y `DELETE` bloqueados por
+  trigger; vale la última fila por `(doc_id, clave)`). Admite `confirmar`, `corregir`, `no_esta` y
+  `resolver_duplicado` (para datos con señal `clave_repetida`), registrando `revisor` obligatorio sin espacios
+  laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` y `campos_corregidos` (JSON) bajo transacción
+  `BEGIN IMMEDIATE` previa a leer la foto del dato. Si se confirma (`confirmar`) un dato previamente corregido, se
+  arrastran sus `campos_corregidos` vigentes para conservar la corrección.
+- **Campos corregibles y validaciones:**
+  - **Informes (`informe`):** `cuit` (módulo 11, crea o actualiza `emisor`), `fecha_publicacion` (`YYYY-MM-DD`),
+    `nombre_impreso` y `tipo_informe`.
+  - **Métricas (`hecho`):** `valor_literal` interpretado con convención argentina (`numbers.parse_value`:
+    `1.234` → `1234`, `1.234,5` → `1234.5`), `escala` (solo `currency`), `moneda`, `fecha_cierre`, `meses`,
+    `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
+  - **Calificaciones (`nota`):** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
+    `rating_watch`, `accion` y `pagina`/`cita` opcionales.
+  - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales.
+  - La evidencia nueva (`pagina`, `cita`) es opcional y se valida literal contra `fragmento` cuando corresponde a
+    texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas. La cita nueva de
+    un dato de tabla, o de un informe sin fragmentos, se guarda sin validar: queda bajo responsabilidad del revisor.
+- **Vistas vigentes unificadas y reproceso:** las vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`
+  y `v_factor_vigente` aplican todos los `campos_corregidos` y exponen `conflicto = 1` cuando `oversaight extraer` o
+  `oversaight cargar` producen un snapshot distinto al que vio el revisor. `v_informe_estado` y `v_pendiente_estado`
+  exponen la cola paginada y la suma de `duracion_seg` por `doc_id`.
+- **Informe pendiente resuelto:** cuando una persona confirma o corrige un informe pendiente y queda vigente, sus
+  datos de staging que no están `pendiente` (`revision.estado` `automatico`) pasan a `v_hecho_vigente`,
+  `v_nota_vigente` y `v_factor_vigente` sin decidirlos uno por uno, y `base.leer` (y con él `monitorear`) los ve.
+  Los que están `pendiente` o tienen `clave_repetida` siguen fuera hasta que una persona los decida.
+- **Exclusión estricta de `holdout`:** todos los `doc_id` marcados con `split = holdout` en
+  `data/corpus/manifest.csv` quedan excluidos de todas las lecturas de `oversaight.revision` (resumen, bandeja,
+  búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`. El `split` sale de
+  `rutas.particiones()`; sin catálogo, las lecturas y la escritura fallan en vez de mostrar todo.
+
 ## Fuera de este programa
 
-No hay interfaz web ni API HTTP. El historial es SQLite, no PostgreSQL. Los PDF no se versionan.
+No hay API HTTP ni servidor de backend separado (la interfaz HITL corre en local con Streamlit sobre SQLite). El historial es SQLite, no PostgreSQL. Los PDF no se versionan.

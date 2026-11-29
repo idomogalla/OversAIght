@@ -30,17 +30,16 @@ def _mlflow():
 
 def metricas(datos: dict) -> dict[str, float]:
     """Las métricas numéricas de un JSON de la salida."""
-    notches = [c["notches"] for c in datos["comparaciones"] if c["notches"] is not None]
+    notches = [n["notches"] for n in datos["nuevo"]["notas"] if n["notches"] is not None]
     valores = {"alerta": float(datos["alerta"]), "notches": float(max(notches, default=0))}
     if "causas" in datos:
         uso = datos["uso"]
         valores |= {"causas_propuestas": datos["causas_propuestas"], "causas_aceptadas": len(datos["causas"]),
                     "causas_descartadas": len(datos["causas_descartadas"]),
                     "rondas_de_control": datos["rondas_de_control"], "llamadas_llm": uso["llamadas"],
-                    "tokens_entrada": uso["tokens_entrada"], "tokens_salida": uso["tokens_salida"],
-                    "resumen_llm": float(datos["resumen_origen"] == "llm")}
-        if uso["costo_usd"] is not None:
-            valores["costo_usd"] = float(uso["costo_usd"])
+                    "resumen_llm": float(datos["resumen"]["origen"] == "llm")}
+        valores |= {campo: float(uso[campo]) for campo in ("tokens_entrada", "tokens_salida", "costo_usd")
+                    if uso[campo] is not None}
     return {clave: float(valor) for clave, valor in valores.items()}
 
 
@@ -59,8 +58,8 @@ def run(doc_id: str, parametros: dict) -> Iterator[None]:
         yield
 
 
-def registrar(datos: dict, ruta_json: Path, segundos: float) -> None:
-    """Métricas, latencia y el JSON del run activo."""
+def registrar(datos: dict, ruta_json: Path) -> None:
+    """Métricas, latencia (la `duracion_s` del JSON) y el JSON del run activo."""
     mlflow = _mlflow()
-    mlflow.log_metrics(metricas(datos) | {"latencia_s": segundos})
+    mlflow.log_metrics(metricas(datos) | {"latencia_s": datos["duracion_s"]})
     mlflow.log_artifact(str(ruta_json))

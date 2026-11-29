@@ -6,11 +6,10 @@ mapa: el detalle está en los archivos que enlaza.
 
 ## Estado
 - Workspace de uv con dos miembros. **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): B1, B1.5,
-  B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). **Sistema**
-  (`backend/src/oversaight/`, CLI `oversaight`): `descargar` (informes nuevos de la CNV), `ingestar`, `extraer`
+  B2, B2b, el agente y la ingesta de EXP-001 a EXP-003, congelado ([`SPECS.md`](SPECS.md)). - **Sistema** (`backend/src/oversaight/`, CLI `oversaight`): `descargar` (informes nuevos de la CNV), `ingestar`, `extraer`
   (escribe en la base SQLite), `cargar`, `evaluar` (mide una corrida contra el ground truth) y `monitorear`
-  (agente LangGraph de alertas por downgrade).
-- Todavía no existe `frontend/`. Si te falta algo de esta lista o de los comandos, avisá: no lo improvises.
+  (agente LangGraph de alertas por downgrade), más revisión humana HITL (`revision/`) e interfaz web (`frontend/`,
+  Streamlit sobre `oversaight.revision`). Si falta algo de los comandos, avisá: no lo improvises.
 
 ## Cómo se trabaja
 - Una spec por sesión, con el proceso de `specs/README.md`: parate, revisión previa y plan, tests, verificación y
@@ -34,10 +33,11 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 
 | Para | Comando |
 |---|---|
-| Instalar (Docling en CPU / GPU) | `uv sync --all-packages` (`--extra cpu` / `--extra cuda`) |
+| Instalar (Docling en CPU / GPU / UI) | `uv sync --all-packages` (`--extra cpu` / `--extra cuda` / `--extra ui`) |
 | Tests rápidos (sin red ni LLM) | `uv run pytest -q` y `uv run pytest -q backend/experimentos/tests` |
 | Tests lentos | `uv run pytest -q -m slow backend/experimentos/tests` |
 | Lint | `uv run ruff check` |
+| Interfaz web HITL | `uv run --no-sync streamlit run frontend/app.py` |
 | CLI | `uv run oversaight --help` / `uv run oversaight-exp --help` |
 | Un script | `uv run python backend/experimentos/scripts/compare_manual_annotation.py --help` |
 | Dependencia nueva | `uv add <paquete>` (`--dev` si es de desarrollo) |

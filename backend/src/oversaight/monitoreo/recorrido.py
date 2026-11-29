@@ -2,7 +2,10 @@
 
 El modelo se crea con `crear_modelo` recién cuando hay downgrade: sin downgrade no se llama al LLM ni hace
 falta la clave. Cada etapa deja su evento en `runs/<run_id>/eventos.jsonl` (sin texto del informe), y cada
-llamada al LLM, un evento `llm` con modelo, tokens, costo y versión del prompt.
+llamada al LLM, un evento `llm` con su duración, el modelo pedido y el que respondió, tokens, costo y versión
+del prompt, con los mismos campos numéricos (`tokens_entrada`, `tokens_salida`, `costo_usd`) que suma
+`evaluacion.score`. La duración de la ejecución (con la apertura del run de MLflow) va al JSON y a MLflow
+(`latencia_s`).
 """
 import json
 import time
@@ -46,10 +49,12 @@ def _analizar(corrida: Corrida, conexion, deteccion: Deteccion, config: ConfigAg
     historial = herramientas.historial(conexion, deteccion)
     sistema, version = skills.prompt(disponibles, **_valores_prompt(deteccion))
 
-    def al_responder(mensaje: AIMessage) -> None:
+    def al_responder(mensaje: AIMessage, segundos: float) -> None:
         """Cada llamada al LLM deja su evento al llegar: si el grafo se cae, el gasto ya quedó."""
-        corrida.evento(doc_id, "llm", "fin", modelo=config.modelo, prompt=version, **llm.uso(mensaje),
-                       costo_usd=llm.costo(config.modelo, mensaje))
+        costo = llm.costo(config.modelo, mensaje)
+        corrida.evento(doc_id, "llm", "fin", round(segundos * 1000), modelo=config.modelo,
+                       modelo_respondio=llm.respondio(mensaje), prompt=version, **llm.uso(mensaje),
+                       costo_usd=None if costo is None else float(costo))
 
     contexto = herramientas.Contexto([deteccion.nuevo, *deteccion.previos], historial, disponibles,
                                      al_responder=al_responder)
@@ -83,8 +88,8 @@ def ejecutar(corrida: Corrida, conexion, doc_id: str, config: ConfigAgente,
         if deteccion.alerta:
             analisis, versiones = _analizar(corrida, conexion, deteccion, config, crear_modelo)
         with corrida.etapa(doc_id, "salida") as fin:
-            datos = salida.armar(deteccion, analisis, config, versiones)
+            datos = salida.armar(deteccion, analisis, config, versiones, time.perf_counter() - inicio)
             ruta = salida.escribir(corrida.carpeta, datos)
-            trazas.registrar(datos, ruta, time.perf_counter() - inicio)
+            trazas.registrar(datos, ruta)
             fin.update(archivo=str(ruta.relative_to(corrida.carpeta)))
     return datos

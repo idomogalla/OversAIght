@@ -4,7 +4,8 @@ Los parámetros de cada agente están en `config/sistema/agentes/<nombre>.yaml` 
 corridas sean comparables. El modelo es un `ChatOpenAI` de LangChain (endpoint compatible con OpenAI), que es
 lo que esperan LangGraph y `mlflow.langchain.autolog()`. La clave se lee solo del entorno y nunca se registra.
 El costo de una llamada es el que informa el proveedor (OpenRouter: `usage.cost`) o, si no, el de
-`config/sistema/precios.yaml`; un modelo sin precio da `None`: no se inventa.
+`config/sistema/precios.yaml`; un modelo sin precio da `None`: no se inventa. Una respuesta sin datos de uso
+da tokens `None`, no cero, y sin costo informado tampoco tiene costo.
 """
 import os
 from decimal import Decimal
@@ -52,40 +53,57 @@ def cargar_config(nombre: str) -> ConfigAgente:
     return ConfigAgente.model_validate(datos)
 
 
+def endpoint(config: ConfigAgente) -> str | None:
+    """El endpoint del proveedor; `None` es el de OpenAI por defecto."""
+    return PROVEEDORES[config.proveedor][0]
+
+
 def modelo(config: ConfigAgente) -> BaseChatModel:
     """El modelo de chat del agente; `FaltaClaveError` si el proveedor pide una clave que no está."""
-    endpoint, variable = PROVEEDORES[config.proveedor]
+    variable = PROVEEDORES[config.proveedor][1]
     clave = os.getenv(variable) if variable else "local"
     if not clave:
         raise FaltaClaveError(f"Falta {variable} en el entorno para el proveedor {config.proveedor}.")
     return ChatOpenAI(model=config.modelo, temperature=config.temperatura, seed=config.seed,
-                      base_url=endpoint, api_key=SecretStr(clave))
+                      base_url=endpoint(config), api_key=SecretStr(clave))
+
+
+def respondio(mensaje: AIMessage) -> str | None:
+    """El modelo que informó el proveedor en la respuesta (OpenRouter puede rutear a otro); `None` si no lo
+    informa."""
+    return mensaje.response_metadata.get("model_name")
 
 
 def _precios() -> dict:
     return yaml.safe_load(rutas.config_precios().read_text(encoding="utf-8"))
 
 
+USO = ("tokens_entrada", "tokens_salida", "tokens_cache", "tokens_cache_escrita")
+
+
 def uso(mensaje: AIMessage) -> dict:
-    """Tokens de entrada, de caché y de salida de una respuesta del modelo."""
-    datos = mensaje.usage_metadata or {}
-    return {"entrada": datos.get("input_tokens", 0), "salida": datos.get("output_tokens", 0),
-            "cache": (datos.get("input_token_details") or {}).get("cache_read", 0),
-            "cache_escrita": (datos.get("input_token_details") or {}).get("cache_creation", 0)}
+    """Tokens de entrada, de salida y de caché de una respuesta; todos `None` si no trae datos de uso."""
+    datos = mensaje.usage_metadata
+    if not datos:
+        return dict.fromkeys(USO)
+    detalle = datos.get("input_token_details") or {}
+    return {"tokens_entrada": datos.get("input_tokens", 0), "tokens_salida": datos.get("output_tokens", 0),
+            "tokens_cache": detalle.get("cache_read", 0),
+            "tokens_cache_escrita": detalle.get("cache_creation", 0)}
 
 
 def costo(nombre_modelo: str, mensaje: AIMessage) -> Decimal | None:
-    """USD de una respuesta: el que informa el proveedor o, si no, el de los precios; `None` sin precio."""
+    """USD de una respuesta: el que informa el proveedor o, si no, el de los precios; `None` sin precio o sin
+    datos de uso."""
     informado = (mensaje.response_metadata.get("token_usage") or {}).get("cost")
     if informado is not None:
         return Decimal(str(informado))
-    precio = _precios().get(nombre_modelo)
-    if precio is None:
+    precio, tokens = _precios().get(nombre_modelo), uso(mensaje)
+    if precio is None or tokens["tokens_entrada"] is None:
         return None
-    tokens = uso(mensaje)
     entrada = Decimal(str(precio["input"]))
     leida = Decimal(str(precio.get("cached_input", precio["input"])))
     escrita = Decimal(str(precio.get("cache_write", precio["input"])))
-    normal = tokens["entrada"] - tokens["cache"] - tokens["cache_escrita"]
-    return (normal * entrada + tokens["cache"] * leida + tokens["cache_escrita"] * escrita
-            + tokens["salida"] * Decimal(str(precio["output"]))) / MILLON
+    normal = tokens["tokens_entrada"] - tokens["tokens_cache"] - tokens["tokens_cache_escrita"]
+    return (normal * entrada + tokens["tokens_cache"] * leida + tokens["tokens_cache_escrita"] * escrita
+            + tokens["tokens_salida"] * Decimal(str(precio["output"]))) / MILLON
