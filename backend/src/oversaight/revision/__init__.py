@@ -9,6 +9,7 @@ from oversaight.revision.consultas import (
     listar_pendientes,
     resumen_corpus,
 )
+from oversaight.revision.despliegue import leer_despliegue
 from oversaight.revision.lecturas_ficha import (
     buscar_en_emisor,
     buscar_en_informe,
@@ -49,6 +50,7 @@ __all__ = [
     "ficha_emisor",
     "historial_decisiones",
     "holdout_ids",
+    "leer_despliegue",
     "listar_alertas",
     "listar_informes",
     "listar_pendientes",
