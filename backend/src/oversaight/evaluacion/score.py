@@ -3,7 +3,9 @@ errores por tipo, precisión por estado de revisión, costos y el reporte Markdo
 
 - recall = encontrados bien / anotados; precisión = correctos / extraídos; F1 = 2·P·R / (P+R). Sin datos,
   `null`. Salvo en factores (ver `evaluacion.matching`), encontrados bien y correctos son los aciertos.
-- Los totales por grupo van para `dev`, `test` y todos; la tabla por variable, para la partición pedida.
+- Los totales por grupo van para `dev`, `test` y todos; lo demás (tabla por variable, correctos por
+  estado, ámbito de las notas, informes sin predicción, USD sin puntuar y costos por informe), para la
+  partición pedida.
 - La lista de errores es solo de `dev`, aunque se pida `test` o `all`: del benchmark se mira solo el número.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
   informe y por corrida, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae

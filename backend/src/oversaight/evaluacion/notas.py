@@ -6,8 +6,9 @@
 - **Atributos** (`perspectiva`, `rating_watch`, `accion`, `rating_anterior`, `perspectiva_anterior`):
   sobre cada par, aunque la nota no coincida; una nota faltante no suma faltantes a sus atributos. La acción
   se traduce al vocabulario del ground truth (`affirmed` → `MANTIENE`…). `not_stated` es `null` (faltante), no
-  `INDETERMINADA`: el sistema lo pone cuando la regla no encontró la acción. La nota anterior se compara
-  como la nota.
+  `INDETERMINADA`: el sistema lo pone cuando la regla no encontró la acción. La acción anotada
+  `INDETERMINADA` (el informe no la dice) también es `null`: `not_stated` ahí no cuenta, y una acción extraída
+  es `inexistente`. La nota anterior se compara como la nota.
 """
 import re
 
@@ -67,6 +68,8 @@ def _par(doc_id: str, nota: dict, anotada: Nota) -> list[Dato]:
         esperado = anotada.atributos.get(nombre)
         if nombre == "rating_anterior" and esperado:
             esperado = normalizar(esperado)
+        if nombre == "accion" and esperado == "INDETERMINADA":
+            esperado = None
         datos += atributo(doc_id, nombre, esperado, _extraido(nota, nombre), estado(nota))
     return datos
 

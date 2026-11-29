@@ -182,7 +182,7 @@ ficha de `reports/experimentos/`.
   - Mide todo lo que anota el ground truth salvo los eventos, con la misma lista para todos los informes:
     indicadores, `anualizado`, notas y sus cinco atributos, datos del informe y factores (regla de experimentos,
     con categoría y polaridad), aunque el sistema todavía no los extraiga. Una acción `not_stated` cuenta como
-    faltante.
+    faltante, y una anotada `INDETERMINADA` (el informe no la dice) es `null`.
   - Da encontrados bien, correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala,
     período, inexistente, duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl` de los
     informes evaluados.

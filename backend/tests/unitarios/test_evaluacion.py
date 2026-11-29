@@ -121,7 +121,7 @@ def test_la_particion_separa_dev_y_test_y_split_dev_no_cuenta_test(repo):
     assert resultado["informes"] == 1 and not [e for e in resultado["errores"] if e["doc_id"] == TEST]
 
 
-@pytest.mark.parametrize(("split", "listados"), [("test", set()), ("all", {DEV})])
+@pytest.mark.parametrize(("split", "listados"), [("dev", {DEV}), ("test", set()), ("all", {DEV})])
 def test_la_lista_de_errores_es_solo_de_dev(repo, split, listados):
     mal = extraccion([metrica("ebitda", "1", "millones")])
 

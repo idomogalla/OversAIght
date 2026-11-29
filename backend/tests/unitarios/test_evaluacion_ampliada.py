@@ -118,9 +118,18 @@ def test_accion_not_stated_es_faltante(repo):
 
     accion = _notas(repo, sin_accion)["accion"]
     assert (accion["errores"]["faltante"], accion["errores"]["valor"], accion["extraidos"]) == (1, 0, 0)
+
+
+def test_accion_anotada_indeterminada_es_null(repo):
+    """`INDETERMINADA` anotada (el informe no dice la acción) es `null`: `not_stated` no cuenta y una acción
+    extraída es `inexistente`."""
     indeterminada = [(*NOTAS[0], {"accion": "INDETERMINADA"})]
+    sin_accion = nota("Emisor de largo plazo", "issuer_long_term", "local", "AA(arg)")
+
     accion = _notas(repo, sin_accion, anotadas=indeterminada)["accion"]
-    assert (accion["aciertos"], accion["errores"]["faltante"]) == (0, 1)
+    assert (accion["anotados"], accion["extraidos"], sum(accion["errores"].values())) == (0, 0, 0)
+    accion = _notas(repo, NOTA_IDENTICA, anotadas=indeterminada)["accion"]
+    assert (accion["anotados"], accion["errores"]["inexistente"]) == (0, 1)
 
 
 def _factores(repo, *extraidos) -> dict:

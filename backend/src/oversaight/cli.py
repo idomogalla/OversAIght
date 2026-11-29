@@ -159,7 +159,7 @@ def cargar(run: Annotated[str, typer.Option(help="run_id de una corrida de `extr
 
 
 class Particion(StrEnum):
-    """Informes que entran en la tabla por variable (la lista de errores es siempre solo de `dev`)."""
+    """Informes de todo salvo los totales por grupo (la lista de errores es siempre solo de `dev`)."""
 
     dev = "dev"
     test = "test"
@@ -169,7 +169,9 @@ class Particion(StrEnum):
 @app.command()
 def evaluar(
     run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer`")],
-    split: Annotated[Particion, typer.Option(help="Partición de la tabla por variable")] = Particion.all,
+    split: Annotated[
+        Particion, typer.Option(help="Partición de todo salvo los totales por grupo")
+    ] = Particion.all,
 ) -> None:
     """Mide la corrida contra el ground truth, sin red ni LLM; reporte en runs/<run_id>/evaluacion/."""
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
