@@ -1,7 +1,8 @@
 """Evaluación del extractor del sistema contra el ground truth de los informes anotados a mano.
 
 Lee una corrida de `extraer` (`runs/<run_id>/predictions/` y `eventos.jsonl`) y deja en
-`runs/<run_id>/evaluacion/` `reporte.md` y `resultado.json` (este, con los costos por informe y los errores).
+`runs/<run_id>/evaluacion/` `reporte.md` y `resultado.json` (este, con los costos por informe y los errores
+de `dev`).
 La referencia es siempre el ground truth: la salida del sistema solo se compara con él.
 """
 import json

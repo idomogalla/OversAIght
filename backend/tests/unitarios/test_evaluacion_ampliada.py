@@ -112,13 +112,24 @@ def test_atributo_vacio_en_el_ground_truth_y_extraido_es_inexistente(repo):
     assert (anterior["anotados"], anterior["precision"]) == (0, 0.0)
 
 
-def test_accion_not_stated_es_indeterminada(repo):
-    """Como en experimentos: `not_stated` es el valor `INDETERMINADA`, no un `null`."""
+def test_accion_not_stated_es_faltante(repo):
+    """`not_stated` es `null`: la regla no encontró la acción. No cuenta como el valor `INDETERMINADA`."""
     sin_accion = nota("Emisor de largo plazo", "issuer_long_term", "local", "AA(arg)")
 
-    assert _notas(repo, sin_accion)["accion"]["errores"]["valor"] == 1
+    accion = _notas(repo, sin_accion)["accion"]
+    assert (accion["errores"]["faltante"], accion["errores"]["valor"], accion["extraidos"]) == (1, 0, 0)
+
+
+def test_accion_anotada_indeterminada_es_null(repo):
+    """`INDETERMINADA` anotada (el informe no dice la acción) es `null`: `not_stated` no cuenta y una acción
+    extraída es `inexistente`."""
     indeterminada = [(*NOTAS[0], {"accion": "INDETERMINADA"})]
-    assert _notas(repo, sin_accion, anotadas=indeterminada)["accion"]["aciertos"] == 1
+    sin_accion = nota("Emisor de largo plazo", "issuer_long_term", "local", "AA(arg)")
+
+    accion = _notas(repo, sin_accion, anotadas=indeterminada)["accion"]
+    assert (accion["anotados"], accion["extraidos"], sum(accion["errores"].values())) == (0, 0, 0)
+    accion = _notas(repo, NOTA_IDENTICA, anotadas=indeterminada)["accion"]
+    assert (accion["anotados"], accion["errores"]["inexistente"]) == (0, 1)
 
 
 def _factores(repo, *extraidos) -> dict:

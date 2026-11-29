@@ -121,6 +121,16 @@ def test_la_particion_separa_dev_y_test_y_split_dev_no_cuenta_test(repo):
     assert resultado["informes"] == 1 and not [e for e in resultado["errores"] if e["doc_id"] == TEST]
 
 
+@pytest.mark.parametrize(("split", "listados"), [("dev", {DEV}), ("test", set()), ("all", {DEV})])
+def test_la_lista_de_errores_es_solo_de_dev(repo, split, listados):
+    mal = extraccion([metrica("ebitda", "1", "millones")])
+
+    resultado = evaluar(repo, {DEV: mal, TEST: mal}, split=split)
+
+    assert {e["doc_id"] for e in resultado["errores"]} == listados
+    assert resultado["por_grupo"]["test"]["montos"]["errores"]["valor"] == 1
+
+
 def test_notas_sin_ambito_emparejan_con_cualquiera_y_local_no_con_foreign(repo):
     anotadas = [("Emisor de largo plazo", "EMISOR_LP", "local", "AA(arg)"),
                 ("Obligaciones Negociables Clase 5", "INSTRUMENTO_DEUDA", "extranjera", "A(arg)")]
@@ -161,10 +171,10 @@ def test_la_precision_por_estado_separa_automatico_y_pendiente(repo):
 
 
 def test_un_informe_sin_prediccion_tiene_todo_faltante(repo):
-    resultado = evaluar(repo, {DEV: IDENTICA})
+    resultado = evaluar(repo, {TEST: IDENTICA})
 
-    assert resultado["sin_prediccion"] == [TEST]
-    faltantes = {e["variable"] for e in resultado["errores"] if e["doc_id"] == TEST}
-    assert {e["tipo"] for e in resultado["errores"] if e["doc_id"] == TEST} == {"faltante"}
+    assert resultado["sin_prediccion"] == [DEV]
+    faltantes = {e["variable"] for e in resultado["errores"] if e["doc_id"] == DEV}
+    assert {e["tipo"] for e in resultado["errores"] if e["doc_id"] == DEV} == {"faltante"}
     assert faltantes == {"ebitda", "margen_ebitda", "deuda_total_ebitda", "ventas", "notas", "issuer_name",
                          "agency", "report_date", "report_type", "factor_calificacion"}
