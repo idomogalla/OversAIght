@@ -78,6 +78,15 @@ docker compose up -d --build
 docker compose logs -f ui
 ```
 
+La base copiada puede venir de un código anterior al desplegado. Antes de que entren otros, dejala al día con el
+código de la imagen: `ingestar` completa solo lo que le falte a cada artefacto, y `extraer --force` reescribe cada
+informe y migra el esquema. Las decisiones de revisión se conservan.
+
+```bash
+docker compose run --rm tareas oversaight ingestar --all
+docker compose run --rm tareas oversaight extraer --all --force
+```
+
 ## 6. Deploy automático
 
 ```bash
@@ -90,6 +99,9 @@ journalctl -u oversaight-deploy -f
 Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toca `/etc/systemd/system/`.
 
 ## 7. Informes nuevos (apagado)
+
+No lo actives todavía: todo informe que baja `descargar` hoy es del holdout, que la interfaz no muestra. Está
+anotado en «Abierto» de `docs/memoria.md`, junto con la reextracción tras un deploy y las alertas.
 
 Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
 `sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la
