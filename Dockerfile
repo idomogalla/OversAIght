@@ -3,6 +3,7 @@
 # backend/experimentos/Dockerfile). data/, artifacts/ y runs/ se montan al correr. Comandos: README.md, «Docker».
 #   docker build --target prod -t oversaight .
 #   docker build --target dev -t oversaight-dev .
+#   docker build --target ui -t oversaight-ui .     (o `docker compose build`, deploy/README.md)
 
 # prod: el paquete con Docling en CPU y sus modelos, sin el grupo dev ni poppler. Corre sin red.
 FROM python:3.13-slim-trixie AS prod
@@ -31,3 +32,13 @@ CMD ["oversaight", "--help"]
 FROM prod AS dev
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --package oversaight --extra cpu
+
+# ui: prod más el extra `ui` y frontend/, la interfaz HITL del servidor (compose.yaml). Trae también la CLI, que
+# usa el servicio `tareas`.
+FROM prod AS ui
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --package oversaight --extra cpu --extra ui
+COPY frontend ./frontend
+EXPOSE 8501
+CMD ["streamlit", "run", "frontend/app.py", "--server.address=0.0.0.0", "--server.port=8501", \
+     "--server.headless=true", "--browser.gatherUsageStats=false"]

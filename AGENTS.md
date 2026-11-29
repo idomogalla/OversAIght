@@ -84,6 +84,7 @@ desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 | `data/corpus/manifest.csv` | Catálogo del sistema con hash y partición `dev`/`test`. Local |
 | `data/experimentos/` | Corpus de los 126 y ground truth ([formato](backend/experimentos/GUIA_GROUND_TRUTH.md)). Local |
 | `reports/experimentos/` | Una ficha por experimento |
+| `deploy/` | Servidor: `compose.yaml`, túnel de Cloudflare, deploy de `main` y timers ([guía](deploy/README.md)) |
 | `assets/` | Diseño largo, para humanos: no lo leas salvo que lo pida la spec |
 
 ## Gotchas

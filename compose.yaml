@@ -1,0 +1,36 @@
+# El sistema en un servidor: interfaz HITL, túnel de Cloudflare y la cadena de informes nuevos (`tareas`, que no
+# arranca con `up`). Los datos quedan fuera del clon, en OVERSAIGHT_DATOS. Pasos y requisitos: deploy/README.md.
+name: oversaight
+
+services:
+  ui:
+    build:
+      context: .
+      target: ui
+    image: oversaight-ui
+    restart: unless-stopped
+    volumes:
+      - ${OVERSAIGHT_DATOS:?definí OVERSAIGHT_DATOS en .env}/data:/app/data:ro
+      - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
+      - ${OVERSAIGHT_DATOS}/runs:/app/runs
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?definí TUNNEL_TOKEN en .env}
+    depends_on:
+      - ui
+
+  # descargar (CNV, usa red) → ingestar (Docling en CPU, solo lo que falta) → extraer (solo lo que no está en la
+  # base). Lo dispara deploy/oversaight-tareas.timer, que queda instalado y apagado.
+  tareas:
+    image: oversaight-ui
+    profiles: [tareas]
+    cpus: 3
+    command: ["sh", "-c", "oversaight descargar && oversaight ingestar --all && oversaight extraer --all"]
+    volumes:
+      - ${OVERSAIGHT_DATOS}/data:/app/data
+      - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
+      - ${OVERSAIGHT_DATOS}/runs:/app/runs

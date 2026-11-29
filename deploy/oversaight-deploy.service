@@ -1,0 +1,9 @@
+[Unit]
+Description=OversAIght: desplegar origin/main si el CI pasó
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=oversaight
+ExecStart=/bin/bash /srv/oversaight/deploy/desplegar.sh
