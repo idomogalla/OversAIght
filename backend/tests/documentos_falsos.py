@@ -269,6 +269,34 @@ def moodys_con_tabla(filas: list[list[str]]) -> DoclingDocument:
     return doc
 
 
+# --- Notas de emisor (D01c) -----------------------------------------------------------------------------
+
+def fix_notas(textos: list[str], calificaciones: list[list[str]] | None = None,
+              seccion: str = "Factores relevantes de la calificación") -> DoclingDocument:
+    """FIX con una tabla de calificaciones opcional en la página 1 y `textos` bajo `seccion` en la 2."""
+    doc = _documento("fix_notas", 2)
+    if calificaciones:
+        doc.add_table(data=_tabla(calificaciones), prov=_prov(1, 740, 60))
+    _texto(doc, DocItemLabel.SECTION_HEADER, seccion, 2, 760)
+    for n, texto in enumerate(textos):
+        _texto(doc, DocItemLabel.TEXT, texto, 2, 720 - 30 * n)
+    _portada(doc, "FIX SCR", "Emisora Notas S.A.", "15 de marzo de 2024", "Resumen Financiero")
+    return doc
+
+
+def moodys_notas(calificaciones: list[list[str]], seccion: str = "Fundamentos de la calificación",
+                 textos: tuple[str, ...] = ()) -> DoclingDocument:
+    """Moody's de portada con una tabla de calificaciones y `textos` bajo `seccion` en la página 2."""
+    doc = _documento("moodys_notas", 2)
+    doc.add_table(data=_tabla(calificaciones), prov=_prov(1, 740, 60))
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Indicadores relevantes", 1, 640)
+    _texto(doc, DocItemLabel.SECTION_HEADER, seccion, 2, 760)
+    for n, texto in enumerate(textos):
+        _texto(doc, DocItemLabel.TEXT, texto, 2, 720 - 30 * n)
+    _portada(doc, "Moody's Local Argentina", "10 de abril de 2024")
+    return doc
+
+
 # --- Convertidor falso --------------------------------------------------------------------------------------
 
 class ConvertidorFalso:

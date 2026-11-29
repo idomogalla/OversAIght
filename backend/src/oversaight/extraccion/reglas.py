@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from oversaight import perfiles as perfiles_
+from oversaight import seccionado, secciones
 from oversaight.catalog import METRIC_IDS
 from oversaight.documento import Documento
 from oversaight.escalas import Escala
@@ -26,6 +27,7 @@ from oversaight.extraccion import campos, construir, notas, tablas, ubicar
 from oversaight.extraccion.crudos import CampoLeido, Crudo, Nulo, Registro, Resultado
 from oversaight.perfiles import Perfil, Variante
 from oversaight.schema import ReportExtraction
+from oversaight.seccionado import Categorias
 
 log = logging.getLogger(__name__)
 
@@ -78,10 +80,10 @@ def _nulos(variante: Variante, leido: _Leido) -> list[Nulo]:
     return nulos + ([Nulo(campo="ratings")] if not leido.notas else [])
 
 
-def _leer(documento: Documento, variante: Variante) -> _Leido:
-    ubicadas = ubicar.tablas(documento, variante)
+def _leer(documento: Documento, variante: Variante, categorias: Categorias) -> _Leido:
+    ubicadas = ubicar.tablas(documento, variante, categorias)
     return _Leido(ubicadas, [tablas.leer(u, variante) for u in ubicadas], campos.leer(variante, documento),
-                  notas.leer(variante, documento))
+                  notas.leer(variante, documento, categorias))
 
 
 def _construir(perfil: Perfil, variante: Variante, leido: _Leido, escalas: dict[str, Escala]) -> Resultado:
@@ -107,4 +109,5 @@ def extraer(documento: Documento, perfiles: Sequence[Perfil], escalas: dict[str,
         nulos = [Nulo(campo=f"metrics.{m}") for m in METRIC_IDS]
         nulos += [Nulo(campo="report"), Nulo(campo="ratings")]
         return Resultado(perfil=nombre, variante=None, extraccion=None, registros=[], nulos=nulos)
-    return _construir(perfil, variante, _leer(documento, variante), escalas)
+    categorias = seccionado.categorias(documento, secciones.cargar(), perfil.agencia)
+    return _construir(perfil, variante, _leer(documento, variante, categorias), escalas)

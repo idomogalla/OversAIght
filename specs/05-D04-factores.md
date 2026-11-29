@@ -7,6 +7,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01c (2026-11-28):* el glosario (`metodologia_glosario`) no es fuente de ninguna variable, por decisión de la persona. El LLM de factores no recibe texto de esa sección. `administrativo` no entra en la regla, porque en Moody's incluye la caja de notas de la portada.
+
 ## Objetivo
 
 Extraer los factores cualitativos con **una sola llamada** al LLM y salida estructurada:

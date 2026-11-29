@@ -3,7 +3,8 @@
 No depende del orden ni de la página (cambian al reprocesar), sino de qué dice el dato:
 - métrica: indicador, período (cierre, o el encabezado tal como figura si no hay cierre), meses, tipo,
   moneda y base monetaria;
-- nota: instrumento, tipo y alcance de moneda;
+- nota: instrumento, tipo y alcance de moneda; la de emisor, solo tipo y alcance (una por informe: la tabla y
+  el texto la nombran distinto, «Emisor de Largo Plazo» y «emisor de largo plazo»);
 - factor: tipo, categoría y un hash del enunciado.
 
 Dos datos de la misma clave son el mismo si dicen lo mismo (`contenido`), aunque vengan de tablas distintas
@@ -27,9 +28,14 @@ def metrica(dato: MetricObservation) -> str:
                  dato.currency_basis)
 
 
+EMISOR = {"issuer_long_term", "issuer_short_term"}
+
+
 def nota(dato: RatingObservation) -> str:
-    """Clave de una calificación: de qué instrumento y en qué moneda."""
-    return _unir("nota", dato.instrument, dato.instrument_type, dato.currency_scope)
+    """Clave de una calificación: de qué instrumento y en qué moneda; la de emisor, sin el texto del
+    instrumento, así dos notas de emisor distintas del mismo tipo y alcance caen en `clave_repetida`."""
+    instrumento = None if dato.instrument_type in EMISOR else dato.instrument
+    return _unir("nota", instrumento, dato.instrument_type, dato.currency_scope)
 
 
 def contenido(dato: MetricObservation | RatingObservation | QualitativeFactor) -> tuple:

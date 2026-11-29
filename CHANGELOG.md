@@ -127,6 +127,11 @@ ficha de `reports/experimentos/`.
     «Proy. 2025» no entra); `periodo_reconocido` describe la lectura antes de la convención.
   - Notas en celdas y en ítems del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su
     nota); emisor, fecha y tipo en la primera página.
+  - Una sola nota de emisor vigente por tipo y alcance (`notas.py`): la de una tabla gana sobre la del texto; en
+    «a X desde Y», Y no se lee como otra nota y la de emisor queda pendiente con `nota_con_desde`; no se leen las
+    definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
+  - El glosario (`metodologia_glosario`) no es fuente de ninguna variable: ni notas ni tablas de métricas
+    (`notas.py`, `ubicar.py`), con la sección de cada ítem de `seccionado.py`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
@@ -138,19 +143,22 @@ ficha de `reports/experimentos/`.
   - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
     al registro final, y lo demás a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
-    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica.
+    otro contenido, los dos van a staging con `clave_repetida` y una decisión sobre esa clave no aplica. La clave de
+    una nota de emisor es tipo y alcance, sin el texto del instrumento (antes, «Emisor de Largo Plazo» y «emisor de
+    largo plazo» eran claves distintas; ninguna decisión usaba la vieja).
   - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
     o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
   - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
     sin categoría, `buscar` saltea `metodologia_glosario` y `administrativo`.
-- **Secciones y fragmentos** (`secciones.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
+- **Secciones y fragmentos** (`secciones.py`, `seccionado.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
   `seccion_padre` y `rotulo`): `fragmentos.armar` arma un fragmento por sección.
   - Categoría de una lista cerrada de 17 (temáticas con los nombres de `catalog.FACTOR_CATEGORIES`, bloques del
     informe y texto fijo), por regex sobre el título normalizado, primero las de la calificadora; sin regla, `otra`.
   - Un título falso (encabezado de página, oración, gráfico, celda, fecha, correo; el comienzo de un encabezado o
     pie del informe; o repetido en 3 páginas o más) no abre sección. El descargo legal no se guarda.
-  - Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se superpone con la
-    suya; `seccion_padre` es la última sección de la misma franja (la barra lateral no es padre de la columna
+  - La sección de cada ítem (título real, columna y subsección) la da `seccionado.py`, que comparten los fragmentos y
+    la extracción. Cada texto va bajo el último título de su página o de la anterior cuya franja horizontal se
+    superpone con la suya; `seccion_padre` es la última sección de la misma franja (la barra lateral no es padre de la columna
     principal).
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
@@ -176,6 +184,24 @@ ficha de `reports/experimentos/`.
     duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl`.
   - Totales de `dev`, `test` y todos, con el `split` del catálogo. Sin red ni LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
+- **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
+  `extraer` y rechaza el holdout.
+  - Detección en código (`deteccion.py`): la nota de emisor de largo plazo vigente del informe nuevo contra la del
+    anterior del mismo CUIT y calificadora (por `fecha_publicacion`), en notches de la escala vigente. Sin
+    downgrade, el JSON trae `alerta: false` y un motivo fijo con su detalle, y no se llama al LLM.
+  - Con downgrade, un grafo de LangGraph (`grafo.py`): un analista ReAct con tools (`herramientas.py`: leer solo
+    el nuevo y sus 2 previos, el historial vigente por consultas fijas, cargar una skill y entregar) y skills en
+    `monitoreo/skills/<nombre>/SKILL.md` con un prompt versionado.
+  - Control determinístico (`control.py`): la cita literal en su página del documento.md (sin distinguir
+    mayúsculas ni marcas de Markdown) y cada cifra del resumen, entera, en una cita o en los datos aprobados. Los
+    errores vuelven al analista una vez; lo que sigue fallando queda descartado en el JSON. Una cita corta
+    descarta solo su causa, una causa aceptada en el reintento sale de las descartadas y no se cuenta dos veces,
+    y una tool call inválida sin id recibe el error como mensaje. Las skills piden citas de al menos 4 palabras y,
+    en el resumen, solo el año de cada fecha y ningún número de página. `monitorear` sin base pide correr
+    `extraer` sin crear la corrida.
+  - Salida en `runs/<run_id>/alertas/<doc_id>.json`, eventos (cada llamada al LLM con tokens y costo) y un run de
+    MLflow local con la traza (`trazas.py`). `llm.py` es el único módulo que conoce al proveedor (`ChatOpenAI` de
+    LangChain); la clave sale solo del entorno.
 - **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
@@ -235,17 +261,21 @@ ficha de `reports/experimentos/`.
   el script `oversaight`, los índices de torch y cuatro conflictos entre los extras de los
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
-  lleva `--all-packages`; los cambios del lock no cambiaron versiones.
+  lleva `--all-packages`. El monitoreo suma `langgraph`, `langchain-openai` y `mlflow` (el lock baja
+  `python-dateutil` a 2.9).
 - **Configuración del sistema** (`config/sistema/`):
   - `docling.yaml`: umbral de caracteres por página para el OCR, imágenes de figuras, `device: auto`.
   - `perfiles/`: solo FIX y Moody's Local (sin UNTREF: otra calificadora sale con `extraction: null`), con las
     variantes de diseño y las regex de las reglas. Ajustes con `dev`: la fecha de FIX también sin «de» («7
     diciembre 2022»), y «meses 9»; Moody's declara `ejercicio` («Jun-2024» sí, «Dic-2024 Irregular» no) y lee
-    «2T 2022».
+    «2T 2022», y «emisor en ME» es moneda extranjera.
   - `escalas.yaml`: copia de la de experimentos sin el campo `objeto` ni las escalas de UNTREF.
   - `secciones.yaml`: categorías con su descripción y, por calificadora y en común, regex de títulos falsos,
     prefijos que se quitan, comienzo del descargo legal y cada categoría; `sin_titulo` por calificadora
     (`fundamentos` en FIX SCR, `administrativo` en Moody's Local AR).
+  - `agentes/monitoreo.yaml`: parámetros fijos del agente de monitoreo (`openai/gpt-6-luna` por OpenRouter,
+    temperatura 0, seed, previos, tope de llamadas y reintentos), para que dos corridas sean comparables.
+  - `precios.yaml`: copia de la de experimentos, para el costo de cada llamada al LLM.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
   Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
   `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en

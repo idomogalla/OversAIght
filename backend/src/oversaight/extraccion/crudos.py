@@ -88,6 +88,7 @@ class NotaLeida(_Estricto):
     anterior: str | None
     perspectiva_anterior: Outlook | None
     citas: list[Cita]
+    senales: list[str] = []  # lo que la lectura ya sabe que la deja pendiente («nota_con_desde»)
 
 
 class CampoLeido(_Estricto):

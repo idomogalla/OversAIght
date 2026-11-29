@@ -20,7 +20,8 @@ from oversaight.numbers import fold
 from oversaight.schema import Agency
 
 OTRA = "otra"
-TEXTO_FIJO = ("metodologia_glosario", "administrativo")  # lo que `buscar` saltea si no se lo pide
+GLOSARIO = "metodologia_glosario"  # no es fuente de ninguna variable
+TEXTO_FIJO = (GLOSARIO, "administrativo")  # lo que `buscar` saltea si no se lo pide
 
 
 def _compilar(patron: object) -> object:

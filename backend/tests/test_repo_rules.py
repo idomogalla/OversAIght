@@ -72,11 +72,15 @@ def _comentarios(texto):
 
 # Reglas de los dos paquetes.
 
+SDK_LLM = ("openai", "langchain_openai")  # los clientes del proveedor del LLM
+
+
 def errores_openai(carpeta):
     return [
         f"{_nombre(ruta)}:{linea}: las llamadas al modelo van por llm.py"
         for ruta in _fuentes(carpeta) if ruta.name != "llm.py"
-        for linea, modulo in _importados(ruta.read_text(encoding="utf-8")) if _es_de(modulo, "openai")
+        for linea, modulo in _importados(ruta.read_text(encoding="utf-8"))
+        if any(_es_de(modulo, sdk) for sdk in SDK_LLM)
     ]
 
 
@@ -287,6 +291,9 @@ CASOS = {
         "from oversaight.cli import main\n",
     ),
     "openai fuera de llm.py": (errores_openai, "import openai\n", "import json\n"),
+    "langchain_openai fuera de llm.py": (  # criterio 10 de D0h
+        errores_openai, "from langchain_openai import ChatOpenAI\n", "from langchain_core import tools\n",
+    ),
     "CUIT en el paquete nuevo": (errores_cuit, 'CUIT = "30123456789"\n', 'TELEFONO = "3012345678"\n'),
 }
 
