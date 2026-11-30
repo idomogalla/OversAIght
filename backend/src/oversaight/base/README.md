@@ -305,7 +305,7 @@ detección, porque el informe puede cambiar al reprocesarlo. `alerta` no es colu
 |---|---|---|
 | `id` | INTEGER PK | |
 | `run_id` | TEXT NOT NULL | La corrida de `monitorear` |
-| `ejecutado_en` | TEXT | Inicio de la ejecución (ISO, segundos, hora local); `NULL` en corridas anteriores a D0j |
+| `ejecutado_en` | TEXT | Inicio de la ejecución (ISO, segundos, en UTC con `+00:00`, para que ordenen igual las corridas del servidor y de una notebook); `NULL` en corridas anteriores a D0j |
 | `mlflow_run_id` | TEXT | El run de MLflow; ídem |
 | `doc_id` | TEXT NOT NULL | El informe monitoreado (sin clave foránea) |
 | `cuit` | TEXT | CUIT del informe nuevo; ídem |

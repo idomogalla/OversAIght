@@ -7,7 +7,8 @@ y búsqueda ven solo informes vigentes (`v_informe_vigente`: aprobados, o pendie
 La búsqueda usa FTS5, y el texto buscado se pasa como frases entre comillas: nunca se interpreta como
 sintaxis. Sin categoría, la búsqueda saltea el texto fijo (`secciones.TEXTO_FIJO`: metodología, glosario,
 analistas, contactos); con una categoría, devuelve solo fragmentos de esa categoría. Las alertas salen de
-`v_alerta`: la última ejecución del monitoreo de cada informe, si alertó.
+`v_alerta`: la última ejecución del monitoreo de cada informe, si alertó; sin CUIT en la ejecución (corridas
+anteriores a D0j), el del informe.
 """
 import json
 import sqlite3
@@ -43,13 +44,15 @@ _NOTAS = """SELECT n.* FROM v_nota_vigente n JOIN v_informe_vigente i USING (doc
 _TIENE_NOTA = """SELECT EXISTS (SELECT 1 FROM nota WHERE doc_id = :doc_id AND tipo_instrumento = :tipo)
     OR EXISTS (SELECT 1 FROM pendiente WHERE doc_id = :doc_id AND tipo_dato = 'nota'
                AND COALESCE(dato ->> '$.instrument_type', :tipo) = :tipo)"""
-_ALERTAS = """SELECT a.id, a.run_id, a.ejecutado_en, a.doc_id, a.cuit, e.nombre, a.calificadora,
-           a.fecha_publicacion, a.doc_id_anterior, a.fecha_anterior, a.notches_max, a.resumen,
+_ALERTAS = """SELECT a.id, a.run_id, a.ejecutado_en, a.doc_id, COALESCE(a.cuit, i.cuit) AS cuit, e.nombre,
+           a.calificadora, a.fecha_publicacion, a.doc_id_anterior, a.fecha_anterior, a.notches_max, a.resumen,
            a.resumen_origen,
            (SELECT json_group_array(json(c.value)) FROM json_each(a.comparaciones) c
             WHERE c.value ->> '$.notches' > 0) AS bajas
-    FROM v_alerta a LEFT JOIN emisor e ON e.cuit = a.cuit
-    WHERE (:cuit IS NULL OR a.cuit = :cuit) AND (:calificadora IS NULL OR a.calificadora = :calificadora)
+    FROM v_alerta a LEFT JOIN informe i ON i.doc_id = a.doc_id
+    LEFT JOIN emisor e ON e.cuit = COALESCE(a.cuit, i.cuit)
+    WHERE (:cuit IS NULL OR COALESCE(a.cuit, i.cuit) = :cuit)
+      AND (:calificadora IS NULL OR a.calificadora = :calificadora)
     ORDER BY a.fecha_publicacion DESC, a.doc_id"""
 _CAUSAS = """SELECT orden, enunciado, doc_id, pagina, cita FROM monitoreo_causa
     WHERE monitoreo_id = :monitoreo_id AND aceptada = 1 ORDER BY orden"""

@@ -585,7 +585,7 @@ oversaight monitorear --doc <doc_id>
   que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
   resumen con cifras sin fuente se reemplaza por una plantilla (`resumen.origen: plantilla`).
 - **El JSON** (`runs/<run_id>/alertas/<doc_id>.json`), haya alerta o no:
-  - siempre: `doc_id`, `alerta`, `motivo`, `ejecutado_en` (inicio de la ejecución, ISO en segundos),
+  - siempre: `doc_id`, `alerta`, `motivo`, `ejecutado_en` (inicio de la ejecución, ISO en segundos, UTC),
     `mlflow_run_id`, `duracion_s` (la ejecución entera, con la apertura del run de MLflow), `nuevo` y
     `previos` (cada uno con `doc_id`, calificadora, fecha, estado y `notas`; el nuevo, también con `cuit`),
     `modelo` y `versiones`;

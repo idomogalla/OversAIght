@@ -197,12 +197,16 @@ def listar_alertas(
     conexion: sqlite3.Connection, filtro: FiltroAlertas | None = None,
 ) -> dict:
     """Las alertas del monitoreo (`v_alerta`, una por informe, con sus causas aceptadas en orden) y los
-    eventos observables vigentes, sin `holdout`."""
+    eventos observables vigentes, sin `holdout`. En una base sin migrar al monitoreo (sin `v_alerta`), sin
+    alertas y `monitoreo` en `False`."""
     f = filtro or FiltroAlertas()
     holdout_set = particion.holdout_ids()
     holdout = json.dumps(sorted(holdout_set))
+    monitoreo = conexion.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'v_alerta'").fetchone() is not None
     alertas = [a | {"causas": leer.causas(conexion, a["id"])}
-               for a in leer.alertas(conexion, f.cuit, f.calificadora) if a["doc_id"] not in holdout_set]
+               for a in (leer.alertas(conexion, f.cuit, f.calificadora) if monitoreo else [])
+               if a["doc_id"] not in holdout_set]
     eventos = []
     q_ev = {"cuit": f.cuit, "calificadora": f.calificadora, "holdout": holdout}
     for r in conexion.execute(_EVENTOS_NOTAS, q_ev):
@@ -216,4 +220,4 @@ def listar_alertas(
             detalle=f"{r['instrumento'] or 'Emisor'}: {r['nota']} ({r['accion']})",
             origen="observacion_vigente",
         ).model_dump())
-    return {"alertas": alertas, "eventos_observables": eventos}
+    return {"monitoreo": monitoreo, "alertas": alertas, "eventos_observables": eventos}

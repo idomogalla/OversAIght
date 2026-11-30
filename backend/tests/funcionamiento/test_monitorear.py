@@ -2,7 +2,7 @@
 LLM falso."""
 import json
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from monitoreo_falso import CUIT, LLMFalso, cargar, doc_id, llamada, paginas, preparar
@@ -103,6 +103,7 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert datos["mlflow_run_id"] == run.info.run_id and datos["nuevo"]["cuit"] == CUIT
     ejecutado_en = datetime.fromisoformat(datos["ejecutado_en"])
     assert ejecutado_en.isoformat(timespec="seconds") == datos["ejecutado_en"]
+    assert ejecutado_en.utcoffset() == timedelta(0)  # en UTC: ordena igual entre el servidor y una notebook
 
 
 def _contar(tabla: str) -> int:
@@ -137,7 +138,8 @@ def test_si_la_base_falla_queda_el_json_sin_filas_y_sale_con_1(repo, monkeypatch
 
 
 def test_monitorear_deja_cada_ejecucion_en_la_base_y_cargar_no_la_repite(repo, monkeypatch):
-    """Criterio 10 de D0j: un downgrade y un informe sin cambio; `cargar --run` sobre cada corrida saltea."""
+    """Criterio 10 de D0j: un downgrade y un informe sin cambio; `cargar --run` sobre cada corrida saltea,
+    también con la carpeta como ruta absoluta con barra final (el `run_id` es el nombre de la carpeta)."""
     anterior_ml, nuevo_ml = doc_id("2023-05-10", "ML"), doc_id("2024-05-10", "ML")
     preparar(repo, [ANTERIOR, NUEVO, anterior_ml, nuevo_ml])
     _downgrade(repo, monkeypatch)
@@ -151,7 +153,8 @@ def test_monitorear_deja_cada_ejecucion_en_la_base_y_cargar_no_la_repite(repo, m
     assert [tuple(f) for f in filas] == sorted([(NUEVO, "downgrade"), (nuevo_ml, "sin_cambio")])
 
     for corrida in sorted(c.name for c in (repo / "runs").iterdir()):
-        resultado = CliRunner().invoke(app, ["cargar", "--run", corrida])
-        assert resultado.exit_code == 0, resultado.output
-        assert "1 documento(s), 1 ya en la base, 0 con error" in resultado.output
+        for escrita in (corrida, f"{rutas.carpeta_corridas() / corrida}/"):
+            resultado = CliRunner().invoke(app, ["cargar", "--run", escrita])
+            assert resultado.exit_code == 0, resultado.output
+            assert "1 documento(s), 1 ya en la base, 0 con error" in resultado.output
     assert (_contar("monitoreo"), _contar("monitoreo_causa")) == (2, 1)

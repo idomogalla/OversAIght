@@ -12,7 +12,7 @@ import json
 import time
 from collections.abc import Callable
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
@@ -83,7 +83,7 @@ def _parametros(doc_id: str, config: ConfigAgente) -> dict:
 def ejecutar(corrida: Corrida, conexion, doc_id: str, config: ConfigAgente,
              crear_modelo: Callable[[], BaseChatModel]) -> dict:
     """Monitorea el informe `doc_id`, que tiene que estar en la base, y devuelve el contenido del JSON."""
-    inicio, ejecutado_en = time.perf_counter(), datetime.now().isoformat(timespec="seconds")
+    inicio, ejecutado_en = time.perf_counter(), datetime.now(UTC).isoformat(timespec="seconds")
     with trazas.run(doc_id, _parametros(doc_id, config)) as mlflow_run_id:
         with corrida.etapa(doc_id, "deteccion") as fin:
             deteccion = detectar(conexion, doc_id, config.previos, perfiles.cargar(), escalas.cargar())

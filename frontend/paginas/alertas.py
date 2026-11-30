@@ -43,7 +43,9 @@ def render(ruta_str: str) -> None:
     res = leer_alertas(ruta_str, cuit_f, cal_f)
 
     alertas = res["alertas"]
-    if not alertas:
+    if not res["monitoreo"]:
+        st.warning("La base no está migrada al monitoreo: «Recargar base / limpiar caché» la migra.")
+    elif not alertas:
         st.info("Sin alertas del monitoreo para este filtro.")
     else:
         tabla = [{"Emisor": a["nombre"] or a["cuit"], "Calificadora": a["calificadora"],

@@ -150,8 +150,8 @@ def cargar(
         for posicion, ruta in enumerate(archivos, 1):
             corrida.documento(ruta.stem, posicion, len(archivos))
             try:
-                with corrida.etapa(ruta.stem, "base", origen=run) as fin:
-                    fin.update(cargar_uno(conexion, run, ruta))
+                with corrida.etapa(ruta.stem, "base", origen=carpeta.name) as fin:
+                    fin.update(cargar_uno(conexion, carpeta.name, ruta))
                 salteados += fin.get("escrito") is False
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(ruta.stem)

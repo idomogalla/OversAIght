@@ -57,7 +57,7 @@ def _doc_id(fecha: str, cuit: str = CUIT) -> str:
 
 @pytest.fixture
 def conexion(repo):
-    """Base v6 migrada y catálogo sintético (incluye una entrada para testing)."""
+    """Base migrada y catálogo sintético (incluye una entrada para testing)."""
     filas = ["doc_id,file_name,cuit,split"] + [
         f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit},dev"
         for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)
@@ -121,8 +121,8 @@ def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
     return escribir.informe(conexion, "run-1", doc_id, ext, doc)
 
 
-def test_decision_unificada_es_v6_y_solo_de_alta(conexion):
-    assert base.version(conexion) == 7
+def test_decision_unificada_es_solo_de_alta(conexion):
+    assert base.version(conexion) == max(int(m.name[:4]) for m in base.MIGRACIONES.glob("[0-9]*_*.sql"))
     doc_id = _doc_id("2023-03-15")
     m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
     _cargar(conexion, doc_id, "2023-03-15", m_pend)
@@ -527,6 +527,29 @@ def test_listar_alertas_da_una_por_informe_con_filtros_sin_holdout_y_causas_en_o
     por_cuit = listar_alertas(conexion, FiltroAlertas(cuit=CUIT))["alertas"]
     por_calificadora = listar_alertas(conexion, FiltroAlertas(calificadora="Moody's Local AR"))["alertas"]
     assert ([a["doc_id"] for a in por_cuit], [a["doc_id"] for a in por_calificadora]) == ([fix], [moodys])
+
+
+def test_una_alerta_sin_cuit_en_la_ejecucion_toma_el_del_informe(conexion):
+    """Una corrida anterior a D0j (sin `nuevo.cuit`) muestra el emisor y entra en el filtro por CUIT."""
+    doc = _doc_id("2024-03-15")
+    _cargar(conexion, doc, "2024-03-15", _nota())
+    datos = _ejecucion(doc, CUIT, "FIX SCR", {"local": 2}, ["Deuda"])
+    del datos["nuevo"]["cuit"]
+    ejecuciones.escribir(conexion, "run-1", datos)
+
+    [alerta] = listar_alertas(conexion, FiltroAlertas(cuit=CUIT))["alertas"]
+    assert (alerta["doc_id"], alerta["cuit"], alerta["nombre"]) == (doc, CUIT, "Emisor SA")
+
+
+def test_listar_alertas_en_una_base_sin_el_monitoreo_no_falla_y_da_los_eventos(conexion):
+    """Una base que la web no migró (copiada encima con la app abierta): sin `v_alerta`, sin alertas."""
+    doc = _doc_id("2024-03-15")
+    _cargar(conexion, doc, "2024-03-15", _nota(accion="upgraded"))
+    conexion.execute("DROP VIEW v_alerta")
+
+    resultado = listar_alertas(conexion)
+    assert (resultado["monitoreo"], resultado["alertas"]) == (False, [])
+    assert [e["doc_id"] for e in resultado["eventos_observables"]] == [doc]
 
 
 def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):
