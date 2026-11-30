@@ -10,6 +10,17 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* el grupo sale de `propuesta_llm`: origen del pedido (`null` o `incidencia`), tipo, campo y marca de cada pedido, y la versión (modelo, destino, esfuerzo, semilla, lecturas y prompt) para comparar con la de la calibración; `runs/<run_id>/meta.json` de `completar` trae además el hash de cada perfil. Todo lo del LLM entra `pendiente`: el estado lo pone esta spec.
+
+*Aviso de D01b, atributos sin aplicar (2026-11-30):* el LLM propone la acción, la perspectiva y la nota anterior que faltan en las notas que las reglas leyeron sin incidencia, pero no se aplican: el estado de revisión es uno por nota y aplicarlas mandaría la nota aprobada a `pendiente` (fuera del registro final y del monitoreo). Quedan en `propuesta_llm` (tipo `atributos`, marca `llm_propuesta_verificada`, con cita). Revisar acá cómo entran: aprobarlas por grupo sin tocar el estado de la nota, un estado por campo, u otra salida. Lo mismo vale para el emisor y la fecha propuestos sobre un informe aprobado.
+- `evaluar` las mide como si se aplicaran (tabla «Atributos que el LLM verificó sobre una nota sin incidencia»,
+  con la cifra en la ficha EXP-004b): la acción es la variable más floja de las reglas (recall 4,2 % en `dev`) y
+  el LLM propuso una en 723 notas de FIX. Pedirlas es un 25 % del costo de cada corrida.
+- **Moody's:** sus 503 pedidos de atributos en `dev` dieron `null_confirmado`. La acción de Moody's suele estar
+  en un párrafo de los fundamentos («…sube las calificaciones… a AAA.ar… desde…»), fuera de `calificaciones`,
+  que es el fragmento del pedido: esas ausencias pueden ser falsas. No las tomes como ausencias confirmadas
+  para la muestra al azar hasta revisarlas.
+
 *Aviso de D07a (2026-11-26):* hoy `base/escribir.py` reparte sin router: lo que no tiene `revision.estado = pendiente`, de un informe aprobado, va al registro final (`hecho`, `nota`, `factor`) y lo demás a `pendiente`. El router reemplaza ese criterio en ese módulo. Guardar sus decisiones pide una migración nueva.
 
 *Decisiones de la revisión de confianza (2026-11-27 y 2026-11-30):* la persona pasó de «lo del LLM nunca se

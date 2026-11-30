@@ -57,6 +57,8 @@
 >   `revision.estado` distinto de `pendiente`, de un informe aprobado (`base/escribir.py`). El router de D03 reemplaza ese criterio, y el puntaje de
 >   D02 puede pedir columnas nuevas en `pendiente` (con su migración `0004_…`).
 
+*Aviso de D01b (2026-11-30):* lo del LLM ya está en la base: tabla `propuesta_llm` (migración 0008), de solo alta y sin clave foránea a `informe`, con la clave del pedido, la huella, la versión, la marca, los datos, las lecturas crudas, tokens y costo. `extraer` y `cargar` la reaplican sin llamar al LLM. Esta spec no la crea otra vez; si cambia cómo se reemplaza un informe, tiene que conservar esa reaplicación (criterio 16 de D01b).
+
 *Aviso de D0j (2026-11-29):* las alertas del monitoreo ya tienen tablas en la base SQLite (`monitoreo` y `monitoreo_causa`, migración 7, spec 03l). Esta spec no las crea otra vez.
 
 ## Objetivo

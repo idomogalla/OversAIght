@@ -24,12 +24,16 @@ services:
       - ui
 
   # descargar (CNV, usa red) → ingestar (Docling en CPU, solo lo que falta) → extraer (solo lo que no está en la
-  # base). Lo dispara deploy/oversaight-tareas.timer, que queda instalado y apagado.
+  # base) → completar (LLM, con costo: solo los pedidos sin respuesta, hasta el tope de completado.yaml). Lo
+  # dispara deploy/oversaight-tareas.timer, que queda instalado y apagado. Cada paso corre aunque el anterior
+  # haya fallado en algún informe (`extraer --all` sale con 1 por uno solo); la corrida sale con 1 si alguno falló.
   tareas:
     image: oversaight-ui
     profiles: [tareas]
     cpus: 3
-    command: ["sh", "-c", "oversaight descargar && oversaight ingestar --all && oversaight extraer --all"]
+    command: ["sh", "-c", "f=0; oversaight descargar || f=1; oversaight ingestar --all || f=1; oversaight extraer --all || f=1; oversaight completar --all || f=1; exit $$f"]
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` falla y lo anterior queda hecho
     volumes:
       - ${OVERSAIGHT_DATOS}/data:/app/data
       - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts

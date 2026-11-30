@@ -11,6 +11,10 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* las filas `null` de staging (`null_confirmado` en muestra, `llm_agotado`) se leen de `propuesta_llm` (marca, motivo y lecturas crudas): el contrato no puede representarlas y no están en `pendiente`.
+
+*Aviso de D01b, atributos sin aplicar (2026-11-30):* las propuestas de atributos de nota (acción, perspectiva, nota anterior) y de datos del informe sobre un dato aprobado no están en `pendiente`: viven solo en `propuesta_llm`. La revisión humana tiene que poder mostrarlas junto a la nota aprobada, y `evaluar` las mide aparte, como si se aplicaran (`completado/<doc_id>.json`, `sin_aplicar`).
+
 *Aviso de D07a (2026-11-26):* la tabla de staging ya existe (`pendiente`, en `base/migraciones/0002_staging.sql`). Tiene `doc_id`, `clave` natural, `tipo_dato`, la ruta del dato, el objeto del contrato en JSON, señales, método, página, `bloque_ref` y `run_id`, solo con lo no aprobado. D05 define lo que falta (puntaje, router, motivo de revisión) con una migración nueva, y la decisión 1 queda respondida: tabla en la base.
 
 *Aviso de D06 (2026-11-30):* la revisión humana está cerrada y es la interfaz web (`frontend/`) sobre

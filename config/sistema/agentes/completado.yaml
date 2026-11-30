@@ -1,0 +1,19 @@
+# Completado con LLM (`oversaight completar`): parámetros fijos, que entran en la versión que se calibra (D03).
+# Cambiar el modelo, el proveedor de destino, el esfuerzo de razonamiento, la semilla o las lecturas cambia la
+# versión: `completar` vuelve a pedir todo. Lo leen `llm.py` (ConfigCompletado) y `completado/`.
+#
+# GPT-6 Luna por OpenRouter no acepta `temperature` (no figura en `supported_parameters`, consultado el
+# 2026-11-30): las lecturas se distinguen por la semilla, `seed + i`. El destino es OpenAI (Amazon Bedrock no
+# acepta `seed`), sin *fallbacks* y con `require_parameters`.
+proveedor: openrouter
+modelo: openai/gpt-6-luna
+proveedor_destino: [openai]
+reasoning_effort: low
+seed: 1
+lecturas: 3            # de cada `null`; un dato con incidencia se lee una vez
+reintentos_limite: 4   # por error de límite (429), con espera creciente
+reintentos_conexion: 3 # por error de conexión o tiempo agotado
+espera_s: 2            # primera espera; se duplica en cada reintento
+timeout_s: 120
+tope_usd: 5            # por corrida: al alcanzarlo no llama más y la corrida siguiente sigue desde ahí
+concurrencia: 15       # lecturas en vuelo a la vez, entre todos los informes; no cambia la versión

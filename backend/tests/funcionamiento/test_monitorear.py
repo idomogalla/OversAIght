@@ -5,11 +5,12 @@ from contextlib import closing
 from datetime import datetime, timedelta
 
 import pytest
-from monitoreo_falso import CUIT, LLMFalso, cargar, doc_id, llamada, paginas, preparar
+from monitoreo_falso import CUIT, cargar, doc_id, llamada, paginas, preparar
 from typer.testing import CliRunner
 
 from oversaight import base, llm, rutas
 from oversaight.cli import app
+from oversaight.llm import LLMFalso
 from oversaight.monitoreo import trazas
 
 VIEJO, ANTERIOR, NUEVO = doc_id("2022-03-15"), doc_id("2023-03-15"), doc_id("2024-03-15")

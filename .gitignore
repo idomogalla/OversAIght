@@ -12,8 +12,8 @@ __pycache__/
 # Bases locales
 *.sqlite
 
-# Datos: viven fuera de git; data/ puede existir en local pero no se versiona
-/data/
+# Datos: solo se versionan los CSV de la referencia final del sistema.
+/data/*
 *.pdf
 
 # Resultados de experimentos: entra el resumen, no el detalle por documento y por celda

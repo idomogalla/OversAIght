@@ -7,12 +7,25 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* la política es una sola: lo que no verifica en ninguna lectura queda `null` con `llm_agotado` y su motivo, sin dato en la extracción. Lo que propuso el LLM (enunciado y cita) queda en las lecturas crudas de `propuesta_llm`, y de ahí lo muestra la revisión. Para la escalera, la verificación y las marcas, reusar `completado/lecturas.py`, `completado/verificar.py` y `completado/marcas.py`.
+
+*Aviso de D01b (2026-11-30, tras el piloto):* `verificar` ya acepta varias citas en un dato (los atributos de una nota llevan de 1 a 3, cada una literal y de a lo sumo 400 caracteres): un factor cuyo enunciado y cita están separados puede usar lo mismo. Las llamadas del evento `llm` registran `reintentos_limite` y `reintentos_conexion`.
+
 *Aviso de D01c (2026-11-28):* el glosario (`metodologia_glosario`) no es fuente de ninguna variable, por decisión de la persona. El LLM de factores no recibe texto de esa sección. `administrativo` no entra en la regla, porque en Moody's incluye la caja de notas de la portada.
 
 *Aviso de la revisión de confianza (2026-11-30):* la persona decidió la autonomía ganada por grupo (D03) y una
 segunda lectura por *loop* (el mismo modelo, tres lecturas) en los factores. Responde la decisión 2 y cambia la
 «una sola llamada» por un pedido con tres lecturas. La política de cita no verificada es la de D01b: un reintento
 con el error y después `llm_agotado`. No se pide confianza declarada (motivo en D01b).
+
+*Ground truth del sistema:* los CSV de informes, calificaciones y métricas se preparan desde los PDF de `dev`.
+Cuando D04 defina qué cuenta como factor, su taxonomía y cómo se guarda en la base, una persona completa y coteja
+`data/sistema/ground_truth/gt_factores.csv` para los 250 informes del piloto de D01b, incluidos los históricos.
+Registra la clase, la categoría, la polaridad, la página, la cita y la región. En `gt_informes.csv` actualiza
+`alcance_factores` y
+en `registro_validacion.csv` registra la versión de la guía, el resultado del cotejo y la evidencia de cualquier
+ausencia verificada. Hasta entonces, `pendiente_D04` identifica los informes cuyo alcance de factores queda por
+completar. La auditoría humana prevista queda asentada en el mismo registro.
 
 ## Objetivo
 

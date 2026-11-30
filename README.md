@@ -126,6 +126,10 @@ if [ -n "$OPENAI_API_KEY" ]; then echo definida; else echo 'falta OPENAI_API_KEY
 Para otro proveedor, cambiá el nombre de variable también en la comprobación. Gemini acepta `GOOGLE_API_KEY`
 si no está `GEMINI_API_KEY`. Si falta una clave requerida, la CLI termina con un error que identifica la variable.
 
+En el sistema, `oversaight completar` (completado con LLM, tiene costo) usa OpenRouter: necesita
+`OPENROUTER_API_KEY`. El modelo, el proveedor de destino y el tope por corrida están en
+`config/sistema/agentes/completado.yaml`, no en opciones.
+
 ## Comandos
 
 Todos los comandos se ejecutan desde la raíz. Los ejemplos fijan OpenAI, `gpt-5-mini`, partición

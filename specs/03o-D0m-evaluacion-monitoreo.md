@@ -25,6 +25,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* `llm.py` ya tiene `ConfigCompletado` (proveedor de destino, `reasoning_effort`, semilla, reintentos propios y tope) y `cargar_config(nombre, tipo)` para cualquier modelo de configuración: `ConfigJuez` puede seguir ese camino. `LLMFalso` se mudó a `llm.py`. `evaluar` ahora también lee `completado/` y desglosa por método y origen: el renombre a `evaluar-extractor` lo conserva.
+
 ## Objetivo
 
 Medir la calidad del agente de monitoreo con su propio ground truth y su propio comando, separado de la
@@ -118,10 +120,10 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     `oversaight <sub>`: no ve un `` `evaluar` `` suelto ni `DISTANCIA.md`, `docs/particion.md`, `CHANGELOG.md` o
     `specs/`. Las menciones del comando en `main` el 2026-11-30: `AGENTS.md` (Estado y Reglas), `ARCHITECTURE.md`,
     `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/memoria.md`, `CHANGELOG.md`,
-    `specs/04-D01b-respaldo-llm.md`, esta 03n, el docstring y el comando de `cli.py`, y en los tests `gt_falso.py`,
-    `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función `evaluacion.evaluar` del paquete, el
-    verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep` (03l está cerrada y su spec ya no
-    existe).
+    `reports/experimentos/exp-004b_completado-llm/README.md`, esta 03n, el docstring y el comando de `cli.py`, y en
+    los tests `gt_falso.py`, `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función
+    `evaluacion.evaluar` del paquete, el verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep`
+    (03l y 04 · D01b están cerradas y sus specs ya no existen).
 
 Incongruencias a revisar:
 1. **Quién lee el ground truth.** `test_repo_rules.py::test_quien_lee_el_ground_truth` permite solo la subcarpeta

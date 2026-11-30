@@ -29,6 +29,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* `0008_propuesta_llm.sql` ya usa el número 8 (`PRAGMA user_version = 8`): las migraciones de esta spec pasan a 0009 y siguientes.
+
 ## Objetivo
 
 Que el catálogo del sistema (los informes descargados, con su PDF, hash, emisor, calificadora, fecha, fuentes y

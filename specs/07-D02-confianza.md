@@ -8,6 +8,19 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D01b (2026-11-30):* las lecturas crudas de cada pedido (respuesta, si verificó, motivo y reintento) están en `propuesta_llm.lecturas` y en `runs/<run_id>/completado/<doc_id>.json`: la coincidencia entre lecturas se calcula de ahí. D01b solo elige el contenido más repetido de cada clave; no decide «cerrado candidato».
+
+*Aviso de D01b, lo que la verificación no mira (2026-11-30, corrida del prompt 3, `dev`):* la cita literal
+prueba que el texto está, no que el valor sea el de la fila y la columna pedidas. Lo propuesto sobre los `null`
+acertó en 580 de 1073 (54 %), y de los 493 errores:
+- 407 (83 %) traen el período sin cierre, meses o tipo: el LLM no aplica la convención de las reglas («May-2023»
+  en Moody's es un ejercicio de 12 meses), así que el dato no empareja aunque el número esté bien. Errores de
+  valor, 2;
+- una métrica `null` se pide una vez por tabla ubicada: en Moody's, portada y anexo dan dos propuestas de la misma
+  clave (127 duplicados);
+- el mismo valor aparece en dos columnas de período («2T 2022 (Últ. 12 meses)» y «2T 2022 (6)»).
+Señales candidatas: período completo, valor en la celda de la columna pedida y propuesta repetida en otra tabla.
+
 *Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva (la siguiente libre; hoy existen hasta la `0007`) como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
 
 *Decisiones de la revisión de confianza (2026-11-27 y 2026-11-30):* la persona eligió **autonomía ganada por

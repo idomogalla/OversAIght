@@ -1,14 +1,15 @@
-"""Ground truth de los 126 informes anotados a mano (`data/experimentos/ground_truth/`), como referencia del
-evaluador, y la partición del catálogo del sistema.
+"""Ground truth del sistema (`data/sistema/ground_truth/`), como referencia del evaluador, y la partición del
+catálogo del sistema: los 250 informes del piloto de D01b y los de FIX y Moody's de los 126 anotados a mano
+(los `test` y los `dev` que no estaban en el piloto).
 
 Se leen `gt_informes.csv` (datos del informe y alcance), `gt_observaciones.csv` (celdas de los indicadores),
 `gt_ratings.csv` (notas y sus atributos) y `gt_factores.csv`; los eventos no se miden. Formato en
 `backend/experimentos/GUIA_GROUND_TRUTH.md`.
 
-- **Cruce con el sistema:** el `doc_id` del ground truth no lleva el CUIT y el del catálogo sí; se cruzan por
-  `sha256`, y el informe toma el `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`). Una fila
-  cuyo `sha256` no está en el catálogo, con perfil o sin él, es un error que nombra el informe. Solo entran
-  `dev` y `test`: las filas del `holdout` no se leen.
+- **Cruce con el sistema:** el ground truth se cruza con el catálogo por `sha256`, y el informe toma el
+  `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`). Una fila cuyo `sha256` no está en el
+  catálogo, con perfil o sin él, es un error que nombra el informe. Solo entran `dev` y `test`: las filas del
+  `holdout` no se leen.
 - **Lo pedido es estándar:** el alcance es `*` o vacío y no recorta nada (vacío = el informe no publica ese
   dato, y lo extraído ahí es inexistente). Una lista de ids o de objetos es un error que nombra el informe.
 - **Calificadora sin perfil:** el informe no entra y se cuenta aparte, por partición (`dev` o `test`).
@@ -89,7 +90,7 @@ class Informe:
 
 def carpeta() -> Path:
     """Carpeta del ground truth."""
-    return rutas.ruta_de_entrada(rutas.RAIZ / "data/experimentos/ground_truth")
+    return rutas.ruta_de_entrada(rutas.RAIZ / "data/sistema/ground_truth")
 
 
 def _filas(nombre: str) -> list[dict]:

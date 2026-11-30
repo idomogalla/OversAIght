@@ -1,0 +1,125 @@
+"""Las propuestas del LLM dentro de la extracción de las reglas, sin aprobar nada.
+
+- Un `null` con valor verificado entra como dato nuevo (`llm`, `pendiente`, con su marca). Los atributos y los
+  datos del informe completan solo lo que las reglas dejaron vacío y solo si ese dato ya estaba `pendiente`:
+  lo que las reglas leyeron sin incidencia no sale del registro final; la propuesta queda en `propuesta_llm`.
+- Un dato con incidencia conserva el valor de las reglas y su método (`regla`). Si el LLM coincide en todo lo
+  que las reglas sí leyeron, completa lo que falta (cierre, meses, tipo, escala, moneda; instrumento y su
+  tipo, perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto (dos
+  instrumentos con la misma nota), queda como estaba, con la marca a la vista.
+- `null_confirmado` y `llm_agotado` de un `null` no cambian la extracción: quedan en `propuesta_llm`.
+
+`reaplicar` hace lo mismo al reextraer, con lo guardado en la base y sin llamar al LLM.
+"""
+import json
+import sqlite3
+from decimal import Decimal
+
+from oversaight.base import propuestas
+from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
+from oversaight.documento import Documento
+from oversaight.extraccion.crudos import Resultado
+from oversaight.numbers import fold
+from oversaight.schema import ReportExtraction
+
+_CLAVE_METRICA = ("period_end", "period_months", "period_type", "scale", "currency")
+_ATRIBUTOS = ("outlook", "action", "previous_rating", "previous_outlook")
+_CLAVE_NOTA = ("instrument", "instrument_type", *_ATRIBUTOS)
+
+
+def _marcar(dato: dict, marca: str) -> dict:
+    """El dato `pendiente`, con `marca` como su única marca de resultado."""
+    revision = dato.get("revision") or {}
+    senales = [s for s in revision.get("senales", []) if s not in MARCAS] + [marca]
+    return {**dato, "revision": {**revision, "estado": "pendiente", "senales": senales}}
+
+
+def _es_pendiente(dato: dict) -> bool:
+    return (dato.get("revision") or {}).get("estado") == "pendiente"
+
+
+def _vacio(dato: dict, campo: str) -> bool:
+    return dato.get(campo) is None or (campo == "action" and dato[campo] == "not_stated")
+
+
+def _completar(regla: dict, llm: dict, campos: tuple[str, ...]) -> dict:
+    nuevos = {c: llm[c] for c in campos if _vacio(regla, c) and not _vacio(llm, c)}
+    return {**regla, **nuevos,
+            "evidence": [*regla["evidence"], *([llm["evidence"]] if isinstance(llm["evidence"], dict)
+                                               else llm["evidence"])]}
+
+
+def _coincide(regla: dict, llm: dict) -> bool:
+    """Si el LLM leyó lo mismo que las reglas en todo lo que las reglas sí leyeron."""
+    if "metric" in regla:
+        if regla["value"] is None or llm["value"] is None:
+            return False
+        mismos = Decimal(str(regla["value"])) == Decimal(str(llm["value"]))
+        # escala y moneda solo en un monto: un ratio con moneda de las reglas no es un desacuerdo
+        claves = _CLAVE_METRICA if regla["kind"] == "currency" else _CLAVE_METRICA[:3]
+        return mismos and all(regla[c] is None or regla[c] == llm[c] for c in claves)
+    return fold(regla["rating"]) == fold(llm["rating"]) and all(
+        _vacio(regla, c) or regla[c] == llm[c] for c in ("outlook", "action"))
+
+
+def _incidencia(regla: dict, propuesta: dict) -> dict:
+    datos = propuesta["datos"]
+    if not datos:
+        return _marcar(regla, AGOTADO)
+    campos = _CLAVE_METRICA if "metric" in regla else _CLAVE_NOTA
+    coinciden = [dato for dato in datos if _coincide(regla, dato)]
+    # si coincide más de una (dos instrumentos con la misma nota) y completarían distinto, no se elige
+    if len({json.dumps({c: d.get(c) for c in campos}, sort_keys=True) for d in coinciden}) == 1:
+        return _marcar(_completar(regla, coinciden[0], campos), VERIFICADA)
+    return _marcar(regla, VERIFICADA)
+
+
+def _en_ruta(datos: dict, pedido: Pedido, propuesta: dict) -> str | None:
+    """Aplica un pedido con ruta (incidencia o atributos); devuelve su origen si cambió el dato."""
+    lista, posicion = pedido.ruta.rstrip("]").split("[")
+    regla = datos[lista][int(posicion)]
+    if pedido.origen == "incidencia":
+        datos[lista][int(posicion)] = _incidencia(regla, propuesta)
+        return "incidencia"
+    if propuesta["marca"] != VERIFICADA or not _es_pendiente(regla):
+        return None
+    datos[lista][int(posicion)] = _marcar(_completar(regla, propuesta["datos"][0], _ATRIBUTOS), VERIFICADA)
+    return "null"
+
+
+def _informe(datos: dict, pedido: Pedido, propuesta: dict) -> str | None:
+    if propuesta["marca"] != VERIFICADA or not _es_pendiente(datos["report"]):
+        return None
+    propuesto, reporte = propuesta["datos"][0], datos["report"]
+    campo = pedido.campo.removeprefix("report.")
+    datos["report"] = _marcar({**reporte, campo: propuesto[campo],
+                               "evidence": [*reporte["evidence"], propuesto["evidence"]]}, VERIFICADA)
+    return "null"
+
+
+def aplicar(extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]]) -> tuple[ReportExtraction, dict]:
+    """La extracción con las propuestas (`{marca, datos}` de cada pedido) y el origen de cada dato que el LLM
+    tocó, por ruta (`metrics[12]`, `report.issuer_name`)."""
+    datos, origenes, nuevos = extraccion.model_dump(mode="json"), {}, []
+    for pedido, propuesta in pares:
+        if pedido.ruta:
+            origen = _en_ruta(datos, pedido, propuesta)
+            origenes.update({pedido.ruta: origen} if origen else {})
+        elif pedido.tipo == "informe":
+            origenes.update({pedido.campo: "null"} if _informe(datos, pedido, propuesta) else {})
+        elif propuesta["marca"] == VERIFICADA:
+            nuevos += [("metrics" if pedido.tipo == "metricas" else "ratings", d) for d in propuesta["datos"]]
+    for lista, dato in nuevos:
+        origenes[f"{lista}[{len(datos[lista])}]"] = "null"
+        datos[lista].append(_marcar(dato, VERIFICADA))
+    return ReportExtraction.model_validate(datos), origenes
+
+
+def reaplicar(conexion: sqlite3.Connection, doc_id: str, resultado: Resultado,
+              documento: Documento) -> tuple[ReportExtraction | None, dict]:
+    """La extracción de las reglas con las propuestas guardadas que siguen vigentes, sin llamar al LLM."""
+    if resultado.extraccion is None:
+        return None, {}
+    pedidos = armar(resultado, documento)
+    vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
+    return aplicar(resultado.extraccion, [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes])

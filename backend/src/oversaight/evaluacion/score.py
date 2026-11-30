@@ -8,8 +8,10 @@ errores por tipo, precisión por estado de revisión, costos y el reporte Markdo
   informe), para la partición pedida.
 - La lista de errores es solo de `dev`, aunque se pida `test` o `all`: del benchmark se mira solo el número.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
-  informe y por corrida, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae
-  es `null`, nunca cero.
+  informe y por corrida, solo de los informes evaluados (nunca del `holdout`). La duración suma solo las
+  etapas: una llamada al LLM (evento `llm`) ya está dentro de la etapa del informe. En una corrida de
+  `completar` con concurrencia los informes se solapan, y la suma pasa el tiempo de reloj. Un campo que ningún
+  evento trae es `null`, nunca cero.
 """
 import json
 from collections import Counter
@@ -90,7 +92,8 @@ def por_estado(datos: list[Dato]) -> dict:
 def _sumar(eventos: list[dict]) -> dict:
     sumas = {}
     for campo in COSTOS:
-        valores = [e[campo] for e in eventos if e.get(campo) is not None]
+        cuentan = [e for e in eventos if campo != "duracion_ms" or e.get("etapa") != "llm"]
+        valores = [e[campo] for e in cuentan if e.get(campo) is not None]
         sumas[campo] = sum(valores) if valores else None
     return sumas
 
@@ -103,6 +106,11 @@ def costos(corrida: Path, evaluados: set[str]) -> dict:
     por_informe = _por(eventos, lambda e: e["doc_id"])
     return {"por_informe": {doc: _sumar(del_doc) for doc, del_doc in por_informe.items()},
             "corrida": _sumar(eventos)}
+
+
+def _error(dato: Dato) -> dict:
+    campos = {k: v for k, v in asdict(dato).items() if k != "de"}
+    return {**campos, "estado": dato.estado, "metodo": dato.metodo, "origen": dato.origen}
 
 
 def _de(datos: list[Dato], particion: dict[str, str], nombre: str) -> list[Dato]:
@@ -129,7 +137,7 @@ def resumen(datos: list[Dato], particion: dict[str, str], split: str, sin_predic
         "ambito_notas": {"pares": len(pares), "exactos": sum(d.ambito_exacto for d in pares)},
         "costos": {"por_informe": {doc: gastos["por_informe"].get(doc, sin_costo) for doc in informes},
                    "corrida": gastos["corrida"]},
-        "errores": [asdict(d) for d in elegidos if d.tipo in ERRORES and particion[d.doc_id] == "dev"],
+        "errores": [_error(d) for d in elegidos if d.tipo in ERRORES and particion[d.doc_id] == "dev"],
     }
 
 

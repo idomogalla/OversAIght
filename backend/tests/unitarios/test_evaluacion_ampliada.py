@@ -1,5 +1,5 @@
 """Criterios 3, 10, 12 y 13 de D0e y `anualizado`: lo pedido es estándar, el holdout no se mide, atributos de
-nota y factores (`gt_falso.py`)."""
+nota y factores (`gt_falso.py`); criterio 13 de D01b: el desglose por método y por origen del pedido."""
 import pytest
 from gt_falso import (
     DEV,
@@ -188,3 +188,72 @@ def test_factores_sin_ninguna_region_fallan_con_el_informe(repo):
 
     with pytest.raises(ValueError, match="ACME-FIX-20250101"):
         dataset.cargar({"FIX SCR"})
+
+
+def _del_llm(dato: dict) -> dict:
+    return {**dato, "metodo_extraccion": "llm", "revision": {"estado": "pendiente",
+                                                              "senales": ["llm_propuesta_verificada"]}}
+
+
+def test_13_un_campo_del_informe_completado_por_el_llm_no_arrastra_a_los_demas(repo):
+    reglas = [metrica("ebitda", "16.023", "millones"), metrica("ventas", "8.000", "millones", PARCIAL)]
+    salida = {"origenes": {"report.issuer_name": "null"}, "marcas": {}}
+
+    resultado = evaluar(repo, {DEV: extraccion(reglas, [NOTA_IDENTICA])}, split="dev",
+                        completados={DEV: salida})
+
+    metodos = resultado["metodos"]
+    assert {m: (c["extraidos"], c["correctos"]) for m, c in metodos["por_metodo"].items()} == \
+        {"regla": (2 + 6 + 3, 2 + 6 + 3), "llm": (1, 1)}  # solo el emisor; calificadora, fecha y tipo no
+    assert metodos["llm_por_origen"]["null"]["extraidos"] == 1
+
+
+def test_13_separa_regla_y_llm_y_lo_del_llm_por_origen(repo):
+    reglas = [metrica("ebitda", "16.023", "millones"), metrica("ventas", "8.000", "millones", PARCIAL)]
+    del_llm = [_del_llm(metrica("margen_ebitda", "11,06")), _del_llm(metrica("deuda_total_ebitda", "9,9x"))]
+    salida = {"origenes": {"metrics[2]": "null", "metrics[3]": "incidencia"},
+              "marcas": {"a": {"origen": "null", "marca": "llm_propuesta_verificada"},
+                         "b": {"origen": "null", "marca": "null_confirmado"},
+                         "c": {"origen": "incidencia", "marca": "llm_agotado"}}}
+
+    resultado = evaluar(repo, {DEV: extraccion([*reglas, *del_llm], [NOTA_IDENTICA])}, split="dev",
+                        completados={DEV: salida})
+
+    metodos = resultado["metodos"]
+    assert {m: (c["extraidos"], c["correctos"]) for m, c in metodos["por_metodo"].items()} == \
+        {"regla": (2 + 6 + 4, 2 + 6 + 4), "llm": (2, 1)}  # métricas, nota con sus atributos y el informe
+    assert {o: (c["extraidos"], c["correctos"]) for o, c in metodos["llm_por_origen"].items()} == \
+        {"null": (1, 1), "incidencia": (1, 0)}
+    assert metodos["llm_por_origen"]["null"]["recall"] > 0
+    assert list(metodos["llm_por_calificadora"]) == ["FIX SCR"]
+    assert metodos["marcas"]["null"]["null_confirmado"] == 1
+    assert metodos["marcas"]["incidencia"]["llm_agotado"] == 1
+    reporte = (repo / "runs/corrida-de-prueba/evaluacion/reporte.md").read_text(encoding="utf-8")
+    assert "## Por método" in reporte and "LLM, origen · incidencia" in reporte
+
+
+def _de_reglas(dato: dict) -> dict:
+    return {**dato, "metodo_extraccion": "regla"}
+
+
+def test_5_mide_aparte_las_incidencias_completadas_y_los_atributos_sin_aplicar(repo):
+    completada = _de_reglas(metrica("ebitda", "16.023", "millones"))
+    sin_completar = _de_reglas(metrica("ventas", "9.999", "millones", PARCIAL))
+    sin_accion = nota("Emisor de largo plazo", "issuer_long_term", "local", "AA(arg)", outlook="estable")
+    propuesto = {"action": "affirmed", "outlook": "negativa", "previous_rating": "A(arg)", "evidence": []}
+    salida = {"origenes": {"metrics[0]": "incidencia", "metrics[1]": "incidencia"},
+              "completadas": ["metrics[0]"], "sin_aplicar": {"ratings[0]": propuesto}, "marcas": {}}
+
+    resultado = evaluar(repo, {DEV: extraccion([completada, sin_completar], [sin_accion])}, split="dev",
+                        completados={DEV: salida})
+
+    metodos = resultado["metodos"]
+    assert {k: (c["extraidos"], c["aciertos"]) for k, c in metodos["incidencias"].items()} == \
+        {"clave completada": (1, 1), "sin completar": (1, 0)}
+    atributos = metodos["atributos_sin_aplicar"]
+    assert (atributos["accion"]["recall_hoy"], atributos["accion"]["recall_aplicados"]) == (0.0, 1.0)
+    assert {v: (c["propuestos"], c["correctos"]) for v, c in atributos.items()} == \
+        {"accion": (1, 1), "perspectiva": (0, 0), "rating_anterior": (1, 0)}  # lo leído no se pisa
+    assert variable(resultado, "accion")["extraidos"] == 0  # sin aplicar: la evaluación de siempre no cambia
+    reporte = (repo / "runs/corrida-de-prueba/evaluacion/reporte.md").read_text(encoding="utf-8")
+    assert "Métricas con incidencia · clave completada" in reporte and "Recall aplicándolos" in reporte

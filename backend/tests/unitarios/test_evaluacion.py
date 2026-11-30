@@ -90,7 +90,9 @@ def test_f1_se_calcula_a_mano_y_sin_datos_es_null(repo):
 
 
 def test_los_costos_se_suman_por_informe_y_por_corrida_y_sin_campo_son_null(repo):
-    eventos = [{"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 100, "tokens_entrada": 10,
+    # La duración suma solo las etapas: las llamadas `llm` ya están dentro de la etapa del informe (D01b).
+    eventos = [{"doc_id": DEV, "etapa": "completado", "evento": "fin", "duracion_ms": 150},
+               {"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 100, "tokens_entrada": 10,
                 "tokens_salida": 5, "costo_usd": 0.01},
                {"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 50, "tokens_entrada": 20,
                 "tokens_salida": 7, "costo_usd": 0.02},

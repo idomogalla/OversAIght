@@ -92,9 +92,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 7
+    assert base.migrar(conexion) == 8
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 7
+    assert base.migrar(conexion) == 8
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente"} <= {n for _, n, _ in antes}
@@ -472,7 +472,7 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         )
         escribir.informe(con, "r1", doc_cuit, _extraccion("2024-03-15", sin_esc), _documento(doc_cuit))
 
-        assert base.migrar(con) == 7
+        assert base.migrar(con) == 8
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )

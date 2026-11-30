@@ -20,13 +20,17 @@ iterar el extractor sin medirlo contra lo mismo que se ajusta.
 Holcim, IRSA, Molinos Agro, MSU Energy, San Miguel y SPI Energy. Tienen 46 de los informes anotados (31 FIX y
 15 Moody's), alrededor del 38 % de las celdas, las notas, los factores y los eventos y de cada año. Cuatro de
 ellos no se usaron para ajustar las reglas de D01. Los otros 16 emisores anotados (74 informes) son de desarrollo,
-con Camuzzi, Mercado Pago y Aluar.
+con Camuzzi, Mercado Pago y Aluar. Sus filas están también en el ground truth del sistema
+(`data/sistema/ground_truth/`), que es el que lee `evaluar`.
 
 ## Reglas de uso
 
 - **El holdout no se usa.** No se abren sus PDF, artefactos, extracciones ni filas de la base; no se ajusta nada
-  mirándolo y no se mide. `extraer` puede procesarlo (nadie mira el resultado). Se mide una sola vez, al cerrar el
-  proyecto, cuando lo pida la persona.
+  mirándolo y no se mide. `extraer` y `completar` pueden procesarlo (nadie mira el resultado ni las propuestas de
+  `propuesta_llm`). Se mide una sola vez, al cerrar el proyecto, cuando lo pida la persona.
+- **El prompt del completado con LLM se ajusta solo con `dev`.** El piloto son unos 250 informes de `dev`: los
+  anotados más los sorteados con semilla fija entre los de FIX y Moody's, solo con los metadatos del catálogo. Se
+  mide con `evaluar --split dev`; del benchmark, solo el número.
 - **Del benchmark se mira solo el número** que da `evaluar`. No se abren sus PDF ni sus extracciones para ajustar,
   tampoco los informes sin anotar de esos 10 emisores. Si un error hay que entenderlo, se busca el mismo caso en
   desarrollo.
