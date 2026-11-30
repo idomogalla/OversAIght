@@ -12,7 +12,7 @@ import typer
 from pydantic import ValidationError
 
 from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, llm, perfiles, rutas
-from oversaight.base import escribir, leer
+from oversaight.base import ejecuciones, escribir, leer
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
@@ -133,29 +133,43 @@ def extraer(
 
 
 @app.command()
-def cargar(run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer`")]) -> None:
-    """Recarga en la base los informes de una corrida de `extraer`, sin reextraer; log en runs/<run_id>/."""
+def cargar(
+    run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer` o de `monitorear`")],
+) -> None:
+    """Recarga en la base los informes de una corrida de `extraer`, sin reextraer, o las ejecuciones de una de
+    `monitorear` (saltea las que ya están), sin llamar al LLM; log en runs/<run_id>/."""
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
-    predicciones = sorted((carpeta / "predictions").glob("*.json"))
-    if not predicciones:
-        raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
-    fallidos = []
+    archivos, cargar_uno = sorted((carpeta / "predictions").glob("*.json")), _cargar_prediccion
+    if not archivos:
+        archivos, cargar_uno = sorted((carpeta / "alertas").glob("*.json")), _cargar_ejecucion
+    if not archivos:
+        raise typer.BadParameter(f"la corrida {run} no tiene predictions/ ni alertas/")
+    fallidos, salteados = [], 0
     with Corrida("carga") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        for posicion, ruta in enumerate(predicciones, 1):
-            doc_id = ruta.stem
-            corrida.documento(doc_id, posicion, len(predicciones))
+        for posicion, ruta in enumerate(archivos, 1):
+            corrida.documento(ruta.stem, posicion, len(archivos))
             try:
-                with corrida.etapa(doc_id, "base", origen=run) as fin:
-                    prediccion = json.loads(ruta.read_text(encoding="utf-8"))
-                    extraccion = _validar(prediccion["extraction"])
-                    leido = documento.leer(ingesta.carpeta(doc_id, prediccion["config_hash"]))
-                    fin.update(escribir.informe(conexion, run, doc_id, extraccion, leido))
+                with corrida.etapa(ruta.stem, "base", origen=carpeta.name) as fin:
+                    fin.update(cargar_uno(conexion, carpeta.name, ruta))
+                salteados += fin.get("escrito") is False
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
-                fallidos.append(doc_id)
-    typer.echo(f"{len(predicciones)} documento(s), {len(fallidos)} con error. Log: {corrida.carpeta}")
+                fallidos.append(ruta.stem)
+    typer.echo(f"{len(archivos)} documento(s), {salteados} ya en la base, {len(fallidos)} con error. "
+               f"Log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
+
+
+def _cargar_prediccion(conexion, run: str, ruta) -> dict:
+    """Un informe de `predictions/`, con su ingesta."""
+    prediccion = json.loads(ruta.read_text(encoding="utf-8"))
+    leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
+    return escribir.informe(conexion, run, ruta.stem, _validar(prediccion["extraction"]), leido)
+
+
+def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`
+    return ejecuciones.escribir(conexion, run, json.loads(ruta.read_text(encoding="utf-8")))
 
 
 class Particion(StrEnum):
@@ -185,7 +199,7 @@ def evaluar(
 @app.command()
 def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de dev")]) -> None:
     """Detecta un downgrade del informe contra el anterior y, si lo hay, explica sus causas con un LLM (tiene
-    costo); JSON en runs/<run_id>/alertas/ y traza en artifacts/mlflow/."""
+    costo); JSON en runs/<run_id>/alertas/, la ejecución en la base y traza en artifacts/mlflow/."""
     if doc not in rutas.catalogo():
         raise typer.BadParameter(f"{doc} no está en el catálogo")
     particion = rutas.particion(doc)
@@ -204,6 +218,11 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de de
         if not leer.escrito(conexion, doc):
             raise typer.BadParameter(sin_extraer)
         datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
+        escrito = recorrido.guardar(corrida, datos)  # dentro de la corrida: su evento entra en resumen.json
+    if not escrito:
+        typer.echo(f"{doc}: JSON en {corrida.carpeta}, pero falló la base; sin volver a llamar al LLM: "
+                   f"oversaight cargar --run {corrida.run_id}", err=True)
+        raise typer.Exit(1)
     estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
     typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
 

@@ -2,6 +2,7 @@
 import json
 import sqlite3
 
+from oversaight.base import leer
 from oversaight.revision import particion
 from oversaight.revision.modelos import AlertaResumen, FiltroAlertas, FiltroInformes, FiltroPendientes
 
@@ -195,17 +196,17 @@ def historial_decisiones(
 def listar_alertas(
     conexion: sqlite3.Connection, filtro: FiltroAlertas | None = None,
 ) -> dict:
-    """Lee alertas si existe la tabla `alerta` (D12) y eventos observables vigentes (sin `holdout`)."""
+    """Las alertas del monitoreo (`v_alerta`, una por informe, con sus causas aceptadas en orden) y los
+    eventos observables vigentes, sin `holdout`. En una base sin migrar al monitoreo (sin `v_alerta`), sin
+    alertas y `monitoreo` en `False`."""
     f = filtro or FiltroAlertas()
     holdout_set = particion.holdout_ids()
     holdout = json.dumps(sorted(holdout_set))
-    tiene_tabla = bool(conexion.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'alerta'",
-    ).fetchone())
-    alertas = [
-        dict(r) for r in conexion.execute("SELECT * FROM alerta ORDER BY rowid DESC LIMIT 200")
-        if dict(r).get("doc_id") not in holdout_set
-    ] if tiene_tabla else []
+    monitoreo = conexion.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'v_alerta'").fetchone() is not None
+    alertas = [a | {"causas": leer.causas(conexion, a["id"])}
+               for a in (leer.alertas(conexion, f.cuit, f.calificadora) if monitoreo else [])
+               if a["doc_id"] not in holdout_set]
     eventos = []
     q_ev = {"cuit": f.cuit, "calificadora": f.calificadora, "holdout": holdout}
     for r in conexion.execute(_EVENTOS_NOTAS, q_ev):
@@ -219,4 +220,4 @@ def listar_alertas(
             detalle=f"{r['instrumento'] or 'Emisor'}: {r['nota']} ({r['accion']})",
             origen="observacion_vigente",
         ).model_dump())
-    return {"motor_conectado": tiene_tabla, "alertas": alertas, "eventos_observables": eventos}
+    return {"monitoreo": monitoreo, "alertas": alertas, "eventos_observables": eventos}

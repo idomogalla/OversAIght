@@ -222,7 +222,7 @@ class ConsultaTextoInforme(_Estricto):
 
 
 class FiltroAlertas(_Estricto):
-    """Filtros para consultar alertas D12 y eventos de monitoreo."""
+    """Filtros de emisor y calificadora para las alertas del monitoreo y los eventos observables."""
     cuit: str | None = None
     calificadora: str | None = None
 

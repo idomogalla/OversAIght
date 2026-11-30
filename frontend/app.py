@@ -89,7 +89,7 @@ def _barra_lateral() -> tuple[str, bool]:
         if ok:
             res = leer_resumen(ruta_str)
             inf = res["informes"]
-            st.success("Base conectada (lecturas RO + SQLite v6)")
+            st.success("Base conectada (lecturas RO)")
             st.caption(
                 f"Informes: {inf['total']} ({inf['pendientes']} pend.) · "
                 f"Datos pend.: {res['datos_pendientes']}"

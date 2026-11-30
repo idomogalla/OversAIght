@@ -48,12 +48,20 @@ def version(conexion: sqlite3.Connection) -> int:
 
 
 def migrar(conexion: sqlite3.Connection) -> int:
-    """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final."""
+    """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final. La versión
+    se vuelve a leer con el lock tomado: si otro proceso aplicó la migración en el medio (la web y `extraer`
+    en el deploy), no se repite. Pide la conexión de `escritura` (`autocommit=True`: `executescript` no
+    confirma antes de correr)."""
     for archivo in sorted(MIGRACIONES.glob("[0-9][0-9][0-9][0-9]_*.sql")):
-        if int(archivo.name[:4]) > version(conexion):
+        numero = int(archivo.name[:4])
+        if numero > version(conexion):
             script = archivo.read_text(encoding="utf-8")
+            conexion.execute("BEGIN IMMEDIATE")
             try:
-                conexion.executescript(f"BEGIN IMMEDIATE;\n{script}\nCOMMIT;")
+                if version(conexion) >= numero:
+                    conexion.execute("ROLLBACK")
+                    continue
+                conexion.executescript(f"{script}\nCOMMIT;")
             except sqlite3.Error:
                 if conexion.in_transaction:
                     conexion.execute("ROLLBACK")

@@ -1,4 +1,4 @@
-"""Tests unitarios de la capa HITL (`oversaight.revision`) sobre base SQLite v6 temporal."""
+"""Tests unitarios de la capa HITL (`oversaight.revision`) sobre una base SQLite temporal."""
 import json
 import shutil
 import sqlite3
@@ -8,13 +8,14 @@ import pytest
 from pydantic import ValidationError
 
 from oversaight import base, rutas
-from oversaight.base import escribir, leer
+from oversaight.base import ejecuciones, escribir, leer
 from oversaight.documento import Documento, Item
 from oversaight.revision import (
     ConsultaTextoInforme,
     CorreccionFactor,
     CorreccionMetrica,
     CorreccionNota,
+    FiltroAlertas,
     FiltroInformes,
     FiltroPendientes,
     ResolucionInforme,
@@ -56,7 +57,7 @@ def _doc_id(fecha: str, cuit: str = CUIT) -> str:
 
 @pytest.fixture
 def conexion(repo):
-    """Base v6 migrada y catálogo sintético (incluye una entrada para testing)."""
+    """Base migrada y catálogo sintético (incluye una entrada para testing)."""
     filas = ["doc_id,file_name,cuit,split"] + [
         f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit},dev"
         for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)
@@ -120,8 +121,8 @@ def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
     return escribir.informe(conexion, "run-1", doc_id, ext, doc)
 
 
-def test_decision_unificada_es_v6_y_solo_de_alta(conexion):
-    assert base.version(conexion) == 6
+def test_decision_unificada_es_solo_de_alta(conexion):
+    assert base.version(conexion) == max(int(m.name[:4]) for m in base.MIGRACIONES.glob("[0-9]*_*.sql"))
     doc_id = _doc_id("2023-03-15")
     m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
     _cargar(conexion, doc_id, "2023-03-15", m_pend)
@@ -477,6 +478,78 @@ def test_buscar_ficha_alertas_y_paginacion_duplicados(conexion):
     assert listar_alertas(conexion)["eventos_observables"][0]["tipo"] == "upgraded"
     assert contar_pendientes(conexion) == 1
     assert len(listar_pendientes(conexion, FiltroPendientes(limite=1, offset=0))[0]["candidatos"]) == 2
+
+
+def _ejecucion(doc_id: str, cuit: str, calificadora: str, notches: dict[str, int], causas=()) -> dict:
+    """El JSON de una ejecución del monitoreo (formato de D0j) con una nota por alcance y sus notches."""
+    nota = {"tipo_instrumento": "issuer_long_term", "instrumento": "Emisor", "perspectiva": None}
+    informe = {"calificadora": calificadora, "estado": "aprobado"}
+    alerta = max(notches.values()) > 0
+    datos = {"doc_id": doc_id, "alerta": alerta, "motivo": "downgrade" if alerta else "sin_cambio",
+             "ejecutado_en": "2026-11-29T10:00:00", "mlflow_run_id": None, "duracion_s": 1.0,
+             "nuevo": informe | {"cuit": cuit, "doc_id": doc_id, "fecha_publicacion": "2024-03-15",
+                                 "notas": [nota | {"alcance_moneda": a, "nota": f"B{n}", "notches": n}
+                                           for a, n in notches.items()]},
+             "previos": [informe | {"doc_id": f"{doc_id}-ANT", "fecha_publicacion": "2023-03-15",
+                                    "notas": [nota | {"alcance_moneda": a, "nota": "AA"} for a in notches]}],
+             "modelo": {"modelo": "m"}, "versiones": {}}
+    if not alerta:
+        return datos
+    return datos | {"causas": [{"enunciado": e, "doc_id": doc_id, "pagina": 2, "cita": f"Cita de {e}"}
+                               for e in causas],
+                    "causas_descartadas": [], "causas_propuestas": len(causas), "rondas_de_control": 1,
+                    "resumen": {"texto": "Bajó.", "origen": "llm"}, "uso": {"llamadas": 1}}
+
+
+def test_listar_alertas_da_una_por_informe_con_filtros_sin_holdout_y_causas_en_orden(repo, conexion):
+    """Criterio 9 de D0j."""
+    fix, moodys = _doc_id("2024-03-15"), _doc_id("2024-03-15", OTRO_CUIT).replace("FIX", "ML")
+    sin_cambio, holdout = _doc_id("2023-03-15"), _doc_id("2024-03-15", HOLDOUT_CUIT)
+    catalogo = [(fix, CUIT, "dev"), (moodys, OTRO_CUIT, "dev"), (sin_cambio, CUIT, "dev"),
+                (holdout, HOLDOUT_CUIT, "holdout")]
+    (repo / "data/corpus/manifest.csv").write_text(
+        "doc_id,file_name,cuit,split\n" + "".join(f"{d},{d}.pdf,{c},{s}\n" for d, c, s in catalogo),
+        encoding="utf-8")
+    for datos in [_ejecucion(fix, CUIT, "FIX SCR", {"local": 2, "foreign": 3, "unspecified": 0},
+                             ["Segunda en ningún orden alfabético", "Además, la liquidez"]),
+                  _ejecucion(moodys, OTRO_CUIT, "Moody's Local AR", {"local": 1}, ["Deuda"]),
+                  _ejecucion(sin_cambio, CUIT, "FIX SCR", {"local": 0}),
+                  _ejecucion(holdout, HOLDOUT_CUIT, "FIX SCR", {"local": 4}, ["Oculta"])]:
+        ejecuciones.escribir(conexion, "run-1", datos)
+
+    alertas = listar_alertas(conexion)["alertas"]
+    assert sorted(a["doc_id"] for a in alertas) == sorted([fix, moodys])
+    [de_fix] = [a for a in alertas if a["doc_id"] == fix]
+    assert [(b["alcance_moneda"], b["notches"]) for b in de_fix["bajas"]] == [("local", 2), ("foreign", 3)]
+    assert de_fix["notches_max"] == 3
+    assert [(c["orden"], c["enunciado"]) for c in de_fix["causas"]] == [
+        (1, "Segunda en ningún orden alfabético"), (2, "Además, la liquidez")]
+    por_cuit = listar_alertas(conexion, FiltroAlertas(cuit=CUIT))["alertas"]
+    por_calificadora = listar_alertas(conexion, FiltroAlertas(calificadora="Moody's Local AR"))["alertas"]
+    assert ([a["doc_id"] for a in por_cuit], [a["doc_id"] for a in por_calificadora]) == ([fix], [moodys])
+
+
+def test_una_alerta_sin_cuit_en_la_ejecucion_toma_el_del_informe(conexion):
+    """Una corrida anterior a D0j (sin `nuevo.cuit`) muestra el emisor y entra en el filtro por CUIT."""
+    doc = _doc_id("2024-03-15")
+    _cargar(conexion, doc, "2024-03-15", _nota())
+    datos = _ejecucion(doc, CUIT, "FIX SCR", {"local": 2}, ["Deuda"])
+    del datos["nuevo"]["cuit"]
+    ejecuciones.escribir(conexion, "run-1", datos)
+
+    [alerta] = listar_alertas(conexion, FiltroAlertas(cuit=CUIT))["alertas"]
+    assert (alerta["doc_id"], alerta["cuit"], alerta["nombre"]) == (doc, CUIT, "Emisor SA")
+
+
+def test_listar_alertas_en_una_base_sin_el_monitoreo_no_falla_y_da_los_eventos(conexion):
+    """Una base que la web no migró (copiada encima con la app abierta): sin `v_alerta`, sin alertas."""
+    doc = _doc_id("2024-03-15")
+    _cargar(conexion, doc, "2024-03-15", _nota(accion="upgraded"))
+    conexion.execute("DROP VIEW v_alerta")
+
+    resultado = listar_alertas(conexion)
+    assert (resultado["monitoreo"], resultado["alertas"]) == (False, [])
+    assert [e["doc_id"] for e in resultado["eventos_observables"]] == [doc]
 
 
 def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):

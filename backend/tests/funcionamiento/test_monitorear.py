@@ -1,11 +1,14 @@
-"""Criterios 5 y 11 de D0h: `oversaight monitorear` de punta a punta, con la fixture y un LLM falso."""
+"""Criterios 5 y 11 de D0h y 6, 8 y 10 de D0j: `oversaight monitorear` de punta a punta, con la fixture y un
+LLM falso."""
 import json
+from contextlib import closing
+from datetime import datetime, timedelta
 
 import pytest
-from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
+from monitoreo_falso import CUIT, LLMFalso, cargar, doc_id, llamada, paginas, preparar
 from typer.testing import CliRunner
 
-from oversaight import llm, rutas
+from oversaight import base, llm, rutas
 from oversaight.cli import app
 from oversaight.monitoreo import trazas
 
@@ -49,7 +52,7 @@ def _respuestas() -> list:
 
 
 def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeypatch):
-    """Criterio 11."""
+    """Criterio 11 de D0h y 6 de D0j (`ejecutado_en`, `mlflow_run_id` y `nuevo.cuit` en el JSON)."""
     preparar(repo, [VIEJO, ANTERIOR, NUEVO])
     cargar(repo, VIEJO, "AA(arg)", paginas("Emisor AA(arg)", TEXTO_PRIVADO))
     cargar(repo, ANTERIOR, "AA(arg)", paginas("Emisor AA(arg)", "Perspectiva estable."))
@@ -97,3 +100,61 @@ def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeyp
     assert metricas["tokens_entrada"] == 6000
     assert metricas["costo_usd"] > 0 and metricas["latencia_s"] == datos["duracion_s"]
     assert mlflow.search_traces(locations=[run.info.experiment_id], return_type="list")
+    assert datos["mlflow_run_id"] == run.info.run_id and datos["nuevo"]["cuit"] == CUIT
+    ejecutado_en = datetime.fromisoformat(datos["ejecutado_en"])
+    assert ejecutado_en.isoformat(timespec="seconds") == datos["ejecutado_en"]
+    assert ejecutado_en.utcoffset() == timedelta(0)  # en UTC: ordena igual entre el servidor y una notebook
+
+
+def _contar(tabla: str) -> int:
+    with closing(base.lectura()) as conexion:
+        return conexion.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]
+
+
+def _downgrade(repo, monkeypatch) -> None:
+    cargar(repo, ANTERIOR, "AA(arg)", paginas("Emisor AA(arg)", "Perspectiva estable."))
+    cargar(repo, NUEVO, "A+(arg)", paginas("Emisor A+(arg)", CITA))
+    falso = LLMFalso(respuestas=_respuestas())
+    monkeypatch.setattr(llm, "modelo", lambda config: falso)
+
+
+def test_si_la_base_falla_queda_el_json_sin_filas_y_sale_con_1(repo, monkeypatch):
+    """Criterio 8 de D0j: un trigger real hace fallar el `INSERT` de las causas, después del de la ejecución,
+    dentro de la misma transacción."""
+    preparar(repo, [ANTERIOR, NUEVO])
+    _downgrade(repo, monkeypatch)
+    with closing(base.escritura()) as conexion:
+        base.migrar(conexion)
+        conexion.execute("CREATE TRIGGER falla BEFORE INSERT ON monitoreo_causa "
+                         "BEGIN SELECT RAISE(ABORT, 'falla simulada'); END")
+
+    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+
+    assert resultado.exit_code == 1
+    [carpeta] = (repo / "runs").iterdir()
+    assert (carpeta / "alertas" / f"{NUEVO}.json").is_file()
+    assert f"cargar --run {carpeta.name}" in resultado.output
+    assert (_contar("monitoreo"), _contar("monitoreo_causa")) == (0, 0)
+
+
+def test_monitorear_deja_cada_ejecucion_en_la_base_y_cargar_no_la_repite(repo, monkeypatch):
+    """Criterio 10 de D0j: un downgrade y un informe sin cambio; `cargar --run` sobre cada corrida saltea,
+    también con la carpeta como ruta absoluta con barra final (el `run_id` es el nombre de la carpeta)."""
+    anterior_ml, nuevo_ml = doc_id("2023-05-10", "ML"), doc_id("2024-05-10", "ML")
+    preparar(repo, [ANTERIOR, NUEVO, anterior_ml, nuevo_ml])
+    _downgrade(repo, monkeypatch)
+    for doc in (anterior_ml, nuevo_ml):
+        cargar(repo, doc, "BBB.ar", paginas("Emisor BBB.ar"))
+    for doc in (NUEVO, nuevo_ml):
+        resultado = CliRunner().invoke(app, ["monitorear", "--doc", doc])
+        assert resultado.exit_code == 0, resultado.output
+    with closing(base.lectura()) as conexion:
+        filas = conexion.execute("SELECT doc_id, motivo FROM v_ultimo_monitoreo ORDER BY doc_id").fetchall()
+    assert [tuple(f) for f in filas] == sorted([(NUEVO, "downgrade"), (nuevo_ml, "sin_cambio")])
+
+    for corrida in sorted(c.name for c in (repo / "runs").iterdir()):
+        for escrita in (corrida, f"{rutas.carpeta_corridas() / corrida}/"):
+            resultado = CliRunner().invoke(app, ["cargar", "--run", escrita])
+            assert resultado.exit_code == 0, resultado.output
+            assert "1 documento(s), 1 ya en la base, 0 con error" in resultado.output
+    assert (_contar("monitoreo"), _contar("monitoreo_causa")) == (2, 1)

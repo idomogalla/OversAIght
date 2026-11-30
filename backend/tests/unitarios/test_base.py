@@ -92,12 +92,31 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 6
+    assert base.migrar(conexion) == 7
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 6
+    assert base.migrar(conexion) == 7
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente"} <= {n for _, n, _ in antes}
+
+
+def test_migrar_a_la_vez_que_otro_proceso_no_repite_la_migracion_y_un_error_sale(repo, monkeypatch):
+    """La web y `extraer` en el deploy: este proceso leyó la versión 5, pero otro aplicó la 6 en adelante
+    antes del lock; con el lock tomado se relee y no se repite nada: ni la 0006, que repetida no falla y
+    pierde columnas de `decision`, ni las que fallan. Un error al migrar se deshace y sale."""
+    conexion = base.escritura(repo / "base.sqlite")
+    ultima = base.migrar(conexion)
+    esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
+    antes, real = _filas(conexion, esquema), base.version
+    monkeypatch.setattr(base, "version", lambda c: real(c) if c.in_transaction else 5)  # vieja sin el lock
+
+    base.migrar(conexion)
+    assert (real(conexion), conexion.in_transaction) == (ultima, False)
+    assert _filas(conexion, esquema) == antes
+    monkeypatch.setattr(base, "version", lambda c: 0)
+    with pytest.raises(sqlite3.OperationalError, match="already exists"):
+        base.migrar(conexion)
+    assert not conexion.in_transaction and _filas(conexion, esquema) == antes
 
 
 def test_lo_automatico_va_al_registro_y_lo_pendiente_a_staging(conexion):
@@ -453,7 +472,7 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         )
         escribir.informe(con, "r1", doc_cuit, _extraccion("2024-03-15", sin_esc), _documento(doc_cuit))
 
-        assert base.migrar(con) == 6
+        assert base.migrar(con) == 7
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )

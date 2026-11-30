@@ -554,6 +554,8 @@ oversaight monitorear --doc <doc_id>
         analista (ReAct) ⇄ tools: leer_informe, consultar_historial, cargar_skill, entregar_analisis
         → control (código): cita literal en su página y cifras con fuente; los errores vuelven una vez
     → runs/<run_id>/alertas/<doc_id>.json, eventos.jsonl y un run de MLflow en artifacts/mlflow/
+    → la ejecución en la base (tablas monitoreo y monitoreo_causa); si falla, sale con 1:
+      se recupera con `oversaight cargar --run <run_id>`, sin volver a llamar al LLM
 ```
 
 - **Datos:** las variables (notas y métricas) son solo las vigentes, es decir aprobadas o confirmadas por una
@@ -583,9 +585,10 @@ oversaight monitorear --doc <doc_id>
   que se acepta corregida, mismo `doc_id` y enunciado, sale de ahí), y un
   resumen con cifras sin fuente se reemplaza por una plantilla (`resumen.origen: plantilla`).
 - **El JSON** (`runs/<run_id>/alertas/<doc_id>.json`), haya alerta o no:
-  - siempre: `doc_id`, `alerta`, `motivo`, `duracion_s` (la ejecución entera, con
-    la apertura del run de MLflow), `nuevo` y
-    `previos` (cada uno con `doc_id`, calificadora, fecha, estado y `notas`), `modelo` y `versiones`;
+  - siempre: `doc_id`, `alerta`, `motivo`, `ejecutado_en` (inicio de la ejecución, ISO en segundos, UTC),
+    `mlflow_run_id`, `duracion_s` (la ejecución entera, con la apertura del run de MLflow), `nuevo` y
+    `previos` (cada uno con `doc_id`, calificadora, fecha, estado y `notas`; el nuevo, también con `cuit`),
+    `modelo` y `versiones`;
   - `notas` de cada informe: sus notas vigentes de emisor de largo plazo, con `tipo_instrumento`,
     `alcance_moneda`, `instrumento`, `nota` y `perspectiva` (vacía si no tiene). Las del nuevo llevan `notches`
     contra la del anterior con el mismo tipo y alcance (positivo es baja; `null` sin par o fuera de escala). La
@@ -617,11 +620,18 @@ oversaight monitorear --doc <doc_id>
   - artefacto: el JSON.
 
   La UI se abre con `uv run mlflow ui --backend-store-uri sqlite:///artifacts/mlflow/mlflow.db`.
+- **En la base:** cada ejecución, con o sin alerta, queda en `monitoreo` (una fila nueva cada vez, de solo
+  alta, ligada al informe por `doc_id`: sobrevive a `extraer --force`) y sus causas aceptadas y descartadas en
+  `monitoreo_causa`. Guarda lo que sirve para evaluar y mostrar: motivo, las notas comparadas (`comparaciones`),
+  resumen y su origen, rondas, costo, tokens y tiempos; el resto queda en el JSON. `v_ultimo_monitoreo` da la
+  última ejecución de cada informe y calcula `alerta`; `v_alerta`, las que alertaron, una por informe. `cargar
+  --run` rearma las filas desde los JSON de una corrida de `monitorear` y saltea lo que ya está; un JSON con el
+  formato anterior a D0i no se carga. La página «Alertas y monitoreo» de la web las lee (`listar_alertas`, sin
+  holdout). Detalle: `backend/src/oversaight/base/README.md`.
 - **Por qué LangGraph:** el análisis es un bucle ReAct, que no tiene un orden fijo de tools, con un reintento
   condicionado por el control, y van a sumarse otros disparadores. La detección y el control quedan en código.
 - **Fuera del MVP:**
   - otros disparadores (perspectiva, Rating Watch, ratios, reexpresión);
-  - guardar las alertas en la base;
   - recalcular cuando se carga un informe en orden inverso;
   - un ground truth para medir el monitoreo.
 
