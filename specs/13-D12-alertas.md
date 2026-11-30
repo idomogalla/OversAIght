@@ -52,8 +52,11 @@ Decisiones de la persona:
 1. **Apalancamiento negativo** (duda abierta en `docs/memoria.md`): caja neta no es lo mismo que EBITDA negativo.
    Hoy pasar de −1,7x a 2,5x dispara un cruce de umbral, y de 3x a −2x no dispara nada. ¿Se marca «no interpretable»
    (como dice el catálogo), se crea una alerta propia o se excluye?
-2. **Recálculo:** se aplica lo que decidió D11 (carga en orden inverso) y lo que decidió D06 (recalcular al aprobar
-   una revisión).
+2. **Recálculo:** se aplica lo que decidió D11 (carga en orden inverso). D06 decidió que guardar una decisión no
+   recalcula alertas en vivo: `oversaight monitorear` lee las vistas vigentes en la corrida siguiente. ¿El motor
+   mantiene eso o recalcula al aprobar una revisión? Sin recálculo, un valor del respaldo LLM (que empieza
+   pendiente) recién cuenta para una alerta cuando se vuelve a correr el monitoreo de ese
+   informe.
 3. **Rating Watch:** ¿hay alerta de entrada y salida?
 4. **Umbrales y severidades.** Se parte de experimentos (`alerts.py`). Hay que confirmarlos o cambiarlos, y decidir
    si se conserva la holgura por decimales publicados:

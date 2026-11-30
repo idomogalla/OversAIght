@@ -51,6 +51,35 @@ cuando esta spec la proponga y una persona la valide; la detección no lee notas
 ya devuelve `tokens_entrada`, `tokens_salida`, `tokens_cache` y `tokens_cache_escrita` (`null` sin datos de uso),
 y el evento `llm` del monitoreo guarda `costo_usd` como número: el formato que suma `evaluar`.
 
+*Aviso de la revisión de confianza (2026-11-27, revisado el 2026-11-30):* ajustes a tratar en la revisión
+previa.
+- **Decidido por la persona (2026-11-27):**
+  - al LLM van los `null` **y los datos que las reglas resolvieron con una incidencia** (`monto_sin_escala`,
+    `periodo_sin_cierre`, `nota_con_desde`, `clave_repetida`…). Los avisos de D01 y D01c ya van en esa dirección,
+    pero el texto del Objetivo y del criterio 1 sigue diciendo «solo los `null`»: se corrige al empezar la spec, y
+    responde en parte la decisión 2;
+  - **lo que agota los reintentos va a una persona.** Choca con los cambios 3 y 4 y con los criterios 4 y 5, donde queda
+    `null` y nadie lo mira. Propuesta: sale `null` con una marca en `revision.senales` (nombre a decidir, como
+    `llm_agotado`) para que D03 lo mande siempre a revisión. Para que llegue a la cola, ese `null` necesita una
+    fila en `pendiente`: hoy los `null` viven solo en `runs/<run_id>/reglas/<doc_id>.json` (lo define D05).
+- **A revisar:**
+  - **Reintento con el error concreto:** el plan de esta spec deja `null` una cita que no verifica, sin insistir. La
+    alternativa es volver a pedir diciéndole al modelo qué falló («la cita no está en el fragmento») y recién
+    después dejarlo `null` y marcado. Ya hay un precedente propio: el control del monitoreo devuelve al analista
+    las citas que no encontró, hasta `reintentos_control` veces (`backend/src/oversaight/monitoreo/grafo.py`).
+  - **Datos con incidencia pedidos a ciegas:** sin mostrarle al LLM lo que leyeron las reglas, para que no confirme
+    lo que ve (anclaje), y que Python compare las dos lecturas. La coincidencia sería una señal para D02.
+  - **«No está» no es verificable:** una ausencia no tiene cita. Un `null` confirmado por el LLM no cuenta como
+    resuelto: sale con su marca (como `null_confirmado`) para que D03 lo meta en la muestra al azar.
+  - **Cascada (opcional, decisión 4):** si el modelo barato agota sus intentos, pedirle lo mismo a uno más fuerte
+    antes de mandar a una persona. Hoy `ConfigAgente` (`llm.py`) acepta un solo `modelo` y rechaza campos de más:
+    la cascada pide un campo nuevo en la configuración del agente.
+  - **Confianza verbalizada:** si se decide medirla, el esquema la pide como un campo más, se guarda y no la usa
+    nadie (ni el puntaje de D02 ni la pantalla de revisión). Revisar el criterio 2, que lista lo que el LLM no ve.
+- **Lo que `llm.py` todavía no tiene** (lo pide el cambio 1): salida estructurada con un esquema, reintentos acotados
+  y configurables por límite y por conexión (hoy solo los implícitos de `ChatOpenAI`, sin tope propio ni test), `duracion_ms` y el modelo falso dentro del módulo (hoy el del monitoreo está en
+  `backend/tests/monitoreo_falso.py`).
+
 ## Objetivo
 
 Completar con un LLM solo los campos del catálogo que D01 dejó `null`, sin que ninguno de esos valores se apruebe

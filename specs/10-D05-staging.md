@@ -1,65 +1,96 @@
 # D05 · Staging de lo pendiente
 
-- **Archivos:** `backend/src/oversaight/revision/staging.py`, la migración de la tabla de staging si se decide en la
-  base, tests unitarios y de funcionamiento, `ARCHITECTURE.md` y `SPECS.md`.
-- **Depende de:** D02 (señales y puntaje), D03 (decisión por dato), D07 (base).
+- **Archivos:** `backend/src/oversaight/base/escribir.py`, una migración nueva en `backend/src/oversaight/base/migraciones/`,
+  `backend/src/oversaight/revision/` (decisiones 5 y 7), `frontend/` (la bandeja y, si se decide, la auditoría a
+  ciegas), tests unitarios y de
+  funcionamiento, `ARCHITECTURE.md`, `SPECS.md` y `backend/src/oversaight/base/README.md`.
+- **Depende de:** D02 (señales y puntaje), D03 (decisión por dato y su motivo), D07 (base), D06 (tabla `decision`,
+  `oversaight.revision` y la interfaz de revisión).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de D07a (2026-11-26):* la tabla de staging ya existe (`pendiente`, en `base/migraciones/0002_staging.sql`). Tiene `doc_id`, `clave` natural, `tipo_dato`, la ruta del dato, el objeto del contrato en JSON, señales, método, página, `bloque_ref` y `run_id`, solo con lo no aprobado. Las decisiones van a `decision`, solo de alta. D05 define lo que falta (puntaje, router, los aprobados en la exportación) con una migración nueva, y la decisión 1 queda respondida: tabla en la base.
+*Aviso de D07a (2026-11-26):* la tabla de staging ya existe (`pendiente`, en `base/migraciones/0002_staging.sql`). Tiene `doc_id`, `clave` natural, `tipo_dato`, la ruta del dato, el objeto del contrato en JSON, señales, método, página, `bloque_ref` y `run_id`, solo con lo no aprobado. D05 define lo que falta (puntaje, router, motivo de revisión) con una migración nueva, y la decisión 1 queda respondida: tabla en la base.
+
+*Aviso de D06 (2026-11-30):* la revisión humana está cerrada y es la interfaz web (`frontend/`) sobre
+`oversaight.revision`. Las decisiones van a la tabla `decision` (migración 0006), solo de alta, con
+`senales_vistas`, `snapshot_extraido` y `duracion_seg`, y las vistas `v_*_vigente` las aplican por `(doc_id, clave)`.
+La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido («Abierto» de
+`docs/memoria.md`). Staging no lleva columnas de decisión humana.
 
 ## Objetivo
 
-Que cada corrida deje **una fila por dato**, aprobados y pendientes, lista para revisar. Columnas de partida:
-- `doc_id`;
-- la ruta del dato: dónde está dentro de la extracción, por ejemplo `metrics[3]` o `ratings[0].outlook`;
+Que cada corrida deje en staging **una fila por dato que tiene que mirar una persona** (lo no aprobado y, según la
+decisión 6, lo auditado), con el motivo por el que
+llegó, y que la cola de D06 la lea. Columnas de partida, sobre las que ya tiene `pendiente`:
+- `doc_id`, `clave` y la ruta del dato: dónde está dentro de la extracción, por ejemplo `metrics[3]` o
+  `ratings[0].outlook`;
 - valor, `origin`, `metodo_extraccion`, señales y puntaje;
 - el estado del router;
-- página, cita, `bloque_ref` y `bbox`;
-- las columnas vacías `decision` y `valor_corregido`.
+- el **motivo de revisión**: `duda_router`, `auditoria_azar`, `muestra_null`, `llm_agotado` o `informe_pendiente`
+  (la fila del informe y los datos de un informe pendiente; nombres a decidir).
+  Las decisiones de una persona son el ground truth de producción, y solo sirven para medir el error si en las
+  cuentas no se mezcla lo que llegó por duda con lo que llegó por auditoría;
+- página, cita, `bloque_ref` y `bbox`.
 
-Lo pendiente vive en staging, no en el registro final. Las alertas, las series y la consulta leen solo lo aprobado.
-Se revisa por dato, no por documento.
+Lo pendiente vive en staging, no en el registro final. Las alertas, las series y la consulta leen solo lo aprobado
+(`v_*_vigente`). Se revisa por dato, no por documento.
 
-Resultado esperado a primera vista: después de una corrida, cada dato de cada informe está en staging con su estado,
-y lo pendiente se puede leer por informe o por corrida. Exportarlo a CSV es de D06.
+Resultado esperado a primera vista: después de una corrida, cada dato que va a revisión está en staging con su
+estado y su motivo, se lee por informe o por corrida, y aparece en la bandeja de la interfaz de D06.
 
 *Aviso de D01 (2026-11-26):* cada corrida de `oversaight extraer` ya deja `runs/<run_id>/observaciones.csv`, una
 fila por valor con `doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala,
 base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales`. Es el punto
 de partida de staging; le faltan la ruta del dato, `origin`, `metodo_extraccion`, cita, `bloque_ref`, `bbox`, el
-puntaje, la decisión del router y las columnas `decision` y `valor_corregido`.
+puntaje, la decisión del router y el motivo de revisión.
 
 ## Revisión previa
 
 Decisiones de la persona:
-1. **Dónde vive staging.** Opciones: una tabla en la base (D07) que se exporta a CSV, o un CSV por corrida en
-   `artifacts/` como fuente. Lo exportado contiene texto de los informes: va a `artifacts/`, fuera de git.
-   *Respondida en parte (2026-11-26):* hay staging y la base guarda solo lo aprobado; falta elegir entre tabla y
-   CSV.
-2. **Relación con `review_log.csv`.** Hoy existe en `data/experimentos/ground_truth/` con `doc_id, system, reviewer, minutes,
-   corrections, notes` y ninguna fila. ¿Lo usa el sistema para los minutos de revisión de D06?
-3. **Lo bloqueado:** ¿entra a staging para que la persona lo vea, o solo queda en el log?
+1. **Dónde vive staging.** *Respondida (2026-11-26):* tabla `pendiente` en la base. Lo que se exporte contiene texto
+   de los informes y va a `artifacts/`, fuera de git.
+2. **Minutos de revisión.** *Respondida por D06:* `duracion_seg` en cada fila de `decision`, sumada por `doc_id` en
+   `v_informe_estado`. `review_log.csv` de experimentos no se usa.
+3. **Lo bloqueado:** ¿entra a staging para que la persona lo vea, o solo queda en el log? *Respondida en parte por
+   D06:* una persona puede revisar un dato en cualquier estado; falta decidir si lo bloqueado llega a la cola.
 4. **Registros crudos de D01:** qué columnas tienen los registros que no pasaron el contrato y que hoy quedan en la
    salida de la corrida. *Aviso de D01:* con el contrato 0.2 casi todo entra a la extracción, marcado; en
    `reglas/<doc_id>.json` solo queda pendiente lo que el contrato no puede representar (una cita de menos de 3
    caracteres), con `crudo`, `estado` y `error`.
+5. **Dónde vive el motivo de revisión:** una columna de `pendiente` que `registrar_revision` copia a `decision` al
+   decidir, como hace con `senales_vistas`, o solo en `pendiente`. Si queda solo en staging, se pierde cuando un
+   reproceso reemplaza la fila.
+6. **Señales de lo aprobado:** `hecho`, `nota` y `factor` no guardan señales, así que una decisión sobre un dato
+   aprobado (la auditoría al azar) queda con `senales_vistas = []` (`revision/acciones.py`). ¿Una columna de señales
+   en el registro final, o el dato auditado entra a `pendiente` con las suyas? Si entra a `pendiente`, queda en las
+   dos tablas: hay que ajustar el aviso de D07a («solo lo no aprobado»), el criterio 2 y las vistas `v_*_vigente`.
+7. **Los `null` muestreados:** hoy viven solo en `runs/<run_id>/reglas/<doc_id>.json`, y `registrar_revision` falla
+   sin fila (`LookupError`). Para que la muestra de D03 y lo `llm_agotado` de D01b lleguen a la cola, cada uno
+   necesita una fila en `pendiente` con dato `null`, que la persona complete con `corregir` (página y cita nuevas) o
+   cierre con `no_esta`.
+8. **Auditoría a ciegas:** quien revisa no debería saber que el dato fue aprobado solo. Hoy la bandeja muestra las
+   señales de cada dato, y uno auditado saldría con «Ninguna» (`frontend/paginas/bandeja_hitl.py`); el historial
+   muestra quién decidió, y la ficha del emisor muestra `estado_revision`. ¿La cola oculta el
+   estado y el motivo para los datos de auditoría? Toca `frontend/`.
 
 ## Cambios
 
-1. Escribir staging desde la salida de la corrida y las decisiones del router.
-2. Garantizar que lo pendiente no se escriba en el registro final de D07.
-3. Lectura de lo pendiente por informe y por corrida.
+1. Migración nueva: puntaje, estado del router y motivo de revisión en `pendiente`, más lo decidido en 5 a 7.
+2. Escribir staging desde la salida de la corrida y las decisiones del router (`base/escribir.py`).
+3. Garantizar que lo pendiente no se escriba en el registro final de D07.
+4. Lectura de lo pendiente por informe y por corrida, y la bandeja de D06 sobre esas filas.
+5. Lo decidido sobre la auditoría a ciegas (8).
 
 ## Criterios de aceptación
 
-1. Cada dato de la corrida aparece en staging exactamente una vez, con las columnas de partida.
+1. Cada dato que el router manda a revisión aparece en staging exactamente una vez, con las columnas de partida.
 2. Un dato pendiente no cuenta como aprobado en el registro final, según lo que decidió D07: no aparece, o aparece
    con estado pendiente y queda fuera de toda lectura de aprobados. Uno aprobado sí aparece, con su estado.
-3. Las columnas `decision` y `valor_corregido` salen vacías.
+3. Cada fila de staging tiene un motivo de revisión, y una decisión sobre esa fila lo conserva según lo decidido en 5.
 4. La lectura de lo pendiente de un informe y la de una corrida devuelven exactamente sus datos pendientes.
-5. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log.
+5. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
+   y una decisión registrada con `registrar_revision` sobre una de sus filas queda en `decision`.
 
 ## Verificación
 
@@ -68,9 +99,10 @@ uv run ruff check
 uv run pytest -q
 ```
 Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en que no haya un camino de lo
-pendiente al registro final.
+pendiente al registro final y en que el motivo de revisión no se pierda en un reproceso.
 
 ## Fuera de alcance
 
-- Exportar y aplicar la revisión (D06).
-- La pantalla de revisión.
+- La interfaz de revisión (D06, cerrada), salvo la bandeja sobre las filas nuevas (cambio 4) y lo decidido en 8.
+- El CSV de exportar y aplicar (diferido en «Abierto» de `docs/memoria.md`).
+- El acuerdo entre revisores (en «Abierto» de `docs/memoria.md`).

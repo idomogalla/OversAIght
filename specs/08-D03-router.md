@@ -9,6 +9,18 @@
 
 *Aviso de D07a (2026-11-26):* hoy `base/escribir.py` reparte sin router: lo que no tiene `revision.estado = pendiente`, de un informe aprobado, va al registro final (`hecho`, `nota`, `factor`) y lo demás a `pendiente`. El router reemplaza ese criterio en ese módulo. Guardar sus decisiones pide una migración nueva.
 
+*Aviso de la revisión de confianza (2026-11-27, revisado el 2026-11-30):* ajustes a tratar en la revisión
+previa.
+- **Motivo de llegada a revisión:** aparte del motivo del criterio 6 (qué incidencia o qué puntaje), el router
+  produce el motivo que D05 guarda: por duda del router, por auditoría al azar de lo aprobado, por la muestra de los `null` o porque el LLM agotó sus intentos.
+  Las decisiones de una persona solo sirven para medir el error si esos orígenes no se mezclan en las cuentas.
+- **La decisión 3 (auditoría por muestreo) suma dos poblaciones:** una muestra al azar de los `null` (también los
+  que D01b marque `null_confirmado`), para medir cuántos datos existían y se perdieron, y lo que D01b marque
+  `llm_agotado`, que va siempre a revisión. Conviene que la auditoría sea al azar y a ciegas (quien revisa no
+  sabe que el dato fue aprobado solo; lo decide D05, decisión 8). Hay que decidir el porcentaje de cada muestra.
+- **El router del cambio 1 no recibe `null`:** su entrada son datos con incidencias, señales y puntaje (cambio 1), y un
+  `null` no tiene fila en la base. Cómo llegan se define junto con D05.
+
 ## Objetivo
 
 Decidir por código, para cada dato, si se **aprueba**, va a **revisión** o se **bloquea**. La decisión sale del

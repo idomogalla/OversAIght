@@ -9,6 +9,35 @@
 
 *Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva (`0004_…`) como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
 
+*Aviso de la revisión de confianza (2026-11-27, revisado el 2026-11-30):* ajustes a tratar en la revisión
+previa.
+- **Coincidencia entre reglas y LLM:** si D01b pide a ciegas los datos con incidencia, Python puede comparar las dos
+  lecturas. ¿Esa coincidencia cuenta como «confianza del LLM» (criterio 4)? La calcula Python, pero sale de una
+  respuesta del LLM. Hay que aclararlo antes de usarla. Ojo: si las dos lecturas toman la misma columna
+  equivocada, coinciden en el error.
+- **Confianza verbalizada:** si D01b la pide, se guarda aparte, no entra al puntaje (criterio 4) y no se le muestra a
+  quien revisa: si la viera, sus decisiones dejarían de servir para medirla. Cuando D06 junte decisiones, se mide
+  por grupo (calificadora × tipo de dato) si separa los aciertos de los errores (AUROC). Si separa, entra como
+  señal; si no, se descarta con datos.
+- **Qué ve quien revisa:** el Objetivo dice «la revisión muestra las dos cosas» (señales y puntaje). Mostrar un
+  porcentaje empuja a confirmar sin mirar; las señales dicen dónde mirar. Hoy la interfaz de D06 muestra solo señales (`frontend/paginas/bandeja_hitl.py`).
+  Decidir si el puntaje se muestra o solo ordena la cola.
+- **Marcas nuevas de D01b:** `llm_agotado` y `null_confirmado` (nombres a decidir). ¿Son incidencias o señales? La
+  lista de incidencias de la incongruencia 3 está incompleta: faltan `nota_con_desde` (D01c) y `clave_repetida`
+  (la agrega la base al escribir, en `pendiente.senales`), y las de informe que guarda `informe.senales`
+  (`sin_cuit`, `cuit_invalido`, `sin_fecha`, `fecha_invalida`, `fecha_no_coincide`, `sin_extraccion`).
+- **Señales que miran qué número es, no solo si existe.** En EXP-003, con el agente y Docling, de 7.847 métricas
+  aprobadas con celda en el ground truth, 298 estaban mal (3,8 %; ficha de EXP-003 en `reports/experimentos/`), y
+  ese router ya bloqueaba una cita o un valor que no estaban en la página (`quote_not_found`, `value_not_on_page`). Qué falló no se desglosó: período, fila o escala es una hipótesis. Candidatas:
+  - que el número de la cita sea el valor. Sirve para lo de D01b; en un dato de regla la cita es el rótulo de la
+    fila (`extraccion/construir.py`), así que ahí pide otra evidencia;
+  - que el período esté en el encabezado de la columna;
+  - que la escala salga del encabezado de la tabla;
+  - que el salto contra el informe anterior del emisor sea razonable. Necesita D11, que va después de esta spec:
+    queda postergada o cambia el orden.
+
+  Revisar cuáles entran en la lista de partida.
+
 ## Objetivo
 
 Validar cada dato y devolver la lista de sus **señales determinísticas** y un **puntaje 0–1 derivado de ellas**.

@@ -16,11 +16,22 @@
 
 *Aviso de D0h (2026-11-28):* para el monitoreo, la decisión central ya está tomada: es un grafo de LangGraph híbrido, con la detección y el control en código y un analista ReAct (`backend/src/oversaight/monitoreo/grafo.py`). Las trazas van a MLflow local. Para la extracción, la decisión sigue abierta. El paso 9 (alertas) puede llamar a `monitoreo.recorrido.ejecutar`.
 
+*Aviso de la revisión de confianza (2026-11-27, revisado el 2026-11-30):* se miró si LangGraph o LangChain
+facilitan el router o la revisión humana. Ya son dependencia por el monitoreo, así que usarlos acá no suma nada al
+`pyproject.toml`, pero tampoco aportan:
+- **Router (D03):** una rama de LangGraph es una función Python común, y nada en LangGraph ni en LangChain calcula
+  confianza, muestrea o audita.
+- **Revisión humana (D06):** su pausa (`interrupt()`) pide un checkpointer, que hoy no se usa, y frena un hilo por
+  vez. D06 resolvió la revisión en la interfaz web sobre la tabla `decision`, sin un grafo esperando.
+
+Solo pesan acá si se elige que un LLM orqueste la extracción. En ese caso, conviene el mismo patrón que
+`backend/src/oversaight/monitoreo/grafo.py`: las precondiciones y las decisiones quedan en código.
+
 ## Objetivo
 
 Procesar un informe ya ingerido de punta a punta, en este orden:
 1. D01, reglas;
-2. D01b, solo para lo que quedó `null`;
+2. D01b, para lo que quedó `null` o con incidencia (decidido en el aviso de D01b);
 3. D04, factores;
 4. D10, ratios;
 5. D02, validación y señales;
