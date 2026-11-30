@@ -4,7 +4,8 @@
   `backend/src/oversaight/revision/` (decisiones 5 y 7), `frontend/` (la bandeja y, si se decide, la auditoría a
   ciegas), tests unitarios y de
   funcionamiento, `ARCHITECTURE.md`, `SPECS.md` y `backend/src/oversaight/base/README.md`.
-- **Depende de:** D02 (señales y puntaje), D03 (decisión por dato y su motivo), D07 (base), D06 (tabla `decision`,
+- **Depende de:** D01b y D04 (marcas de resultado), D02 (señales, `cerrado_candidato` y puntaje), D03 (decisión por
+  dato, su motivo, su grupo y su versión), D07 (base), D06 (tabla `decision`,
   `oversaight.revision` y la interfaz de revisión).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
@@ -18,6 +19,17 @@
 La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido («Abierto» de
 `docs/memoria.md`). Staging no lleva columnas de decisión humana.
 
+*Aviso de la revisión de confianza (2026-11-30):* D03 fija los motivos de llegada: `duda_router`,
+`candidato_en_calibracion`, `auditoria_azar` (5 % de lo aprobado solo por un grupo en `autonomous`), `muestra_null`
+(10 % de los `null_confirmado`) y `llm_agotado` (siempre), más `informe_pendiente`. D01b deja en
+`revision.senales` una marca de resultado (`llm_propuesta_verificada`, `null_confirmado` o `llm_agotado`). El gate de
+D03 cuenta solo `candidato_en_calibracion` y `auditoria_azar`, así que el motivo tiene que sobrevivir a un
+reproceso (decisión 5) y la auditoría tiene que ser a ciegas (decisión 8). Para que D03 pueda contar por grupo y por
+versión, cada fila guarda además `cerrado_candidato`, el **grupo** (calificadora × tipo de dato × origen del pedido)
+y la **versión** (modelo pedido, modelo que respondió, prompt y perfil). El puntaje solo ordena la cola: la bandeja
+no lo muestra (D02; dar la respuesta de un LLM más que duplicó la sobreconfianza de las personas en Sun et al.,
+2025, https://arxiv.org/abs/2505.02151).
+
 ## Objetivo
 
 Que cada corrida deje en staging **una fila por dato que tiene que mirar una persona** (lo no aprobado y, según la
@@ -25,10 +37,11 @@ decisión 6, lo auditado), con el motivo por el que
 llegó, y que la cola de D06 la lea. Columnas de partida, sobre las que ya tiene `pendiente`:
 - `doc_id`, `clave` y la ruta del dato: dónde está dentro de la extracción, por ejemplo `metrics[3]` o
   `ratings[0].outlook`;
-- valor, `origin`, `metodo_extraccion`, señales y puntaje;
+- valor, `origin`, `metodo_extraccion`, señales, `cerrado_candidato` y puntaje (este, solo para ordenar);
+- el grupo y la versión con que se decidió (D03);
 - el estado del router;
-- el **motivo de revisión**: `duda_router`, `auditoria_azar`, `muestra_null`, `llm_agotado` o `informe_pendiente`
-  (la fila del informe y los datos de un informe pendiente; nombres a decidir).
+- el **motivo de revisión**: `duda_router`, `candidato_en_calibracion`, `auditoria_azar`, `muestra_null`,
+  `llm_agotado` o `informe_pendiente` (la fila del informe y los datos de un informe pendiente).
   Las decisiones de una persona son el ground truth de producción, y solo sirven para medir el error si en las
   cuentas no se mezcla lo que llegó por duda con lo que llegó por auditoría;
 - página, cita, `bloque_ref` y `bbox`.
@@ -89,7 +102,14 @@ Decisiones de la persona:
    con estado pendiente y queda fuera de toda lectura de aprobados. Uno aprobado sí aparece, con su estado.
 3. Cada fila de staging tiene un motivo de revisión, y una decisión sobre esa fila lo conserva según lo decidido en 5.
 4. La lectura de lo pendiente de un informe y la de una corrida devuelven exactamente sus datos pendientes.
-5. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
+5. **Auditoría a ciegas** (según la decisión 8): un dato con motivo `auditoria_azar` se ve en la bandeja igual que
+   uno pendiente, sin estado de aprobado ni motivo a la vista.
+6. **Filas `null`:** un `null_confirmado` que salió en la muestra y un `llm_agotado` tienen fila con dato `null`, y
+   aceptan `corregir` (con página y cita) o `no_esta`.
+7. **Puntaje:** la cola se ordena por puntaje y el puntaje no aparece en la página.
+8. **Gate:** una decisión registrada sobre una fila guarda su motivo, su grupo y su versión, de modo que D03 pueda
+   contar `candidato_en_calibracion` y `auditoria_azar` por grupo y por versión.
+9. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
    y una decisión registrada con `registrar_revision` sobre una de sus filas queda en `decision`.
 
 ## Verificación

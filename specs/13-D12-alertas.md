@@ -55,7 +55,7 @@ Decisiones de la persona:
 2. **Recálculo:** se aplica lo que decidió D11 (carga en orden inverso). D06 decidió que guardar una decisión no
    recalcula alertas en vivo: `oversaight monitorear` lee las vistas vigentes en la corrida siguiente. ¿El motor
    mantiene eso o recalcula al aprobar una revisión? Sin recálculo, un valor del respaldo LLM (que empieza
-   pendiente) recién cuenta para una alerta cuando se vuelve a correr el monitoreo de ese
+   pendiente, salvo que D03 lo apruebe porque su grupo está en `autonomous`) recién cuenta para una alerta cuando se vuelve a correr el monitoreo de ese
    informe.
 3. **Rating Watch:** ¿hay alerta de entrada y salida?
 4. **Umbrales y severidades.** Se parte de experimentos (`alerts.py`). Hay que confirmarlos o cambiarlos, y decidir
