@@ -13,14 +13,15 @@
     `anthropic/claude-haiku-5.5`);
   - `backend/src/oversaight/cli.py` (el comando `evaluar-monitoreo`, y `evaluar` pasa a `evaluar-extractor`);
   - `backend/tests/test_repo_rules.py` (quién lee el ground truth);
-  - tests unitarios y de funcionamiento, y los que hoy invocan `evaluar` (`backend/tests/funcionamiento/test_evaluar.py`);
+  - tests unitarios y de funcionamiento, y los que hoy nombran `evaluar` (`backend/tests/funcionamiento/test_evaluar.py`,
+    `backend/tests/gt_falso.py`, `backend/tests/unitarios/test_evaluacion.py`);
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`, `README.md`, `docs/particion.md`,
-    `docs/memoria.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (03l, 03n, 04 y 05).
+    `docs/memoria.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (03n y 04; decisión 13).
 - **Depende de:** D0h y D0i (monitoreo y su JSON), D0e (`evaluacion/dataset.py`: cruce del ground truth con el
   catálogo por `sha256`), D0g (partición).
-- **Va después de:** 03n. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 03l, 03n y 04
-  pendientes y no las bloquea. No depende de 03l porque lee los JSON de `runs/`, no la base. Si 03n ya está en
-  `main`, el catálogo se lee de la tabla `catalogo` y no del CSV.
+- **Va después de:** 03n. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 03n y 04
+  pendientes y no las bloquea. Las métricas salen de los JSON de `runs/`; la detección y la clave de reutilización
+  leen la base (decisión 11). Si 03n ya está en `main`, el catálogo se lee de la tabla `catalogo` y no del CSV.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -90,6 +91,38 @@ Decisiones de la persona (2026-11-29, antes de escribir la spec):
     subas y los casos sin cambio son los negativos. El reporte aclara que, con tan pocos positivos, el número
     muestra tendencias.
 
+Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan así):
+
+11. **La clave de reutilización incluye lo que lee la detección** (reemplaza la Incongruencia 4). La detección
+    depende de más que `monitoreo.yaml`, el prompt y las skills: de los perfiles y las escalas
+    (`recorrido.py` llama a `detectar(…, perfiles.cargar(), escalas.cargar())`), del código de `deteccion.py`, de
+    las notas extraídas y de las decisiones humanas (`leer.notas` lee `v_nota_vigente`). Una corrida se reutiliza
+    solo si coinciden, además:
+    - el `informe.run_id` de cada caso y de su anterior (cambia con cada `extraer`);
+    - un hash de `config/sistema/escalas.yaml` y de `config/sistema/perfiles/`;
+    - una versión de la detección (constante en `deteccion.py`, que se sube al cambiarla);
+    - la última `decision.id` de la base.
+
+    `informe.config_hash` no sirve: es el de Docling y `VERSION_INGESTA`, no el de las reglas. `casos.json` guarda
+    todo esto y las versiones del prompt y de las skills, porque el JSON de un caso sin alerta trae `versiones={}`.
+12. **`anterior_distinto` solo cuando los dos anteriores existen y son distintos** (corrige la Incongruencia 3).
+    Si el sistema no encuentra anterior (`previos` vacío: `sin_anterior`, `sin_calificadora` o `sin_fecha`) y el caso
+    tiene uno, es un error de detección: falso negativo si había baja, error de motivo si no. Si el sistema
+    encuentra un anterior en un caso sin anterior, es un error de motivo. Ninguno de los dos se saca de la
+    confusión. La premisa de los 405 FIX era falsa: con `fecha_no_coincide`, la base guarda la fecha del `doc_id`
+    (`base/escribir.py`), igual al `report_date`. La diferencia sale de la `calificadora`, que en la base viene de
+    la extracción y no del catálogo, o de un anterior del catálogo que no está extraído (el sistema toma uno más
+    viejo).
+13. **Renombrar `evaluar` con una lista cerrada, no con el test** (corrige la Incongruencia 6).
+    `test_subcomandos_de_la_documentacion_existen` solo mira los archivos de `DOCS` y solo detecta
+    `oversaight <sub>`: no ve un `` `evaluar` `` suelto ni `DISTANCIA.md`, `docs/particion.md`, `CHANGELOG.md` o
+    `specs/`. Las menciones del comando en `main` el 2026-11-30: `AGENTS.md` (Estado y Reglas), `ARCHITECTURE.md`,
+    `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/memoria.md`, `CHANGELOG.md`,
+    `specs/04-D01b-respaldo-llm.md`, esta 03n, el docstring y el comando de `cli.py`, y en los tests `gt_falso.py`,
+    `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función `evaluacion.evaluar` del paquete, el
+    verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep` (03l está cerrada y su spec ya no
+    existe).
+
 Incongruencias a revisar:
 1. **Quién lee el ground truth.** `test_repo_rules.py::test_quien_lee_el_ground_truth` permite solo la subcarpeta
    `evaluacion` del sistema (mira `parts[0]`). Hay que sumar `monitoreo/evaluacion` como ruta permitida, sin abrir
@@ -99,21 +132,38 @@ Incongruencias a revisar:
    `llm.modelo` siempre manda `seed`. El juez necesita su propia configuración (`ConfigJuez`: `proveedor`,
    `modelo`, `temperatura` y `seed` opcional), y `seed` no se manda si es `null`. Hay que consultar la documentación
    vigente de OpenRouter para saber si un modelo de Anthropic que recibe `seed` lo ignora o falla.
-3. **Fecha del anterior.** El caso se arma con el `report_date` del catálogo, y la detección busca el anterior por la
-   `fecha_publicacion` de la base, que leen las reglas. En 405 informes de FIX la fecha impresa no es la del
-   `doc_id` («Abierto»). Si el anterior que usó el sistema (`previos[0].doc_id` del JSON) no es el del caso, el caso
-   es `anterior_distinto`: se cuenta aparte y no se puntúa.
+3. **Anterior del caso y anterior del sistema.** El caso se arma con el `report_date` del catálogo, y la detección
+   busca el anterior en la tabla `informe` por CUIT, calificadora extraída y `fecha_publicacion`. Si los dos existen
+   y el que usó el sistema (`previos[0].doc_id` del JSON) no es el del caso, el caso es `anterior_distinto`: se
+   cuenta aparte y no se puntúa. Si falta uno de los dos, se puntúa (decisión 12).
 4. **Qué es «la misma corrida».** Una corrida se reutiliza solo si es de la misma partición, con los mismos
-   `doc_id`, la misma configuración del monitor (`monitoreo.yaml` entero) y las mismas versiones del prompt y de
-   las skills, y si tiene un JSON por caso con el análisis completo. Si no, se corre de nuevo. Una corrida en la que
-   la persona dijo «no» al análisis no se reutiliza para las causas.
+   `doc_id`, la misma configuración del monitor (`monitoreo.yaml` entero), las mismas versiones del prompt y de
+   las skills y el mismo estado de lo que lee la detección (decisión 11), y si tiene un JSON por caso con el
+   análisis completo. Si no, se corre de nuevo. Una corrida en la que la persona dijo «no» al análisis no se
+   reutiliza para las causas.
 5. **Estimar el costo del análisis.** El historial son los eventos `llm` (`costo_usd`) de las corridas de
    `monitoreo` en `runs/`. Una corrida vieja puede ser de otro modelo: solo cuentan los eventos del mismo `modelo`
    que la configuración actual.
-6. **Renombrar `evaluar`.** Lo nombran `AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md`, `DISTANCIA.md`,
-   `docs/particion.md`, `docs/memoria.md`, el `CHANGELOG.md` de la raíz (se edita la entrada del tema), las specs
-   pendientes 03l, 03n, 04 y 05, `cli.py` y los tests. Las filas cerradas de `specs/CHANGELOG.md` son historia y no
-   se tocan. `test_docs.py::test_subcomandos_de_la_documentacion_existen` marca cualquier mención vieja que quede.
+6. **Renombrar `evaluar`.** La lista de archivos es la de la decisión 13. El `CHANGELOG.md` de la raíz edita la
+   entrada del tema, y las filas cerradas de `specs/CHANGELOG.md` son historia y no se tocan. `test_docs.py` no
+   alcanza para comprobarlo: lo comprueba el `git grep` de la Verificación.
+7. **Revisar antes del plan: el holdout en los previos.** `leer.informes_previos`, las tools del analista
+   (`leer_informe`, `consultar_historial`) y la detección no filtran por partición, y `monitorear` solo controla el
+   `split` del informe nuevo. La base tiene el holdout extraído (`extraer --all` lo recorre hasta 03n). Hoy, con los
+   datos del catálogo, ningún informe del holdout queda antes de uno `dev` o `test` del mismo emisor: el holdout es
+   lo de 2026-05-01 en adelante o de un emisor que es todo holdout. Pero eso lo garantizan los datos, no el código, y
+   una fecha o un CUIT corregidos lo pueden romper. Hay que decidir en la revisión previa: filtrar `split = holdout`
+   en `leer.informes_previos` (y con eso en las tools), o marcar el caso como `previo_holdout` y no puntuarlo. En
+   los dos casos, un criterio con un previo del holdout de fixture. Se decide junto con la entrada «Revisión del
+   PR #14» de «Abierto» de `docs/memoria.md` (`leer.informe` y `leer.informes_previos` leen `informe` sin las
+   decisiones), porque es la misma función: si pasa a leer de `v_informe_vigente`, el filtro va ahí.
+8. **Revisar antes del plan: cómo llegan las ejecuciones del monitoreo a la base del servidor.** Esta spec mide
+   desde los JSON de `runs/` locales y no lo necesita. Pero la web del servidor no muestra ninguna ejecución:
+   `tareas` no corre `monitorear` (llama al LLM) y los `runs/` locales no llegan al servidor (`cargar --run` los
+   cargaría, pero solo en la base de quien los tiene). Que los casos que se corran acá se vean en la web depende de
+   la entrada de «Abierto» de `docs/memoria.md` sobre las ejecuciones en el servidor. No se resuelve en esta spec,
+   pero conviene confirmar antes del plan que no cambia nada de lo que guarda `casos.json` ni de la escritura en la
+   base de `recorrido.guardar`.
 
 ## Cambios
 
@@ -134,8 +184,8 @@ Incongruencias a revisar:
    - el recorrido se parte en `detectar_caso` (la detección y su evento) y `analizar_caso` (análisis, JSON y trazas
      de un caso con downgrade). `ejecutar`, el de `monitorear --doc`, sigue haciendo las dos cosas seguidas;
    - `evaluar-monitoreo` busca en `runs/` la corrida de monitoreo de la población (Incongruencia 4). Cada corrida de
-     casos deja `casos.json` con la partición, los `doc_id`, la configuración, las versiones y si el análisis se
-     completó;
+     casos deja `casos.json` con la partición, los `doc_id`, la configuración, las versiones, el estado de lo que
+     lee la detección (decisión 11) y si el análisis se completó;
    - si no hay una reutilizable, corre en una sola corrida nueva la detección de todos los casos. Un informe que no
      está en la base deja el evento `sin_extraer` y la corrida sigue, y los casos sin alerta escriben su JSON, como
      hoy. Después vienen la estimación y la confirmación (Cambios 4) y, con un «sí», el análisis de cada caso con
@@ -161,7 +211,8 @@ Incongruencias a revisar:
 6. **Métricas** (`score.py`), en `runs/<run_id>/evaluacion_monitoreo/`, con `resultado.json` y `reporte.md`:
    - **Detección:** verdaderos y falsos positivos y negativos de `alerta`, precisión y recall, aciertos de notches
      en los verdaderos positivos (por ámbito) y aciertos de motivo en los casos sin anterior. Los errores van
-     desglosados por el `motivo` del sistema. Se cuentan aparte `anterior_distinto`, `sin_extraer` y `sin_anotar`.
+     desglosados por el `motivo` del sistema. Se cuentan aparte `anterior_distinto` (solo con los dos anteriores
+     presentes; decisión 12), `sin_extraer` y `sin_anotar`.
    - **Causas** (verdaderos positivos con causas anotadas): precisión (causas aceptadas emparejadas / causas
      aceptadas) y recall (causas anotadas con al menos una aceptada emparejada / causas anotadas). Además, los
      aciertos de las bajas con `causas = ninguna`, las causas correctas rechazadas por el control,
@@ -193,7 +244,9 @@ Incongruencias a revisar:
    `rating_change` / `EMISOR_LP` / `baja` de `gt_eventos.csv`. El mensaje nombra el caso que no coincide.
 3. Sobre JSON de fixture, `score.py` da la confusión, la precisión, el recall, los aciertos de notches y los de
    motivo esperados. Un caso con otro anterior es `anterior_distinto` y uno sin JSON es `sin_extraer`: ninguno de
-   los dos entra en la confusión.
+   los dos entra en la confusión. Un caso con anterior y una baja en el ground truth, en el que el sistema no
+   encontró anterior, es un falso negativo; un caso sin anterior en el que el sistema encontró uno es un error de
+   motivo.
 4. Con un LLM falso, el juez recibe las causas anotadas y las aceptadas, y su respuesta da la precisión y el recall
    esperados. Sin aceptadas, recibe las descartadas, y su respuesta suma a «correctas rechazadas por el control».
    Una respuesta inválida o con un `causa_id` inexistente queda como `error_juez`.
@@ -201,7 +254,9 @@ Incongruencias a revisar:
    positivo sin causas aceptadas ni descartadas: el LLM falso registra cero llamadas en esos casos. Con
    `causas = ninguna`, cero causas aceptadas es acierto.
 6. `evaluar-monitoreo` reutiliza una corrida de la misma población y configuración sin crear el modelo del monitor.
-   Con otra versión del prompt, otro modelo u otro conjunto de `doc_id`, corre una nueva.
+   Con otra versión del prompt, otro modelo u otro conjunto de `doc_id`, corre una nueva. También corre una nueva
+   si cambió el `run_id` de extracción de un caso o de su anterior, `escalas.yaml`, un perfil, la versión de la
+   detección o la última decisión de la base.
 7. En una corrida nueva, la detección de todos los casos va antes del análisis. Con N > 0 se muestran N y la
    estimación, y con un «no» no se crea el modelo y se mide solo la detección. Sin historial se muestran el tope de
    llamadas y que el costo no se puede estimar. Con N = 0 no se pregunta.
@@ -224,7 +279,10 @@ Incongruencias a revisar:
 uv run ruff check
 uv run pytest -q
 uv run pytest -q backend/experimentos/tests
+git grep -n -E '`evaluar`|oversaight evaluar([^-]|$)|\["evaluar"' -- . ':!specs/CHANGELOG.md' ':!specs/03o-D0m-evaluacion-monitoreo.md' ':!backend/experimentos'
 ```
+
+El `git grep` no devuelve nada (decisión 13). El 2026-11-30, sobre `main` (sin las specs de este PR), devuelve 23 líneas.
 
 Antes de los comandos de la persona: `gt_alertas.csv` y `gt_causas.csv` anotados (decisión 3).
 
@@ -244,12 +302,15 @@ Revisión independiente con subagentes (checklist de `specs/README.md`), con foc
 - que de `test` no salgan `doc_id`, causas ni citas;
 - que ningún camino llame al LLM sin pasar por la confirmación, y que el juez no se llame cuando no hay causas que
   evaluar;
-- que no quede ninguna mención de `evaluar` con el nombre viejo.
+- que no quede ninguna mención de `evaluar` con el nombre viejo;
+- que la clave de reutilización cambie con cada cosa que lee la detección (decisión 11);
+- que ningún error de detección quede escondido en `anterior_distinto` (decisión 12).
 
 ## Fuera de alcance
 
 - Otros disparadores del monitoreo (perspectiva, Rating Watch, retiro, ratios).
 - Guardar la evaluación en la base (03l guarda las ejecuciones, no su evaluación).
+- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, «Abierto» de `docs/memoria.md`).
 - Casos fuera de los 126 anotados.
 - Anotar `gt_alertas.csv` y `gt_causas.csv`: lo hace la persona desde el PDF, fuera de la implementación.
 - Renombrar el paquete `evaluacion/` del extractor: cambia solo el nombre del comando.
