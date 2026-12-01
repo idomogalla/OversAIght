@@ -7,7 +7,7 @@
 - **Depende de:**
   - D02 (señales de confianza en `pendiente` y en `decision.senales_vistas`, etiquetas de `evaluar` y la tabla
     «¿Las señales sirven?»);
-  - D03 (modo de cada grupo e indicadores sin etiquetas);
+  - D03 (modo de cada grupo) y D03b (indicadores sin etiquetas y bajadas a `calibration`);
   - D07 (historia de lo que cambia al reprocesar, también en el registro final);
   - D05 (motivo de llegada en `decision`);
   - D06 (tabla `decision` y la interfaz web).
@@ -23,8 +23,8 @@ en una vista a lo largo del tiempo.
 
 *Desarrollo y producción (decisión de la persona, 2026-12-01):* el ground truth de las planillas sirve solo
 mientras se desarrolla. El historial de `evaluar` es la alarma de desarrollo: mide un cambio antes de subirlo. En
-producción, las alarmas verdaderas son los indicadores sin etiquetas (D03) y la auditoría al azar y a ciegas (D03
-y D05). La métrica estrella y la tabla desde `decision` son de producción, y la página las separa de las de
+producción, las alarmas verdaderas son los indicadores sin etiquetas (D03b) y la auditoría al azar y a ciegas (D03,
+D03b y D05). La métrica estrella y la tabla desde `decision` son de producción, y la página las separa de las de
 desarrollo. Al cerrar, esta spec actualiza `docs/metricas.md` (lo crea D02).
 
 ## Objetivo
@@ -44,7 +44,7 @@ modelo, una regla o un cambio en los PDF.
 - **«¿Las señales sirven?» desde `decision`** (alarma con personas): la tabla de D02, calculada con las
   decisiones humanas además de las planillas, **separada por motivo**. Lo auditado al azar mide el error de lo
   aprobado solo; lo que llegó por duda no sirve para eso (sesgo de selección).
-- **Página en Streamlit** con las tres cosas y los indicadores sin etiquetas de D03 (los `null`, los candidatos,
+- **Página en Streamlit** con las tres cosas y los indicadores sin etiquetas de D03b (los `null`, los candidatos,
   las lecturas no unánimes) a lo largo del tiempo.
 
 Resultado esperado a primera vista: en la página se ve, por mes, cuánto cerró cada uno y cuánto se corrigió, y al
@@ -90,5 +90,5 @@ cuenta mezcle los motivos.
 
 ## Fuera de alcance
 
-- Calcular las señales (D02), el gate y los indicadores por grupo (D03), y guardar la historia de la base (D07).
+- Calcular las señales (D02), el gate (D03) y los indicadores por grupo (D03b), y guardar la historia de la base (D07).
 - Un modelo entrenado sobre las señales (`docs/abierto.md`).

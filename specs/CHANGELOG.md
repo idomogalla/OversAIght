@@ -37,6 +37,7 @@ Estados:
 | 06b | D01d · Reglas: tablas que no se ubican y rótulos sin alias | cerrada | 2026-12-01 | Fuera de orden. Continuación de tablas partidas en las reglas; ubicación por encabezado; alias nuevos. |
 | 07 | D02 · Validación y señales de confianza | cerrada | 2026-12-01 | Sin confianza del LLM; duplicados D10 consistentes solo en SQLite (mayor precisión); `etiquetas.jsonl` y tabla solo en `dev`; suma `docs/metricas.md`. |
 | 08 | D03 · Router | pendiente | | |
+| 08b | D03b · Vigilancia de la autonomía | pendiente | | |
 | 09 | D07 · Base de datos: hechos y texto | pendiente | | |
 | 10 | D05 · Staging de lo pendiente | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |

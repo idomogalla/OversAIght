@@ -93,11 +93,14 @@ Decisiones de la persona:
    caracteres), con `crudo`, `estado` y `error`.
 5. **Dónde vive el motivo de revisión:** una columna de `pendiente` que `registrar_revision` copia a `decision` al
    decidir, como hace con `senales_vistas`, o solo en `pendiente`. Si queda solo en staging, se pierde cuando un
-   reproceso reemplaza la fila.
+   reproceso reemplaza la fila. *Respondida (2026-12-01): lo hace D03 (motivo, grupo y versión en `pendiente` y en
+   `decision`, migración `0011`).*
 6. **Señales de lo aprobado:** `hecho`, `nota` y `factor` no guardan señales, así que una decisión sobre un dato
    aprobado (la auditoría al azar) queda con `senales_vistas = []` (`revision/acciones.py`). ¿Una columna de señales
    en el registro final, o el dato auditado entra a `pendiente` con las suyas? Si entra a `pendiente`, queda en las
    dos tablas: hay que ajustar el aviso de D07a («solo lo no aprobado»), el criterio 2 y las vistas `v_*_vigente`.
+   *Respondida por D03 (2026-12-01): el router manda lo auditado a revisión, así que entra a `pendiente` con sus
+   señales y no al registro final.*
 7. **Los `null` muestreados:** hoy viven solo en `runs/<run_id>/reglas/<doc_id>.json`, y `registrar_revision` falla
    sin fila (`LookupError`). Para que la muestra de D03 y lo `llm_agotado` de D01b lleguen a la cola, cada uno
    necesita una fila en `pendiente` con dato `null`, que la persona complete con `corregir` (página y cita nuevas) o
@@ -113,7 +116,7 @@ Decisiones de la persona:
 
 ## Cambios
 
-1. Migración nueva: puntaje, estado del router y motivo de revisión en `pendiente`, más lo decidido en 5 a 7.
+1. Migración nueva: lo decidido en 7 (el motivo, el grupo y la versión ya los agrega D03).
 2. Escribir staging desde la salida de la corrida y las decisiones del router (`base/escribir.py`).
 3. Garantizar que lo pendiente no se escriba en el registro final de D07.
 4. Lectura de lo pendiente por informe y por corrida, y la bandeja de D06 sobre esas filas.
@@ -125,19 +128,17 @@ Decisiones de la persona:
 1. Cada dato que el router manda a revisión aparece en staging exactamente una vez, con las columnas de partida.
 2. Un dato pendiente no cuenta como aprobado en el registro final, según lo que decidió D07: no aparece, o aparece
    con estado pendiente y queda fuera de toda lectura de aprobados. Uno aprobado sí aparece, con su estado.
-3. Cada fila de staging tiene un motivo de revisión, y una decisión sobre esa fila lo conserva según lo decidido en 5.
+3. Cada fila de staging tiene un motivo de revisión (lo pone D03, que también lo copia a `decision`).
 4. La lectura de lo pendiente de un informe y la de una corrida devuelven exactamente sus datos pendientes.
 5. **Auditoría a ciegas** (según la decisión 8): un dato con motivo `auditoria_azar` se ve en la bandeja igual que
    uno pendiente, sin estado de aprobado ni motivo a la vista.
 6. **Filas `null`:** un `null_confirmado` que salió en la muestra y un `llm_agotado` tienen fila con dato `null`, y
    aceptan `corregir` (con página y cita) o `no_esta`.
 7. **Puntaje:** la cola se ordena por puntaje y el puntaje no aparece en la página.
-8. **Gate:** una decisión registrada sobre una fila guarda su motivo, su grupo y su versión, de modo que D03 pueda
-   contar `candidato_en_calibracion` y `auditoria_azar` por grupo y por versión.
-9. **Derivados** (si la decisión 9 no es dejarlo hasta reextraer): después de corregir con `registrar_revision` un operando de un derivado, el
+8. **Derivados** (si la decisión 9 no es dejarlo hasta reextraer): después de corregir con `registrar_revision` un operando de un derivado, el
    derivado vigente refleja la corrección (recalculado, o marcado y en la cola), nunca el valor viejo como
    aprobado.
-10. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
+9. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
    y una decisión registrada con `registrar_revision` sobre una de sus filas queda en `decision`.
 
 ## Verificación
