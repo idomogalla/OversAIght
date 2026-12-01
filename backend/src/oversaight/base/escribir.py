@@ -13,12 +13,28 @@ del `doc_id` (al final, `-AAAAMMDD` o `_AAAA-MM-DD`).
 import json
 import re
 import sqlite3
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 
 from oversaight import rutas, secciones
 from oversaight.base import claves, fragmentos
 from oversaight.documento import Documento
+from oversaight.numbers import ESCALAS
+from oversaight.ratios.derivados import claves_resueltas
 from oversaight.schema import MetricObservation, QualitativeFactor, RatingObservation, ReportExtraction
+
+
+@dataclass(frozen=True)
+class Paquete:
+    """Lo que se escribe de un informe: extracción, documento ingerido y confianza de cada dato por ruta (de
+    `confianza.serializar`; sin ella, las columnas de confianza de `pendiente` quedan vacías)."""
+
+    extraccion: ReportExtraction | None
+    documento: Documento
+    confianza: Mapping[str, dict] | None = None
+
 
 Dato = MetricObservation | RatingObservation | QualitativeFactor
 _FECHA_DOC_ID = re.compile(r"[-_](\d{4})-?(\d{2})-?(\d{2})$")
@@ -51,9 +67,10 @@ _FACTOR = """INSERT INTO factor
     VALUES (:doc_id, :clave, :tipo, :categoria, :polaridad, :enunciado, :origen, :metodo_extraccion,
      :estado_revision, :pagina, :cita, :bloque_ref, :evidencia)"""
 _PENDIENTE = """INSERT INTO pendiente
-    (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id)
+    (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id,
+     confianza, cerrado_candidato, puntaje)
     VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
-     :run_id)"""
+     :run_id, :confianza, :cerrado_candidato, :puntaje)"""
 _FRAGMENTO = """INSERT INTO fragmento
     (doc_id, orden, seccion, seccion_padre, categoria, rotulo, pagina_desde, pagina_hasta, texto, bloque_refs)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
@@ -153,6 +170,57 @@ def _repetidas(datos: list[tuple[str, Dato]]) -> tuple[set[str], set[int]]:
     return {clave for clave, contenidos in vistos.items() if len(contenidos) > 1}, sobrantes
 
 
+def _campos_confianza(confianza: Mapping[str, dict] | None, ruta: str, *, duplicada: bool = False) -> dict:
+    """Columnas `confianza`, `cerrado_candidato` y `puntaje` para una fila de `pendiente`."""
+    info = (confianza or {}).get(ruta)
+    if not info:
+        return {"confianza": "{}", "cerrado_candidato": 0 if duplicada else None, "puntaje": None}
+    datos = dict(info)
+    candidato = datos.get("cerrado_candidato")
+    if duplicada:
+        candidato = False
+        faltantes = list(datos.get("faltantes") or [])
+        if "clave_repetida" not in faltantes:
+            faltantes.append("clave_repetida")
+        datos["faltantes"] = faltantes
+    return {
+        "confianza": json.dumps(datos, ensure_ascii=False),
+        "cerrado_candidato": None if candidato is None else int(bool(candidato)),
+        "puntaje": datos.get("puntaje"),
+    }
+
+
+def _precision_base(m: MetricObservation) -> Decimal:
+    """Unidad del último dígito en escala base (menor = mayor precisión)."""
+    factor = ESCALAS[m.scale] if m.kind == "currency" and m.scale else Decimal(1)
+    exp = min(0, m.value.as_tuple().exponent) if m.value is not None else 0
+    return Decimal(1).scaleb(exp) * factor
+
+
+def _resolver_consistentes(
+    metricas: list[MetricObservation],
+    datos: list[tuple[str, Dato]],
+    repetidas: set[str],
+    sobrantes: set[int],
+) -> tuple[set[str], set[int]]:
+    """Si dos tablas son consistentes en D10 para una clave, guarda solo la de más precisión."""
+    for clave in repetidas & claves_resueltas(metricas):
+        posiciones = [i for i, (c, _) in enumerate(datos) if c == clave and i not in sobrantes]
+        if len({datos[i][1].evidence[0].bloque_ref for i in posiciones}) != len(posiciones):
+            continue
+        elegida = min(
+            posiciones,
+            key=lambda i: (
+                _precision_base(datos[i][1]),
+                1 if (datos[i][1].revision and datos[i][1].revision.estado == "pendiente") else 0,
+                i,
+            ),
+        )
+        sobrantes.update(i for i in posiciones if i != elegida)
+        repetidas.discard(clave)
+    return repetidas, sobrantes
+
+
 def _pendiente(cabecera: dict, clave: str, tipo: str, ruta: str, dato: Dato | None) -> dict:
     """La fila de staging de un dato (o del informe, si `dato` es `None`), con el objeto del contrato."""
     evidencia = dato.evidence[0] if dato else None
@@ -160,10 +228,13 @@ def _pendiente(cabecera: dict, clave: str, tipo: str, ruta: str, dato: Dato | No
             "dato": dato.model_dump_json() if dato else "null", "senales": "[]", "run_id": cabecera["run_id"],
             "metodo_extraccion": dato.metodo_extraccion if dato else None,
             "pagina": evidencia.page if evidencia else None,
-            "bloque_ref": evidencia.bloque_ref if evidencia else None}
+            "bloque_ref": evidencia.bloque_ref if evidencia else None,
+            "confianza": "{}", "cerrado_candidato": None, "puntaje": None}
 
 
-def _filas(cabecera: dict, extraccion: ReportExtraction) -> list[tuple[str, dict]]:
+def _filas(
+    cabecera: dict, extraccion: ReportExtraction, confianza: Mapping[str, dict] | None,
+) -> list[tuple[str, dict]]:
     """Cada dato como (INSERT, fila): al registro final si está aprobado, si no a staging. Un factor sin
     categoría o polaridad (empate entre lecturas del LLM) va siempre a staging: la tabla `factor` las
     exige."""
@@ -171,6 +242,8 @@ def _filas(cabecera: dict, extraccion: ReportExtraction) -> list[tuple[str, dict
     for tipo, (lista, clave_de, propias, insert) in _TIPOS.items():
         datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
         repetidas, sobrantes = _repetidas(datos)
+        if tipo == "metrica" and repetidas:
+            repetidas, sobrantes = _resolver_consistentes(extraccion.metrics, datos, repetidas, sobrantes)
         for posicion, (clave, dato) in enumerate(datos):
             if posicion in sobrantes:
                 continue
@@ -179,16 +252,22 @@ def _filas(cabecera: dict, extraccion: ReportExtraction) -> list[tuple[str, dict
             if cabecera["estado"] == "aprobado" and not (pendiente or incompleto) and clave not in repetidas:
                 filas.append((insert, _comun(cabecera["doc_id"], clave, dato) | propias(dato)))
                 continue
+            duplicada = clave in repetidas
             senales = (dato.revision.senales if dato.revision else []) + (
-                ["clave_repetida"] if clave in repetidas else [])
-            fila = _pendiente(cabecera, clave, tipo, f"{lista}[{posicion}]", dato)
-            filas.append((_PENDIENTE, fila | {"senales": json.dumps(senales)}))
+                ["clave_repetida"] if duplicada else [])
+            ruta = f"{lista}[{posicion}]"
+            fila = _pendiente(cabecera, clave, tipo, ruta, dato) | {"senales": json.dumps(senales)}
+            filas.append((_PENDIENTE, fila | _campos_confianza(confianza, ruta, duplicada=duplicada)))
     return filas
 
 
-def _informe_pendiente(cabecera: dict, extraccion: ReportExtraction | None) -> dict:
+def _informe_pendiente(
+    cabecera: dict, extraccion: ReportExtraction | None, confianza: Mapping[str, dict] | None,
+) -> dict:
     """La fila de staging del informe mismo, con sus señales."""
-    fila = _pendiente(cabecera, claves.INFORME, "informe", "report", None) | {"senales": cabecera["senales"]}
+    fila = _pendiente(cabecera, claves.INFORME, "informe", "report", None) | {
+        "senales": cabecera["senales"], **_campos_confianza(confianza, "report"),
+    }
     if extraccion:
         evidencia = extraccion.report.evidence[0]
         fila |= {"dato": extraccion.report.model_dump_json(), "pagina": evidencia.page,
@@ -196,13 +275,14 @@ def _informe_pendiente(cabecera: dict, extraccion: ReportExtraction | None) -> d
     return fila
 
 
-def informe(conexion: sqlite3.Connection, run_id: str, doc_id: str, extraccion: ReportExtraction | None,
-            documento: Documento) -> dict:
-    """Reemplaza el informe en la base, en una transacción, y devuelve cuántas filas escribió por tabla."""
+def guardar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete) -> dict:
+    """Reemplaza el informe en la base, en una transacción, y devuelve cuántas filas escribió por tabla. La
+    base tiene que estar migrada: la confianza de cada dato va a sus columnas de `pendiente`."""
+    extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
     cabecera = _cabecera(doc_id, extraccion, documento) | {"run_id": run_id}
-    filas = _filas(cabecera, extraccion) if extraccion else []
+    filas = _filas(cabecera, extraccion, confianza) if extraccion else []
     if cabecera["estado"] == "pendiente":
-        filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion)))
+        filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion, confianza)))
     trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
     conexion.execute("BEGIN IMMEDIATE")
     try:

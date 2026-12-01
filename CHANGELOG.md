@@ -324,6 +324,11 @@ ficha de `reports/experimentos/`.
   tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
   `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
 
+- **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
+  - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.
+  - Guardado en `runs/<run_id>/confianza/<doc_id>.json` (`extraer` y `completar`) y en `pendiente` (`confianza`, `cerrado_candidato`, `puntaje`, reflejados en `v_pendiente_estado` junto a `cargar`); deduplicación al escribir SQLite de métricas consistentes entre tablas dejando la de mayor precisión sin perder `predictions/` ni `coincide_en_otra_tabla`, y bloqueo de `cerrado_candidato` ante `clave_repetida`.
+  - Bandeja HITL muestra «Señales de confianza» (✔/✘) y «No se cierra solo» sin exponer `puntaje`, y suma sus señales a `decision.senales_vistas`; `evaluar` genera `evaluacion/etiquetas.jsonl` y la tabla «¿Las señales sirven?» exclusivamente sobre `dev` (sin `test` ni `holdout`).
+
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
 - **Congelamiento:** el paquete que produjo EXP-001 a EXP-003 pasó sin cambiar la lógica a `oversaight_experimentos`
@@ -394,6 +399,7 @@ ficha de `reports/experimentos/`.
   - `agentes/completado.yaml`: parámetros fijos del completado con LLM (`openai/gpt-6-luna` por OpenRouter con
     destino `openai`, esfuerzo de razonamiento, semilla, lecturas, reintentos, tiempo de espera, tope por corrida y
     concurrencia).
+  - `confianza.yaml`: puntaje `base` y pesos configurables por señal determinística para ordenar la cola HITL.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
   Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
   `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en
@@ -427,8 +433,7 @@ ficha de `reports/experimentos/`.
 - Documentación: `AGENTS.md` (índice con tope de tamaño), un `AGENTS.md` por paquete con sus reglas
   (`backend/experimentos/`, `backend/src/oversaight/`; cada uno con su `CLAUDE.md` que lo importa), `CLAUDE.md`,
   `SPECS.md` (qué hace el programa), `ARCHITECTURE.md` (capas por paquete y reglas del sistema), `DISTANCIA.md`,
-  `docs/memoria.md` (solo «No repetir», con tope en líneas y en bytes), `docs/abierto.md` (dudas abiertas, que se
-  consultan y no se leen en cada sesión), `specs/README.md`, `specs/CHANGELOG.md` (estado, una línea por spec) y
+  `docs/memoria.md` (solo «No repetir», con tope en líneas y en bytes), `docs/abierto.md` (dudas abiertas, que se consultan y no se leen en cada sesión), `docs/metricas.md` (guía humana de métricas, confianza y alarmas, no obligatoria en cada sesión), `specs/README.md`, `specs/CHANGELOG.md` (estado, una línea por spec) y
   `specs/historial.md` (desvíos y cifras de las cerradas), `README.md` (instalación, proveedores OpenAI, OpenRouter,
   Gemini y Ollama, clave, Docker) y los README de `base/` e `ingesta/`.
 - Arnés del agente: `docs/impacto.txt` asocia cada parte del código con el documento que la describe, y un test

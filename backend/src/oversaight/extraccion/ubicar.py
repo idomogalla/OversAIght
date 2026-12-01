@@ -47,6 +47,12 @@ def contexto(documento: Documento, tabla: Tabla, desde: int) -> str:
     return "\n".join(previos + _encabezado(tabla))
 
 
+def contexto_de(documento: Documento, tabla: Tabla) -> str:
+    """El contexto de una tabla como lo arma `tablas`: desde la tabla anterior en orden de lectura."""
+    desde = max((otra.orden for otra in documento.tablas if otra.orden < tabla.orden), default=-1)
+    return contexto(documento, tabla, desde)
+
+
 def tablas(documento: Documento, variante: Variante, categorias: Categorias) -> list[Ubicada]:
     """Las tablas cuyo contexto coincide con alguna zona de la variante, en orden de lectura; las del
     glosario, que no es fuente de ninguna variable, no."""

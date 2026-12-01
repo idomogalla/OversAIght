@@ -21,7 +21,9 @@ from pathlib import Path
 from oversaight.catalog import METRIC_IDS, POR_ID
 from oversaight.evaluacion.dataset import ATRIBUTOS_NOTA, DATOS
 from oversaight.evaluacion.factores import CLASE
-from oversaight.evaluacion.matching import Dato
+from oversaight.evaluacion.matching import Dato, Procedencia
+
+__all__ = ["Dato", "Procedencia"]
 
 GRUPOS = {"montos": "Montos", "ratios_pct": "Ratios en %", "ratios_veces": "Ratios en veces",
           "atributo_celda": "Atributo de celda", "notas": "Notas", "atributos_nota": "Atributos de nota",
@@ -188,3 +190,103 @@ def markdown(run_id: str, r: dict) -> str:
     lineas += [_fila(f"{GRUPOS[g]} · {parte}", c) for parte, grupos in r["por_grupo"].items()
                for g, c in grupos.items()]
     return "\n".join([*lineas, "", *_estados(r), *_costos(r)])
+
+
+_ATRIBUTOS = {"anualizado", *ATRIBUTOS_NOTA, "categoria", "polaridad"}
+
+
+def _tipo_dato(variable: str) -> str:
+    if variable in POR_ID:
+        return "metrica"
+    if variable == "notas":
+        return "nota"
+    return "factor" if variable in CLASE.values() else "informe"
+
+
+def _principales_dev(datos: list[Dato], particion: dict[str, str]) -> list[Dato]:
+    return [
+        d for d in datos
+        if particion.get(d.doc_id) == "dev" and d.extraido and d.variable not in _ATRIBUTOS
+    ]
+
+
+def escribir_etiquetas(
+    ruta: Path, datos: list[Dato], particion: dict[str, str], calificadoras: dict[str, str | None],
+) -> None:
+    """Escribe `etiquetas.jsonl` solo con los datos extraídos de `dev` (nunca `test` ni `holdout`)."""
+    lineas = [
+        json.dumps({
+            "doc_id": d.doc_id,
+            "clave": d.clave,
+            "variable": d.variable,
+            "tipo_dato": _tipo_dato(d.variable),
+            "veredicto": d.tipo,
+            "calificadora": calificadoras.get(d.doc_id),
+            "metodo": d.metodo,
+            "origen": d.origen,
+            "senales": list(d.senales),
+            "cerrado_candidato": d.cerrado_candidato,
+        }, ensure_ascii=False)
+        for d in _principales_dev(datos, particion)
+    ]
+    ruta.write_text("\n".join(lineas) + ("\n" if lineas else ""), encoding="utf-8")
+
+
+def _tasa_confianza(items: list[Dato]) -> dict:
+    aciertos = sum(d.correcto for d in items)
+    return {"total": len(items), "aciertos": aciertos, "precision": aciertos / len(items) if items else None}
+
+
+def resumen_confianza(
+    datos: list[Dato], particion: dict[str, str], calificadoras: dict[str, str | None],
+) -> dict:
+    """Tabla «¿Las señales sirven?» y desempeño de `cerrado_candidato` por grupo (solo `dev`)."""
+    principales = _principales_dev(datos, particion)
+    senales = sorted({s for d in principales for s in d.senales})
+    por_senal = {
+        s: {
+            "con": _tasa_confianza([d for d in principales if s in d.senales]),
+            "sin": _tasa_confianza([d for d in principales if s not in d.senales]),
+        }
+        for s in senales
+    }
+    grupos = _por(
+        principales,
+        lambda d: f"{calificadoras.get(d.doc_id) or '—'} · {_tipo_dato(d.variable)} · {d.origen or 'regla'}",
+    )
+    por_grupo = {}
+    for nombre, items in sorted(grupos.items()):
+        cands = [d for d in items if d.cerrado_candidato]
+        bien = sum(d.correcto for d in cands)
+        por_grupo[nombre] = {
+            "total": len(items),
+            "candidatos": len(cands),
+            "candidatos_bien": bien,
+            "precision": bien / len(cands) if cands else None,
+            "cobertura": len(cands) / len(items) if items else None,
+        }
+    return {"por_senal": por_senal, "por_grupo": por_grupo}
+
+
+def markdown_confianza(conf: dict) -> list[str]:
+    """Sección `## ¿Las señales sirven?` del reporte Markdown (solo `dev`)."""
+    lineas = [
+        "## ¿Las señales sirven?", "", "Solo `dev`.", "",
+        "| Señal | Con señal (n) | Acierto con | Sin señal (n) | Acierto sin |",
+        "|---|---|---|---|---|",
+    ]
+    for s, c in conf["por_senal"].items():
+        lineas.append(
+            f"| `{s}` | {c['con']['total']} | {_pct(c['con']['precision'])} | "
+            f"{c['sin']['total']} | {_pct(c['sin']['precision'])} |"
+        )
+    lineas += [
+        "", "| Grupo | Extraídos | Candidatos | Bien | Precisión candidatos | Cobertura |",
+        "|---|---|---|---|---|---|",
+    ]
+    for g, c in conf["por_grupo"].items():
+        lineas.append(
+            f"| {g} | {c['total']} | {c['candidatos']} | {c['candidatos_bien']} | "
+            f"{_pct(c['precision'])} | {_pct(c['cobertura'])} |"
+        )
+    return [*lineas, ""]

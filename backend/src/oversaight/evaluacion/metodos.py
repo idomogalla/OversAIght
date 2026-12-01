@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 
 from oversaight.evaluacion.dataset import ATRIBUTOS_NOTA
-from oversaight.evaluacion.matching import COMPLETADA, ORIGEN, Dato
+from oversaight.evaluacion.matching import COMPLETADA, CONFIANZA, ORIGEN, Dato
 
 METODOS = ("regla", "llm")
 ORIGENES = ("null", "incidencia")
@@ -35,6 +35,27 @@ def completado(corrida: Path, doc_id: str) -> dict | None:
     """Lo que dejó `completar` para el informe, o `None` si la corrida no lo completó."""
     ruta = corrida / "completado" / f"{doc_id}.json"
     return json.loads(ruta.read_text(encoding="utf-8")) if ruta.is_file() else None
+
+
+def confianza(corrida: Path, doc_id: str) -> dict | None:
+    """Señales de confianza y `cerrado_candidato` dejados por D02, o `None` si la corrida es anterior."""
+    ruta = corrida / "confianza" / f"{doc_id}.json"
+    return json.loads(ruta.read_text(encoding="utf-8")) if ruta.is_file() else None
+
+
+def con_confianza(extraccion: dict | None, conf: dict | None) -> dict | None:
+    """Inyecta `_confianza` por ruta sobre una copia de `extraccion`."""
+    if extraccion is None or conf is None:
+        return extraccion
+    copia = json.loads(json.dumps(extraccion))
+    for ruta, info in (conf.get("datos") or {}).items():
+        if ruta == "report":
+            copia["report"][CONFIANZA] = info
+        elif ruta.startswith(("metrics[", "ratings[", "factors[")):
+            lista, pos = ruta.rstrip("]").split("[")
+            if int(pos) < len(copia.get(lista, [])):
+                copia[lista][int(pos)][CONFIANZA] = info
+    return copia
 
 
 def _dato(copia: dict, ruta: str) -> dict:

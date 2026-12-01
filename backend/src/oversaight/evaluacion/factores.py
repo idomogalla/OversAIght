@@ -12,6 +12,7 @@ vocabulario del ground truth (`rating_driver` → `factor_calificacion`, `positi
 """
 import re
 
+from oversaight.base import claves
 from oversaight.evaluacion.dataset import Factor, Informe
 from oversaight.evaluacion.matching import Dato, atributo, procedencia
 from oversaight.numbers import fold
@@ -64,7 +65,8 @@ def puntuar(informe: Informe, extraidos: list[dict]) -> list[Dato]:
                for a in anotados]
     datos, encontrados = [], {}
     for factor in extraidos:
-        j, revision = _mejor(factor, anotados, indices), procedencia(factor)
+        clave = claves.clave_dict("factor", factor)
+        j, revision = _mejor(factor, anotados, indices), procedencia(factor, clave)
         if j is None:
             datos.append(Dato(doc_id, CLASE[factor["kind"]], "inexistente", revision))
             continue

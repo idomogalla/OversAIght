@@ -22,6 +22,7 @@ from pathlib import Path
 from oversaight import ratios
 from oversaight.base import propuestas
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
+from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
 from oversaight.extraccion import salida
 from oversaight.extraccion.crudos import Resultado
@@ -113,29 +114,43 @@ def _informe(datos: dict, pedido: Pedido, propuesta: dict) -> str | None:
     return "null"
 
 
-def _nuevos(pedido: Pedido, datos: list[dict]) -> list[tuple[str, dict]]:
+def _nuevos(pedido: Pedido, datos: list[dict]) -> list[tuple[str, dict, dict | None]]:
     if pedido.tipo == "factores":
-        return [("factors", item["factor"]) for item in datos]
+        return [("factors", item["factor"], item) for item in datos]
     lista = "metrics" if pedido.tipo == "metricas" else "ratings"
-    return [(lista, dato) for dato in datos]
+    return [(lista, dato, None) for dato in datos]
 
 
-def aplicar(extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]]) -> tuple[ReportExtraction, dict]:
-    """La extracción con las propuestas (`{marca, datos}` de cada pedido) y el origen de cada dato que el LLM
-    tocó, por ruta (`metrics[12]`, `report.issuer_name`, `factors[0]`)."""
-    datos, origenes, nuevos = extraccion.model_dump(mode="json"), {}, []
+def _ctx_llm(pedido: Pedido, propuesta: dict, item_factor: dict | None = None) -> ContextoLLM:
+    lecturas = tuple(propuesta.get("lecturas") or ())
+    lf = tuple(item_factor.get("lecturas") or ()) if item_factor else ()
+    return ContextoLLM(pedido.origen, pedido.tipo, pedido.fragmento, lecturas, lf)
+
+
+def aplicar(
+    extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]],
+) -> tuple[ReportExtraction, dict, dict[str, ContextoLLM]]:
+    """La extracción con las propuestas (`{marca, datos}` de cada pedido), el origen de cada dato que el LLM
+    tocó, por ruta (`metrics[12]`, `report.issuer_name`, `factors[0]`), y su contexto para la confianza (el
+    fragmento y las lecturas crudas)."""
+    datos, origenes, contextos, nuevos = extraccion.model_dump(mode="json"), {}, {}, []
     for pedido, propuesta in pares:
         if pedido.ruta:
-            origen = _en_ruta(datos, pedido, propuesta)
-            origenes.update({pedido.ruta: origen} if origen else {})
+            if origen := _en_ruta(datos, pedido, propuesta):
+                origenes[pedido.ruta] = origen
+                contextos[pedido.ruta] = _ctx_llm(pedido, propuesta)
         elif pedido.tipo == "informe":
-            origenes.update({pedido.campo: "null"} if _informe(datos, pedido, propuesta) else {})
+            if _informe(datos, pedido, propuesta):
+                origenes[pedido.campo] = "null"
+                contextos[pedido.campo] = contextos["report"] = _ctx_llm(pedido, propuesta)
         elif propuesta["marca"] == VERIFICADA:
-            nuevos += _nuevos(pedido, propuesta["datos"])
-    for lista, dato in nuevos:
-        origenes[f"{lista}[{len(datos[lista])}]"] = "null"
+            nuevos.extend((pedido, propuesta, item) for item in _nuevos(pedido, propuesta["datos"]))
+    for pedido, propuesta, (lista, dato, item_factor) in nuevos:
+        ruta = f"{lista}[{len(datos[lista])}]"
+        origenes[ruta] = "null"
+        contextos[ruta] = _ctx_llm(pedido, propuesta, item_factor)
         datos[lista].append(_marcar(dato, VERIFICADA))
-    return ReportExtraction.model_validate(datos), origenes
+    return ReportExtraction.model_validate(datos), origenes, contextos
 
 
 def _sin_derivados(extraccion: ReportExtraction | None) -> ReportExtraction | None:
@@ -144,30 +159,39 @@ def _sin_derivados(extraccion: ReportExtraction | None) -> ReportExtraction | No
     return extraccion.model_copy(update={"metrics": [m for m in extraccion.metrics if m.origin != "derived"]})
 
 
-def reaplicar(conexion: sqlite3.Connection, doc_id: str, resultado: Resultado,
-              documento: Documento) -> tuple[ReportExtraction | None, dict]:
-    """La extracción de las reglas con las propuestas guardadas que siguen vigentes y sus derivados."""
+def reaplicar(
+    conexion: sqlite3.Connection, doc_id: str, resultado: Resultado, documento: Documento,
+) -> tuple[ReportExtraction | None, dict, dict[str, ContextoLLM]]:
+    """La extracción de las reglas con las propuestas guardadas que siguen vigentes y sus derivados, con el
+    origen y el contexto de cada dato del LLM (como `aplicar`)."""
     if resultado.extraccion is None:
-        return None, {}
+        return None, {}, {}
     pedidos = armar(resultado, documento)
     vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
-    aplicada, origenes = aplicar(resultado.extraccion,
-                                 [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes])
-    return ratios.agregar_derivados(aplicada), origenes
+    pares = [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes]
+    aplicada, origenes, contextos = aplicar(resultado.extraccion, pares)
+    return ratios.agregar_derivados(aplicada), origenes, contextos
 
 
-def reaplicar_corrida(conexion: sqlite3.Connection, prediccion: Path, extraccion: ReportExtraction | None,
-                      documento: Documento) -> tuple[ReportExtraction | None, dict]:
+def reaplicar_corrida(
+    conexion: sqlite3.Connection, prediccion: Path, extraccion: ReportExtraction | None, documento: Documento,
+) -> tuple[ReportExtraction | None, dict, Resultado | None, dict[str, ContextoLLM]]:
     """La extracción de `predictions/<doc_id>.json` con lo del LLM vigente, desde su `reglas/<doc_id>.json`
-    (solo lo escribe `extraer`), y un aviso para el evento. Sin `reglas/` (otra corrida, o una de `extraer`
-    anterior al completado), o con uno de un esquema anterior, queda la extracción guardada con sus
-    derivados recalculados; en el segundo caso, el aviso dice por qué."""
+    (solo lo escribe `extraer`), un aviso para el evento, el `Resultado` de las reglas y el contexto de cada
+    dato del LLM. Sin `reglas/` (otra corrida, o una de `extraer` anterior al completado), o con uno de un
+    esquema anterior, queda la extracción guardada con sus derivados recalculados, sin `Resultado`; en el
+    segundo caso, el aviso dice por qué."""
     reglas = prediccion.parent.parent / "reglas" / prediccion.name
     if not reglas.is_file():
-        return (ratios.agregar_derivados(extraccion) if extraccion else None), {}
+        return (ratios.agregar_derivados(extraccion) if extraccion else None), {}, None, {}
     try:
         resultado = salida.resultado(reglas, _sin_derivados(extraccion))
     except ValueError as error:
-        return ((ratios.agregar_derivados(extraccion) if extraccion else None),
-                {"sin_reaplicar": f"{error}: se cargó la predicción guardada"})
-    return reaplicar(conexion, prediccion.stem, resultado, documento)[0], {}
+        return (
+            (ratios.agregar_derivados(extraccion) if extraccion else None),
+            {"sin_reaplicar": f"{error}: se cargó la predicción guardada"},
+            None,
+            {},
+        )
+    aplicada, _, contextos = reaplicar(conexion, prediccion.stem, resultado, documento)
+    return aplicada, {}, resultado, contextos

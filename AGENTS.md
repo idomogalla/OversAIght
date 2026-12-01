@@ -54,6 +54,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 | `specs/` | Specs pendientes, su proceso y su estado |
 | `docs/memoria.md` | Fallos que no hay que repetir (se lee en cada sesión) |
 | `docs/abierto.md` | Dudas abiertas: se consulta, no se lee en cada sesión |
+| `docs/metricas.md` | Qué mide el sistema y qué cambia; se actualiza al cerrar specs de métricas, no se lee |
 | `docs/impacto.txt` | Qué documento describe cada parte del código |
 | `backend/src/oversaight/base/README.md` | La base SQLite |
 | `deploy/` | Servidor ([guía](deploy/README.md)) |

@@ -53,5 +53,9 @@ def vigentes(conexion: sqlite3.Connection, doc_id: str, huellas: dict[str, str])
     for fila in filas:
         if huellas.get(fila["clave"]) == fila["huella"]:
             destino = por_falla if _por_falla(fila) else respondidas
-            destino[fila["clave"]] = {"marca": fila["marca"], "datos": json.loads(fila["datos"])}
+            destino[fila["clave"]] = {
+                "marca": fila["marca"],
+                "datos": json.loads(fila["datos"]),
+                "lecturas": json.loads(fila["lecturas"]),
+            }
     return {**por_falla, **respondidas}

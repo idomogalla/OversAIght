@@ -15,7 +15,7 @@ from oversaight.catalog import POR_ID
 from oversaight.completado import factores
 from oversaight.completado.esquema import AtributosDe, DatosInforme, NotaPropuesta, ValorLeido
 from oversaight.completado.pedidos import Pedido
-from oversaight.numbers import esta, fold, parse_value, plano
+from oversaight.numbers import esta, fold, parse_value, token
 from oversaight.schema import Evidence, MetricObservation, RatingObservation
 
 TOPE_CITA = 400  # el del contrato (`Evidence.quote`)
@@ -36,13 +36,6 @@ class Item:
 
 class NoVerificaError(ValueError):
     """La respuesta no se puede verificar contra el fragmento."""
-
-
-def token(texto: str, en: str) -> bool:
-    """Si `texto` está en `en` como token entero: sin pegarse a otra letra, cifra, signo o paréntesis
-    (`5.904` no está en `(5.904)`, `1` no está en `11,06x` ni `BBB` en `BBB+(arg)`)."""
-    patron = rf"(?<![\w.,(+\-]){re.escape(plano(texto))}(?![\w+\-)]|[.,]\d)"
-    return bool(texto.strip()) and re.search(patron, plano(en)) is not None
 
 
 def _exigir(texto: str | None, en: str, que: str, donde: str, entero: bool = False) -> None:

@@ -31,7 +31,7 @@ TOPE_DESVIO = 160
 TOPE_SPEC_LINEAS = 150
 TOPE_SPEC_CRITERIOS = 8
 SPECS_EXENTAS = {
-    "03n-D0l-catalogo-en-base.md", "03o-D0m-evaluacion-monitoreo.md", "07-D02-confianza.md",
+    "03n-D0l-catalogo-en-base.md", "03o-D0m-evaluacion-monitoreo.md",
     "08-D03-router.md", "09-D07-base-datos.md", "10-D05-staging.md",
 }
 

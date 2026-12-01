@@ -129,9 +129,9 @@ def ground_truth(repo, informes=None, celdas=None, notas=None, factores=None, pa
         shutil.copytree(PERFILES, repo / "config/sistema/perfiles")
 
 
-def evaluar(repo, predicciones: dict, eventos=(), split="all", completados=None, **gt):
-    """Escribe ground truth, catálogo y corrida (con `completado/<doc_id>.json` de `completados`, si se
-    pasan), corre `oversaight evaluar` y devuelve `resultado.json`."""
+def evaluar(repo, predicciones: dict, eventos=(), split="all", completados=None, confianza=None, **gt):
+    """Escribe ground truth, catálogo y corrida (con `completado/<doc_id>.json` y `confianza/<doc_id>.json`,
+    si se pasan), corre `oversaight evaluar` y devuelve `resultado.json`."""
     ground_truth(repo, **gt)
     corrida = repo / "runs/corrida-de-prueba"
     shutil.rmtree(corrida, ignore_errors=True)  # un test puede evaluar varias corridas seguidas
@@ -142,6 +142,11 @@ def evaluar(repo, predicciones: dict, eventos=(), split="all", completados=None,
     for doc_id, salida in (completados or {}).items():
         (corrida / "completado").mkdir(exist_ok=True)
         (corrida / f"completado/{doc_id}.json").write_text(json.dumps(salida), encoding="utf-8")
+    for doc_id, datos_conf in (confianza or {}).items():
+        (corrida / "confianza").mkdir(exist_ok=True)
+        (corrida / f"confianza/{doc_id}.json").write_text(
+            json.dumps({"doc_id": doc_id, "datos": datos_conf}), encoding="utf-8",
+        )
     (corrida / "eventos.jsonl").write_text("".join(json.dumps(e) + "\n" for e in eventos), encoding="utf-8")
     resultado = CliRunner().invoke(cli.app, ["evaluar", "--run", "corrida-de-prueba", "--split", split])
     assert resultado.exit_code == 0, resultado.output

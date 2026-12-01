@@ -65,6 +65,11 @@ def config_precios() -> Path:
     return RAIZ / "config/sistema/precios.yaml"
 
 
+def config_confianza() -> Path:
+    """Pesos de partida de las señales de confianza para ordenar la cola de revisión."""
+    return RAIZ / "config/sistema/confianza.yaml"
+
+
 def carpeta_mlflow() -> Path:
     """Trazas y runs de MLflow: `artifacts/mlflow/` (fuera de git: las trazas traen texto de los informes)."""
     return RAIZ / "artifacts/mlflow"

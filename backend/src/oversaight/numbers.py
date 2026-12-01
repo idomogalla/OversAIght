@@ -63,6 +63,13 @@ def esta(texto: str, en: str) -> bool:
     return bool(texto.strip()) and plano(texto) in plano(en)
 
 
+def token(texto: str, en: str) -> bool:
+    """Si `texto` está en `en` como token entero: sin pegarse a otra letra, cifra, signo o paréntesis
+    (`5.904` no está en `(5.904)`, `1` no está en `11,06x` ni `BBB` en `BBB+(arg)`)."""
+    patron = rf"(?<![\w.,(+\-]){re.escape(plano(texto))}(?![\w+\-)]|[.,]\d)"
+    return bool(texto.strip()) and re.search(patron, plano(en)) is not None
+
+
 def _sin_signo(literal: str) -> tuple[str, bool]:
     """Quita moneda, unidad y signo sin interpretar los separadores; devuelve el resto y si es negativo."""
     texto = re.sub(r"\s", "", normalize_text(literal).lower())

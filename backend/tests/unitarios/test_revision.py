@@ -86,7 +86,7 @@ def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
                       evidence=_evidencia(1, "Portada", "#/texts/0"))
     ext = ReportExtraction(report=info, ratings=notas, metrics=metricas, factors=factores)
     doc = Documento(doc_id.ljust(64, "0"), "c0nf1g", (), tuple(items), ())
-    return escribir.informe(conexion, "run-1", doc_id, ext, doc)
+    return escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, doc))
 
 
 def test_decision_unificada_es_solo_de_alta(conexion):
@@ -551,3 +551,33 @@ def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):
     rutas.despliegue().parent.mkdir(parents=True)
     rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
     assert leer_despliegue() == registro
+
+
+def test_criterio_9_listar_pendientes_y_decision_copian_senales_de_confianza(conexion):
+    doc = _doc_id("2023-03-15")
+    m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
+    info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
+                      evidence=_evidencia(1, "Portada", "#/texts/0"))
+    ext = ReportExtraction(report=info, metrics=[m_pend])
+    conf = {
+        "metrics[0]": {
+            "tipo_dato": "metrica",
+            "senales": ["periodo_en_encabezado", "clave_completa"],
+            "cerrado_candidato": False,
+            "faltantes": ["lecturas_unanimes"],
+            "puntaje": 0.65,
+        }
+    }
+    doc_obj = Documento(doc.ljust(64, "0"), "c0nf1g", (), (), ())
+    escribir.guardar(conexion, "run-1", doc, escribir.Paquete(ext, doc_obj, conf))
+
+    [item] = listar_pendientes(conexion)
+    assert item["confianza"]["senales"] == ["periodo_en_encabezado", "clave_completa"]
+    assert item["cerrado_candidato"] is False
+
+    registrar_revision(conexion, SolicitudRevision(
+        doc_id=doc, clave=item["clave"], tipo_dato="metrica", accion="confirmar", revisor="ana",
+    ))
+    vistas = historial_decisiones(conexion, doc, item["clave"])[0]["senales_vistas"]
+    assert "monto_sin_escala" in vistas
+    assert {"periodo_en_encabezado", "clave_completa"} <= set(vistas)

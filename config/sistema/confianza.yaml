@@ -1,0 +1,43 @@
+# Pesos de partida para el puntaje 0-1 que ordena la cola de revisión humana.
+# El puntaje NO aprueba ni bloquea nada (eso lo hace `cerrado_candidato` y el router en D03)
+# y nunca se muestra a quien revisa; cambiar un peso acá altera el orden sin tocar código.
+base: 0.45
+
+pesos:
+  # Método de extracción: las reglas determinísticas parten mejor ubicadas que una lectura del LLM.
+  metodo_regla: 0.15
+  metodo_llm: 0.0
+  metodo_humano: 0.15
+
+  # Señales de tabla: la calidad estructural de la celda y de su entorno.
+  alias_exacto: 0.08               # el rótulo coincide exacto con el catálogo o perfil
+  alias_parcial: 0.03              # coincide recién al quitar paréntesis
+  celda_con_un_solo_numero: 0.05   # sin cifras secundarias en la misma celda
+  periodo_reconocido: 0.06         # cierre, meses y tipo completos desde el encabezado
+  literal_ambiguo: -0.25           # notación dudosa o separador seguido de 4 dígitos
+  tabla_sospechosa: -0.10          # otra celda de la fila tiene dos o más números
+  celdas_descartadas: -0.02        # el informe descartó celdas vacías o repetidas
+  tabla_partida_entre_paginas: -0.05  # Docling unió fragmentos de distintas páginas
+  ocr_aplicado: -0.08              # la página disparó OCR por poco texto
+
+  # Señales de coherencia intra-informe (D10): solo cuentan cuando la comparación fue calculable.
+  coincide_en_otra_tabla: 0.08     # otro bloque del informe trae el mismo valor en su escala
+  difiere_en_otra_tabla: -0.25     # conflicto numérico entre dos tablas del informe
+  margen_consistente: 0.06         # margen publicado dentro de 1 pp de EBITDA / ventas
+  margen_inconsistente: -0.20      # margen publicado discrepa con EBITDA / ventas
+  deuda_neta_menor_que_bruta: 0.05 # deuda neta <= bruta (+0,05x)
+  deuda_neta_mayor_que_bruta: -0.20  # deuda neta supera a la bruta más allá de la tolerancia
+
+  # Señales de evidencia: comprobaciones determinísticas de cita, bloque y posición en tabla.
+  bloque_existe: 0.04              # bloque_ref existe en el artefacto Docling
+  cita_literal_encontrada: 0.06    # la cita está literal en su página/bloque
+  numero_en_cita: 0.06             # el valor o nota figura como token entero en la cita
+  periodo_en_encabezado: 0.07      # el período declarado coincide con la columna del valor
+  escala_en_encabezado: 0.05       # la escala del monto aparece en el encabezado o contexto inmediato
+  fila_con_alias: 0.05             # el rótulo de la fila citada coincide con un alias del campo
+  clave_completa: 0.08             # trae todos los campos de su clave natural y unidad
+
+  # Señales de segunda lectura (D01b / D04): acuerdo calculado por Python.
+  coincide_reglas_llm: 0.12        # el LLM a ciegas coincide con lo que leyeron las reglas
+  difiere_reglas_llm: -0.22        # el LLM a ciegas contradice lo que leyeron las reglas
+  lecturas_unanimes: 0.12          # las lecturas del LLM coinciden en valor/clave o categoría/polaridad

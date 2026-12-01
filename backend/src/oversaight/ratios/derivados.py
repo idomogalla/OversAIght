@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from itertools import combinations
 
 from oversaight.catalog import POR_ID
 from oversaight.numbers import ESCALAS, formatear_decimal, parse_value
@@ -56,11 +57,17 @@ def contenido(dato: MetricObservation) -> tuple:
 
 def claves_repetidas(metricas: Sequence[MetricObservation]) -> set[str]:
     """Claves naturales que se repiten con otro contenido: la base manda esos datos a `pendiente` con
-    `clave_repetida`, así que un derivado que los usa no puede quedar `automatico`."""
+    `clave_repetida`, así que un derivado que los usa no puede quedar `automatico`. Una clave de
+    `claves_resueltas` no cuenta si ninguna copia está `pendiente`: la base guarda una sola, aprobada (con una
+    copia pendiente, la que guarda, la más precisa, puede ser esa)."""
     contenidos: dict[str, set[tuple]] = defaultdict(set)
+    pendientes = set()
     for dato in metricas:
         contenidos[clave_metrica(dato)].add(contenido(dato))
-    return {clave for clave, distintos in contenidos.items() if len(distintos) > 1}
+        if dato.revision is not None and dato.revision.estado == "pendiente":
+            pendientes.add(clave_metrica(dato))
+    repetidas = {clave for clave, distintos in contenidos.items() if len(distintos) > 1}
+    return repetidas - (claves_resueltas(metricas) - pendientes)
 
 
 def utilizable(dato: MetricObservation) -> str | None:
@@ -68,6 +75,40 @@ def utilizable(dato: MetricObservation) -> str | None:
     if dato.value is None:
         return "operando_sin_valor"
     return "operando_con_cota" if parse_value(dato.value_raw).qualifier is not None else None
+
+
+def en_escala_base(a: MetricObservation, b: MetricObservation) -> tuple[Decimal, Decimal, Decimal] | str:
+    """Los dos valores en escala base y la tolerancia (una unidad del último dígito del menos preciso), o el
+    motivo por el que no se pueden comparar."""
+    if motivo := (utilizable(a) or utilizable(b)):
+        return motivo
+    if any(x.kind == "currency" and x.scale is None for x in (a, b)):
+        return "sin_escala"
+    fa = ESCALAS[a.scale] if a.kind == "currency" else Decimal(1)
+    fb = ESCALAS[b.scale] if b.kind == "currency" else Decimal(1)
+    tol = max(Decimal(1).scaleb(min(0, a.value.as_tuple().exponent)) * fa,
+              Decimal(1).scaleb(min(0, b.value.as_tuple().exponent)) * fb)
+    return a.value * fa, b.value * fb, tol
+
+
+def _coinciden(a: MetricObservation, b: MetricObservation) -> bool:
+    medidos = en_escala_base(a, b)
+    return not isinstance(medidos, str) and abs(medidos[0] - medidos[1]) <= medidos[2]
+
+
+def claves_resueltas(metricas: Sequence[MetricObservation]) -> set[str]:
+    """Claves de un dato publicado en dos o más tablas, uno por tabla, con el mismo valor en escala base (D10
+    `consistente` en cada par): la base guarda solo el de más precisión y no los marca `clave_repetida`."""
+    por_clave: dict[str, dict[str | None, list[MetricObservation]]] = defaultdict(dict)
+    for m in metricas:
+        if m.origin == "derived":
+            continue
+        tabla = por_clave[clave_metrica(m)].setdefault(m.evidence[0].bloque_ref, [])
+        if all(contenido(x) != contenido(m) for x in tabla):
+            tabla.append(m)
+    return {clave for clave, tablas in por_clave.items()
+            if len(tablas) > 1 and None not in tablas and all(len(t) == 1 for t in tablas.values())
+            and all(_coinciden(a[0], b[0]) for a, b in combinations(tablas.values(), 2))}
 
 
 def _cociente(num: Decimal | None, den: Decimal | None, razon_den: str,

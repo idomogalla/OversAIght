@@ -63,6 +63,7 @@ def _corpus_y_ground_truth(repo, monkeypatch) -> None:
         {"doc_id": doc_id, "file_name": f"{doc_id}.pdf", "sha256": hashes[doc_id], "split": split}
         for doc_id, split in ((FIX, "dev"), (MOODYS, "test"))])
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     for nombre in ("escalas.yaml", "secciones.yaml"):
         shutil.copy(CONFIG_REAL / nombre, repo / f"config/sistema/{nombre}")
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")

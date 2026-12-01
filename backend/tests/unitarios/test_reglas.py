@@ -25,6 +25,7 @@ CONFIG_REAL = rutas.RAIZ / "config/sistema"
 def sistema(repo):
     """El repo de prueba con los perfiles, las escalas y las secciones del sistema."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
     shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     return repo

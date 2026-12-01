@@ -1,5 +1,7 @@
 backend/src/oversaight/extraccion/
 backend/src/oversaight/ratios/
+backend/src/oversaight/validacion.py
+backend/src/oversaight/confianza.py
 backend/src/oversaight/base/__init__.py
 backend/src/oversaight/base/migraciones/
 backend/src/oversaight/base/escribir.py
@@ -21,3 +23,4 @@ backend/src/oversaight/cli.py
 config/sistema/perfiles/
 config/sistema/escalas.yaml
 config/sistema/secciones.yaml
+config/sistema/confianza.yaml

@@ -1,7 +1,7 @@
 """Fixture del monitoreo: informes inventados de un emisor ficticio en una base de `tmp_path`,
 y respuestas del LLM falso.
 
-`cargar` escribe cada informe con `base.escribir.informe` (como `extraer`), con su nota de emisor de largo
+`cargar` escribe cada informe con `base.escribir.guardar` (como `extraer`), con su nota de emisor de largo
 plazo, y deja su `documento.md` en la carpeta del artefacto. `llamada` arma una respuesta del LLM falso
 (`oversaight.llm.LLMFalso`) que pide una tool: sirve para probar el grafo sin red ni costo.
 """
@@ -70,8 +70,8 @@ def cargar(repo, doc: str, nota: str | None, texto: str, estado_nota: str = "aut
                                   metrics=[_apalancamiento("3,2x")])
     with closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        escribir.informe(conexion, "run-fixture", doc, extraccion, Documento(doc.ljust(64, "0"), CONFIG_HASH,
-                                                                             (), (), ()))
+        documento = Documento(doc.ljust(64, "0"), CONFIG_HASH, (), (), ())
+        escribir.guardar(conexion, "run-fixture", doc, escribir.Paquete(extraccion, documento))
     carpeta = repo / "artifacts/ingesta" / doc / CONFIG_HASH
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "documento.md").write_text(texto, encoding="utf-8")

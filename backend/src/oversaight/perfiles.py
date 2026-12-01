@@ -156,3 +156,8 @@ def detectar(perfiles: Sequence[Perfil], textos: Sequence[str]) -> Perfil | None
                for perfil in perfiles]
     maximo = max((n for n, _ in cuentas), default=0)
     return next((perfil for n, perfil in cuentas if n == maximo), None) if maximo else None
+
+
+def variante_de(perfiles: Sequence[Perfil], perfil: str | None, nombre: str | None) -> Variante | None:
+    """La variante `nombre` del perfil `perfil` (los nombres que deja la extracción), o `None`."""
+    return next((v for p in perfiles if p.nombre == perfil for v in p.variantes if v.nombre == nombre), None)
