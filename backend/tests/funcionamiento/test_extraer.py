@@ -7,12 +7,14 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing
+from decimal import Decimal
 
 import pytest
 from documentos_falsos import (
     con_tipografia,
     fix_integral,
     fix_notas,
+    fix_sin_margen,
     moodys_portada,
     moodys_tipografia,
     pdf_con_tipografia,
@@ -22,8 +24,9 @@ from documentos_falsos import (
 )
 from typer.testing import CliRunner
 
-from oversaight import cli, rutas
+from oversaight import cli, ratios, rutas
 from oversaight.ingesta.conversion import Conversion
+from oversaight.schema import ReportExtraction
 
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
 DOCS = {"MOODYS": moodys_portada, "FIX": fix_integral, "UNTREF": untref_sin_tabla}
@@ -129,7 +132,7 @@ def test_la_corrida_deja_observaciones_csv_con_una_fila_por_valor(ingerido):
     assert lector.fieldnames == [
         "doc_id", "indicador", "etiqueta_original", "valor_literal", "valor", "unidad", "moneda", "escala",
         "base_monetaria", "fecha_cierre", "meses", "tipo_periodo", "periodo_original", "pagina",
-        "estado_revision", "senales"]
+        "estado_revision", "senales", "origen"]
     valores = {d: len((_leer(corrida / f"predictions/{d}.json")["extraction"] or {}).get("metrics", []))
                for d in DOCS}
     assert {d: sum(f["doc_id"] == d for f in filas) for d in DOCS} == valores
@@ -215,3 +218,43 @@ def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_
     assert CliRunner().invoke(cli.app, ["cargar", "--run", corrida]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
         assert conexion.execute(VIGENTES).fetchall() == vigentes
+
+
+def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(repo, monkeypatch):
+    """Criterio 9 de D10: `extraer` y `cargar` dejan el margen derivado en `predictions/`, `observaciones.csv`
+    y SQLite solo cuando el informe no lo publica."""
+    sin_m = "30600000000-SINMARGEN-FIX-20240315"
+    con_m = "30500000003-CONMARGEN-ML-20240410"
+    docs = {sin_m: fix_sin_margen, con_m: moodys_portada}
+    _ingerir(repo, monkeypatch, docs, {d: pdf_vacio(d) for d in docs})
+    filas = ["doc_id,file_name,cuit", *(f"{d},{d}.pdf,{d.split('-')[0]}" for d in docs)]
+    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+    corrida = max(repo.glob("runs/*-extraccion-*"))
+    pred_sin = _leer(corrida / f"predictions/{sin_m}.json")["extraction"]
+    derivados_sin = [m for m in pred_sin["metrics"] if m["origin"] == "derived"]
+    assert len(derivados_sin) == 1 and derivados_sin[0]["metric"] == "margen_ebitda"
+    assert derivados_sin[0]["metodo_extraccion"] == "regla"
+    assert len(derivados_sin[0]["evidence"]) == 2
+    assert derivados_sin[0]["value"] == str(Decimal(16023) / Decimal(84512) * Decimal(100))
+
+    pred_con = _leer(corrida / f"predictions/{con_m}.json")["extraction"]
+    assert [m for m in pred_con["metrics"] if m["origin"] == "derived"] == []
+    comps = ratios.comparar_margen(ReportExtraction.model_validate(pred_con).metrics)
+    # Solo «Ventas (millones de ARS)» trae moneda: con el EBITDA sin moneda, el margen no se contrasta.
+    assert comps and all((c.estado, c.razon) == ("no_calculable", "moneda_distinta") for c in comps)
+
+    with (corrida / "observaciones.csv").open(encoding="utf-8", newline="") as archivo:
+        obs = list(csv.DictReader(archivo))
+    origenes = [f["origen"] for f in obs if f["doc_id"] == sin_m and f["indicador"] == "margen_ebitda"]
+    assert origenes == ["derived"]
+    assert all(f["origen"] == "extracted" for f in obs if f["doc_id"] == con_m)
+
+    sql = "SELECT origen FROM hecho WHERE doc_id = ? AND concepto = 'margen_ebitda'"
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        assert conexion.execute(sql, (sin_m,)).fetchall() == [("derived",)]
+
+    assert CliRunner().invoke(cli.app, ["cargar", "--run", corrida.name]).exit_code == 0
+    with closing(sqlite3.connect(rutas.base())) as conexion:
+        assert conexion.execute(sql, (sin_m,)).fetchall() == [("derived",)]

@@ -56,7 +56,12 @@ _ALERTAS = """SELECT a.id, a.run_id, a.ejecutado_en, a.doc_id, COALESCE(a.cuit, 
     ORDER BY a.fecha_publicacion DESC, a.doc_id"""
 _CAUSAS = """SELECT orden, enunciado, doc_id, pagina, cita FROM monitoreo_causa
     WHERE monitoreo_id = :monitoreo_id AND aceptada = 1 ORDER BY orden"""
-_HECHOS_DE = """SELECT h.* FROM v_hecho_vigente h JOIN v_informe_vigente i USING (doc_id)
+# el origen (`extracted`, `derived`) no está en la vista: sale del hecho o del pendiente con la misma clave
+_HECHOS_DE = """SELECT h.*, COALESCE(
+        (SELECT r.origen FROM hecho r WHERE r.doc_id = h.doc_id AND r.clave = h.clave),
+        (SELECT p.dato ->> '$.origin' FROM pendiente p
+         WHERE p.doc_id = h.doc_id AND p.clave = h.clave AND p.tipo_dato = 'metrica' LIMIT 1)) AS origen
+    FROM v_hecho_vigente h JOIN v_informe_vigente i USING (doc_id)
     WHERE h.doc_id = :doc_id ORDER BY h.clave"""
 
 

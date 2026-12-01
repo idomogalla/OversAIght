@@ -2,6 +2,7 @@
 nota y factores (`gt_falso.py`); criterio 13 de D01b: el desglose por método y por origen del pedido."""
 import pytest
 from gt_falso import (
+    ANUAL,
     DEV,
     IDENTICA,
     NOTA_IDENTICA,
@@ -294,3 +295,46 @@ def test_5_mide_aparte_las_incidencias_completadas_y_los_atributos_sin_aplicar(r
     assert variable(resultado, "accion")["extraidos"] == 0  # sin aplicar: la evaluación de siempre no cambia
     reporte = (repo / "runs/corrida-de-prueba/evaluacion/reporte.md").read_text(encoding="utf-8")
     assert "Métricas con incidencia · clave completada" in reporte and "Recall aplicándolos" in reporte
+
+
+def test_8_evaluar_excluye_derivados_de_metricas_y_reporta_diagnostico(repo):
+    """Criterio 8 de D10: `origin="derived"` no mueve F1, estado ni USD, y suma su diagnóstico."""
+    base_dev = [metrica("ebitda", "16.023", "millones"), metrica("ventas", "84.512", "millones"),
+                metrica("ventas", "8.000", "millones", PARCIAL)]
+    celdas = {
+        DEV: [("ebitda", "16.023", "millones", ANUAL), ("ventas", "84.512", "millones", ANUAL),
+              ("deuda_total_ebitda", "1,7x", "", ANUAL), ("ventas", "8.000", "millones", PARCIAL)],
+        TEST: [("ebitda", "10.000", "millones", ANUAL), ("ventas", "50.000", "millones", ANUAL)],
+    }
+    test_ops = [metrica("ebitda", "10.000", "millones"), metrica("ventas", "50.000", "millones")]
+    sin_der = evaluar(repo, {DEV: extraccion(base_dev, [NOTA_IDENTICA], [factor()]),
+                             TEST: extraccion(test_ops, [NOTA_IDENTICA], [factor()])},
+                      celdas=celdas, split="dev")
+
+    derivados_trampa = [
+        metrica("margen_ebitda", "18,96", origin="derived"),  # coincide (16023/84512*100 = 18.9594...)
+        metrica("deuda_total_ebitda", "2,0", origin="derived"),  # sin_referencia (falta deuda en GT)
+        metrica("cfo_deuda", "25,0", estado="pendiente", origin="derived"),  # pendiente sin ref
+        metrica("margen_ebitda", "15,0", moneda="USD", origin="derived"),  # USD: sin_referencia, no suma USD
+    ]
+    con_der = evaluar(repo, {
+        DEV: extraccion([*base_dev, *derivados_trampa], [NOTA_IDENTICA], [factor()]),
+        TEST: extraccion([*test_ops, metrica("margen_ebitda", "99,0", origin="derived")],
+                         [NOTA_IDENTICA], [factor()]),
+    }, celdas=celdas, split="dev")
+
+    assert {k: v for k, v in con_der.items() if k != "derivados"} == {
+        k: v for k, v in sin_der.items() if k != "derivados"}
+    assert con_der["derivados"]["total"] == 4
+    assert con_der["derivados"]["coinciden"] == 1
+    assert con_der["derivados"]["difieren"] == 0
+    assert con_der["derivados"]["sin_referencia"] == 3
+    reporte = (repo / "runs/corrida-de-prueba/evaluacion/reporte.md").read_text(encoding="utf-8")
+    assert "## Derivados" in reporte and "| `margen_ebitda` | 2 | 1 | 0 | 1 |" in reporte
+
+    con_all = evaluar(repo, {
+        DEV: extraccion([*base_dev, *derivados_trampa], [NOTA_IDENTICA], [factor()]),
+        TEST: extraccion([*test_ops, metrica("margen_ebitda", "99,0", origin="derived")],
+                         [NOTA_IDENTICA], [factor()]),
+    }, celdas=celdas, split="all")
+    assert (con_all["derivados"]["total"], con_all["derivados"]["difieren"]) == (5, 1)

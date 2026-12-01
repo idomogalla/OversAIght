@@ -265,6 +265,21 @@ ficha de `reports/experimentos/`.
     `holdout` y las calificadoras sin perfil quedan afuera; estas se cuentan en la partición elegida. Sin red ni
     LLM.
   - Es el único módulo del sistema que lee el ground truth (`test_quien_lee_el_ground_truth`).
+  - Los derivados (`origin = "derived"`) quedan fuera del emparejamiento y de todas las cifras; la sección
+    «Derivados» (`evaluacion/derivados.py`) los contrasta con las fórmulas de `ratios/` sobre las celdas anotadas
+    de su columna (tolerancia 0,01).
+- **Ratios derivados y comparaciones** (`ratios/`, `numbers.py`; llamado desde `extraccion/salida.py` y
+  `completado/aplicar.py`): cada vez que se arma la extracción (`extraer`, `completar`, `cargar`) se calculan en
+  `Decimal`, sin `float` ni redondeo, `margen_ebitda` (cualquier columna) y `deuda_total_ebitda`,
+  `deuda_neta_ebitda` y `cfo_deuda` (solo 12 meses) con operandos de la misma tabla y columna, solo donde el
+  informe no publica esa clave natural. Entran con `origin = "derived"`, método `regla`, la evidencia de los
+  operandos y estado heredado (`pendiente` con `operando_pendiente` si un operando está pendiente o repite su
+  clave con otro contenido). Ventas, EBITDA o deuda ≤ 0, otro período, otra moneda o base (también una desconocida
+  junto a una conocida), un monto sin escala junto a uno con escala, un operando nulo, con cota o repetido con
+  otro valor: no se calcula, con su razón. Un operando `corregido` o `confirmado` cuenta como aprobado. Tres comparaciones puras (margen publicado contra
+  fórmula, 1 pp; deuda neta contra bruta, +0,05x; mismo dato en dos tablas, una unidad del último dígito) dicen
+  `consistente`, `inconsistente` o `no_calculable`, para las señales de confianza. `observaciones.csv` suma la
+  columna `origen`; `cargar` recalcula los derivados de corridas anteriores.
 - **Monitoreo y alertas** (`monitoreo/`, `llm.py`, `oversaight monitorear --doc <doc_id>`): corre después de
   `extraer` y acepta solo informes de `dev`: el benchmark (`test`) queda para cuando se mida el monitoreo.
   - Detección en código (`deteccion.py`): la nota de emisor de largo plazo vigente del informe nuevo contra la del

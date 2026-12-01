@@ -2,11 +2,11 @@
 
 - **Archivos:** `backend/src/oversaight/base/escribir.py`, una migración nueva en `backend/src/oversaight/base/migraciones/`,
   `backend/src/oversaight/revision/` (decisiones 5 y 7), `frontend/` (la bandeja y, si se decide, la auditoría a
-  ciegas), tests unitarios y de
+  ciegas), `backend/src/oversaight/ratios/` o las vistas `v_*_vigente` (decisión 9), tests unitarios y de
   funcionamiento, `ARCHITECTURE.md`, `SPECS.md` y `backend/src/oversaight/base/README.md`.
 - **Depende de:** D01b y D04 (marcas de resultado), D02 (señales, `cerrado_candidato` y puntaje), D03 (decisión por
   dato, su motivo, su grupo y su versión), D07 (base), D06 (tabla `decision`,
-  `oversaight.revision` y la interfaz de revisión).
+  `oversaight.revision` y la interfaz de revisión), D10 (derivados, `ratios/`; decisión 9).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
@@ -33,6 +33,16 @@ versión, cada fila guarda además `cerrado_candidato`, el **grupo** (calificado
 y la **versión** (modelo pedido, modelo que respondió, prompt y perfil). El puntaje solo ordena la cola: la bandeja
 no lo muestra (D02; dar la respuesta de un LLM más que duplicó la sobreconfianza de las personas en Sun et al.,
 2025, https://arxiv.org/abs/2505.02151).
+
+*Aviso de D10 (2026-12-01):* los ratios derivados (`origin = "derived"`: `margen_ebitda`, `deuda_total_ebitda`,
+`deuda_neta_ebitda` y `cfo_deuda`) se calculan con `ratios.agregar_derivados` al armar la extracción (`extraer`,
+`completar`, `cargar`), con la evidencia de sus operandos, y heredan su estado (`pendiente` con `operando_pendiente`
+si un operando está pendiente o repite su clave con otro contenido). Si después una persona corrige un operando en
+la revisión (`decision`), el derivado no se recalcula hasta reextraer: queda con el valor viejo y, si la corrección
+cambia moneda, período o base, con la clave natural vieja. Caso real en `dev`: PLUSPETROL-FIX-20260220, «Resumen
+Financiero» de la pág. 13 (`#/tables/5`), con deuda 2.289 y FCO 207 sin moneda ni escala (`monto_sin_escala`); el
+CFO / deuda derivado de esa tabla da 9,04 contra 11,85 del de la pág. 11 en ARS, y al corregir los operandos sigue
+igual. Ver decisión 9.
 
 ## Objetivo
 
@@ -90,6 +100,10 @@ Decisiones de la persona:
    señales de cada dato, y uno auditado saldría con «Ninguna» (`frontend/paginas/bandeja_hitl.py`); el historial
    muestra quién decidió, y la ficha del emisor muestra `estado_revision`. ¿La cola oculta el
    estado y el motivo para los datos de auditoría? Toca `frontend/`.
+9. **Derivados tras una corrección humana** (aviso de D10): cuando una persona corrige un operando, ¿el derivado se
+   recalcula en las vistas vigentes (con las mismas funciones de `ratios/`, sin `float`), se marca desactualizado
+   y vuelve a la cola, o se acepta que quede así hasta reextraer? Si cambia la clave natural del derivado, una
+   decisión humana anterior sobre la clave vieja deja de aplicar.
 
 ## Cambios
 
@@ -98,6 +112,7 @@ Decisiones de la persona:
 3. Garantizar que lo pendiente no se escriba en el registro final de D07.
 4. Lectura de lo pendiente por informe y por corrida, y la bandeja de D06 sobre esas filas.
 5. Lo decidido sobre la auditoría a ciegas (8).
+6. Lo decidido sobre los derivados cuyo operando corrigió una persona (9).
 
 ## Criterios de aceptación
 
@@ -113,7 +128,10 @@ Decisiones de la persona:
 7. **Puntaje:** la cola se ordena por puntaje y el puntaje no aparece en la página.
 8. **Gate:** una decisión registrada sobre una fila guarda su motivo, su grupo y su versión, de modo que D03 pueda
    contar `candidato_en_calibracion` y `auditoria_azar` por grupo y por versión.
-9. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
+9. **Derivados** (si la decisión 9 no es dejarlo hasta reextraer): después de corregir con `registrar_revision` un operando de un derivado, el
+   derivado vigente refleja la corrección (recalculado, o marcado y en la cola), nunca el valor viejo como
+   aprobado.
+10. Funcionamiento: una corrida sobre la fixture deja staging consistente con las decisiones del router y con el log,
    y una decisión registrada con `registrar_revision` sobre una de sus filas queda en `decision`.
 
 ## Verificación

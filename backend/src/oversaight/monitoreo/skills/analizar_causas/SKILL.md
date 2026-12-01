@@ -14,7 +14,8 @@ version: 2
    nuevo confirma que ocurrieron, es una causa fuerte.
 3. **En las métricas** (`consultar_historial`), el cambio de los indicadores entre los dos informes: apalancamiento
    (deuda/EBITDA), cobertura de intereses, margen EBITDA, liquidez, flujo de fondos. Compará **ratios**, no montos
-   en pesos: cada informe usa otra moneda constante.
+   en pesos: cada informe usa otra moneda constante. Una métrica con `calculada: true` la calculó el programa
+   con cifras del informe: el informe no la publica, así que no la presentes como dicha por la calificadora.
 4. **En el informe más viejo**, si hace falta, para ver si el deterioro venía de antes.
 
 ## Qué cuenta como causa

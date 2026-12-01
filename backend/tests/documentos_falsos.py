@@ -260,6 +260,15 @@ def fix_con_tabla(filas: list[list[str]], titulo: str = "Resumen Financiero",
     return doc
 
 
+def fix_sin_margen() -> DoclingDocument:
+    """FIX con Ventas y EBITDA en millones de ARS para 12 meses y sin margen publicado."""
+    return fix_con_tabla([
+        ["Resumen Financiero (millones de ARS)", "dic-23 12 meses"],
+        ["Ventas", "84.512"],
+        ["EBITDA", "16.023"],
+    ])
+
+
 def moodys_con_tabla(filas: list[list[str]]) -> DoclingDocument:
     """Moody's con calificadora y fecha en la portada y una tabla en el «Anexo I»."""
     doc = _documento("moodys_con_tabla", 2)

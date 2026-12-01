@@ -389,3 +389,15 @@ def test_la_cita_pasa_aunque_el_documento_traiga_escapes_de_docling():
                  r"deuda\_neta de S&amp;P &#124; subió a 3,2x"):
         causa = control.Causa(enunciado="Más deuda", doc_id=NUEVO, pagina=1, cita=cita)
         assert control.error_de_causa(causa, documentos) is None, cita
+
+
+def test_el_historial_dice_que_metrica_calculo_el_programa(repo):
+    """Un ratio derivado va con la cita de un operando: el analista sabe que el informe no lo publica."""
+    _dos_informes(repo)
+    with closing(base.escritura()) as conexion:
+        conexion.execute("UPDATE hecho SET origen = 'derived' WHERE doc_id = ?", (NUEVO,))
+        conexion.commit()
+    with closing(base.lectura()) as conexion:
+        historial = herramientas.historial(conexion, _detectar(NUEVO))
+    calculadas = {i["doc_id"]: [m["calculada"] for m in i["metricas"]] for i in historial}
+    assert calculadas == {NUEVO: [True], ANTERIOR: [False]}

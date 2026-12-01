@@ -14,6 +14,12 @@ _AUSENTES = {"", "-", "--", "na", "n/a", "n.a.", "nd", "n/d", "s/d", "nm"}
 _EQUIVALENTES = str.maketrans({"’": "'", "‘": "'", "´": "'", "“": '"', "”": '"',
                                "–": "-", "—": "-", "−": "-"})
 _NUMERO = re.compile(r"\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:,\d+)?")
+ESCALAS: dict[str, Decimal] = {
+    "unidades": Decimal(1),
+    "miles": Decimal("1000"),
+    "millones": Decimal("1000000"),
+    "miles_de_millones": Decimal("1000000000"),
+}
 _MESES = {
     "ene": 1, "enero": 1, "jan": 1, "january": 1, "feb": 2, "febrero": 2, "february": 2,
     "mar": 3, "marzo": 3, "march": 3, "abr": 4, "abril": 4, "apr": 4, "april": 4,
@@ -97,3 +103,9 @@ def mes(texto: str) -> int | None:
     if palabra.isdigit():
         return int(palabra) if 1 <= int(palabra) <= 12 else None
     return _MESES.get(palabra)
+
+
+def formatear_decimal(valor: Decimal) -> str:
+    """Formatea un `Decimal` en convención argentina sin notación científica ni «-0»."""
+    normalizado = Decimal(0) if valor == 0 else valor
+    return format(normalizado, "f").replace(".", ",")

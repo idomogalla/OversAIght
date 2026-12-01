@@ -3,7 +3,8 @@
 Los informes permitidos son el nuevo y sus previos (los de la detección): `leer_informe` con otro `doc_id`
 devuelve un error y no abre ningún archivo, así el analista no ve informes posteriores ni de otro emisor. El
 historial sale de consultas fijas sobre la conexión de solo lectura, con solo lo vigente (aprobado o
-confirmado).
+confirmado). Cada métrica dice si es `calculada`: un ratio que el programa calculó con otras cifras del
+mismo informe (`origin="derived"`); su página y su cita son las de un operando, no las del ratio.
 """
 import json
 from collections.abc import Callable
@@ -50,7 +51,8 @@ def historial(conexion, deteccion: Deteccion) -> list[dict]:
     """Notas y métricas vigentes del nuevo y de sus previos, con página y cita (vacías si no está vigente)."""
     return [{"doc_id": i["doc_id"], "fecha_publicacion": i["fecha_publicacion"], "estado": i["estado"],
              "notas": [{c: n[c] for c in _NOTA} for n in leer.notas(conexion, i["doc_id"])],
-             "metricas": [{c: h[c] for c in _HECHO} for h in leer.hechos_de(conexion, i["doc_id"])]}
+             "metricas": [{c: h[c] for c in _HECHO} | {"calculada": h["origen"] == "derived"}
+                          for h in leer.hechos_de(conexion, i["doc_id"])]}
             for i in (deteccion.nuevo, *deteccion.previos)]
 
 
@@ -68,7 +70,9 @@ def armar(contexto: Contexto) -> list[BaseTool]:
 
     @tool
     def consultar_historial() -> str:
-        """Las notas y métricas aprobadas del informe nuevo y de sus previos, con página y cita."""
+        """Las notas y métricas aprobadas del informe nuevo y de sus previos, con página y cita. Una
+        métrica con `calculada: true` la calculó el programa: el informe no la publica y su cita es la de
+        un operando."""
         return json.dumps(contexto.historial, ensure_ascii=False, default=str)
 
     @tool

@@ -55,8 +55,8 @@ Se toca solo la fila afectada.
 ### Catálogo (sección 7)
 
 - **Objetivo:** definiciones versionadas, alias aprobados y abstención (`UNKNOWN`). El modelo elige un id de los que se le pasan. El backend acepta o rechaza. El modelo no crea conceptos.
-- **Hoy:** `catalog.py` tiene 14 ids y alias por agencia. El modelo elige un id. `agency_specific` está en la definición y ningún módulo lo lee: la comparación entre agencias no ocurre porque las alertas buscan el informe anterior de la misma agencia.
-- **Distancia:** falta el catálogo versionado, la abstención y usar el flag, o sacarlo de la ficha si la misma agencia alcanza.
+- **Hoy:** `catalog.py` tiene 14 ids y alias por agencia (el modelo elige un id; `agency_specific` no existe en el sistema). El subpaquete `ratios/` calcula en `Decimal` cuatro ratios derivados (`margen_ebitda`, `deuda_total_ebitda`, `deuda_neta_ebitda`, `cfo_deuda`, solo donde no están publicados) y las tres comparaciones de coherencia intra-informe (margen, deuda neta contra bruta y mismo dato en dos tablas).
+- **Distancia:** falta versionar el catálogo y la abstención (`UNKNOWN`).
 - **Decisión:** pendiente.
 
 ### Parseo (secciones 3 y 4)

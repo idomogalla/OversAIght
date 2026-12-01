@@ -19,6 +19,7 @@ import sqlite3
 from decimal import Decimal
 from pathlib import Path
 
+from oversaight import ratios
 from oversaight.base import propuestas
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
 from oversaight.documento import Documento
@@ -137,27 +138,36 @@ def aplicar(extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]]) -> t
     return ReportExtraction.model_validate(datos), origenes
 
 
+def _sin_derivados(extraccion: ReportExtraction | None) -> ReportExtraction | None:
+    if extraccion is None:
+        return None
+    return extraccion.model_copy(update={"metrics": [m for m in extraccion.metrics if m.origin != "derived"]})
+
+
 def reaplicar(conexion: sqlite3.Connection, doc_id: str, resultado: Resultado,
               documento: Documento) -> tuple[ReportExtraction | None, dict]:
-    """La extracción de las reglas con las propuestas guardadas que siguen vigentes, sin llamar al LLM."""
+    """La extracción de las reglas con las propuestas guardadas que siguen vigentes y sus derivados."""
     if resultado.extraccion is None:
         return None, {}
     pedidos = armar(resultado, documento)
     vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
-    return aplicar(resultado.extraccion, [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes])
+    aplicada, origenes = aplicar(resultado.extraccion,
+                                 [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes])
+    return ratios.agregar_derivados(aplicada), origenes
 
 
 def reaplicar_corrida(conexion: sqlite3.Connection, prediccion: Path, extraccion: ReportExtraction | None,
                       documento: Documento) -> tuple[ReportExtraction | None, dict]:
     """La extracción de `predictions/<doc_id>.json` con lo del LLM vigente, desde su `reglas/<doc_id>.json`
     (solo lo escribe `extraer`), y un aviso para el evento. Sin `reglas/` (otra corrida, o una de `extraer`
-    anterior al completado), o con uno de un esquema anterior, queda la extracción guardada; en el segundo
-    caso, el aviso dice por qué."""
+    anterior al completado), o con uno de un esquema anterior, queda la extracción guardada con sus
+    derivados recalculados; en el segundo caso, el aviso dice por qué."""
     reglas = prediccion.parent.parent / "reglas" / prediccion.name
     if not reglas.is_file():
-        return extraccion, {}
+        return (ratios.agregar_derivados(extraccion) if extraccion else None), {}
     try:
-        resultado = salida.resultado(reglas, extraccion)
+        resultado = salida.resultado(reglas, _sin_derivados(extraccion))
     except ValueError as error:
-        return extraccion, {"sin_reaplicar": f"{error}: se cargó la predicción guardada"}
+        return ((ratios.agregar_derivados(extraccion) if extraccion else None),
+                {"sin_reaplicar": f"{error}: se cargó la predicción guardada"})
     return reaplicar(conexion, prediccion.stem, resultado, documento)[0], {}

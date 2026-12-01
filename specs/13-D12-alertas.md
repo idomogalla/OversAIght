@@ -13,9 +13,9 @@
 
 *Aviso de D0j (2026-11-29):* la spec 03l guarda cada ejecución del monitoreo en la base (tablas `monitoreo` y `monitoreo_causa`, vistas `v_ultimo_monitoreo` y `v_alerta`), solo de alta y sin clave foránea a `informe`. Esta spec decide si los demás tipos van ahí o a una tabla propia, y cómo los lee `listar_alertas`.
 
-*Aviso de D10 (2026-12-01):* `ratios.py` tiene los derivados y las comparaciones dentro de un informe, no las
+*Aviso de D10 (2026-12-01):* `ratios/` tiene los derivados y las comparaciones dentro de un informe, no las
 variaciones entre períodos (caída del margen, suba del apalancamiento, caída de EBITDA o ventas): esta spec las suma
-a `ratios.py`, para no repetir fórmulas. Además:
+a `ratios/`, para no repetir fórmulas. Además:
 - la base tiene hechos con `origen = 'derived'` (margen en cualquier columna; deuda / EBITDA, deuda neta / EBITDA y
   CFO / deuda solo en columnas de 12 meses), solo donde el informe no publica ese ratio: decidir si alertan o si
   las alertas usan solo lo publicado;
