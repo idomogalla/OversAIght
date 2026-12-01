@@ -53,6 +53,8 @@ y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CS
 El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`
 (otra carpeta de PDF con `OVERSAIGHT_DATA_DIR`). Del catálogo lee `doc_id` (`CUIT-EMISOR-CAL-AAAAMMDD`),
 `file_name` y `cuit`, que es el CUIT del emisor en la base.
+`oversaight evaluar` mide contra el ground truth del sistema, los CSV de `data/sistema/ground_truth/`: no están en
+git (traen texto de los informes) y se copian desde el Drive del grupo; si falta uno, `evaluar` dice cuál.
 `uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
 fila al catálogo, con el `split` de su emisor
 (`holdout` si el emisor es nuevo). Lee la búsqueda global de calificaciones
@@ -125,6 +127,10 @@ if [ -n "$OPENAI_API_KEY" ]; then echo definida; else echo 'falta OPENAI_API_KEY
 
 Para otro proveedor, cambiá el nombre de variable también en la comprobación. Gemini acepta `GOOGLE_API_KEY`
 si no está `GEMINI_API_KEY`. Si falta una clave requerida, la CLI termina con un error que identifica la variable.
+
+En el sistema, `oversaight completar` (completado con LLM, tiene costo) usa OpenRouter: necesita
+`OPENROUTER_API_KEY`. El modelo, el proveedor de destino y el tope por corrida están en
+`config/sistema/agentes/completado.yaml`, no en opciones.
 
 ## Comandos
 

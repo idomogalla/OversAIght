@@ -1,0 +1,221 @@
+"""Un informe de `oversaight completar`, en tres pasos que corren en el hilo principal: preparar (reglas en
+memoria y pedidos nuevos), guardar cada grupo en cuanto terminan sus lecturas y cerrar (el informe reescrito
+con lo vigente). Las lecturas, lo único que sale a la red, las corre `completado.corrida` en paralelo.
+
+Solo se pregunta lo que no tiene respuesta con la misma huella y la misma versión (modelo, proveedor de
+destino, esfuerzo, semilla, lecturas y prompt): cada pedido se paga una vez por versión.
+
+Deja en `runs/<run_id>/`: `predictions/<doc_id>.json` (reglas más LLM), `completado/<doc_id>.json`
+(pedidos, marca vigente de cada uno, propuestas nuevas con sus lecturas y el origen de cada dato que tocó el
+LLM) y, en `eventos.jsonl`, un evento `llm` por llamada (modelo pedido y el que respondió, prompt, tokens,
+costo y duración; sin texto).
+"""
+import hashlib
+import json
+import sqlite3
+from collections import deque
+from concurrent.futures import Future
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+
+from oversaight import documento, ingesta, rutas
+from oversaight.base import escribir, propuestas
+from oversaight.completado.aplicar import reaplicar
+from oversaight.completado.lecturas import Contexto, Lectura
+from oversaight.completado.marcas import Propuesta, combinar
+from oversaight.completado.pedidos import VERIFICADA, Pedido, armar, grupos
+from oversaight.extraccion.reglas import extraer as extraer_reglas
+from oversaight.registro import Corrida
+from oversaight.schema import ReportExtraction
+
+SISTEMA = "reglas+llm"
+
+
+@dataclass
+class Entorno:
+    """Lo que comparte la corrida: registro, base, contexto del LLM, reglas y lo gastado contra el tope."""
+
+    corrida: Corrida
+    conexion: sqlite3.Connection
+    contexto: Contexto
+    reglas: tuple  # perfiles, escalas y hash de la configuración de la ingesta
+    gastado: Decimal = Decimal(0)
+    sin_tope: list[str] = field(default_factory=list)  # informes con pedidos que el tope dejó sin preguntar
+
+    @property
+    def version(self) -> str:
+        """Lo que, si cambia, obliga a volver a preguntar."""
+        c = self.contexto.config
+        return (f"{c.proveedor}:{c.modelo}|destino {','.join(c.proveedor_destino)}|esfuerzo "
+                f"{c.reasoning_effort}|seed {c.seed}|lecturas {c.lecturas}"
+                f"|prompt {self.contexto.prompt.version}")
+
+
+@dataclass
+class Informe:
+    """Un informe en curso: lo que dejaron las reglas, los grupos por lanzar y los lanzados con sus lecturas
+    (una `Future` por lectura), y lo ya guardado."""
+
+    doc_id: str
+    inicio: float  # `time.perf_counter()` al empezar: la duración de su etapa
+    leido: object
+    resultado: object
+    pedidos: list[Pedido]
+    perfil: str | None
+    pendientes: deque[list[Pedido]]
+    lanzados: list[tuple[list[Pedido], list[Future]]] = field(default_factory=list)
+    filas: list[dict] = field(default_factory=list)
+    sin_pedido: list[dict] = field(default_factory=list)
+    error: BaseException | None = None
+
+    def listo(self) -> bool:
+        """Sin grupos por lanzar ni lecturas en vuelo."""
+        return not self.pendientes and not self.lanzados
+
+
+def perfil_hash(nombre: str | None) -> str | None:
+    """Hash del YAML del perfil de la calificadora (los perfiles no tienen campo de versión)."""
+    if nombre is None:
+        return None
+    contenido = (rutas.config_perfiles() / f"{nombre}.yaml").read_bytes()
+    return hashlib.sha256(contenido).hexdigest()[:12]
+
+
+def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
+    """Las reglas en memoria sobre el artefacto vigente y los grupos de pedidos que todavía no tienen
+    respuesta con esta versión; `inicio` (`time.perf_counter()`) es el de su etapa."""
+    perfiles, escalas, config_hash = entorno.reglas
+    carpeta = ingesta.carpeta(doc_id, config_hash)
+    if not (carpeta / "manifest.json").is_file():
+        raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
+    leido = documento.leer(carpeta)
+    resultado = extraer_reglas(leido, perfiles, escalas)
+    pedidos = armar(resultado, leido)
+    respondidas = propuestas.respondidas(entorno.conexion, doc_id, entorno.version)
+    nuevos = [p for p in pedidos if (p.clave, p.huella) not in respondidas]
+    return Informe(doc_id, inicio, leido, resultado, pedidos, perfil_hash(resultado.perfil),
+                   deque(grupos(nuevos)))
+
+
+def costo(lecturas: list[Lectura]) -> Decimal:
+    """Lo que costaron las llamadas de unas lecturas."""
+    return sum((Decimal(str(llamada["costo_usd"] or 0)) for lectura in lecturas
+                for llamada in lectura.llamadas), Decimal(0))
+
+
+def _registrar(entorno: Entorno, doc_id: str, llamadas: list[dict]) -> None:
+    """Un evento `llm` por llamada."""
+    config = entorno.contexto.config
+    for llamada in llamadas:
+        datos = {k: v for k, v in llamada.items() if k != "duracion_ms"}
+        entorno.corrida.evento(doc_id, "llm", "fin", llamada["duracion_ms"], modelo=config.modelo,
+                               prompt=entorno.contexto.prompt.version, **datos)
+
+
+def _repartir(llamadas: list[dict], campo: str, pedidos: int) -> Decimal | None:
+    valores = [llamada[campo] for llamada in llamadas if llamada[campo] is not None]
+    return Decimal(str(sum(valores))) / pedidos if valores else None
+
+
+def _parte(llamadas: list[dict], pedidos: int) -> dict:
+    """La parte de tokens, costo y duración de las llamadas de un grupo que le toca a cada pedido."""
+    partes = {c: _repartir(llamadas, c, pedidos) for c in ("tokens_entrada", "tokens_salida", "duracion_ms")}
+    costo_ = _repartir(llamadas, "costo_usd", pedidos)
+    return {**{k: None if v is None else round(v) for k, v in partes.items()},
+            "costo_usd": None if costo_ is None else str(costo_)}
+
+
+def pagar(entorno: Entorno, doc_id: str, lecturas: list[Lectura]) -> None:
+    """Las llamadas de unas lecturas terminadas, al registro y a lo gastado contra el tope."""
+    _registrar(entorno, doc_id, [llamada for lectura in lecturas for llamada in lectura.llamadas])
+    entorno.gastado += costo(lecturas)
+
+
+def guardar(entorno: Entorno, informe: Informe, grupo: list[Pedido], lecturas: list[Lectura]) -> None:
+    """Las propuestas de un grupo cuyas lecturas terminaron, a la base en cuanto terminan: si otro grupo
+    falla después, lo ya pagado queda y no se vuelve a pedir."""
+    pagar(entorno, informe.doc_id, lecturas)
+    llamadas = [llamada for lectura in lecturas for llamada in lectura.llamadas]
+    parte = _parte(llamadas, len(grupo))
+    filas = [_fila(entorno, informe, combinar(pedido, lecturas), parte) for pedido in grupo]
+    propuestas.guardar(entorno.conexion, filas)
+    informe.filas += filas
+    informe.sin_pedido += [{"claves": [p.clave for p in grupo], "lectura": lectura.indice, **suelta}
+                           for lectura in lecturas for suelta in lectura.sueltas]
+
+
+def _fila(entorno: Entorno, informe: Informe, propuesta: Propuesta, parte: dict) -> dict:
+    pedido = propuesta.pedido
+    return {"doc_id": informe.doc_id, "clave": pedido.clave, "huella": pedido.huella,
+            "version": entorno.version, "perfil_hash": informe.perfil, "origen": pedido.origen,
+            "tipo": pedido.tipo, "campo": pedido.campo, "marca": propuesta.marca, "datos": propuesta.datos,
+            "lecturas": propuesta.lecturas, "motivo": propuesta.motivo, **parte,
+            "run_id": entorno.corrida.run_id, "creado_en": datetime.now().isoformat(timespec="seconds")}
+
+
+def escribir_json(ruta, datos: dict) -> None:
+    """Un JSON de la corrida, en UTF-8 y legible."""
+    ruta.parent.mkdir(exist_ok=True)
+    ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+_CLAVE = ("period_end", "period_months", "period_type")  # la clave de una métrica que exige `evaluar`
+
+
+def _clave(extraccion: ReportExtraction, ruta: str) -> tuple:
+    """La clave de la métrica de `ruta`: período y, en un monto, escala."""
+    metrica = extraccion.metrics[int(ruta.removeprefix("metrics[").rstrip("]"))]
+    escala = (metrica.scale,) if metrica.kind == "currency" else ()
+    return tuple(getattr(metrica, campo) for campo in _CLAVE) + escala
+
+
+def _completadas(reglas: ReportExtraction, aplicada: ReportExtraction, origenes: dict) -> list[str]:
+    """Las rutas de las métricas con incidencia a las que el LLM les completó la clave (cierre, meses, tipo o
+    escala): lo que las vuelve puntuables. Las notas no entran: su acierto no depende de lo que completa."""
+    return [ruta for ruta, origen in origenes.items()
+            if origen == "incidencia" and ruta.startswith("metrics[")
+            and _clave(reglas, ruta) != _clave(aplicada, ruta)]
+
+
+def _sin_aplicar(pedidos: list[Pedido], vigentes: dict, origenes: dict) -> dict:
+    """Los atributos verificados que no se aplicaron (la nota no estaba `pendiente`), por ruta: `evaluar` los
+    mide aparte."""
+    return {p.ruta: vigentes[p.clave]["datos"][0] for p in pedidos
+            if p.tipo == "atributos" and p.ruta not in origenes and p.clave in vigentes
+            and vigentes[p.clave]["marca"] == VERIFICADA}
+
+
+def _completado(entorno: Entorno, informe: Informe, aplicada: ReportExtraction | None,
+                origenes: dict) -> None:
+    """Pedidos, la marca vigente de cada uno (de esta corrida o de una anterior), las propuestas nuevas con
+    sus lecturas, el origen de cada dato que tocó el LLM, las incidencias a las que les completó la clave, los
+    atributos que no se aplicaron y lo que respondió que no fue de ningún pedido."""
+    pedidos, reglas = informe.pedidos, informe.resultado.extraccion
+    vigentes = propuestas.vigentes(entorno.conexion, informe.doc_id, {p.clave: p.huella for p in pedidos})
+    completadas = _completadas(reglas, aplicada, origenes) if reglas and aplicada else []
+    escribir_json(entorno.corrida.carpeta / "completado" / f"{informe.doc_id}.json", {
+        "doc_id": informe.doc_id, "version": entorno.version,
+        "pedidos": [{"clave": p.clave, "huella": p.huella, "origen": p.origen, "tipo": p.tipo,
+                     "campo": p.campo, "periodo": p.periodo, "ruta": p.ruta} for p in pedidos],
+        "marcas": {p.clave: {"origen": p.origen, "marca": vigentes[p.clave]["marca"]}
+                   for p in pedidos if p.clave in vigentes},
+        "propuestas": [{k: f[k] for k in ("clave", "origen", "marca", "datos", "lecturas", "motivo")}
+                       for f in informe.filas],
+        "origenes": origenes, "completadas": completadas,
+        "sin_aplicar": _sin_aplicar(pedidos, vigentes, origenes), "sin_pedido": informe.sin_pedido})
+
+
+def cerrar(entorno: Entorno, informe: Informe) -> dict:
+    """El informe reescrito con lo vigente y su salida en la corrida; devuelve los conteos de su etapa (sin
+    texto del informe)."""
+    doc_id, resultado = informe.doc_id, informe.resultado
+    extraccion, origenes = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
+    escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
+        "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
+        "extraction": extraccion and extraccion.model_dump(mode="json")})
+    _completado(entorno, informe, extraccion, origenes)
+    escribir.informe(entorno.conexion, entorno.corrida.run_id, doc_id, extraccion, informe.leido)
+    marcas = [fila["marca"] for fila in informe.filas]
+    return {"perfil": resultado.perfil, "pedidos": len(informe.pedidos), "preguntados": len(informe.filas),
+            **{marca: marcas.count(marca) for marca in dict.fromkeys(marcas)}}

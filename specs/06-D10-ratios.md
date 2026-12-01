@@ -7,6 +7,12 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de la revisión de confianza (2026-11-30):* las tres comparaciones de esta spec son condiciones de la regla
+de «cerrado candidato» de D02: un dato del LLM que no cierra con el resto del informe no se aprueba solo (D03). Por
+eso cada comparación tiene que distinguir **inconsistente** de **no calculable** (falta un operando, otro período):
+D02 trata «no calculable» como «sin evidencia en contra», no como falla. La comparación contra el informe anterior
+del emisor necesita D11, que va después: queda fuera de la regla de partida.
+
 ## Objetivo
 
 Calcular con `decimal` los derivados del catálogo (márgenes, deuda neta, coberturas) a partir de operandos del mismo
@@ -65,7 +71,8 @@ Decisiones de la persona:
 3. Si falta un operando, el resultado es `null` con su razón, nunca cero.
 4. Un denominador cero o negativo da el resultado decidido en la revisión previa.
 5. Cada comparación marca como inconsistente un caso fuera de la tolerancia y acepta uno dentro: margen, deuda neta
-   contra bruta, y resumen contra anexo si se decidió.
+   contra bruta, y resumen contra anexo si se decidió. Si falta un operando, devuelve «no calculable» con su razón,
+   distinto de «inconsistente».
 6. Un derivado propio de una calificadora (`agency_specific`) se calcula o no según lo decidido, y nunca se mezcla
    con la definición de otra calificadora.
 7. Funcionamiento: sobre la extracción de la fixture (D01), los derivados del período se calculan y cada uno nombra

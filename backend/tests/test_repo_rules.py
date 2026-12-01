@@ -347,6 +347,22 @@ def test_archivos_versionados():
     )
 
 
+def test_git_ignora_el_ground_truth_del_sistema():
+    # Se comparte desde el Drive del grupo, como artifacts/: trae texto de los informes.
+    rutas = {
+        "data/sistema/ground_truth/gt_informes.csv", "data/sistema/ground_truth/gt_observaciones.csv",
+        "data/sistema/ground_truth/registro_validacion.csv", "data/corpus/manifest.csv",
+        "data/experimentos/ground_truth/gt_informes.csv",
+    }
+    resultado = subprocess.run(
+        ["git", "check-ignore", "--no-index", "-z", "--stdin"], cwd=ROOT,
+        input=("\0".join(sorted(rutas)) + "\0").encode("utf-8"), capture_output=True, check=True,
+    )
+    assert set(resultado.stdout.decode("utf-8").rstrip("\0").split("\0")) == rutas, (
+        "data/ entera va fuera de git: dejá `/data/` en .gitignore")
+    assert all(_ruta_prohibida(ruta) for ruta in rutas)
+
+
 def _dependencias(datos):
     proyecto = datos.get("project", {})
     yield from proyecto.get("dependencies", [])

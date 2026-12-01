@@ -8,6 +8,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 /srv/oversaight/          clon del repo: lo actualiza desplegar.sh, no se edita a mano
 /srv/oversaight-datos/    fuera del clon y de git
   data/corpus/            manifest.csv y pdf/
+  data/sistema/ground_truth/  CSV del ground truth del sistema, del Drive del grupo (solo para `evaluar`)
   artifacts/              ingesta/ (artefactos de Docling) y base/oversaight.sqlite
   runs/                   logs de cada corrida
 ```
@@ -56,6 +57,9 @@ scp -r artifacts/ingesta artifacts/base oversaight@<ip-vm>:/srv/oversaight-datos
 
 Sin `data/corpus/manifest.csv` la interfaz no arranca: lo necesita para excluir el holdout.
 
+El ground truth del sistema no está en git: para correr `evaluar` en el servidor, copiá los CSV del Drive del
+grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como arriba).
+
 ## 4. Cloudflare
 
 1. **Túnel:** Zero Trust → Networks → Tunnels → *Create a tunnel* (Cloudflared). Copiá el token. En *Public
@@ -71,6 +75,7 @@ Sin `data/corpus/manifest.csv` la interfaz no arranca: lo necesita para excluir 
 ```bash
 OVERSAIGHT_DATOS=/srv/oversaight-datos
 TUNNEL_TOKEN=<token del túnel>
+OPENROUTER_API_KEY=<clave de OpenRouter>   # solo para `completar` en `tareas`; tiene costo
 ```
 
 ```bash
@@ -104,7 +109,8 @@ día y `origin/main`:
 - si toca `deploy/rutas-ingesta.txt`: no reextrae (fallaría: `extraer` pide la ingesta con la configuración vigente)
   y marca `falta_ingestar` (§7);
 - si toca `deploy/rutas-extraccion.txt`: corre `docker compose run --rm tareas oversaight extraer --all --force`
-  (unos 10 minutos de CPU). La interfaz nueva queda arriba mientras tanto;
+  (unos 10 minutos de CPU), que reaplica las propuestas del LLM guardadas sin llamarlo. La interfaz nueva queda
+  arriba mientras tanto;
 - si no: `no_hace_falta`.
 
 El primer deploy con este script, aunque no haya commit nuevo, solo escribe el registro con `no_hace_falta`
@@ -124,7 +130,11 @@ anotado en «Abierto» de `docs/memoria.md`, junto con las alertas.
 
 Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
 `sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la
-interfaz. `monitorear` no está incluido: llama al LLM y tiene costo.
+interfaz. Al final corre `completar --all`, que llama al LLM y tiene costo: pregunta solo los pedidos sin respuesta y
+corta en el tope por corrida de `config/sistema/agentes/completado.yaml` (lo que falta sigue al día siguiente). Sin
+`OPENROUTER_API_KEY` en el `.env`, `completar` falla y lo anterior queda hecho. Cada paso corre aunque el anterior
+haya fallado en algún informe, y la corrida termina con error si alguno falló. `monitorear` no está incluido: llama
+al LLM y tiene costo.
 
 Reextraer a mano sobre el commit desplegado sirve después de una reextracción fallida o cortada (el registro
 queda `fallida` o `en_curso`) o de un `falta_ingestar`. La ingesta no la corre el deploy (son horas): con

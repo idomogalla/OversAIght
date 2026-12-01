@@ -14,10 +14,13 @@ Estos archivos traen texto del informe (citas y fragmentos): por eso van acá y 
 import csv
 import json
 from datetime import datetime
+from pathlib import Path
+
+from pydantic import ValidationError
 
 from oversaight.extraccion.crudos import Resultado
 from oversaight.registro import Corrida
-from oversaight.schema import SCHEMA_VERSION
+from oversaight.schema import SCHEMA_VERSION, ReportExtraction
 
 SISTEMA = "reglas"
 COLUMNAS = ("doc_id", "indicador", "etiqueta_original", "valor_literal", "valor", "unidad", "moneda",
@@ -73,3 +76,32 @@ def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime) 
         "system": SISTEMA, "parser": "docling", "schema_version": SCHEMA_VERSION, "run_id": corrida.run_id,
         "config_hash": config_hash, "documents": documentos, "started_at": inicio.isoformat(),
         "finished_at": datetime.now().isoformat()})
+
+
+def conteos(resultado: Resultado) -> dict:
+    """Lo que la etapa deja en su evento de fin: nombres y conteos, sin texto del informe."""
+    estados = [registro.estado for registro in resultado.registros]
+    return {"perfil": resultado.perfil, "variante": resultado.variante,
+            "construidos": estados.count("construido"), "pendientes": estados.count("pendiente"),
+            "nulos": len(resultado.nulos), "con_extraccion": resultado.extraccion is not None}
+
+
+def validar(extraccion: dict | None) -> ReportExtraction | None:
+    """Valida una extracción guardada; el error dice solo qué campos fallaron, sin el texto del informe."""
+    try:
+        return extraccion and ReportExtraction.model_validate(extraccion)
+    except ValidationError as error:
+        campos = [".".join(map(str, detalle["loc"])) for detalle in error.errors()]
+        raise ValueError(f"la predicción no cumple el contrato en {campos}") from None
+
+
+def resultado(reglas: Path, extraccion: ReportExtraction | None) -> Resultado:
+    """El resultado de las reglas de un informe, desde `reglas/<doc_id>.json` y su extracción ya validada. Un
+    archivo de un esquema anterior es un `ValueError` que dice solo qué campos fallaron."""
+    datos = json.loads(reglas.read_text(encoding="utf-8"))
+    try:
+        return Resultado.model_validate({**{k: v for k, v in datos.items() if k != "doc_id"},
+                                         "extraccion": extraccion})
+    except ValidationError as error:
+        campos = sorted({".".join(map(str, detalle["loc"])) for detalle in error.errors()})
+        raise ValueError(f"reglas/ no cumple el esquema vigente en {campos}") from None

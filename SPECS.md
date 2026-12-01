@@ -201,10 +201,12 @@ oversaight extraer --doc <doc_id> | --all [--force]
     → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
     → ubicar las tablas → leer registros crudos → construir el contrato del sistema
     → runs/<run_id>/predictions/<doc_id>.json, reglas/<doc_id>.json, observaciones.csv y meta.json
-    → base SQLite (etapa `base`): informe, registro final, staging y fragmentos
+    → base SQLite (etapa `base`): informe, registro final, staging y fragmentos, con las propuestas del LLM que
+      siguen vigentes («completado con LLM», abajo), sin llamarlo
 
 oversaight cargar --run <run_id>
-    → la misma escritura en la base desde runs/<run_id>/predictions/ y la ingesta, sin reextraer
+    → la misma escritura en la base desde runs/<run_id>/predictions/ y la ingesta, sin reextraer (una corrida
+      de `extraer`, con las propuestas vigentes; una de `completar`, tal como quedó)
 ```
 
 - **Contrato del sistema 0.2** (`backend/src/oversaight/schema.py`): parte del contrato v0.3, pero **todo entra**.
@@ -279,19 +281,127 @@ oversaight cargar --run <run_id>
     acentos y una categoría de sección. Cómo se arman, de punta a punta: «Texto narrativo», abajo.
   - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
     corte.
+  - `propuesta_llm`: las propuestas del completado con LLM, de solo alta y sin clave foránea a `informe`, así que
+    reprocesar un informe no las borra («completado con LLM», abajo).
+
+## Sistema: completado con LLM
+
+```
+oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: tiene costo)
+    → las reglas en memoria sobre el artefacto vigente (sin él, error «sin ingerir»)
+    → pedidos: los `null` y, a ciegas, los datos con incidencia, cada uno con su fragmento
+    → saltea los pedidos que `propuesta_llm` ya respondió con la misma huella y la misma versión
+    → por grupo (mismo tipo, origen y fragmento): 3 lecturas de un `null`, 1 de una incidencia, hasta el tope
+    → verificación en Python → marca → propuesta_llm → el informe reescrito en la base, todo `pendiente`
+    → runs/<run_id>/predictions/, completado/<doc_id>.json, eventos.jsonl (un evento `llm` por llamada) y meta.json
+```
+
+- **Qué se pide** (`completado/pedidos.py`). Origen `null`: una métrica ausente de una tabla ubicada (fragmento: la
+  tabla) o dada como «-» o «n.a.» (la fila); emisor y fecha no leídos (la primera página); ninguna nota leída (el
+  texto de la categoría `calificaciones`); la acción `not_stated` y la perspectiva o la nota anterior `null` de una
+  nota leída (el texto de `calificaciones`, todas las notas del informe en una llamada, numeradas). Origen
+  `incidencia`: un dato `pendiente` o con `clave_repetida`, con su tabla o el texto de `calificaciones`; a una nota
+  se le suma el bloque (tabla o párrafo) de cada cita de las reglas que no está en esa sección, como la tabla de la
+  portada de Moody's (sin la sección, solo esos bloques). El pedido nombra el campo, el período tal como figura y, en una nota con incidencia, solo su
+  tipo y alcance, sin nombrar lo que las reglas no determinaron (tipo vacío, alcance `unspecified`); **nunca el
+  valor ni el instrumento que leyeron las reglas** fuera del fragmento. Sin extracción (otra calificadora, sin datos del informe) no hay pedidos, ni
+  pedidos de métricas sin la tabla que espera el perfil. La **huella** de un pedido es el hash de lo que ve el LLM.
+- **El modelo** (`config/sistema/agentes/completado.yaml`): GPT-6 Luna por OpenRouter con el proveedor de destino
+  fijo (`openai`), sin *fallbacks* y con `require_parameters`; sin `temperature` (Luna no la acepta allí) y la
+  lectura `i` con semilla `seed + i`; esfuerzo de razonamiento fijo; salida estructurada estricta
+  (`json_schema`, `strict`). El esquema (`completado/esquema.py`) no tiene estado de revisión, método, ubicación ni
+  confianza. El prompt está versionado (`completado/prompt.md`, frontmatter `version`). Reintentos propios por
+  límite, por conexión y por error 5xx, con espera creciente; otro rechazo del proveedor (400, 401…) o una
+  respuesta que el cliente no puede leer no se reintentan. Una respuesta cortada (por largo o por filtro de
+  contenido) se pagó: cuenta como una que no cumple el esquema, con su costo, y va a la escalera. El error final no
+  lleva la clave ni el texto del proveedor. La **versión** (modelo,
+  destino, esfuerzo, semilla, lecturas y prompt): cambiarla vuelve a preguntar todo.
+- **Verificación** (`completado/verificar.py`): la cita tiene que estar literal en el fragmento (sin mayúsculas,
+  tildes ni separadores de celda), tener a lo sumo 400 caracteres y contener el valor como token entero, con su
+  signo (`5.904` no verifica contra `(5.904)`, ni `BBB` contra `BBB+(arg)`); la fecha del informe, con su día y
+  su año en la cita; el rótulo, el período (si el pedido no lo trae) y el instrumento, estar en el fragmento; el
+  valor, ser un número; y el
+  dato, cumplir el contrato. Los atributos de una nota traen de 1 a 3 citas, una por parte del dictamen (la
+  frase de la acción, el renglón del instrumento en una lista, la perspectiva): cada una literal y de a lo sumo
+  400 caracteres, y la nota anterior, entera en alguna. La nota anterior va solo si el informe la nombra como
+  anterior: no se deduce de «confirmó» ni del «(*)» de FIX (guía del ground truth) (también la cita y la fecha `AAAA-MM-DD` de los atributos y del informe). Acción,
+  perspectiva, tipo, alcance, cierre, escala y moneda no tienen un literal que verificar: entran como los da el
+  LLM, `pendiente`. Si la corrección omite algo que la primera respuesta ya había verificado, se conserva; si la
+  corrección no se puede leer, queda la primera respuesta entera. La página y el bloque son los del fragmento, nunca los que diga el LLM. Lo que no verifica vuelve al LLM **una vez** con el
+  error concreto (la escalera); sin cascada a otro modelo.
+- **Marcas** (una por pedido, en `revision.senales`):
+  - `llm_propuesta_verificada`: alguna lectura trae un valor verificado; de cada clave natural va el contenido más
+    repetido entre las lecturas (empate, el de la primera);
+  - `null_confirmado`: un `null` cuyas lecturas dicen todas que no está;
+  - `llm_agotado`: ninguna verificó (falló la llamada, no cumplió el esquema o la cita no verificó tras el
+    reintento) y no todas dicen que no está. En una incidencia, «no está» también es `llm_agotado`: el LLM nunca
+    confirma un `null` sobre un dato que las reglas leyeron.
+- **Qué entra a la extracción** (`completado/aplicar.py`), sin aprobar nada: todo lo del LLM queda `pendiente`.
+  - Un `null` verificado entra como dato nuevo con `metodo_extraccion = "llm"`. Los atributos de una nota y los
+    datos del informe completan solo lo vacío y **solo si ese dato ya estaba `pendiente`**: lo que las reglas
+    leyeron sin incidencia sigue en el registro final (y en el monitoreo), y la propuesta queda solo en
+    `propuesta_llm` y en `completado/<doc_id>.json`.
+  - Una incidencia conserva el valor de las reglas y `metodo_extraccion = "regla"`, con la señal
+    `coincide_reglas_llm` si el LLM leyó lo mismo o `difiere_reglas_llm` si no, y una señal `llm_completo_<campo>`
+    por cada campo que completó el LLM (también en los atributos de una nota). Si el LLM coincide en todo lo
+    que las reglas sí leyeron (escala y moneda, solo en un monto), completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda; instrumento y su tipo,
+    perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto, queda como estaba,
+    con la marca. Una nota del LLM responde a la incidencia de su tipo y alcance (un tipo vacío o un alcance
+    `unspecified` de las reglas aceptan cualquiera) y, si las reglas leyeron el instrumento, del mismo; si ninguna
+    lo nombra igual (las reglas lo leen recortado, «ON»), la de su tipo y alcance con la misma nota que leyeron las
+    reglas (Python compara; el pedido no la dice). Un valor responde al pedido de su métrica con el mismo
+    período o, si no hay uno igual, al único cuyo período (las filas del encabezado unidas, «2.018 12 meses»)
+    contiene sus palabras («2.018»); si están en más de un período pedido («12 meses»), a ninguno. Un período
+    igual gana aunque esté contenido en otro («1T 2023» y «1T 2023 (Últ.12 meses)»).
+  - `null_confirmado` y `llm_agotado` de un `null` no dejan dato: quedan en `propuesta_llm` (las lee D05).
+- **Persistencia:** cada propuesta va a `propuesta_llm` con su clave de pedido, huella, versión, hash del perfil,
+  origen, marca, los datos elegidos, las lecturas crudas, el motivo si se agotó, tokens, costo, duración y run.
+  `extraer` y `cargar` reaplican la última propuesta de cada pedido cuya huella sigue siendo la del pedido actual
+  (de cualquier versión), sin llamar al LLM: reextraer no pierde lo del LLM ni las decisiones humanas sobre ello.
+  Un `llm_agotado` en el que el proveedor no respondió (límite, conexión, rechazo) no cuenta como respondido:
+  `completar` lo vuelve a pedir, y no reemplaza la propuesta anterior del pedido. Las lecturas votan por dato
+  (indicador y período tal como figura, o instrumento y nota): si difieren en lo que completa el LLM (cierre,
+  tipo de período, moneda, tipo de instrumento, alcance), gana lo más repetido y no se duplica el dato. Si
+  `cargar` encuentra un `runs/<run_id>/reglas/` de un esquema anterior, carga la predicción guardada y el evento
+  lo dice. Cada grupo se guarda al terminar: si falla uno posterior del mismo informe, lo ya pagado queda; si
+  falla una lectura del grupo, el grupo se vuelve a pedir, pero lo que costaron las otras queda en el registro
+  y en el tope.
+- **Concurrencia:** hasta `concurrencia` lecturas en vuelo a la vez, entre todos los informes (no cambia la
+  versión). Solo las llamadas corren en hilos; la base, el registro y los archivos, en el hilo principal. Los
+  informes se preparan en orden, sus grupos se lanzan mientras haya lugar y se solapan: la etapa `completado`
+  de cada uno mide su latencia, y en una corrida concurrente la suma de las etapas pasa el tiempo de reloj
+  (`started_at` y `finished_at` de `runs/<run_id>/meta.json`). Con `concurrencia: 1`, grupo por grupo e informe por informe.
+- **Tope:** `tope_usd` por corrida. Antes de lanzar cada grupo se mira lo gastado, con lo de las lecturas ya
+  terminadas (un grupo puede pasarlo por sus propias lecturas, y también lo que ya estaba en vuelo; una llamada
+  sin costo informado no suma); alcanzado, no se lanza nada más,
+  `runs/<run_id>/meta.json` lista los informes que quedaron sin preguntar y la corrida siguiente sigue desde ahí.
+- **Registro:** un evento `llm` por llamada con el modelo pedido y el que respondió, la versión del prompt, tokens,
+  costo, duración y los reintentos por límite y por conexión (`reintentos_limite`, `reintentos_conexion`), sin el
+  texto del informe; `runs/<run_id>/meta.json` con la versión, el hash de cada perfil, el gasto y el
+  tope; `completado/<doc_id>.json` con los pedidos, la marca vigente de cada uno, las propuestas nuevas con sus
+  lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no
+  corresponde a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por
+  qué un pedido se agotó). Lo corre el servidor al final de `tareas`, después de
+  `extraer`, sobre todas las particiones (el holdout se procesa y nadie lo mira).
+- **Medición:** EXP-004b (`reports/experimentos/exp-004b_completado-llm/README.md`): costo, tiempo y aporte por
+  método y origen en el piloto de 305 informes.
 
 ## Sistema: evaluación
 
 ```
 oversaight evaluar --run <run_id> [--split dev|test|all]
-    → ground truth de los 126 (data/experimentos/ground_truth/: gt_informes, gt_observaciones, gt_ratings,
-      gt_factores)
+    → ground truth del sistema (data/sistema/ground_truth/, fuera de git, del Drive del grupo: gt_informes, gt_observaciones, gt_ratings,
+      gt_factores): los 250 de `dev` del piloto de D01b más los de FIX y Moody's de los 126 que no estaban
+      (9 de `dev` y los 46 de `test`)
     → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split (una fila
       fuera del catálogo hace fallar a evaluar)
-    → runs/<run_id>/predictions/ y eventos.jsonl → runs/<run_id>/evaluacion/reporte.md y resultado.json
+    → runs/<run_id>/predictions/, eventos.jsonl y, de `completar`, completado/
+    → runs/<run_id>/evaluacion/reporte.md y resultado.json
 ```
 
-Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo lee dentro del sistema.
+Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo lee dentro del sistema, y lee
+solo el del sistema (`data/experimentos/ground_truth/` es de experimentos). Los factores no se miden hasta D04:
+`data/sistema/ground_truth/gt_factores.csv` tiene solo el encabezado y `alcance_factores` va vacío.
 - **Qué se mide:** todo lo que anota el ground truth salvo los eventos, aunque el sistema todavía no lo extraiga:
   los 14 indicadores, `anualizado`, las notas y sus cinco atributos, los datos del informe (emisor, calificadora,
   fecha y tipo) y los factores con categoría y polaridad. Las alertas no se miden.
@@ -340,8 +450,16 @@ Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo 
   - Correctos por `revision.estado` de lo extraído (`automatico`, `pendiente`), por grupo, sin umbrales.
   - Un informe anotado sin predicción cuenta todo como faltante.
   - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de
-    `eventos.jsonl`, solo de los informes evaluados (nunca del `holdout`). Un campo que ningún evento trae es
-    `null`. Con datos y ningún acierto, F1 es 0.
+    `eventos.jsonl`, solo de los informes evaluados (nunca del `holdout`). La duración suma solo las etapas (una
+    llamada `llm` ya está dentro de la etapa de su informe). Un campo que ningún evento trae es `null`. Con datos y
+    ningún acierto, F1 es 0.
+  - Por método (`regla` o `llm`; una incidencia confirmada por el LLM sigue siendo `regla`; de los datos del
+    informe, solo el campo que completó el LLM, por ejemplo `report.issuer_name`, cuenta como suyo) y, de lo del LLM,
+    por origen del pedido (`null`, `incidencia`) y por calificadora: extraídos, correctos y su precisión, aciertos y el recall que suman sobre todo lo anotado;
+    las métricas de las reglas con incidencia, separadas en las que el LLM les completó la clave (`completadas`) y las demás;
+    los atributos de nota que el LLM verificó y no se aplican (`sin_aplicar`), como si se aplicaran: recall de hoy, recall
+    aplicándolos y precisión de lo propuesto; y, de `completado/<doc_id>.json`, cuántos pedidos quedaron con cada marca,
+    por origen.
 
 ## Texto narrativo
 

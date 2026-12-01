@@ -12,7 +12,8 @@ __pycache__/
 # Bases locales
 *.sqlite
 
-# Datos: viven fuera de git; data/ puede existir en local pero no se versiona
+# Datos: viven fuera de git; data/ puede existir en local pero no se versiona. El ground truth del sistema
+# (data/sistema/ground_truth/) se comparte desde el Drive del grupo, como artifacts/.
 /data/
 *.pdf
 

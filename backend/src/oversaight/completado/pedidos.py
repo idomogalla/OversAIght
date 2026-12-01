@@ -1,0 +1,205 @@
+"""Qué se le pide al LLM de un informe: los `null` de las reglas y, a ciegas, lo que leyeron con una
+incidencia.
+
+- **`null`** (origen `null`): una métrica que no está en una tabla ubicada (fragmento: la tabla) o que la
+  tabla da como «-» o «n.a.» (la fila); emisor y fecha no leídos (la primera página); ninguna nota leída
+  (el texto de la categoría `calificaciones`); y acción `not_stated`, perspectiva o nota anterior `null` de
+  una nota leída sin incidencia (el texto de `calificaciones`, todas las del informe en una llamada).
+- **Con incidencia** (origen `incidencia`): un dato `pendiente` o con `clave_repetida`, con su tabla o el
+  texto de `calificaciones`. El pedido nombra el campo y el período tal como figura (en una nota, solo su tipo
+  y alcance), nunca el valor ni el instrumento que leyeron las reglas. Si las reglas leyeron la nota fuera de
+  esa sección (en Moody's, la tabla de la portada o un párrafo de los fundamentos), el fragmento suma el
+  bloque donde la leyeron, entero. Sin la sección, va ese bloque o, si no se encuentra, el texto de su cita.
+
+Un informe sin extracción (sin perfil o sin datos del informe) no genera pedidos, ni una variante sin
+tablas genera pedidos de métricas: no hay de dónde. La **huella** de un pedido es el hash de su tipo, campo,
+período y fragmento: con la misma huella y la misma versión, la respuesta guardada sirve y no se paga dos
+veces.
+"""
+import hashlib
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from oversaight import seccionado, secciones
+from oversaight.base import claves
+from oversaight.documento import Documento
+from oversaight.extraccion.crudos import Nulo, Resultado
+from oversaight.extraccion.tablas import fragmento as texto_tabla
+from oversaight.numbers import fold
+from oversaight.schema import MetricObservation, RatingObservation, ReportExtraction
+
+VERIFICADA, NULL_CONFIRMADO, AGOTADO = "llm_propuesta_verificada", "null_confirmado", "llm_agotado"
+MARCAS = (VERIFICADA, NULL_CONFIRMADO, AGOTADO)  # las marcas de resultado de un pedido
+TOPE_FRAGMENTO = 8000  # caracteres del texto de una sección; una tabla va entera
+_INFORME = ("report.issuer_name", "report.report_date")
+
+
+@dataclass(frozen=True)
+class Pedido:
+    """Un dato que se le pide al LLM. `ruta` y `clave_dato` (dónde está y la clave natural del dato de las
+    reglas) son internos: no van en el pedido."""
+
+    clave: str
+    origen: Literal["null", "incidencia"]
+    tipo: Literal["metricas", "notas", "atributos", "informe"]
+    campo: str
+    periodo: str | None
+    fragmento: str
+    pagina: int | None
+    bloque_ref: str | None
+    ruta: str | None = None
+    clave_dato: str | None = None
+    descripcion: str | None = None  # qué nota se pide, sin lo que se le pregunta
+    nota_reglas: str | None = None  # la nota que leyeron las reglas: interna, nunca va al LLM
+
+    @property
+    def huella(self) -> str:
+        """Hash de lo que ve el LLM de este pedido."""
+        partes = [self.tipo, self.campo, self.periodo or "", self.descripcion or "", self.fragmento]
+        texto = "\x1f".join(partes)
+        return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
+
+
+def _pendiente(dato: MetricObservation | RatingObservation) -> bool:
+    return dato.revision is not None and dato.revision.estado == "pendiente"
+
+
+def _repetidas(datos: list, clave) -> set[int]:
+    """Las posiciones de los datos cuya clave natural se repite con otro contenido (`clave_repetida`)."""
+    grupos = defaultdict(list)
+    for posicion, dato in enumerate(datos):
+        grupos[clave(dato)].append(posicion)
+    return {p for posiciones in grupos.values()
+            if len({claves.contenido(datos[p]) for p in posiciones}) > 1 for p in posiciones}
+
+
+def _citas(nota: RatingObservation) -> str:
+    return "\n".join(evidencia.quote for evidencia in nota.evidence)
+
+
+def _descripcion(nota: RatingObservation, incidencia: bool) -> str:
+    """Una nota con incidencia, solo por tipo y alcance (a ciegas), sin nombrar lo que las reglas no
+    determinaron (tipo vacío, alcance `unspecified`): si no, el LLM busca una nota de alcance «unspecified» y
+    en Moody's, que siempre dice la moneda, no hay ninguna. La de atributos, también por instrumento y nota,
+    que no se preguntan."""
+    if incidencia:
+        partes = [f"tipo {nota.instrument_type}" if nota.instrument_type else "",
+                  f"alcance {nota.currency_scope}" if nota.currency_scope != "unspecified" else ""]
+        return ", ".join(p for p in partes if p) or "cualquier tipo y alcance"
+    descripcion = f"tipo {nota.instrument_type}, alcance {nota.currency_scope}"
+    return f"{descripcion}, instrumento «{nota.instrument or ''}», nota «{nota.rating}»"
+
+
+def _metricas_null(nulos: list[Nulo]) -> list[Pedido]:
+    return [Pedido("", "null", "metricas", n.campo, n.periodo, n.fragmento, n.pagina, n.bloque_ref)
+            for n in nulos if n.campo.startswith("metrics.") and n.fragmento]
+
+
+def _portada(documento: Documento) -> tuple[str, str] | None:
+    items = [item for item in documento.items if item.pagina == 1 and item.capa == "body"]
+    return ("\n".join(i.texto for i in items)[:TOPE_FRAGMENTO], items[0].bloque_ref) if items else None
+
+
+def _calificaciones(documento: Documento, agencia: str) -> tuple[str, str, int | None] | None:
+    categorias = seccionado.categorias(documento, secciones.cargar(), agencia)
+    items = [i for i in documento.items if i.capa == "body" and categorias.de(i.orden) == "calificaciones"]
+    if not items:
+        return None
+    return "\n".join(i.texto for i in items)[:TOPE_FRAGMENTO], items[0].bloque_ref, items[0].pagina
+
+
+def _sin_fragmento(nulos: list[Nulo], documento: Documento, seccion: tuple | None) -> list[Pedido]:
+    """Emisor y fecha con la primera página; las notas, con el texto de `calificaciones`."""
+    pedidos, campos = [], [n.campo for n in nulos]
+    portada = _portada(documento) if set(_INFORME) & set(campos) else None
+    if portada:
+        pedidos += [Pedido("", "null", "informe", c, None, portada[0], 1, portada[1])
+                    for c in _INFORME if c in campos]
+    if seccion and "ratings" in campos:
+        pedidos.append(Pedido("", "null", "notas", "ratings", None, seccion[0], seccion[2], seccion[1]))
+    return pedidos
+
+
+def _tabla(documento: Documento, bloque_ref: str | None) -> str | None:
+    return next((texto_tabla(t.filas) for t in documento.tablas if t.bloque_ref == bloque_ref), None)
+
+
+def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento) -> list[Pedido]:
+    repetidas, pedidos = _repetidas(extraccion.metrics, claves.metrica), []
+    for posicion, metrica in enumerate(extraccion.metrics):
+        evidencia = metrica.evidence[0]
+        tabla = _tabla(documento, evidencia.bloque_ref)
+        if tabla and (_pendiente(metrica) or posicion in repetidas):
+            pedidos.append(Pedido("", "incidencia", "metricas", f"metrics.{metrica.metric}",
+                                  metrica.period_raw, tabla, evidencia.page, evidencia.bloque_ref,
+                                  f"metrics[{posicion}]"))
+    return pedidos
+
+
+def _plano(texto: str) -> str:
+    return fold(texto.replace("|", " "))
+
+
+def _bloque(documento: Documento, bloque_ref: str | None) -> str | None:
+    """El texto entero del bloque (tabla o ítem) con ese `bloque_ref`."""
+    return _tabla(documento, bloque_ref) or next(
+        (item.texto for item in documento.items if item.bloque_ref == bloque_ref), None)
+
+
+def _fragmento(nota: RatingObservation, incidencia: bool, seccion: tuple | None, documento: Documento) -> str:
+    """El texto de `calificaciones`. A una nota con incidencia se le suma el bloque de cada cita de las
+    reglas que no está en él (en Moody's, la tabla de la portada queda en `administrativo`)."""
+    texto = seccion[0] if seccion else ""
+    faltan = [e for e in nota.evidence if _plano(e.quote) not in _plano(texto)] if incidencia else []
+    if not faltan:
+        return texto or _citas(nota)
+    bloques = dict.fromkeys(_bloque(documento, e.bloque_ref) or e.quote for e in faltan)
+    return "\n".join([texto, *bloques] if texto else bloques)
+
+
+def _notas(extraccion: ReportExtraction, seccion: tuple | None, documento: Documento) -> list[Pedido]:
+    """Las notas con incidencia, enteras; las demás, sus atributos que faltan."""
+    repetidas, pedidos = _repetidas(extraccion.ratings, claves.nota), []
+    for posicion, nota in enumerate(extraccion.ratings):
+        incidencia = _pendiente(nota) or posicion in repetidas
+        faltan = nota.action == "not_stated" or nota.outlook is None or nota.previous_rating is None
+        if not incidencia and not faltan:
+            continue
+        evidencia, ruta = nota.evidence[0], f"ratings[{posicion}]"
+        pedido = Pedido("", "incidencia" if incidencia else "null", "notas" if incidencia else "atributos",
+                        "ratings", None, _fragmento(nota, incidencia, seccion, documento), evidencia.page,
+                        evidencia.bloque_ref, ruta, claves.nota(nota), _descripcion(nota, incidencia),
+                        nota.rating if incidencia else None)
+        pedidos.append(pedido)
+    return pedidos
+
+
+def _numerar(pedidos: list[Pedido]) -> list[Pedido]:
+    """La clave de cada pedido: origen, tipo, campo y período o nota, y su número si se repite."""
+    vistos, numerados = Counter(), []
+    for pedido in pedidos:
+        partes = [pedido.origen, pedido.tipo, pedido.campo, pedido.periodo or "", pedido.clave_dato or ""]
+        base = "|".join(partes)
+        vistos[base] += 1
+        numerados.append(replace(pedido, clave=base if vistos[base] == 1 else f"{base}#{vistos[base]}"))
+    return numerados
+
+
+def armar(resultado: Resultado, documento: Documento) -> list[Pedido]:
+    """Los pedidos de un informe, en orden de documento."""
+    extraccion = resultado.extraccion
+    if extraccion is None:
+        return []
+    seccion = _calificaciones(documento, extraccion.report.agency)
+    return _numerar(_metricas_null(resultado.nulos) + _sin_fragmento(resultado.nulos, documento, seccion)
+                    + _metricas_incidencia(extraccion, documento) + _notas(extraccion, seccion, documento))
+
+
+def grupos(pedidos: list[Pedido]) -> list[list[Pedido]]:
+    """Los pedidos que van en la misma llamada: mismo tipo, origen y fragmento."""
+    juntos: dict[tuple, list[Pedido]] = {}
+    for pedido in pedidos:
+        clave = (pedido.tipo, pedido.origen, pedido.fragmento)
+        juntos.setdefault(clave, []).append(pedido)
+    return list(juntos.values())

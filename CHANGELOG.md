@@ -8,6 +8,16 @@ ficha de `reports/experimentos/`.
 
 ## Ground truth y corpus
 
+- **Referencia del sistema:** se prepararon los CSV del piloto con los informes, calificaciones y métricas
+  cotejados. El manifiesto se fijó con los IDs del comando del piloto y los SHA-256 de sus PDF. El cruce por
+  hash recuperó el origen de las anotaciones históricas. El registro reúne las decisiones de cotejo, la
+  selección para auditoría y el estado pendiente de los factores. Un script temporal le sumó, cruzando por
+  `sha256` y con el `doc_id` del catálogo, los informes de FIX y Moody's de la referencia de experimentos que no
+  estaban (los de `test` y los de `dev` fuera del piloto): sus informes, notas y métricas, con la cohorte
+  `ground_truth_126` en el manifiesto y en el registro. Los factores no se copiaron: siguen pendientes de la extracción de factores.
+  Los CSV no van a git (traen texto de los informes): se comparten desde el Drive del grupo, y `evaluar` dice
+  cuál falta.
+
 - **`source` del catálogo:** las URLs de las presentaciones de cada PDF, separadas por espacio. Un script temporal
   las copió de `calificaciones.csv` del scraper de TT1 (por nombre de archivo y, para los PDF fuera del catálogo,
   por `sha256`); las filas que ya tenían texto lo conservan delante de las URLs.
@@ -135,7 +145,7 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0007_monitoreo.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0008_propuesta_llm.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
@@ -187,16 +197,47 @@ ficha de `reports/experimentos/`.
   - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
     filtrable con detección de `conflicto` tras reproceso, búsqueda FTS5 acotada a `doc_id` o emisor, ficha de
     emisor (sin comparar montos ARS entre informes), lectura opcional de tablas CSV locales y `listar_alertas`.
+- **Completado con LLM** (`completado/`, `base/propuestas.py`, `oversaight completar --doc <doc_id> | --all`):
+  después de `extraer`, le pide a GPT-6 Luna por OpenRouter (proveedor de destino fijo, sin *fallbacks*, semilla
+  por lectura, sin temperatura, salida estructurada estricta) solo lo que las reglas dejaron `null` y, sin mostrarle
+  el valor de las reglas, los datos con incidencia, cada uno con su fragmento.
+  - Python verifica la cita literal en el fragmento y el valor dentro de ella; lo que no verifica vuelve una vez con
+    el error. Cada pedido sale con una marca (`llm_propuesta_verificada`, `null_confirmado`, `llm_agotado`) y todo
+    lo del LLM queda `pendiente`: nada se aprueba solo. Una incidencia conserva el valor y el método de las
+    reglas y solo se completa si el LLM coincide con lo que ellas leyeron; los atributos de nota y los datos del
+    informe se aplican solo sobre un dato que ya estaba pendiente.
+  - Emparejamiento: un valor responde al pedido de su mismo período antes que al que lo contiene; una nota, al de
+    su tipo y alcance y, si las reglas leyeron el instrumento, al del mismo nombre; si ninguna lo nombra igual (las
+    reglas lo leen recortado), a la de su tipo y alcance con la misma nota que leyeron las reglas, y si dos
+    completarían distinto, no se completa. Una nota con incidencia no se pide por lo que las reglas no
+    determinaron (tipo, alcance).
+  - Fragmento de una nota con incidencia: el texto de `calificaciones` más el bloque de cada cita de las reglas que
+    está fuera de esa sección (en Moody's, la tabla de la portada o un párrafo de los fundamentos).
+  - Los atributos de una nota van con una a tres citas, una por parte del dictamen (acción, renglón del
+    instrumento, perspectiva), y la nota anterior no se deduce de «confirmó» ni del «(*)» de FIX.
+  - Concurrencia (`concurrencia` en `completado.yaml`, fuera de la versión): las lecturas corren en hilos, con
+    varios informes a la vez; la base, el registro y los archivos quedan en el hilo principal.
+  - Las propuestas van a la tabla `propuesta_llm` (de solo alta, sin clave foránea a `informe`); `extraer` y
+    `cargar` las reaplican sin llamar al LLM, y `completar` pregunta solo lo que no tiene respuesta con la misma
+    huella y versión. Tope de gasto por corrida; lo que falta sigue en la corrida siguiente.
+  - Registro: un evento `llm` por llamada (modelo pedido y el que respondió, prompt, tokens, costo, duración y
+    reintentos por límite y por conexión, sin texto), `completado/<doc_id>.json` con pedidos, marcas, lecturas,
+    origen, las métricas con incidencia cuya clave completó, los atributos verificados que no se aplicaron y lo
+    respondido que no corresponde a ningún pedido, y `meta.json` con la versión y el hash de cada perfil. `--doc` se puede repetir en todos los comandos que lo aceptan.
 - **Evaluación** (`evaluacion/`, `oversaight evaluar --run <run_id> [--split dev|test|all]`): mide una corrida de
-  `extraer` contra el ground truth de los informes anotados, cruzado por `sha256` con el catálogo, y deja
+  `extraer` o de `completar` contra el ground truth del sistema (`data/sistema/ground_truth/`, antes el de
+  experimentos), cruzado por `sha256` con el catálogo, y deja
   `runs/<run_id>/evaluacion/reporte.md` y `resultado.json`.
   - Mide todo lo que anota el ground truth salvo los eventos, con la misma lista para todos los informes:
     indicadores, `anualizado`, notas y sus cinco atributos, datos del informe y factores (regla de experimentos,
     con categoría y polaridad), aunque el sistema todavía no los extraiga. Una acción `not_stated` cuenta como
     faltante, y una anotada `INDETERMINADA` (el informe no la dice) es `null`.
   - Da encontrados bien, correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala,
-    período, inexistente, duplicado), los correctos por estado de revisión y los costos de `eventos.jsonl` de los
-    informes evaluados.
+    período, inexistente, duplicado), los correctos por estado de revisión, el desglose por método (regla o LLM)
+    y, de lo del LLM, por origen del pedido y calificadora con las marcas; lo que suma el LLM sobre las métricas
+    con incidencia (las que tienen la clave completada, aparte), y los atributos de nota que verificó y no se
+    aplican, medidos como si se aplicaran (recall de hoy, recall aplicándolos y precisión); y los costos de `eventos.jsonl` de los
+    informes evaluados (la duración, solo de las etapas: una llamada al LLM ya está dentro de la suya).
   - Totales de `dev`, `test` y todos, con el `split` del catálogo. `--split` elige todo lo demás (tabla por
     variable, estados, costos); la lista de errores es siempre solo de `dev`, y el reporte lo aclara. El
     `holdout` y las calificadoras sin perfil quedan afuera; estas se cuentan en la partición elegida. Sin red ni
@@ -231,7 +272,9 @@ ficha de `reports/experimentos/`.
     MLflow y el CUIT del informe nuevo.
   - Después del JSON, la ejecución queda en la base (`recorrido.guardar`). Si la base falla, no quedan filas a
     medias, `monitorear` sale con 1 y avisa que se recupera con `cargar --run <run_id>`, sin llamar al LLM.
-- **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): informes falsos en
+- **Tests** (`backend/tests/unitarios/`, `backend/tests/funcionamiento/`): `LLMFalso` vive en `llm.py`, con
+  respuestas fijas o excepciones, y `backend/tests/completado_falso.py` arma las respuestas del completado. Informes
+  falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
 - **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
@@ -296,7 +339,8 @@ ficha de `reports/experimentos/`.
   dos paquetes (`cpu` y `cuda` se excluyen entre sí). `oversaight-experimentos` (0.3.0, a la par del contrato) declara sus dependencias, extras e índices.
   Python 3.13, `ruff` con `line-length = 110` y `src` de los dos paquetes, dependencias con cota. Todo `uv sync`
   lleva `--all-packages`. El monitoreo suma `langgraph`, `langchain-openai` y `mlflow` (el lock baja
-  `python-dateutil` a 2.9).
+  `python-dateutil` a 2.9); el completado, `openai` con cota explícita, porque `llm.py` atrapa sus errores de límite
+  y de conexión.
 - **Configuración del sistema** (`config/sistema/`):
   - `docling.yaml`: umbral de caracteres por página para el OCR, imágenes de figuras, `device: auto`.
   - `perfiles/`: solo FIX y Moody's Local (sin UNTREF: otra calificadora sale con `extraction: null`), con las
@@ -310,6 +354,9 @@ ficha de `reports/experimentos/`.
   - `agentes/monitoreo.yaml`: parámetros fijos del agente de monitoreo (`openai/gpt-6-luna` por OpenRouter,
     temperatura 0, seed, previos, tope de llamadas y reintentos), para que dos corridas sean comparables.
   - `precios.yaml`: copia de la de experimentos, para el costo de cada llamada al LLM.
+  - `agentes/completado.yaml`: parámetros fijos del completado con LLM (`openai/gpt-6-luna` por OpenRouter con
+    destino `openai`, esfuerzo de razonamiento, semilla, lecturas, reintentos, tiempo de espera, tope por corrida y
+    concurrencia).
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
   Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
   `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en
@@ -326,7 +373,8 @@ ficha de `reports/experimentos/`.
   Ubuntu y sin secretos ni modelos, comprueba el lock, sincroniza `--all-packages` y corre lint, reglas y tests de
   experimentos en pasos separados.
 - **Servidor:** target `ui` del `Dockerfile` (prod más Streamlit y `frontend/`), `compose.yaml` con la interfaz, el
-  túnel de Cloudflare y el servicio `tareas` (descargar, ingestar y extraer), y `deploy/` con el script y las
+  túnel de Cloudflare y el servicio `tareas` (descargar, ingestar, extraer y completar, con
+  `OPENROUTER_API_KEY` del `.env`), y `deploy/` con el script y las
   unidades de systemd: deploy de `main` cada 5 minutos si su CI pasó, e informes nuevos a diario (instalado sin
   activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`. El deploy deja la base al día: si el diff
   desde el último commit con la base al día toca `deploy/rutas-extraccion.txt`, corre `extraer --all --force`; si
@@ -343,4 +391,6 @@ ficha de `reports/experimentos/`.
   (capas por paquete y reglas del sistema), `DISTANCIA.md`, `docs/memoria.md` (con tope), `specs/README.md` y
   `specs/CHANGELOG.md`, `README.md` (instalación, proveedores OpenAI, OpenRouter, Gemini y Ollama, clave, Docker) y
   los README de `base/` e `ingesta/`.
+- Proceso de specs: la revisión previa comprueba que la base local esté en la versión de la última migración,
+  porque la conexión de lectura no migra.
 - La arquitectura de `assets/` iteración 1 volvió al documento original del 29 de octubre de 2026.

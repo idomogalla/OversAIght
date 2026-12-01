@@ -5,10 +5,11 @@ from contextlib import closing
 from decimal import Decimal
 
 import pytest
-from monitoreo_falso import CUIT, LLMFalso, cargar, doc_id, llamada, paginas, preparar
+from monitoreo_falso import CUIT, cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
 from oversaight.base import ejecuciones
+from oversaight.llm import LLMFalso
 from oversaight.monitoreo import grafo, herramientas, recorrido, salida, skills
 from oversaight.monitoreo.deteccion import Deteccion, detectar
 
@@ -90,7 +91,7 @@ def test_la_migracion_7_crea_las_tablas_y_vistas_y_son_solo_de_alta(repo):
     nombres = {f["name"] for f in _filas("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
     assert {"monitoreo", "monitoreo_causa", "v_ultimo_monitoreo", "v_alerta"} <= nombres
     with closing(base.escritura()) as conexion:
-        assert base.version(conexion) == 7
+        assert base.version(conexion) == 8
         for sentencia in ("UPDATE monitoreo SET motivo = 'sin_cambio'", "DELETE FROM monitoreo",
                           "UPDATE monitoreo_causa SET cita = 'otra'", "DELETE FROM monitoreo_causa"):
             with pytest.raises(sqlite3.DatabaseError, match="solo de alta"):

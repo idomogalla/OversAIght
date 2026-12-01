@@ -1,16 +1,14 @@
-"""Fixture del monitoreo: informes inventados de un emisor ficticio en una base de `tmp_path`, y un LLM falso.
+"""Fixture del monitoreo: informes inventados de un emisor ficticio en una base de `tmp_path`,
+y respuestas del LLM falso.
 
 `cargar` escribe cada informe con `base.escribir.informe` (como `extraer`), con su nota de emisor de largo
-plazo, y deja su `documento.md` en la carpeta del artefacto. `LLMFalso` devuelve respuestas fijas, en orden, y
-guarda los mensajes que recibió: sirve para probar el grafo sin red ni costo.
+plazo, y deja su `documento.md` en la carpeta del artefacto. `llamada` arma una respuesta del LLM falso
+(`oversaight.llm.LLMFalso`) que pide una tool: sirve para probar el grafo sin red ni costo.
 """
 import shutil
 from contextlib import closing
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
-from pydantic import Field
 
 from oversaight import base, rutas
 from oversaight.base import escribir
@@ -84,21 +82,3 @@ def llamada(tool: str, numero: int, **args) -> AIMessage:
     return AIMessage("", tool_calls=[{"name": tool, "args": args, "id": f"c{numero}", "type": "tool_call"}],
                      usage_metadata={"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100},
                      response_metadata={"model_name": "openai/gpt-6-luna-20260101"})
-
-
-class LLMFalso(BaseChatModel):
-    """Modelo de chat con respuestas fijas; `recibidos` guarda los mensajes de cada llamada."""
-
-    respuestas: list[AIMessage]
-    recibidos: list[list] = Field(default_factory=list)
-
-    @property
-    def _llm_type(self) -> str:
-        return "falso"
-
-    def bind_tools(self, tools, **kwargs) -> "LLMFalso":
-        return self
-
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
-        self.recibidos.append(list(messages))
-        return ChatResult(generations=[ChatGeneration(message=self.respuestas[len(self.recibidos) - 1])])

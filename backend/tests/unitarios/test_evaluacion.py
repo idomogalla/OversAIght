@@ -4,6 +4,8 @@ import pytest
 from gt_falso import ANUAL, CELDAS, DEV, IDENTICA, TEST, evaluar, extraccion, metrica, nota
 from gt_falso import variable as _variable
 
+from oversaight.evaluacion import dataset
+
 
 def test_una_prediccion_identica_da_todo_bien(repo):
     resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA})
@@ -90,7 +92,9 @@ def test_f1_se_calcula_a_mano_y_sin_datos_es_null(repo):
 
 
 def test_los_costos_se_suman_por_informe_y_por_corrida_y_sin_campo_son_null(repo):
-    eventos = [{"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 100, "tokens_entrada": 10,
+    # La duración suma solo las etapas: las llamadas `llm` ya están dentro de la etapa del informe (D01b).
+    eventos = [{"doc_id": DEV, "etapa": "completado", "evento": "fin", "duracion_ms": 150},
+               {"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 100, "tokens_entrada": 10,
                 "tokens_salida": 5, "costo_usd": 0.01},
                {"doc_id": DEV, "etapa": "llm", "evento": "fin", "duracion_ms": 50, "tokens_entrada": 20,
                 "tokens_salida": 7, "costo_usd": 0.02},
@@ -192,3 +196,11 @@ def test_un_informe_sin_prediccion_tiene_todo_faltante(repo):
     assert {e["tipo"] for e in resultado["errores"] if e["doc_id"] == DEV} == {"faltante"}
     assert faltantes == {"ebitda", "margen_ebitda", "deuda_total_ebitda", "ventas", "notas", "issuer_name",
                          "agency", "report_date", "report_type", "factor_calificacion"}
+
+
+def test_sin_el_ground_truth_dice_que_falta_y_de_donde_copiarlo(repo):
+    (repo / "data/corpus").mkdir(parents=True)
+    (repo / "data/corpus/manifest.csv").write_text("doc_id,file_name,sha256,split\n", encoding="utf-8")
+
+    with pytest.raises(FileNotFoundError, match="gt_informes.csv.*Drive"):
+        dataset.cargar({"FIX"})

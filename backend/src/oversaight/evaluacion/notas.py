@@ -14,7 +14,7 @@ import re
 
 from oversaight.escalas import normalizar
 from oversaight.evaluacion.dataset import ATRIBUTOS_NOTA, Informe, Nota
-from oversaight.evaluacion.matching import Dato, atributo, estado
+from oversaight.evaluacion.matching import Dato, atributo, procedencia
 from oversaight.numbers import fold
 
 ACCION = {"assigned": "ASIGNA", "affirmed": "MANTIENE", "upgraded": "SUBE", "downgraded": "BAJA",
@@ -45,7 +45,7 @@ def _sin_duplicados(doc_id: str, notas: list[dict]) -> tuple[list[dict], list[Da
         clave = (fold(nota["instrument"] or ""), nota["instrument_type"], nota["currency_scope"],
                  normalizar(nota["rating"]))
         if clave in vistas:
-            duplicadas.append(Dato(doc_id, "notas", "duplicado", estado(nota)))
+            duplicadas.append(Dato(doc_id, "notas", "duplicado", procedencia(nota)))
         else:
             unicas.append(nota)
         vistas.add(clave)
@@ -63,14 +63,14 @@ def _par(doc_id: str, nota: dict, anotada: Nota) -> list[Dato]:
     """El veredicto de la nota y los de sus cinco atributos."""
     tipo = "acierto" if normalizar(nota["rating"]) == normalizar(anotada.nota) else "valor"
     exacto = nota["currency_scope"] == anotada.ambito
-    datos = [Dato(doc_id, "notas", tipo, estado(nota), ambito_exacto=exacto)]
+    datos = [Dato(doc_id, "notas", tipo, procedencia(nota), ambito_exacto=exacto)]
     for nombre in ATRIBUTOS_NOTA:
         esperado = anotada.atributos.get(nombre)
         if nombre == "rating_anterior" and esperado:
             esperado = normalizar(esperado)
         if nombre == "accion" and esperado == "INDETERMINADA":
             esperado = None
-        datos += atributo(doc_id, nombre, esperado, _extraido(nota, nombre), estado(nota))
+        datos += atributo(doc_id, nombre, esperado, _extraido(nota, nombre), procedencia(nota))
     return datos
 
 
@@ -85,6 +85,6 @@ def puntuar(informe: Informe, extraidas: list[dict]) -> list[Dato]:
             libres_e.remove(i)
             libres_a.remove(j)
             datos += _par(informe.doc_id, unicas[i], informe.notas[j])
-    datos += [Dato(informe.doc_id, "notas", "inexistente", estado(unicas[i])) for i in sorted(libres_e)]
+    datos += [Dato(informe.doc_id, "notas", "inexistente", procedencia(unicas[i])) for i in sorted(libres_e)]
     datos += [Dato(informe.doc_id, "notas", "faltante") for _ in libres_a]
     return datos

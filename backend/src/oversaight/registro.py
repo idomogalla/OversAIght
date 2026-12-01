@@ -63,10 +63,19 @@ class Corrida:
         try:
             yield fin
         except Exception as error:
-            self.evento(doc_id, nombre, "error", _ms(inicio), tipo=type(error).__name__, mensaje=str(error),
-                        traceback=traceback.format_exc())
+            self.fallo(doc_id, nombre, inicio, error)
             raise
-        self.evento(doc_id, nombre, "fin", _ms(inicio), **fin)
+        self.fin(doc_id, nombre, inicio, **fin)
+
+    def fin(self, doc_id: str, nombre: str, inicio: float, **datos) -> None:
+        """El fin de una etapa que empezó en `inicio` (`time.perf_counter()`), cuando no cabe en `etapa`: en
+        el completado, los informes se solapan."""
+        self.evento(doc_id, nombre, "fin", _ms(inicio), **datos)
+
+    def fallo(self, doc_id: str, nombre: str, inicio: float, error: BaseException) -> None:
+        """El error de una etapa que empezó en `inicio`, con su traceback."""
+        self.evento(doc_id, nombre, "error", _ms(inicio), tipo=type(error).__name__, mensaje=str(error),
+                    traceback="".join(traceback.format_exception(error)))
 
 
 def _ms(inicio: float) -> int:

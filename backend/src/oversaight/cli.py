@@ -1,5 +1,5 @@
-"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (escribe en la base), `cargar`, `evaluar` y
-`monitorear`.
+"""CLI `oversaight`: `descargar`, `ingestar`, `extraer` (escribe en la base), `completar` (con un LLM),
+`cargar`, `evaluar` y `monitorear`.
 """
 import json
 import logging
@@ -9,17 +9,17 @@ from enum import StrEnum
 from typing import Annotated
 
 import typer
-from pydantic import ValidationError
 
 from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, llm, perfiles, rutas
 from oversaight.base import ejecuciones, escribir, leer
+from oversaight.completado import corrida as completado
+from oversaight.completado.aplicar import reaplicar, reaplicar_corrida
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
 from oversaight.ingesta.conversion import convertir
 from oversaight.monitoreo import recorrido
 from oversaight.registro import Corrida
-from oversaight.schema import ReportExtraction
 
 app = typer.Typer(help="Sistema de extracción, historial y alertas para informes de calificación crediticia.",
                   no_args_is_help=True)
@@ -31,18 +31,18 @@ def _principal() -> None:
     """Sin esto, Typer trata al único subcomando como el comando entero."""
 
 
-DocOpcion = Annotated[str | None, typer.Option(help="doc_id del catálogo (data/corpus/manifest.csv)")]
+DocOpcion = Annotated[list[str] | None, typer.Option(help="doc_id del catálogo (se puede repetir)")]
 TodosOpcion = Annotated[bool, typer.Option("--all", help="Todos los documentos del catálogo")]
 
 
-def _documentos(doc: str | None, todos: bool) -> list[str]:
-    """Los `doc_id` pedidos: uno del catálogo o todos."""
-    if todos == (doc is not None):
-        raise typer.BadParameter("indicá --doc <doc_id> o --all")
+def _documentos(docs: list[str] | None, todos: bool) -> list[str]:
+    """Los `doc_id` pedidos: los del catálogo que se nombran o todos."""
+    if todos == bool(docs):
+        raise typer.BadParameter("indicá --doc <doc_id> (una o más veces) o --all")
     catalogo = rutas.catalogo()
-    if doc is not None and doc not in catalogo:
-        raise typer.BadParameter(f"{doc} no está en el catálogo")
-    return list(catalogo) if todos else [doc]
+    if faltan := [doc for doc in docs or [] if doc not in catalogo]:
+        raise typer.BadParameter(f"no están en el catálogo: {', '.join(faltan)}")
+    return list(catalogo) if todos else list(dict.fromkeys(docs))
 
 
 @app.command()
@@ -119,9 +119,9 @@ def extraer(
                     leido = documento.leer(carpeta)
                     resultado = extraer_reglas(leido, leidos, tabla_escalas)
                     salida.documento(corrida, doc_id, resultado, config_hash)
-                    fin.update(_conteos(resultado))
+                    fin.update(salida.conteos(resultado))
                 with corrida.etapa(doc_id, "base") as fin:
-                    extraccion = resultado.extraccion
+                    extraccion, _ = reaplicar(conexion, doc_id, resultado, leido)  # lo del LLM vigente
                     fin.update(escribir.informe(conexion, corrida.run_id, doc_id, extraccion, leido))
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(doc_id)
@@ -162,14 +162,28 @@ def cargar(
 
 
 def _cargar_prediccion(conexion, run: str, ruta) -> dict:
-    """Un informe de `predictions/`, con su ingesta."""
+    """Un informe de `predictions/`, con su ingesta; si es de `extraer`, con lo del LLM vigente."""
     prediccion = json.loads(ruta.read_text(encoding="utf-8"))
     leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
-    return escribir.informe(conexion, run, ruta.stem, _validar(prediccion["extraction"]), leido)
+    extraccion, aviso = reaplicar_corrida(conexion, ruta, salida.validar(prediccion["extraction"]), leido)
+    return {**escribir.informe(conexion, run, ruta.stem, extraccion, leido), **aviso}
 
 
 def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`
     return ejecuciones.escribir(conexion, run, json.loads(ruta.read_text(encoding="utf-8")))
+
+
+@app.command()
+def completar(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
+    """Completa con un LLM (tiene costo) lo `null` o con incidencia de las reglas, sin aprobar nada; pide solo
+    lo nuevo. Log en runs/<run_id>/; modelo, lecturas y tope en config/sistema/agentes/completado.yaml."""
+    doc_ids = _documentos(doc, todos)
+    corrida, fallidos, entorno = completado.ejecutar(doc_ids, completado.contexto())
+    tope = f", tope alcanzado en {len(entorno.sin_tope)} informe(s)" if entorno.sin_tope else ""
+    typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error, USD {entorno.gastado:.4f}{tope}. "
+               f"Salida y log: {corrida.carpeta}")
+    if fallidos:
+        raise typer.Exit(1)
 
 
 class Particion(StrEnum):
@@ -192,7 +206,10 @@ def evaluar(
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     if not (carpeta / "predictions").is_dir():
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
-    salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
+    try:
+        salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
+    except FileNotFoundError as error:  # sin ground truth o sin catálogo: el mensaje dice de dónde sacarlo
+        raise typer.BadParameter(str(error)) from None
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 
 
@@ -225,23 +242,6 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de de
         raise typer.Exit(1)
     estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
     typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
-
-
-def _validar(extraccion: dict | None) -> ReportExtraction | None:
-    """Valida la extracción guardada; el error dice solo qué campos fallaron, sin el texto del informe."""
-    try:
-        return extraccion and ReportExtraction.model_validate(extraccion)
-    except ValidationError as error:
-        campos = [".".join(map(str, detalle["loc"])) for detalle in error.errors()]
-        raise ValueError(f"la predicción no cumple el contrato en {campos}") from None
-
-
-def _conteos(resultado) -> dict:
-    """Lo que la etapa deja en su evento de fin: nombres y conteos, sin texto del informe."""
-    estados = [registro.estado for registro in resultado.registros]
-    return {"perfil": resultado.perfil, "variante": resultado.variante,
-            "construidos": estados.count("construido"), "pendientes": estados.count("pendiente"),
-            "nulos": len(resultado.nulos), "con_extraccion": resultado.extraccion is not None}
 
 
 def main() -> None:

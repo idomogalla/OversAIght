@@ -4,9 +4,10 @@ from contextlib import closing, nullcontext
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
-from monitoreo_falso import LLMFalso, cargar, doc_id, llamada, paginas, preparar
+from monitoreo_falso import cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
+from oversaight.llm import LLMFalso
 from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
 from oversaight.monitoreo.deteccion import Deteccion, detectar
 from oversaight.registro import Corrida

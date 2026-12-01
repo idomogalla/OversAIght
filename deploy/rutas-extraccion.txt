@@ -4,6 +4,9 @@ backend/src/oversaight/base/migraciones/
 backend/src/oversaight/base/escribir.py
 backend/src/oversaight/base/fragmentos.py
 backend/src/oversaight/base/claves.py
+backend/src/oversaight/base/propuestas.py
+backend/src/oversaight/completado/pedidos.py
+backend/src/oversaight/completado/aplicar.py
 backend/src/oversaight/seccionado.py
 backend/src/oversaight/secciones.py
 backend/src/oversaight/perfiles.py
@@ -12,6 +15,7 @@ backend/src/oversaight/numbers.py
 backend/src/oversaight/documento.py
 backend/src/oversaight/schema.py
 backend/src/oversaight/catalog.py
+backend/src/oversaight/cli.py
 config/sistema/perfiles/
 config/sistema/escalas.yaml
 config/sistema/secciones.yaml

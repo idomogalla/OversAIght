@@ -20,6 +20,7 @@ que usa `base.leer`. Todas las tablas son `STRICT`.
 | Staging | `pendiente`, `decision` | Lo que espera a un agente o a una persona, y lo que la persona decidió |
 | Texto | `fragmento`, `fragmento_fts` | El texto narrativo por sección, con búsqueda FTS5 |
 | Monitoreo | `monitoreo`, `monitoreo_causa` | Cada ejecución de `oversaight monitorear`, con o sin alerta, y sus causas |
+| Completado | `propuesta_llm` | Cada propuesta de `oversaight completar`, de solo alta, que sobrevive al reproceso |
 
 ```mermaid
 erDiagram
@@ -35,6 +36,7 @@ erDiagram
     factor |o..o{ decision : "doc_id + clave"
     pendiente |o..o{ decision : "doc_id + clave"
     informe |o..o{ monitoreo : "doc_id"
+    informe |o..o{ propuesta_llm : "doc_id"
     monitoreo ||--o{ monitoreo_causa : "monitoreo_id (cascada)"
 
     emisor {
@@ -285,6 +287,36 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 | `revisado_en` | TEXT NOT NULL | Cuándo (ISO) |
 | `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
 | `notas` | TEXT | Comentario libre |
+
+### `propuesta_llm` (solo de alta)
+
+Una fila por pedido y corrida de `oversaight completar` (migración `0008_propuesta_llm.sql`). La escribe
+`base.propuestas.guardar` en una transacción. Sin clave foránea a `informe`, como `decision`: reprocesar un informe
+no la borra. Dos triggers rechazan `UPDATE` y `DELETE`. Índice `propuesta_llm_pedido (doc_id, clave, huella, id)`.
+
+- `completar` pregunta solo los pedidos sin una fila con la misma `clave`, `huella` y `version`.
+- `extraer`, `cargar` y `completar` ponen en el informe la última propuesta (la de `id` mayor) de cada pedido cuya
+  `huella` sigue siendo la del pedido actual, de cualquier versión: el dato del LLM vuelve a `pendiente` con su
+  marca, y las decisiones sobre él siguen aplicando por la clave natural del dato.
+- `null_confirmado` y `llm_agotado` no dejan dato en el informe: solo están acá.
+
+| Columna | Tipo | Qué guarda |
+|---|---|---|
+| `id` | INTEGER PK | Orden de las propuestas |
+| `doc_id` | TEXT NOT NULL | El informe |
+| `clave` | TEXT NOT NULL | Clave del pedido: origen, tipo, campo y período tal como figura o nota (no la clave natural del dato, que el LLM puede completar) |
+| `huella` | TEXT NOT NULL | Hash de lo que vio el LLM: tipo, campo, período, descripción y fragmento |
+| `version` | TEXT NOT NULL | Modelo, proveedor de destino, esfuerzo, semilla, lecturas y versión del prompt |
+| `perfil_hash` | TEXT | Hash del YAML del perfil de la calificadora con que leyeron las reglas |
+| `origen` | TEXT NOT NULL | `null` o `incidencia` |
+| `tipo` | TEXT NOT NULL | `metricas`, `notas`, `atributos` o `informe` |
+| `campo` | TEXT NOT NULL | `metrics.<id>`, `ratings`, `report.issuer_name`, `report.report_date` |
+| `marca` | TEXT NOT NULL | `llm_propuesta_verificada`, `null_confirmado` o `llm_agotado`; los datos van vacíos salvo en la primera |
+| `datos` | TEXT NOT NULL | JSON: los datos propuestos, en el contrato |
+| `lecturas` | TEXT NOT NULL | JSON: cada lectura cruda (respuesta, si verificó, motivo, reintento), para la coincidencia de D02 |
+| `motivo` | TEXT | Por qué se agotó |
+| `tokens_entrada`, `tokens_salida`, `costo_usd`, `duracion_ms` | | La parte de las llamadas del grupo que le toca al pedido; el costo en `TEXT` |
+| `run_id`, `creado_en` | TEXT NOT NULL | La corrida y cuándo |
 
 ### `monitoreo` y `monitoreo_causa` (solo de alta)
 

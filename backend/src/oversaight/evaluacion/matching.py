@@ -15,7 +15,7 @@ bien).
 - **Datos del informe:** emisor y tipo sin mayúsculas ni acentos; calificadora y fecha, iguales.
 - Las notas están en `evaluacion.notas` y los factores en `evaluacion.factores`.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from oversaight.evaluacion.dataset import DATOS, Celda, Clave, Informe
@@ -24,16 +24,51 @@ from oversaight.numbers import fold, parse_value
 _PLEGADOS = {"issuer_name", "report_type"}
 
 
+ORIGEN = "_origen_pedido"  # lo pone `evaluar` desde `completado/<doc_id>.json`: no es del contrato
+COMPLETADA = "_clave_completada"  # ídem: un dato con incidencia al que el LLM le completó la clave
+
+
+@dataclass(frozen=True)
+class Procedencia:
+    """De dónde sale un dato extraído: su estado de revisión, su método y, si lo tocó el LLM, el origen del
+    pedido (`null` o `incidencia`)."""
+
+    estado: str
+    metodo: str | None = None
+    origen: str | None = None
+    completada: bool = False  # con incidencia, y el LLM le completó la clave
+
+
 @dataclass(frozen=True)
 class Dato:
-    """Un dato puntuado: variable, tipo de resultado, estado de revisión de lo extraído y período."""
+    """Un dato puntuado: variable, tipo de resultado, procedencia de lo extraído y período."""
 
     doc_id: str
     variable: str
     tipo: str
-    estado: str | None = None
+    de: Procedencia | None = None
     periodo: str | None = None
     ambito_exacto: bool | None = None
+
+    @property
+    def estado(self) -> str | None:
+        """El estado de revisión de lo extraído; `None` en un faltante."""
+        return self.de and self.de.estado
+
+    @property
+    def metodo(self) -> str | None:
+        """El método de lo extraído (`regla`, `llm`); `None` en un faltante o si no lo dice."""
+        return self.de and self.de.metodo
+
+    @property
+    def origen(self) -> str | None:
+        """El origen del pedido al LLM de lo extraído; `None` si el LLM no lo tocó."""
+        return self.de and self.de.origen
+
+    @property
+    def completada(self) -> bool:
+        """Si es un dato con incidencia al que el LLM le completó la clave."""
+        return bool(self.de and self.de.completada)
 
     @property
     def anotado(self) -> bool:
@@ -57,7 +92,7 @@ class Dato:
 
 
 def atributo(doc_id: str, variable: str, esperado: object, extraido: object,
-             revision: str | None) -> list[Dato]:
+             revision: Procedencia | None) -> list[Dato]:
     """El veredicto de un atributo de un dato ya emparejado; sin valor en ninguno de los dos, ninguno."""
     if esperado is None and extraido is None:
         return []
@@ -70,9 +105,10 @@ def atributo(doc_id: str, variable: str, esperado: object, extraido: object,
     return [Dato(doc_id, variable, tipo, None if extraido is None else revision)]
 
 
-def estado(dato: dict) -> str:
-    """El `revision.estado` de un dato extraído (`automatico` si no tiene)."""
-    return (dato.get("revision") or {}).get("estado", "automatico")
+def procedencia(dato: dict) -> Procedencia:
+    """El `revision.estado` de un dato extraído (`automatico` si no tiene), su método y su origen."""
+    estado = (dato.get("revision") or {}).get("estado", "automatico")
+    return Procedencia(estado, dato.get("metodo_extraccion"), dato.get(ORIGEN), dato.get(COMPLETADA, False))
 
 
 def _clave(metrica: dict) -> Clave:
@@ -106,7 +142,7 @@ def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], lis
         if metrica["value"] is None or _clave(metrica) in informe.sin_dato:
             continue
         if metrica["currency"] == "USD":
-            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", estado(metrica)))
+            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", procedencia(metrica)))
         else:
             puntuables.append(metrica)
     return puntuables, afuera
@@ -115,7 +151,7 @@ def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], lis
 def _emparejada(doc_id: str, metrica: dict, celda: Celda) -> list[Dato]:
     """El veredicto de una métrica con la clave de una celda anotada y, si acierta en un `PARCIAL`, el de
     `anualizado`."""
-    tipo, revision = _por_clave(metrica, celda), estado(metrica)
+    tipo, revision = _por_clave(metrica, celda), procedencia(metrica)
     datos = [Dato(doc_id, celda.clave[0], tipo, revision, _periodo(celda.clave))]
     if tipo == "acierto" and celda.clave[3] == "interim":
         datos += atributo(doc_id, "anualizado", celda.anualizado, metrica.get("anualizado"), revision)
@@ -130,7 +166,7 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
     for metrica in puntuables:
         clave = _clave(metrica)
         if clave in vistas:
-            datos.append(Dato(informe.doc_id, clave[0], "duplicado", estado(metrica), _periodo(clave)))
+            datos.append(Dato(informe.doc_id, clave[0], "duplicado", procedencia(metrica), _periodo(clave)))
         elif clave in libres:
             datos += _emparejada(informe.doc_id, metrica, libres.pop(clave))
         else:
@@ -142,8 +178,8 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
         celda = next(mismas, None)
         if celda is not None:
             del libres[celda.clave]
-        datos.append(Dato(informe.doc_id, clave[0], "periodo" if celda else "inexistente", estado(metrica),
-                          _periodo(clave)))
+        tipo = "periodo" if celda else "inexistente"
+        datos.append(Dato(informe.doc_id, clave[0], tipo, procedencia(metrica), _periodo(clave)))
     datos += [Dato(informe.doc_id, clave[0], "faltante", periodo=_periodo(clave)) for clave in libres]
     return datos
 
@@ -163,7 +199,8 @@ def datos_informe(informe: Informe, reporte: dict | None) -> list[Dato]:
             datos.append(Dato(informe.doc_id, campo, "faltante"))
         else:
             tipo = "acierto" if _igual(campo, extraido, informe.datos[campo]) else "valor"
-            datos.append(Dato(informe.doc_id, campo, tipo, estado(reporte)))
+            origen = (reporte.get(ORIGEN) or {}).get(campo)  # el LLM completa campos sueltos del informe
+            datos.append(Dato(informe.doc_id, campo, tipo, replace(procedencia(reporte), origen=origen)))
     return datos
 
 

@@ -1,7 +1,7 @@
 """Ground truth, catálogo y predicciones hechos a mano para los tests de `oversaight evaluar`.
 
 Las predicciones se arman con el contrato del sistema; el ground truth, como CSV con las columnas de
-`data/experimentos/ground_truth/`. El `doc_id` del ground truth no lleva el CUIT: se cruza por `sha256`.
+`data/sistema/ground_truth/`. El ground truth se cruza con el catálogo por `sha256`.
 """
 import csv
 import json
@@ -108,7 +108,7 @@ def ground_truth(repo, informes=None, celdas=None, notas=None, factores=None, pa
     atributos."""
     particion = particion or PARTICION
     informes, celdas, notas, factores = informes or {}, celdas or {}, notas or {}, factores or {}
-    gt = repo / "data/experimentos/ground_truth"
+    gt = repo / "data/sistema/ground_truth"
     filas = [{"doc_id": gt_id(d), "sha256": f"hash-{d}", **INFORME, **informes.get(d, {})} for d in particion]
     _csv(gt / "gt_informes.csv", list(filas[0]), filas)
     _csv(gt / "gt_observaciones.csv", ["doc_id", "indicador", "valor_literal", "valor", "moneda", "escala",
@@ -127,8 +127,9 @@ def ground_truth(repo, informes=None, celdas=None, notas=None, factores=None, pa
         shutil.copytree(PERFILES, repo / "config/sistema/perfiles")
 
 
-def evaluar(repo, predicciones: dict, eventos=(), split="all", **gt):
-    """Escribe ground truth, catálogo y corrida, corre `oversaight evaluar` y devuelve `resultado.json`."""
+def evaluar(repo, predicciones: dict, eventos=(), split="all", completados=None, **gt):
+    """Escribe ground truth, catálogo y corrida (con `completado/<doc_id>.json` de `completados`, si se
+    pasan), corre `oversaight evaluar` y devuelve `resultado.json`."""
     ground_truth(repo, **gt)
     corrida = repo / "runs/corrida-de-prueba"
     shutil.rmtree(corrida, ignore_errors=True)  # un test puede evaluar varias corridas seguidas
@@ -136,6 +137,9 @@ def evaluar(repo, predicciones: dict, eventos=(), split="all", **gt):
     for doc_id, extraida in predicciones.items():
         texto = json.dumps({"doc_id": doc_id, "extraction": extraida})
         (corrida / f"predictions/{doc_id}.json").write_text(texto, encoding="utf-8")
+    for doc_id, salida in (completados or {}).items():
+        (corrida / "completado").mkdir(exist_ok=True)
+        (corrida / f"completado/{doc_id}.json").write_text(json.dumps(salida), encoding="utf-8")
     (corrida / "eventos.jsonl").write_text("".join(json.dumps(e) + "\n" for e in eventos), encoding="utf-8")
     resultado = CliRunner().invoke(cli.app, ["evaluar", "--run", "corrida-de-prueba", "--split", split])
     assert resultado.exit_code == 0, resultado.output

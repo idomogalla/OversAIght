@@ -70,7 +70,7 @@ def _corpus_y_ground_truth(repo, monkeypatch) -> None:
                         lambda pdf, config: Conversion(DOCS[pdf.stem](), (), "cpu", "falso", ()))
     assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
 
-    gt = repo / "data/experimentos/ground_truth"
+    gt = repo / "data/sistema/ground_truth"
     _csv(gt / "gt_informes.csv", [{**informe, "sha256": hashes[doc_id]}
                                   for informe, doc_id in zip(INFORMES, (FIX, MOODYS), strict=True)])
     _csv(gt / "gt_observaciones.csv", [
