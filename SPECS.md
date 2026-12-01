@@ -732,7 +732,9 @@ oversaight monitorear --doc <doc_id>
 ```
 
 - **Datos:** las variables (notas y métricas) son solo las vigentes, es decir aprobadas o confirmadas por una
-  persona. El texto parseado (documento.md del artefacto) entra siempre, aunque el informe esté pendiente. El
+  persona. Una métrica que calculó el programa (un ratio derivado) entra con `calculada: true`: el informe no la
+  publica y su página y su cita son las de un operando. El texto parseado (documento.md del artefacto) entra
+  siempre, aunque el informe esté pendiente. El
   analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
   más: con otro `doc_id`, `leer_informe` devuelve un error.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
