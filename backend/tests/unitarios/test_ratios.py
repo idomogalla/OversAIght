@@ -8,6 +8,8 @@ import pytest
 from oversaight import ratios
 from oversaight.base import claves
 from oversaight.catalog import POR_ID
+from oversaight.evaluacion import dataset
+from oversaight.evaluacion.derivados import _valores_gt
 from oversaight.numbers import parse_value
 from oversaight.ratios.derivados import agrupar_columnas, contenido, preparar_operandos
 from oversaight.schema import Evidence, MetricObservation, ReportExtraction, ReportInfo, Revision
@@ -15,12 +17,13 @@ from oversaight.schema import Evidence, MetricObservation, ReportExtraction, Rep
 
 def _m(metric: str, valor: str, escala: str | None = "millones", *, col: str = "dic-23 12 meses",
        bloque: str = "#/tables/0", meses: int | None = 12, tipo: str | None = "fiscal_year",
-       moneda: str | None = "ARS", origen: str = "extracted", estado: str | None = None) -> MetricObservation:
+       moneda: str | None = "ARS", base: str | None = "constante", origen: str = "extracted",
+       estado: str | None = None) -> MetricObservation:
     kind = POR_ID[metric].kind
     rev = Revision(estado=estado) if estado else None
     return MetricObservation(
         metric=metric, label_original=POR_ID[metric].nombre, value_raw=valor, kind=kind,
-        currency=moneda, scale=escala if kind == "currency" else None, currency_basis="constante",
+        currency=moneda, scale=escala if kind == "currency" else None, currency_basis=base,
         period_raw=col, period_end="2023-12", period_months=meses, period_type=tipo,
         origin=origen, metodo_extraccion="regla", revision=rev,
         evidence=[Evidence(page=1, quote=f"{metric} {valor}", row=metric, column=col, bloque_ref=bloque)],
@@ -117,6 +120,10 @@ def test_3_operandos_inservibles_o_separados_no_agregan_derivado():
         ([_m("ventas", "84.512", bloque="#/tables/0"), _m("ebitda", "16.023", bloque="#/tables/1")],
          "operando_faltante"),
         ([_m("ventas", "84.512", moneda="ARS"), _m("ebitda", "16.023", moneda="USD")], "moneda_distinta"),
+        ([_m("ventas", "84.512", moneda=None), _m("ebitda", "16.023", moneda="ARS")], "moneda_distinta"),
+        ([_m("ventas", "84.512", base="nominal"), _m("ebitda", "16.023")], "moneda_distinta"),
+        ([_m("ventas", "84.512", base=None), _m("ebitda", "16.023")], "moneda_distinta"),
+        ([_m("ventas", "84.512"), _m("ebitda", "16.023.000", escala=None)], "escala_distinta"),
         ([_m("ventas", "84.512"), _m("ebitda", "16.023"), _m("ebitda", "17.000")], "operando_duplicado"),
     ]
     for metricas, razon in casos:
@@ -135,6 +142,23 @@ def test_3_operandos_inservibles_o_separados_no_agregan_derivado():
     ))
     margen = next(m for m in mix_escala.metrics if m.origin == "derived")
     assert margen.value == Decimal("16023000000") / Decimal("84512000000") * Decimal(100)
+
+    # Sin escala en ninguno se divide tal cual (la misma escala desconocida).
+    sin_escala = ratios.agregar_derivados(_extraccion(
+        _m("ventas", "1.000", escala=None), _m("ebitda", "200", escala=None),
+    ))
+    assert next(m for m in sin_escala.metrics if m.origin == "derived").value == Decimal(20)
+
+    # El diagnóstico de `evaluar` aplica la misma regla de escala a las celdas del ground truth.
+    def celda(metric: str, valor: str, escala: str | None) -> dataset.Celda:
+        return dataset.Celda((metric, "2023-12", 12, "fiscal_year"), Decimal(valor), None, 0, escala)
+
+    ops = ("ebitda", "ventas")
+    assert _valores_gt({"ventas": celda("ventas", "84512", "millones"),
+                        "ebitda": celda("ebitda", "16023000", None)}, ops) is None
+    assert _valores_gt({"ventas": celda("ventas", "84512", "millones"),
+                        "ebitda": celda("ebitda", "16023000", "miles")}, ops) == {
+        "ventas": Decimal("84512000000"), "ebitda": Decimal("16023000000")}
 
 
 def test_4_columna_parcial_calcula_solo_margen_y_12_meses_los_cuatro():
@@ -176,7 +200,8 @@ def test_5_denominadores_no_positivos_y_margen_negativo(ventas):
 
 
 def test_6_estado_heredado_de_los_operandos():
-    """Criterio 6: `automatico` solo si todos lo son; con uno `pendiente`, `pendiente` y señal."""
+    """Criterio 6: con un operando `pendiente`, `pendiente` y señal; si no, `automatico` (un operando
+    `corregido` o `confirmado` ya está aprobado)."""
     auto = ratios.agregar_derivados(_extraccion(_m("ventas", "1.000"), _m("ebitda", "200")))
     m_auto = next(m for m in auto.metrics if m.origin == "derived")
     assert m_auto.revision is not None
@@ -184,11 +209,17 @@ def test_6_estado_heredado_de_los_operandos():
 
     pend = ratios.agregar_derivados(_extraccion(
         _m("ventas", "1.000", estado="automatico"),
-        _m("ebitda", "200", escala=None, estado="pendiente"),
+        _m("ebitda", "200", estado="pendiente"),
     ))
     m_pend = next(m for m in pend.metrics if m.origin == "derived")
     assert m_pend.revision is not None and m_pend.revision.estado == "pendiente"
     assert m_pend.revision.senales == ["operando_pendiente"]
+
+    aprobado = ratios.agregar_derivados(_extraccion(
+        _m("ventas", "1.000", estado="corregido"), _m("ebitda", "200", estado="confirmado"),
+    ))
+    m_apr = next(m for m in aprobado.metrics if m.origin == "derived")
+    assert m_apr.revision is not None and m_apr.revision.estado == "automatico"
 
     # Un operando que la base manda a `pendiente` por `clave_repetida` (el mismo EBITDA con otro valor en
     # otra tabla) tampoco deja el derivado `automatico`.

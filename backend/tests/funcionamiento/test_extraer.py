@@ -242,7 +242,8 @@ def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(
     pred_con = _leer(corrida / f"predictions/{con_m}.json")["extraction"]
     assert [m for m in pred_con["metrics"] if m["origin"] == "derived"] == []
     comps = ratios.comparar_margen(ReportExtraction.model_validate(pred_con).metrics)
-    assert comps and all(c.estado == "consistente" for c in comps)
+    # Solo «Ventas (millones de ARS)» trae moneda: con el EBITDA sin moneda, el margen no se contrasta.
+    assert comps and all((c.estado, c.razon) == ("no_calculable", "moneda_distinta") for c in comps)
 
     with (corrida / "observaciones.csv").open(encoding="utf-8", newline="") as archivo:
         obs = list(csv.DictReader(archivo))

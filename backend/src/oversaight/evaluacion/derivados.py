@@ -29,9 +29,10 @@ def _valores_gt(col: dict[str, dataset.Celda],
     celdas = [col.get(op) for op in operandos]
     if any(c is None for c in celdas):
         return None
-    escalas = {c.escala for c in celdas if c is not None and c.escala is not None}
+    escalas = {c.escala for c in celdas if c is not None}
     if len(escalas) > 1:
-        if any(c is None or c.escala is None for c in celdas):
+        # Sin escala junto a una con escala no se sabe a cuánto llevarlo.
+        if None in escalas:
             return None
         return {c.clave[0]: c.valor * ESCALAS[c.escala] for c in celdas if c is not None and c.escala}
     return {c.clave[0]: c.valor for c in celdas if c is not None}

@@ -149,11 +149,13 @@ def preparar_operandos(col: dict, nombres: tuple[str, ...]) -> tuple[list | None
         if motivo := utilizable(item):
             return None, None, motivo
         ops.append(item)
-    if len({op.currency for op in ops if op.currency is not None}) > 1:
+    # Una moneda o base desconocida junto a una conocida tampoco es la misma: el derivado tomaría la conocida.
+    if len({op.currency for op in ops}) > 1 or len({op.currency_basis for op in ops}) > 1:
         return None, None, "moneda_distinta"
-    escalas = {op.scale for op in ops if op.scale is not None}
+    escalas = {op.scale for op in ops}
     if len(escalas) > 1:
-        if any(op.scale is None for op in ops):
+        # Sin escala junto a una con escala no se sabe a cuánto llevarlo.
+        if None in escalas:
             return None, None, "escala_distinta"
         return ops, {op.metric: op.value * ESCALAS[op.scale] for op in ops}, None
     return ops, {op.metric: op.value for op in ops}, None

@@ -274,8 +274,9 @@ ficha de `reports/experimentos/`.
   `deuda_neta_ebitda` y `cfo_deuda` (solo 12 meses) con operandos de la misma tabla y columna, solo donde el
   informe no publica esa clave natural. Entran con `origin = "derived"`, método `regla`, la evidencia de los
   operandos y estado heredado (`pendiente` con `operando_pendiente` si un operando está pendiente o repite su
-  clave con otro contenido). Ventas, EBITDA o deuda ≤ 0, otro período, otra moneda, un operando nulo, con cota
-  o repetido con otro valor: no se calcula, con su razón. Tres comparaciones puras (margen publicado contra
+  clave con otro contenido). Ventas, EBITDA o deuda ≤ 0, otro período, otra moneda o base (también una desconocida
+  junto a una conocida), un monto sin escala junto a uno con escala, un operando nulo, con cota o repetido con
+  otro valor: no se calcula, con su razón. Un operando `corregido` o `confirmado` cuenta como aprobado. Tres comparaciones puras (margen publicado contra
   fórmula, 1 pp; deuda neta contra bruta, +0,05x; mismo dato en dos tablas, una unidad del último dígito) dicen
   `consistente`, `inconsistente` o `no_calculable`, para las señales de confianza. `observaciones.csv` suma la
   columna `origen`; `cargar` recalcula los derivados de corridas anteriores.
