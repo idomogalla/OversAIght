@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 
 from oversaight import base, cli, llm, rutas
 from oversaight.completado import corrida as completado_corrida
-from oversaight.completado.lecturas import Contexto, cargar_prompt
+from oversaight.completado.lecturas import PROMPT_FACTORES, Contexto, cargar_prompt
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA
 from oversaight.ingesta.conversion import Conversion
 from oversaight.revision import CorreccionMetrica, SolicitudRevision, registrar_revision
@@ -37,6 +37,7 @@ RESPUESTAS = {
                                                 "nota_anterior": None, "citas": [NOTA]}]},
     "notas": lambda pedido: {"notas": []},
     "informe": lambda pedido: {"emisor": None, "cita_emisor": None, "fecha": None, "cita_fecha": None},
+    "factores": lambda pedido: {"factores": []},
 }
 
 
@@ -68,7 +69,8 @@ def _caido(pedido: str) -> dict:
 def _completar(monkeypatch, costo: float = 0.001, respuestas: dict = RESPUESTAS, **cambios):
     """Corre `completar --all` con el falso; devuelve la carpeta de la corrida y el falso."""
     falso = LLMSegunPedido(respuestas=respuestas, costo=costo)
-    contexto = Contexto(config(**cambios), cargar_prompt(), lambda lectura: falso)
+    contexto = Contexto(config(**cambios), cargar_prompt(), lambda lectura: falso,
+                        cargar_prompt(PROMPT_FACTORES))
     monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
     resultado = CliRunner().invoke(cli.app, ["completar", "--all"])
     assert resultado.exit_code == 0, resultado.output
@@ -156,10 +158,12 @@ def test_9_el_registro_tiene_modelo_tokens_costo_y_version_sin_texto_ni_clave(ex
     llamadas = [e for e in eventos if e["etapa"] == "llm"]
     assert len(llamadas) == len(falso.llamadas)
     for evento in llamadas:
+        esperado = "2" if evento["tipo"] == "factores" else "4"
         assert (evento["modelo"], evento["modelo_respondio"], evento["prompt"]) == \
-            ("openai/gpt-6-luna", MODELO_RESPONDIO, "4")
+            ("openai/gpt-6-luna", MODELO_RESPONDIO, esperado)
         assert evento["tokens_entrada"] == 1000 and evento["costo_usd"] == 0.001 and "duracion_ms" in evento
     meta = _leer(corrida / "meta.json")
+    assert meta["prompt"] == "4" and meta["prompt_factores"] == "2" and "version_factores" in meta
     assert set(meta["perfiles"]) == {"FIX_SCR", "MOODYS_LOCAL_AR"} and all(meta["perfiles"].values())
     assert Decimal(meta["costo_usd"]) == Decimal("0.001") * len(falso.llamadas)
     registro = log + json.dumps(meta)
@@ -178,7 +182,8 @@ def test_15_un_grupo_que_falla_no_pierde_lo_ya_respondido_del_informe(extraido, 
 
     monkeypatch.setattr(completado_corrida, "leer", leer)
     falso = LLMSegunPedido(respuestas=RESPUESTAS)
-    contexto = Contexto(config(), cargar_prompt(), lambda lectura: falso)
+    contexto = Contexto(config(), cargar_prompt(), lambda lectura: falso,
+                        cargar_prompt(PROMPT_FACTORES))
     monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
 
     assert CliRunner().invoke(cli.app, ["completar", "--all"]).exit_code == 1
@@ -264,7 +269,8 @@ _CANDADO = threading.Lock()
 def test_en_paralelo_los_informes_se_solapan_y_quedan_como_en_orden(extraido, monkeypatch):
     en_orden, _ = _completar(monkeypatch, concurrencia=1)
     lento = LLMLento(respuestas=RESPUESTAS)
-    contexto = Contexto(config(seed=7, concurrencia=8), cargar_prompt(), lambda lectura: lento)
+    contexto = Contexto(config(seed=7, concurrencia=8), cargar_prompt(), lambda lectura: lento,
+                        cargar_prompt(PROMPT_FACTORES))
     monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
 
     assert CliRunner().invoke(cli.app, ["completar", "--all"]).exit_code == 0
@@ -289,7 +295,8 @@ def test_15_una_lectura_que_falla_no_pierde_lo_que_costaron_las_otras(extraido, 
 
     monkeypatch.setattr(completado_corrida, "leer", leer)
     falso = LLMSegunPedido(respuestas=RESPUESTAS)
-    contexto = Contexto(config(), cargar_prompt(), lambda lectura: falso)
+    contexto = Contexto(config(), cargar_prompt(), lambda lectura: falso,
+                        cargar_prompt(PROMPT_FACTORES))
     monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
 
     assert CliRunner().invoke(cli.app, ["completar", "--all"]).exit_code == 1

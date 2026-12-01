@@ -43,13 +43,18 @@ class Entorno:
     gastado: Decimal = Decimal(0)
     sin_tope: list[str] = field(default_factory=list)  # informes con pedidos que el tope dejó sin preguntar
 
-    @property
-    def version(self) -> str:
-        """Lo que, si cambia, obliga a volver a preguntar."""
+    def version_de(self, tipo: str) -> str:
+        """Lo que, si cambia, obliga a volver a preguntar un pedido de `tipo`."""
         c = self.contexto.config
+        etiqueta = "prompt_factores" if tipo == "factores" else "prompt"
         return (f"{c.proveedor}:{c.modelo}|destino {','.join(c.proveedor_destino)}|esfuerzo "
                 f"{c.reasoning_effort}|seed {c.seed}|lecturas {c.lecturas}"
-                f"|prompt {self.contexto.prompt.version}")
+                f"|{etiqueta} {self.contexto.prompt_de(tipo).version}")
+
+    @property
+    def version(self) -> str:
+        """Lo que, si cambia, obliga a volver a preguntar los pedidos de D01b."""
+        return self.version_de("metricas")
 
 
 @dataclass
@@ -92,8 +97,9 @@ def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
     leido = documento.leer(carpeta)
     resultado = extraer_reglas(leido, perfiles, escalas)
     pedidos = armar(resultado, leido)
-    respondidas = propuestas.respondidas(entorno.conexion, doc_id, entorno.version)
-    nuevos = [p for p in pedidos if (p.clave, p.huella) not in respondidas]
+    versiones = {p.tipo: entorno.version_de(p.tipo) for p in pedidos}
+    respondidas = {v: propuestas.respondidas(entorno.conexion, doc_id, v) for v in set(versiones.values())}
+    nuevos = [p for p in pedidos if (p.clave, p.huella) not in respondidas[versiones[p.tipo]]]
     return Informe(doc_id, inicio, leido, resultado, pedidos, perfil_hash(resultado.perfil),
                    deque(grupos(nuevos)))
 
@@ -109,8 +115,7 @@ def _registrar(entorno: Entorno, doc_id: str, llamadas: list[dict]) -> None:
     config = entorno.contexto.config
     for llamada in llamadas:
         datos = {k: v for k, v in llamada.items() if k != "duracion_ms"}
-        entorno.corrida.evento(doc_id, "llm", "fin", llamada["duracion_ms"], modelo=config.modelo,
-                               prompt=entorno.contexto.prompt.version, **datos)
+        entorno.corrida.evento(doc_id, "llm", "fin", llamada["duracion_ms"], modelo=config.modelo, **datos)
 
 
 def _repartir(llamadas: list[dict], campo: str, pedidos: int) -> Decimal | None:
@@ -148,9 +153,9 @@ def guardar(entorno: Entorno, informe: Informe, grupo: list[Pedido], lecturas: l
 def _fila(entorno: Entorno, informe: Informe, propuesta: Propuesta, parte: dict) -> dict:
     pedido = propuesta.pedido
     return {"doc_id": informe.doc_id, "clave": pedido.clave, "huella": pedido.huella,
-            "version": entorno.version, "perfil_hash": informe.perfil, "origen": pedido.origen,
-            "tipo": pedido.tipo, "campo": pedido.campo, "marca": propuesta.marca, "datos": propuesta.datos,
-            "lecturas": propuesta.lecturas, "motivo": propuesta.motivo, **parte,
+            "version": entorno.version_de(pedido.tipo), "perfil_hash": informe.perfil,
+            "origen": pedido.origen, "tipo": pedido.tipo, "campo": pedido.campo, "marca": propuesta.marca,
+            "datos": propuesta.datos, "lecturas": propuesta.lecturas, "motivo": propuesta.motivo, **parte,
             "run_id": entorno.corrida.run_id, "creado_en": datetime.now().isoformat(timespec="seconds")}
 
 
@@ -196,6 +201,8 @@ def _completado(entorno: Entorno, informe: Informe, aplicada: ReportExtraction |
     completadas = _completadas(reglas, aplicada, origenes) if reglas and aplicada else []
     escribir_json(entorno.corrida.carpeta / "completado" / f"{informe.doc_id}.json", {
         "doc_id": informe.doc_id, "version": entorno.version,
+        "version_factores": entorno.version_de("factores"), "prompt": entorno.contexto.prompt.version,
+        "prompt_factores": entorno.contexto.prompt_factores.version,
         "pedidos": [{"clave": p.clave, "huella": p.huella, "origen": p.origen, "tipo": p.tipo,
                      "campo": p.campo, "periodo": p.periodo, "ruta": p.ruta} for p in pedidos],
         "marcas": {p.clave: {"origen": p.origen, "marca": vigentes[p.clave]["marca"]}

@@ -9,10 +9,13 @@ from pydantic import BaseModel, ConfigDict
 from oversaight.schema import (
     Currency,
     CurrencyScope,
+    FactorCategory,
+    FactorKind,
     InstrumentType,
     MetricId,
     Outlook,
     PeriodType,
+    Polarity,
     RatingAction,
     Scale,
 )
@@ -89,8 +92,24 @@ class DatosInforme(_Estricto):
     cita_fecha: str | None
 
 
+class FactorPropuesto(_Estricto):
+    """Un factor cualitativo extraído del fragmento."""
+
+    tipo: FactorKind
+    categoria: FactorCategory
+    polaridad: Polarity
+    enunciado: str
+    cita: str
+
+
+class Factores(_Estricto):
+    """Los factores cualitativos del fragmento."""
+
+    factores: list[FactorPropuesto]
+
+
 ESQUEMAS: dict[str, type[_Estricto]] = {"metricas": Metricas, "notas": Notas, "atributos": Atributos,
-                                         "informe": DatosInforme}
+                                         "informe": DatosInforme, "factores": Factores}
 
 
 def _sin_titulos(nodo: object) -> object:

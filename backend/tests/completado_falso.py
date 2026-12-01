@@ -15,7 +15,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
 from oversaight import llm
-from oversaight.completado.lecturas import Contexto, cargar_prompt
+from oversaight.completado.lecturas import PROMPT_FACTORES, Contexto, cargar_prompt
 
 MODELO_RESPONDIO = "openai/gpt-6-luna-20261101"
 
@@ -38,10 +38,16 @@ def metricas(*valores: dict, costo: float = 0.001) -> AIMessage:
     return respuesta({"valores": list(valores)}, costo)
 
 
+def factores(*lista: dict, costo: float = 0.001) -> AIMessage:
+    """Una respuesta de factores con `lista`."""
+    return respuesta({"factores": list(lista)}, costo)
+
+
 def contexto(respuestas: list, **cambios) -> tuple[Contexto, llm.LLMFalso]:
     """El contexto de las lecturas con un `LLMFalso` que responde `respuestas` en orden."""
     falso = llm.LLMFalso(respuestas=respuestas)
-    return Contexto(config(**cambios), cargar_prompt(), lambda lectura: falso), falso
+    return Contexto(config(**cambios), cargar_prompt(), lambda lectura: falso,
+                    cargar_prompt(PROMPT_FACTORES)), falso
 
 
 def fragmento(pedido: str) -> str:

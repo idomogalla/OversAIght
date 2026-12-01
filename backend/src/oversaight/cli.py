@@ -208,7 +208,7 @@ def evaluar(
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
     try:
         salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
-    except FileNotFoundError as error:  # sin ground truth o sin catálogo: el mensaje dice de dónde sacarlo
+    except (FileNotFoundError, ValueError) as error:  # sin ground truth, catálogo o fila inválida
         raise typer.BadParameter(str(error)) from None
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 

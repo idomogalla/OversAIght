@@ -112,9 +112,16 @@ def _informe(datos: dict, pedido: Pedido, propuesta: dict) -> str | None:
     return "null"
 
 
+def _nuevos(pedido: Pedido, datos: list[dict]) -> list[tuple[str, dict]]:
+    if pedido.tipo == "factores":
+        return [("factors", item["factor"]) for item in datos]
+    lista = "metrics" if pedido.tipo == "metricas" else "ratings"
+    return [(lista, dato) for dato in datos]
+
+
 def aplicar(extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]]) -> tuple[ReportExtraction, dict]:
     """La extracción con las propuestas (`{marca, datos}` de cada pedido) y el origen de cada dato que el LLM
-    tocó, por ruta (`metrics[12]`, `report.issuer_name`)."""
+    tocó, por ruta (`metrics[12]`, `report.issuer_name`, `factors[0]`)."""
     datos, origenes, nuevos = extraccion.model_dump(mode="json"), {}, []
     for pedido, propuesta in pares:
         if pedido.ruta:
@@ -123,7 +130,7 @@ def aplicar(extraccion: ReportExtraction, pares: list[tuple[Pedido, dict]]) -> t
         elif pedido.tipo == "informe":
             origenes.update({pedido.campo: "null"} if _informe(datos, pedido, propuesta) else {})
         elif propuesta["marca"] == VERIFICADA:
-            nuevos += [("metrics" if pedido.tipo == "metricas" else "ratings", d) for d in propuesta["datos"]]
+            nuevos += _nuevos(pedido, propuesta["datos"])
     for lista, dato in nuevos:
         origenes[f"{lista}[{len(datos[lista])}]"] = "null"
         datos[lista].append(_marcar(dato, VERIFICADA))

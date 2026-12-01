@@ -13,7 +13,14 @@ from oversaight import base, revision, rutas, secciones
 from oversaight.base import escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
 from oversaight.revision import CorreccionMetrica, ResolucionInforme, SolicitudRevision, registrar_revision
-from oversaight.schema import Evidence, MetricObservation, ReportExtraction, ReportInfo, Revision
+from oversaight.schema import (
+    Evidence,
+    MetricObservation,
+    QualitativeFactor,
+    ReportExtraction,
+    ReportInfo,
+    Revision,
+)
 
 CONFIG_SECCIONES = rutas.config_secciones()
 CUIT = "30500000003"
@@ -92,12 +99,43 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 8
+    assert base.migrar(conexion) == 9
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 8
+    assert base.migrar(conexion) == 9
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente"} <= {n for _, n, _ in antes}
+
+
+def test_migrar_de_v8_a_v9_conserva_propuesta_llm_triggers_e_indice_y_acepta_factores(repo):
+    con = base.escritura(repo / "v8.sqlite")
+    try:
+        for archivo in sorted(base.MIGRACIONES.glob("000[1-8]_*.sql")):
+            con.executescript(f"BEGIN IMMEDIATE;\n{archivo.read_text(encoding='utf-8')}\nCOMMIT;")
+        assert base.version(con) == 8
+        con.execute(
+            "INSERT INTO propuesta_llm (id, doc_id, clave, huella, version, origen, tipo, campo, marca, "
+            "datos, lecturas, run_id, creado_en) VALUES "
+            "(7, 'DOC', 'k1', 'h1', 'v1', 'null', 'metricas', 'metrics.ebitda', 'null_confirmado', "
+            "'[]', '[]', 'r1', '2026-11-30T10:00:00')"
+        )
+        assert base.migrar(con) == 9
+        assert _filas(con, "SELECT id, doc_id, clave, tipo FROM propuesta_llm") == [
+            (7, "DOC", "k1", "metricas")]
+        assert _filas(con, "SELECT name FROM sqlite_master WHERE type = 'index' "
+                           "AND name = 'propuesta_llm_pedido'")
+        con.execute(
+            "INSERT INTO propuesta_llm (doc_id, clave, huella, version, origen, tipo, campo, marca, "
+            "datos, lecturas, run_id, creado_en) VALUES "
+            "('DOC', 'null|factores|factores||', 'h2', 'v2', 'null', 'factores', 'factores', "
+            "'null_confirmado', '[]', '[]', 'r2', '2026-11-30T11:00:00')"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
+            con.execute("UPDATE propuesta_llm SET marca = 'llm_agotado' WHERE id = 7")
+        with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
+            con.execute("DELETE FROM propuesta_llm WHERE id = 7")
+    finally:
+        con.close()
 
 
 def test_migrar_a_la_vez_que_otro_proceso_no_repite_la_migracion_y_un_error_sale(repo, monkeypatch):
@@ -133,6 +171,21 @@ def test_lo_automatico_va_al_registro_y_lo_pendiente_a_staging(conexion):
     assert _filas(conexion, "SELECT count(*) FROM hecho WHERE doc_id = ?", doc_id) == [(0,)]
     assert _filas(conexion, "SELECT tipo_dato FROM pendiente WHERE doc_id = ? ORDER BY id", doc_id) == [
         ("informe",), ("metrica",)]
+
+
+def test_un_factor_sin_categoria_va_a_staging_aunque_no_este_pendiente(conexion):
+    """La tabla `factor` exige categoría y polaridad: un empate del LLM ya aprobado no rompe la escritura."""
+    completo = QualitativeFactor(kind="rating_driver", category="posicion_competitiva", polarity="positive",
+                                 statement="Lidera el mercado local.", revision=Revision(estado="automatico"),
+                                 evidence=_evidencia())
+    sin_categoria = completo.model_copy(update={"category": None, "statement": "Otro factor del informe."})
+    doc_id = _doc_id("2023-03-15")
+    extraccion = _extraccion("2023-03-15").model_copy(update={"factors": [completo, sin_categoria]})
+
+    escribir.informe(conexion, "run-1", doc_id, extraccion, _documento(doc_id))
+
+    assert _filas(conexion, "SELECT categoria FROM factor") == [("posicion_competitiva",)]
+    assert _filas(conexion, "SELECT tipo_dato, ruta FROM pendiente") == [("factor", "factors[1]")]
 
 
 @pytest.mark.parametrize(("doc_id", "impresa", "esperado"), [
@@ -472,7 +525,7 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         )
         escribir.informe(con, "r1", doc_cuit, _extraccion("2024-03-15", sin_esc), _documento(doc_cuit))
 
-        assert base.migrar(con) == 8
+        assert base.migrar(con) == 9
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )

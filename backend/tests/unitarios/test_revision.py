@@ -263,6 +263,26 @@ def test_evidencia_opcional_y_validacion_narrativa(conexion):
     assert tuple(vig_f) == ("mixed", 2, "liquidez operativa mejoró notablemente")
 
 
+def test_factor_con_empate_no_se_confirma_sin_completar_categoria(conexion):
+    doc_id = _doc_id("2023-03-15")
+    empatado = _factor(estado="pendiente", senales=("empate_categoria",))
+    _cargar(conexion, doc_id, "2023-03-15", empatado.model_copy(update={"category": None}))
+    (clave,) = [p["clave"] for p in listar_pendientes(conexion) if p["tipo_dato"] == "factor"]
+    solicitud = {"doc_id": doc_id, "clave": clave, "tipo_dato": "factor", "revisor": "ana"}
+
+    sin_categoria = CorreccionFactor(enunciado="Otro enunciado.")
+    for accion, correccion in (("confirmar", None), ("corregir", sin_categoria)):
+        with pytest.raises(ValueError, match="no tiene categoria"):
+            registrar_revision(conexion, SolicitudRevision(**solicitud, accion=accion, correccion=correccion))
+    assert conexion.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
+
+    registrar_revision(conexion, SolicitudRevision(
+        **solicitud, accion="corregir", correccion=CorreccionFactor(categoria="otro")))
+    registrar_revision(conexion, SolicitudRevision(**solicitud, accion="confirmar"))
+    vigente = conexion.execute("SELECT categoria, estado_revision FROM v_factor_vigente").fetchone()
+    assert tuple(vigente) == ("otro", "confirmado")
+
+
 def test_resolver_informe_pendiente_por_cuit_fecha_tipo_y_no_esta(conexion, repo):
     catalogo = repo / "data/corpus/manifest.csv"
     catalogo.write_text("doc_id,file_name,cuit,split\nDOC-SIN-CUIT-FIX,sin.pdf,,dev\n", encoding="utf-8")

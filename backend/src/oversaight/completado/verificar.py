@@ -12,9 +12,10 @@ from datetime import date
 from pydantic import BaseModel, ValidationError
 
 from oversaight.catalog import POR_ID
+from oversaight.completado import factores
 from oversaight.completado.esquema import AtributosDe, DatosInforme, NotaPropuesta, ValorLeido
 from oversaight.completado.pedidos import Pedido
-from oversaight.numbers import fold, parse_value
+from oversaight.numbers import esta, fold, parse_value, plano
 from oversaight.schema import Evidence, MetricObservation, RatingObservation
 
 TOPE_CITA = 400  # el del contrato (`Evidence.quote`)
@@ -37,20 +38,11 @@ class NoVerificaError(ValueError):
     """La respuesta no se puede verificar contra el fragmento."""
 
 
-def _plano(texto: str) -> str:
-    return fold(texto.replace("|", " "))
-
-
-def esta(texto: str, en: str) -> bool:
-    """Si `texto` está literal en `en` (sin mayúsculas, tildes ni separadores de celda)."""
-    return bool(texto.strip()) and _plano(texto) in _plano(en)
-
-
 def token(texto: str, en: str) -> bool:
     """Si `texto` está en `en` como token entero: sin pegarse a otra letra, cifra, signo o paréntesis
     (`5.904` no está en `(5.904)`, `1` no está en `11,06x` ni `BBB` en `BBB+(arg)`)."""
-    patron = rf"(?<![\w.,(+\-]){re.escape(_plano(texto))}(?![\w+\-)]|[.,]\d)"
-    return bool(texto.strip()) and re.search(patron, _plano(en)) is not None
+    patron = rf"(?<![\w.,(+\-]){re.escape(plano(texto))}(?![\w+\-)]|[.,]\d)"
+    return bool(texto.strip()) and re.search(patron, plano(en)) is not None
 
 
 def _exigir(texto: str | None, en: str, que: str, donde: str, entero: bool = False) -> None:
@@ -229,4 +221,7 @@ def items(grupo: list[Pedido], respuesta: BaseModel) -> list[Item]:
     if grupo[0].tipo == "atributos":
         return [_item(p, a, _atributos) for numero, p in enumerate(grupo, 1)
                 for a in respuesta.atributos if a.pedido == numero]
+    if grupo[0].tipo == "factores":
+        return [Item(grupo[0], crudo, dato, motivo)
+                for crudo, dato, motivo in factores.verificar(grupo[0].items, respuesta)]
     return [_item(p, respuesta, _informe) for p in grupo]

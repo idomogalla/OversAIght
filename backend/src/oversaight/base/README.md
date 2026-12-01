@@ -8,7 +8,7 @@ base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo ún
 `oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 7). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 9). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -131,7 +131,8 @@ notas, factores, pendientes y fragmentos caen por cascada) y vuelve a escribir t
 
    La fecha del `doc_id` es la del final: `-AAAAMMDD` o `_AAAA-MM-DD`.
 2. **Reparto de cada dato.** Una métrica, nota o factor va al registro final si el informe está aprobado, su
-   `revision.estado` no es `pendiente` y su clave no está repetida. Si no, va a `pendiente` con sus señales.
+   `revision.estado` no es `pendiente` y su clave no está repetida. Si no, va a `pendiente` con sus señales. Un
+   factor sin categoría o polaridad (empate entre lecturas del LLM) va siempre a `pendiente`: `factor` las exige.
 3. **Claves repetidas.** Dos datos con la misma clave que dicen lo mismo (`claves.contenido`: valor, tipo y
    escala; o nota, perspectiva y acción) se guardan una vez. Si dicen otra cosa, los dos van a `pendiente` con
    la señal `clave_repetida`.
@@ -234,7 +235,7 @@ columnas comunes, que salen de la primera evidencia del dato:
 | `nota_anterior` | Solo si este informe la menciona | `previous_rating` |
 | `perspectiva_anterior` | Ídem | `previous_outlook` |
 
-**`factor`**: un factor cualitativo. Hoy queda vacía: las reglas no extraen factores (llegan con D04).
+**`factor`**: un factor cualitativo aprobado (las propuestas de `completar` entran primero a `pendiente`).
 
 | Columna | Qué guarda | Sale de |
 |---|---|---|
@@ -290,7 +291,8 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 
 ### `propuesta_llm` (solo de alta)
 
-Una fila por pedido y corrida de `oversaight completar` (migración `0008_propuesta_llm.sql`). La escribe
+Una fila por pedido y corrida de `oversaight completar` (migraciones `0008_propuesta_llm.sql` y
+`0009_propuesta_factores.sql`). La escribe
 `base.propuestas.guardar` en una transacción. Sin clave foránea a `informe`, como `decision`: reprocesar un informe
 no la borra. Dos triggers rechazan `UPDATE` y `DELETE`. Índice `propuesta_llm_pedido (doc_id, clave, huella, id)`.
 
@@ -309,10 +311,10 @@ no la borra. Dos triggers rechazan `UPDATE` y `DELETE`. Índice `propuesta_llm_p
 | `version` | TEXT NOT NULL | Modelo, proveedor de destino, esfuerzo, semilla, lecturas y versión del prompt |
 | `perfil_hash` | TEXT | Hash del YAML del perfil de la calificadora con que leyeron las reglas |
 | `origen` | TEXT NOT NULL | `null` o `incidencia` |
-| `tipo` | TEXT NOT NULL | `metricas`, `notas`, `atributos` o `informe` |
-| `campo` | TEXT NOT NULL | `metrics.<id>`, `ratings`, `report.issuer_name`, `report.report_date` |
+| `tipo` | TEXT NOT NULL | `metricas`, `notas`, `atributos`, `informe` o `factores` |
+| `campo` | TEXT NOT NULL | `metrics.<id>`, `ratings`, `report.issuer_name`, `report.report_date` o `factores` |
 | `marca` | TEXT NOT NULL | `llm_propuesta_verificada`, `null_confirmado` o `llm_agotado`; los datos van vacíos salvo en la primera |
-| `datos` | TEXT NOT NULL | JSON: los datos propuestos, en el contrato |
+| `datos` | TEXT NOT NULL | JSON: los datos propuestos, en el contrato (en `factores`, `[{"factor": …, "lecturas": […]}]`) |
 | `lecturas` | TEXT NOT NULL | JSON: cada lectura cruda (respuesta, si verificó, motivo, reintento), para la coincidencia de D02 |
 | `motivo` | TEXT | Por qué se agotó |
 | `tokens_entrada`, `tokens_salida`, `costo_usd`, `duracion_ms` | | La parte de las llamadas del grupo que le toca al pedido; el costo en `TEXT` |

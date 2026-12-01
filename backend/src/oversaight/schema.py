@@ -161,8 +161,8 @@ class QualitativeFactor(_Estricto):
     """Un factor cualitativo de la calificación, con su categoría y polaridad."""
 
     kind: FactorKind
-    category: FactorCategory
-    polarity: Polarity
+    category: FactorCategory | None = None
+    polarity: Polarity | None = None
     statement: str = Field(min_length=5, max_length=300, description="Síntesis breve y fiel del factor.")
     origin: Origin = "inferred"
     revision: Revision | None = None
@@ -171,9 +171,9 @@ class QualitativeFactor(_Estricto):
 
     @model_validator(mode="after")
     def _polaridad(self) -> "QualitativeFactor":
-        if self.kind == "upgrade_trigger" and self.polarity != "positive":
+        if self.kind == "upgrade_trigger" and self.polarity not in (None, "positive"):
             raise ValueError("upgrade_trigger debe tener polarity=positive")
-        if self.kind == "downgrade_trigger" and self.polarity != "negative":
+        if self.kind == "downgrade_trigger" and self.polarity not in (None, "negative"):
             raise ValueError("downgrade_trigger debe tener polarity=negative")
         return self
 

@@ -164,7 +164,9 @@ def _pendiente(cabecera: dict, clave: str, tipo: str, ruta: str, dato: Dato | No
 
 
 def _filas(cabecera: dict, extraccion: ReportExtraction) -> list[tuple[str, dict]]:
-    """Cada dato como (INSERT, fila): al registro final si está aprobado, si no a staging."""
+    """Cada dato como (INSERT, fila): al registro final si está aprobado, si no a staging. Un factor sin
+    categoría o polaridad (empate entre lecturas del LLM) va siempre a staging: la tabla `factor` las
+    exige."""
     filas = []
     for tipo, (lista, clave_de, propias, insert) in _TIPOS.items():
         datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
@@ -173,7 +175,8 @@ def _filas(cabecera: dict, extraccion: ReportExtraction) -> list[tuple[str, dict
             if posicion in sobrantes:
                 continue
             pendiente = dato.revision is not None and dato.revision.estado == "pendiente"
-            if cabecera["estado"] == "aprobado" and not pendiente and clave not in repetidas:
+            incompleto = tipo == "factor" and (dato.category is None or dato.polarity is None)
+            if cabecera["estado"] == "aprobado" and not (pendiente or incompleto) and clave not in repetidas:
                 filas.append((insert, _comun(cabecera["doc_id"], clave, dato) | propias(dato)))
                 continue
             senales = (dato.revision.senales if dato.revision else []) + (

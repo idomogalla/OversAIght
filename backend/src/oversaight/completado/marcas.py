@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from oversaight.base import claves
+from oversaight.completado import factores
 from oversaight.completado.lecturas import Lectura
 from oversaight.completado.pedidos import AGOTADO, NULL_CONFIRMADO, VERIFICADA, Pedido
 from oversaight.numbers import fold
@@ -92,13 +93,20 @@ def _cruda(pedido: Pedido, lectura: Lectura) -> dict:
             "respuestas": respuestas}
 
 
+def _datos(pedido: Pedido, lecturas: list[Lectura], estados: list[tuple[str, list]]) -> list[dict]:
+    if pedido.tipo == "factores":
+        pares = [(lectura.indice, datos) for lectura, (estado, datos) in zip(lecturas, estados, strict=True)
+                 if estado == "valor"]
+        return factores.emparejar(pares, pedido.items)
+    return _elegir([datos for estado, datos in estados if estado == "valor"])
+
+
 def combinar(pedido: Pedido, lecturas: list[Lectura]) -> Propuesta:
     """La propuesta de un pedido a partir de sus lecturas."""
     estados = [_estado(pedido, lectura) for lectura in lecturas]
     crudas = [_cruda(pedido, lectura) for lectura in lecturas]
-    con_valor = [datos for estado, datos in estados if estado == "valor"]
-    if con_valor:
-        return Propuesta(pedido, VERIFICADA, _elegir(con_valor), crudas)
+    if any(estado == "valor" for estado, _ in estados):
+        return Propuesta(pedido, VERIFICADA, _datos(pedido, lecturas, estados), crudas)
     if pedido.origen == "null" and all(estado == "no_esta" for estado, _ in estados):
         return Propuesta(pedido, NULL_CONFIRMADO, [], crudas)
     motivos = [r["motivo"] for c in crudas for r in c["respuestas"] if r["motivo"]]

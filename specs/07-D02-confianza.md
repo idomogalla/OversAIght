@@ -10,6 +10,8 @@
 
 *Aviso de D01b (2026-11-30):* las lecturas crudas de cada pedido (respuesta, si verificó, motivo y reintento) están en `propuesta_llm.lecturas` y en `runs/<run_id>/completado/<doc_id>.json`: la coincidencia entre lecturas se calcula de ahí. D01b solo elige el contenido más repetido de cada clave; no decide «cerrado candidato».
 
+*Aviso de D04 (2026-11-30):* para factores (`tipo = 'factores'`), `propuesta_llm.datos` guarda `[{"factor": <QualitativeFactor>, "lecturas": [{"lectura": i, "category": …, "polarity": …, "quote": …}]}]`, de donde se calcula `lecturas_unanimes`. Ante un empate sin mayoría entre lecturas, D04 deja `category` y/o `polarity` en `None` y suma `empate_categoria` y/o `empate_polaridad` en `revision.senales` (el factor igual entra a `pendiente` y nunca es `cerrado_candidato`). Cada evento `llm` lleva además `tipo` y `prompt`, y `meta.json` / `completado/<doc_id>.json` llevan `version_factores` y `prompt_factores`.
+
 *Aviso de D01b, lo que la verificación no mira (2026-11-30, corrida del prompt 3, `dev`):* la cita literal
 prueba que el texto está, no que el valor sea el de la fila y la columna pedidas. Lo propuesto sobre los `null`
 acertó en 580 de 1073 (54 %), y de los 493 errores:
