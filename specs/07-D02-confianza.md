@@ -23,7 +23,7 @@ acertó en 580 de 1073 (54 %), y de los 493 errores:
 - el mismo valor aparece en dos columnas de período («2T 2022 (Últ. 12 meses)» y «2T 2022 (6)»).
 Señales candidatas: período completo, valor en la celda de la columna pedida y propuesta repetida en otra tabla.
 
-*Aviso de D10 (2026-12-01):* cada comparación de `ratios.py` devuelve `consistente`, `inconsistente` o
+*Aviso de D10 (2026-12-01):* cada comparación de `ratios/` (`ratios/comparar.py`) devuelve `consistente`, `inconsistente` o
 `no_calculable` (con su razón), las dos cifras, la tolerancia y los datos involucrados (clave natural y
 `bloque_ref`), para poner la señal en cada uno. «Resumen contra anexo» pasó a **mismo dato en dos tablas**
 (cualquier calificadora: FIX también tiene resumen en la pág. 1, en millones, y tabla completa en la pág. 3, en

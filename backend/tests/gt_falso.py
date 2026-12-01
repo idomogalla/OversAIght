@@ -45,7 +45,8 @@ def gt_id(doc_id: str) -> str:
     return doc_id.split("-", 1)[1]
 
 
-def metrica(metric, valor, escala=None, periodo=ANUAL, moneda="ARS", estado=None, anualizado=None) -> dict:
+def metrica(metric, valor, escala=None, periodo=ANUAL, moneda="ARS", estado=None, anualizado=None,
+            origin="extracted") -> dict:
     """Una métrica del contrato, como la escribe `extraer`; en `PARCIAL`, `anualizado` falso si no se pasa."""
     kind = POR_ID[metric].kind
     if anualizado is None and periodo[2] == "PARCIAL":
@@ -53,7 +54,7 @@ def metrica(metric, valor, escala=None, periodo=ANUAL, moneda="ARS", estado=None
     return MetricObservation(
         metric=metric, label_original=metric, value_raw=valor, kind=kind, currency=moneda,
         scale=escala if kind == "currency" else None, period_end=periodo[0], period_months=periodo[1],
-        period_type=_TIPO[periodo[2]], anualizado=anualizado,
+        period_type=_TIPO[periodo[2]], anualizado=anualizado, origin=origin,
         revision=Revision(estado=estado) if estado else None, evidence=EVIDENCIA).model_dump(mode="json")
 
 

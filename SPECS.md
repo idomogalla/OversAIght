@@ -254,14 +254,15 @@ oversaight cargar --run <run_id>
   del perfil deja `periodo_por_convencion` con estado `automatico`. Solo lo que el contrato no puede representar
   (una cita de menos de 3 caracteres) queda pendiente en `reglas/<doc_id>.json` con su error. «nT AAAA» son 3n meses; más de
   12 meses no es una duración (es un año mal leído).
-- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema;
+- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural);
   `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia,
   números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su
   `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador,
   etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses,
-  tipo_periodo, periodo_original, pagina, estado_revision, senales`, con el vocabulario del ground truth en
+  tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en
   `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae
   perfil, variante y conteos, sin texto del informe.
+- **Ratios derivados y comparaciones (`ratios/`):** cada vez que se arma la extracción (`extraer`, `completar` y `cargar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`automatico` o `pendiente` con señal `operando_pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
 - **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
   `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Tablas, columnas, claves y vistas:
   `backend/src/oversaight/base/README.md`. Cada informe se reemplaza entero en una
@@ -449,6 +450,7 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
 - Lo extraído sobre una celda `NA` o `-` del ground truth, o en USD, no suma ni resta; lo que está en USD se
   cuenta como no puntuado.
 - **Métricas:**
+  - Los derivados (`origin = "derived"`) quedan fuera del emparejamiento, precisión, recall, F1, `por_estado`, `metodos` y `no_puntuadas_usd`; `evaluacion.derivados` los contrasta aparte contra las fórmulas de `ratios/` aplicadas a las celdas anotadas de su columna (tolerancia `0,01`, respetando `--split`) y reporta `total`, `coinciden`, `difieren` y `sin_referencia`.
   - La clave es indicador, cierre, meses y tipo.
   - El valor se compara dentro de media unidad del último decimal anotado (`valor`, o la lectura de
     `valor_literal`). La escala cuenta solo en los montos.

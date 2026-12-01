@@ -139,6 +139,8 @@ def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], lis
     """
     puntuables, afuera = [], []
     for metrica in metricas:
+        if metrica.get("origin") == "derived":
+            continue
         if metrica["value"] is None or _clave(metrica) in informe.sin_dato:
             continue
         if metrica["currency"] == "USD":

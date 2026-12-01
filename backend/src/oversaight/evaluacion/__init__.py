@@ -8,7 +8,7 @@ La referencia es siempre el ground truth: la salida del sistema solo se compara 
 import json
 from pathlib import Path
 
-from oversaight.evaluacion import dataset, factores, matching, metodos, notas, score
+from oversaight.evaluacion import dataset, derivados, factores, matching, metodos, notas, score
 
 
 def _extraccion(corrida: Path, doc_id: str) -> tuple[dict | None, bool]:
@@ -31,7 +31,7 @@ def puntuar(anotado: dataset.Informe, extraccion: dict | None) -> list[matching.
 def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
     """Puntúa la corrida contra el ground truth y escribe el reporte; devuelve su carpeta. `agencias` son las
     calificadoras con perfil: los informes de las demás no entran y se cuentan, en la partición elegida."""
-    datos, aplicados, sin_prediccion, calificadoras, salidas = [], [], [], {}, {}
+    datos, aplicados, sin_prediccion, calificadoras, salidas, derivados_doc = [], [], [], {}, {}, {}
     informes, sin_perfil = dataset.cargar(agencias)
     for informe in informes:
         extraccion, existe = _extraccion(corrida, informe.doc_id)
@@ -41,6 +41,7 @@ def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
         calificadoras[informe.doc_id] = ((extraccion or {}).get("report") or {}).get("agency")
         con_origen = metodos.con_origen(extraccion, salidas[informe.doc_id])
         datos += puntuar(informe, con_origen)
+        derivados_doc[informe.doc_id] = derivados.evaluar_informe(informe, con_origen)
         supuesta = metodos.con_atributos(con_origen, salidas[informe.doc_id]) or con_origen or {}
         aplicados += notas.puntuar(informe, supuesta.get("ratings", []))  # los atributos sin aplicar, puestos
     particion = {informe.doc_id: informe.split for informe in informes}
@@ -51,10 +52,12 @@ def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
     elegidos = [d for d in datos if d.doc_id in evaluados]
     resultado["metodos"] = metodos.resumen(elegidos, calificadoras, marcas,
                                            [d for d in aplicados if d.doc_id in evaluados])
+    resultado["derivados"] = derivados.resumen(derivados_doc, evaluados)
     salida = corrida / "evaluacion"
     salida.mkdir(exist_ok=True)
     texto = json.dumps(resultado, ensure_ascii=False, indent=2)
     (salida / "resultado.json").write_text(texto, encoding="utf-8")
-    reporte = "\n".join([score.markdown(corrida.name, resultado), *metodos.markdown(resultado["metodos"])])
+    reporte = "\n".join([score.markdown(corrida.name, resultado), *metodos.markdown(resultado["metodos"]),
+                         *derivados.markdown(resultado["derivados"])])
     (salida / "reporte.md").write_text(reporte, encoding="utf-8")
     return salida

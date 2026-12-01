@@ -18,6 +18,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from oversaight import ratios
 from oversaight.extraccion.crudos import Resultado
 from oversaight.registro import Corrida
 from oversaight.schema import SCHEMA_VERSION, ReportExtraction
@@ -25,7 +26,7 @@ from oversaight.schema import SCHEMA_VERSION, ReportExtraction
 SISTEMA = "reglas"
 COLUMNAS = ("doc_id", "indicador", "etiqueta_original", "valor_literal", "valor", "unidad", "moneda",
             "escala", "base_monetaria", "fecha_cierre", "meses", "tipo_periodo", "periodo_original", "pagina",
-            "estado_revision", "senales")
+            "estado_revision", "senales", "origen")
 _UNIDAD = {"currency": "monto", "percent": "porcentaje", "times": "veces"}
 _TIPO = {"fiscal_year": "ANUAL", "ltm": "LTM", "interim": "PARCIAL"}
 
@@ -43,7 +44,7 @@ def _fila(doc_id: str, metrica: dict) -> dict:
         _UNIDAD[metrica["kind"]], metrica["currency"], metrica["scale"], metrica["currency_basis"],
         metrica["period_end"], metrica["period_months"], _TIPO.get(metrica["period_type"]),
         metrica["period_raw"], metrica["evidence"][0]["page"], revision.get("estado", "automatico"),
-        " ".join(revision.get("senales", [])),
+        " ".join(revision.get("senales", [])), metrica.get("origin", "extracted"),
     ), strict=True))
 
 
@@ -59,7 +60,8 @@ def _observaciones(corrida: Corrida, doc_id: str, extraccion: dict | None) -> No
 
 def documento(corrida: Corrida, doc_id: str, resultado: Resultado, config_hash: str) -> None:
     """Escribe la predicción, los registros y las filas de `observaciones.csv` de un informe."""
-    extraccion = resultado.extraccion.model_dump(mode="json") if resultado.extraccion else None
+    con_derivados = ratios.agregar_derivados(resultado.extraccion) if resultado.extraccion else None
+    extraccion = con_derivados.model_dump(mode="json") if con_derivados else None
     prediccion = {"doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": config_hash,
                   "extraction": extraccion}
     if extraccion is None:
