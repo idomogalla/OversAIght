@@ -327,11 +327,6 @@ def _ruta_prohibida(nombre):
     partes = ruta.parts
     if ruta.suffix.lower() in {".pdf", ".sqlite"} or ruta.name.lower() == ".env":
         return True
-    if partes[:3] == ("data", "sistema", "ground_truth") and len(partes) == 4:
-        return ruta.name not in {
-            "gt_informes.csv", "gt_observaciones.csv", "gt_ratings.csv", "gt_factores.csv",
-            "manifiesto_seleccion.csv", "registro_validacion.csv",
-        }
     if partes[0] in {"data", "runs", "artifacts"}:
         return True
     if partes[0] == "reports":
@@ -352,26 +347,20 @@ def test_archivos_versionados():
     )
 
 
-def test_git_permite_solo_la_entrega_final_del_ground_truth_del_sistema():
-    carpeta = "data/sistema/ground_truth/"
-    permitidos = {
-        carpeta + nombre for nombre in (
-            "gt_informes.csv", "gt_observaciones.csv", "gt_ratings.csv", "gt_factores.csv",
-            "manifiesto_seleccion.csv", "registro_validacion.csv",
-        )
-    }
-    ignorados = {
-        carpeta + "lectura_a.json", carpeta + "original.pdf", "data/corpus/manifest.csv",
-        "data/sistema/ground_truth_trabajo/manifiesto_seleccion.csv",
+def test_git_ignora_el_ground_truth_del_sistema():
+    # Se comparte desde el Drive del grupo, como artifacts/: trae texto de los informes.
+    rutas = {
+        "data/sistema/ground_truth/gt_informes.csv", "data/sistema/ground_truth/gt_observaciones.csv",
+        "data/sistema/ground_truth/registro_validacion.csv", "data/corpus/manifest.csv",
         "data/experimentos/ground_truth/gt_informes.csv",
     }
-    rutas = permitidos | ignorados
     resultado = subprocess.run(
         ["git", "check-ignore", "--no-index", "-z", "--stdin"], cwd=ROOT,
         input=("\0".join(sorted(rutas)) + "\0").encode("utf-8"), capture_output=True, check=True,
     )
-    assert set(resultado.stdout.decode("utf-8").rstrip("\0").split("\0")) == ignorados
-    assert {ruta for ruta in rutas if _ruta_prohibida(ruta)} == ignorados
+    assert set(resultado.stdout.decode("utf-8").rstrip("\0").split("\0")) == rutas, (
+        "data/ entera va fuera de git: dejá `/data/` en .gitignore")
+    assert all(_ruta_prohibida(ruta) for ruta in rutas)
 
 
 def _dependencias(datos):

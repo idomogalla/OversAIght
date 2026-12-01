@@ -53,6 +53,8 @@ y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CS
 El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`
 (otra carpeta de PDF con `OVERSAIGHT_DATA_DIR`). Del catálogo lee `doc_id` (`CUIT-EMISOR-CAL-AAAAMMDD`),
 `file_name` y `cuit`, que es el CUIT del emisor en la base.
+`oversaight evaluar` mide contra el ground truth del sistema, los CSV de `data/sistema/ground_truth/`: no están en
+git (traen texto de los informes) y se copian desde el Drive del grupo; si falta uno, `evaluar` dice cuál.
 `uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
 fila al catálogo, con el `split` de su emisor
 (`holdout` si el emisor es nuevo). Lee la búsqueda global de calificaciones

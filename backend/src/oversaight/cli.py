@@ -13,7 +13,7 @@ import typer
 from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, llm, perfiles, rutas
 from oversaight.base import ejecuciones, escribir, leer
 from oversaight.completado import corrida as completado
-from oversaight.completado.aplicar import reaplicar
+from oversaight.completado.aplicar import reaplicar, reaplicar_corrida
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
@@ -165,11 +165,8 @@ def _cargar_prediccion(conexion, run: str, ruta) -> dict:
     """Un informe de `predictions/`, con su ingesta; si es de `extraer`, con lo del LLM vigente."""
     prediccion = json.loads(ruta.read_text(encoding="utf-8"))
     leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
-    extraccion, reglas = salida.validar(prediccion["extraction"]), ruta.parent.parent / "reglas" / ruta.name
-    if prediccion["system"] == salida.SISTEMA and reglas.is_file():
-        resultado = salida.resultado(reglas, extraccion)
-        extraccion, _ = reaplicar(conexion, ruta.stem, resultado, leido)
-    return escribir.informe(conexion, run, ruta.stem, extraccion, leido)
+    extraccion, aviso = reaplicar_corrida(conexion, ruta, salida.validar(prediccion["extraction"]), leido)
+    return {**escribir.informe(conexion, run, ruta.stem, extraccion, leido), **aviso}
 
 
 def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`
@@ -209,7 +206,10 @@ def evaluar(
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     if not (carpeta / "predictions").is_dir():
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
-    salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
+    try:
+        salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
+    except FileNotFoundError as error:  # sin ground truth o sin catálogo: el mensaje dice de dónde sacarlo
+        raise typer.BadParameter(str(error)) from None
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 
 

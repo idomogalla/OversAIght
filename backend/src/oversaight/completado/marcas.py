@@ -2,9 +2,10 @@
 
 Cada lectura, para un pedido, trae un valor verificado, dice que no está o se agotó (falló la llamada, no
 cumplió el esquema o su cita no verificó tras el reintento). La marca es una sola:
-- `llm_propuesta_verificada`: alguna lectura trae un valor verificado. Por cada clave natural (indicador y
-  período, o instrumento) va el contenido más repetido entre las lecturas que lo traen; empate, el de la
-  primera. Que las lecturas coincidan o no lo calcula D02, no esto;
+- `llm_propuesta_verificada`: alguna lectura trae un valor verificado. Por cada dato (indicador y período tal
+  como figura, o instrumento y nota) va el contenido más repetido entre las lecturas que lo traen, con lo que
+  completa el LLM (cierre, tipo de período, moneda; tipo de instrumento, alcance); empate, el de la primera.
+  Que las lecturas coincidan o no lo calcula D02, no esto;
 - `null_confirmado`: un `null` cuyas lecturas dicen todas que no está;
 - `llm_agotado`: ninguna lectura verificó y no todas dicen que no está. En un dato con incidencia, «no está»
   tampoco confirma nada: cuenta como agotado y el dato conserva el valor de las reglas.
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from oversaight.base import claves
 from oversaight.completado.lecturas import Lectura
 from oversaight.completado.pedidos import AGOTADO, NULL_CONFIRMADO, VERIFICADA, Pedido
+from oversaight.numbers import fold
 from oversaight.schema import MetricObservation, RatingObservation
 
 
@@ -31,15 +33,26 @@ class Propuesta:
     motivo: str | None = None
 
 
-def _clave(dato: object) -> str:
+_COMPLETA_METRICA = ("period_end", "period_months", "period_type", "currency", "currency_basis")
+_COMPLETA_NOTA = ("instrument_type", "currency_scope")
+
+
+def _clave(dato: object) -> tuple:
+    """A qué responde el dato, solo con lo que no completa el LLM: el indicador y el período tal como figura,
+    o el instrumento y la nota. Así dos lecturas que difieren en el cierre, el tipo de período, la moneda, el
+    tipo de instrumento o el alcance votan por el mismo dato en vez de dar dos."""
     if isinstance(dato, MetricObservation):
-        return claves.metrica(dato)
-    return claves.nota(dato) if isinstance(dato, RatingObservation) else ""
+        return dato.metric, fold(dato.period_raw or "")
+    if isinstance(dato, RatingObservation):
+        return fold(dato.instrument or ""), fold(dato.rating)
+    return ()
 
 
 def _contenido(dato: object) -> object:
-    if isinstance(dato, MetricObservation | RatingObservation):
-        return claves.contenido(dato)
+    if isinstance(dato, MetricObservation):
+        return claves.contenido(dato), tuple(getattr(dato, c) for c in _COMPLETA_METRICA)
+    if isinstance(dato, RatingObservation):
+        return claves.contenido(dato), tuple(getattr(dato, c) for c in _COMPLETA_NOTA)
     return json.dumps({k: v for k, v in dato.items() if k != "evidence"}, sort_keys=True)
 
 

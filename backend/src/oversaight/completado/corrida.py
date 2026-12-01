@@ -61,13 +61,20 @@ def _lanzar(entorno: Entorno, cola: list[Informe], hilos: ThreadPoolExecutor) ->
 
 def _guardar(entorno: Entorno, cola: list[Informe]) -> None:
     """Guarda cada grupo cuyas lecturas terminaron. Un grupo que falla no deja lanzar más de su informe, pero
-    lo que ya está en vuelo se guarda igual: está pagado."""
+    lo que ya está en vuelo se guarda igual: está pagado. Si una lectura del grupo lanza un error (inesperado:
+    las fallas del proveedor vuelven como `Lectura`), el grupo no se guarda y se vuelve a pedir, pero lo que
+    costaron las otras queda en el registro y en lo gastado."""
     for actual in cola:
         for lanzado in [par for par in actual.lanzados if all(f.done() for f in par[1])]:
             actual.lanzados.remove(lanzado)
             grupo, futuros = lanzado
+            terminadas = [futuro.result() for futuro in futuros if futuro.exception() is None]
+            falla = next((f.exception() for f in futuros if f.exception() is not None), None)
             try:
-                informe.guardar(entorno, actual, grupo, [futuro.result() for futuro in futuros])
+                if falla is not None:
+                    informe.pagar(entorno, actual.doc_id, terminadas)
+                    raise falla
+                informe.guardar(entorno, actual, grupo, terminadas)
             except Exception as error:  # queda en el registro al cerrar el informe
                 actual.error = actual.error or error
                 actual.pendientes.clear()

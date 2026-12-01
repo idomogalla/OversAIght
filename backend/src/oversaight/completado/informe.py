@@ -126,12 +126,17 @@ def _parte(llamadas: list[dict], pedidos: int) -> dict:
             "costo_usd": None if costo_ is None else str(costo_)}
 
 
+def pagar(entorno: Entorno, doc_id: str, lecturas: list[Lectura]) -> None:
+    """Las llamadas de unas lecturas terminadas, al registro y a lo gastado contra el tope."""
+    _registrar(entorno, doc_id, [llamada for lectura in lecturas for llamada in lectura.llamadas])
+    entorno.gastado += costo(lecturas)
+
+
 def guardar(entorno: Entorno, informe: Informe, grupo: list[Pedido], lecturas: list[Lectura]) -> None:
     """Las propuestas de un grupo cuyas lecturas terminaron, a la base en cuanto terminan: si otro grupo
     falla después, lo ya pagado queda y no se vuelve a pedir."""
+    pagar(entorno, informe.doc_id, lecturas)
     llamadas = [llamada for lectura in lecturas for llamada in lectura.llamadas]
-    _registrar(entorno, informe.doc_id, llamadas)
-    entorno.gastado += costo(lecturas)
     parte = _parte(llamadas, len(grupo))
     filas = [_fila(entorno, informe, combinar(pedido, lecturas), parte) for pedido in grupo]
     propuestas.guardar(entorno.conexion, filas)

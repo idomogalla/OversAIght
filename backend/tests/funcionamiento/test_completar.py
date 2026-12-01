@@ -275,3 +275,34 @@ def test_en_paralelo_los_informes_se_solapan_y_quedan_como_en_orden(extraido, mo
     for doc_id in DOCS:
         ruta = f"predictions/{doc_id}.json"
         assert _leer(paralelo / ruta) == _leer(en_orden / ruta)
+
+
+def test_15_una_lectura_que_falla_no_pierde_lo_que_costaron_las_otras(extraido, monkeypatch):
+    real = completado_corrida.leer
+
+    def leer(grupo, indice, contexto):
+        if indice == 2:
+            raise RuntimeError("falla inesperada")
+        return real(grupo, indice, contexto)
+
+    monkeypatch.setattr(completado_corrida, "leer", leer)
+    falso = LLMSegunPedido(respuestas=RESPUESTAS)
+    contexto = Contexto(config(), cargar_prompt(), lambda lectura: falso)
+    monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
+
+    assert CliRunner().invoke(cli.app, ["completar", "--all"]).exit_code == 1
+
+    corrida = _ultima("completado")
+    log = (corrida / "eventos.jsonl").read_text(encoding="utf-8")
+    eventos = [json.loads(linea) for linea in log.splitlines()]
+    assert falso.llamadas and len([e for e in eventos if e["etapa"] == "llm"]) == len(falso.llamadas)
+    assert Decimal(_leer(corrida / "meta.json")["costo_usd"]) == Decimal("0.001") * len(falso.llamadas)
+
+
+def test_15_una_falla_del_proveedor_no_reemplaza_lo_ya_verificado(extraido, monkeypatch):
+    _completar(monkeypatch)
+    caida, _ = _completar(monkeypatch, respuestas=dict.fromkeys(RESPUESTAS, _caido), reintentos_conexion=0,
+                          seed=7)  # otra versión: vuelve a preguntar y el proveedor no responde
+
+    moodys = _leer(caida / "predictions/MOODYS.json")["extraction"]
+    assert [m["value_raw"] for m in moodys["metrics"] if m["metric"] == "deuda_neta_ebitda"] == ["0,8x"]

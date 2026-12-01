@@ -2,7 +2,8 @@
 
 La tabla es de solo alta y no depende de `informe`: sobrevive al reproceso. Una propuesta vale para un pedido
 mientras su huella (lo que vio el LLM) sea la del pedido actual; vale la última, de cualquier versión, hasta
-que `completar` pida de nuevo con la versión vigente.
+que `completar` pida de nuevo con la versión vigente. Un agotado por falla del proveedor (límite, conexión)
+no es una respuesta: no reemplaza la anterior.
 """
 import json
 import sqlite3
@@ -44,8 +45,13 @@ def respondidas(conexion: sqlite3.Connection, doc_id: str, version: str) -> set[
 
 
 def vigentes(conexion: sqlite3.Connection, doc_id: str, huellas: dict[str, str]) -> dict[str, dict]:
-    """La última propuesta (marca y datos) de cada pedido `clave → huella` cuya huella sigue siendo esa."""
-    filas = conexion.execute("SELECT clave, huella, marca, datos FROM propuesta_llm WHERE doc_id = ? "
-                             "ORDER BY id", (doc_id,))
-    return {fila["clave"]: {"marca": fila["marca"], "datos": json.loads(fila["datos"])}
-            for fila in filas if huellas.get(fila["clave"]) == fila["huella"]}
+    """La última propuesta (marca y datos) de cada pedido `clave → huella` cuya huella sigue siendo esa. Un
+    agotado por falla del proveedor no reemplaza una respuesta anterior: vale solo si no hay otra."""
+    filas = conexion.execute("SELECT clave, huella, marca, datos, lecturas FROM propuesta_llm "
+                             "WHERE doc_id = ? ORDER BY id", (doc_id,))
+    respondidas, por_falla = {}, {}
+    for fila in filas:
+        if huellas.get(fila["clave"]) == fila["huella"]:
+            destino = por_falla if _por_falla(fila) else respondidas
+            destino[fila["clave"]] = {"marca": fila["marca"], "datos": json.loads(fila["datos"])}
+    return {**por_falla, **respondidas}

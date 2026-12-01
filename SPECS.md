@@ -342,7 +342,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     leyeron sin incidencia sigue en el registro final (y en el monitoreo), y la propuesta queda solo en
     `propuesta_llm` y en `completado/<doc_id>.json`.
   - Una incidencia conserva el valor de las reglas y `metodo_extraccion = "regla"`. Si el LLM coincide en todo lo
-    que las reglas sí leyeron (escala y moneda, solo en un monto), completa lo que falta (cierre, meses, tipo, escala y moneda; instrumento y su tipo,
+    que las reglas sí leyeron (escala y moneda, solo en un monto), completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda; instrumento y su tipo,
     perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto, queda como estaba,
     con la marca. Una nota del LLM responde a la incidencia de su tipo y alcance (un tipo vacío o un alcance
     `unspecified` de las reglas aceptan cualquiera) y, si las reglas leyeron el instrumento, del mismo; si ninguna
@@ -357,8 +357,13 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   `extraer` y `cargar` reaplican la última propuesta de cada pedido cuya huella sigue siendo la del pedido actual
   (de cualquier versión), sin llamar al LLM: reextraer no pierde lo del LLM ni las decisiones humanas sobre ello.
   Un `llm_agotado` en el que el proveedor no respondió (límite, conexión, rechazo) no cuenta como respondido:
-  `completar` lo vuelve a pedir. Cada grupo se guarda al terminar: si falla uno posterior del mismo informe, lo
-  ya pagado queda.
+  `completar` lo vuelve a pedir, y no reemplaza la propuesta anterior del pedido. Las lecturas votan por dato
+  (indicador y período tal como figura, o instrumento y nota): si difieren en lo que completa el LLM (cierre,
+  tipo de período, moneda, tipo de instrumento, alcance), gana lo más repetido y no se duplica el dato. Si
+  `cargar` encuentra un `runs/<run_id>/reglas/` de un esquema anterior, carga la predicción guardada y el evento
+  lo dice. Cada grupo se guarda al terminar: si falla uno posterior del mismo informe, lo ya pagado queda; si
+  falla una lectura del grupo, el grupo se vuelve a pedir, pero lo que costaron las otras queda en el registro
+  y en el tope.
 - **Concurrencia:** hasta `concurrencia` lecturas en vuelo a la vez, entre todos los informes (no cambia la
   versión). Solo las llamadas corren en hilos; la base, el registro y los archivos, en el hilo principal. Los
   informes se preparan en orden, sus grupos se lanzan mientras haya lugar y se solapan: la etapa `completado`
@@ -383,7 +388,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
 
 ```
 oversaight evaluar --run <run_id> [--split dev|test|all]
-    → ground truth del sistema (data/sistema/ground_truth/: gt_informes, gt_observaciones, gt_ratings,
+    → ground truth del sistema (data/sistema/ground_truth/, fuera de git, del Drive del grupo: gt_informes, gt_observaciones, gt_ratings,
       gt_factores): los 250 de `dev` del piloto de D01b más los de FIX y Moody's de los 126 que no estaban
       (9 de `dev` y los 46 de `test`)
     → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split (una fila

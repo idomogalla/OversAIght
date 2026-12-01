@@ -8,6 +8,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 /srv/oversaight/          clon del repo: lo actualiza desplegar.sh, no se edita a mano
 /srv/oversaight-datos/    fuera del clon y de git
   data/corpus/            manifest.csv y pdf/
+  data/sistema/ground_truth/  CSV del ground truth del sistema, del Drive del grupo (solo para `evaluar`)
   artifacts/              ingesta/ (artefactos de Docling) y base/oversaight.sqlite
   runs/                   logs de cada corrida
 ```
@@ -55,6 +56,9 @@ scp -r artifacts/ingesta artifacts/base oversaight@<ip-vm>:/srv/oversaight-datos
 ```
 
 Sin `data/corpus/manifest.csv` la interfaz no arranca: lo necesita para excluir el holdout.
+
+El ground truth del sistema no está en git: para correr `evaluar` en el servidor, copiá los CSV del Drive del
+grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como arriba).
 
 ## 4. Cloudflare
 

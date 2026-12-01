@@ -14,7 +14,9 @@ ficha de `reports/experimentos/`.
   selección para auditoría y el estado pendiente de los factores. Un script temporal le sumó, cruzando por
   `sha256` y con el `doc_id` del catálogo, los informes de FIX y Moody's de la referencia de experimentos que no
   estaban (los de `test` y los de `dev` fuera del piloto): sus informes, notas y métricas, con la cohorte
-  `ground_truth_126` en el manifiesto y en el registro. Los factores no se copiaron: siguen pendientes de D04.
+  `ground_truth_126` en el manifiesto y en el registro. Los factores no se copiaron: siguen pendientes de la extracción de factores.
+  Los CSV no van a git (traen texto de los informes): se comparten desde el Drive del grupo, y `evaluar` dice
+  cuál falta.
 
 - **`source` del catálogo:** las URLs de las presentaciones de cada PDF, separadas por espacio. Un script temporal
   las copió de `calificaciones.csv` del scraper de TT1 (por nombre de archivo y, para los PDF fuera del catálogo,
@@ -389,4 +391,6 @@ ficha de `reports/experimentos/`.
   (capas por paquete y reglas del sistema), `DISTANCIA.md`, `docs/memoria.md` (con tope), `specs/README.md` y
   `specs/CHANGELOG.md`, `README.md` (instalación, proveedores OpenAI, OpenRouter, Gemini y Ollama, clave, Docker) y
   los README de `base/` e `ingesta/`.
+- Proceso de specs: la revisión previa comprueba que la base local esté en la versión de la última migración,
+  porque la conexión de lectura no migra.
 - La arquitectura de `assets/` iteración 1 volvió al documento original del 29 de octubre de 2026.

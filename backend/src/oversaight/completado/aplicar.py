@@ -4,9 +4,9 @@
   datos del informe completan solo lo que las reglas dejaron vacío y solo si ese dato ya estaba `pendiente`:
   lo que las reglas leyeron sin incidencia no sale del registro final; la propuesta queda en `propuesta_llm`.
 - Un dato con incidencia conserva el valor de las reglas y su método (`regla`). Si el LLM coincide en todo lo
-  que las reglas sí leyeron, completa lo que falta (cierre, meses, tipo, escala, moneda; instrumento y su
-  tipo, perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto (dos
-  instrumentos con la misma nota), queda como estaba, con la marca a la vista.
+  que las reglas sí leyeron, completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda;
+  instrumento y su tipo, perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían
+  distinto (dos instrumentos con la misma nota), queda como estaba, con la marca a la vista.
 - `null_confirmado` y `llm_agotado` de un `null` no cambian la extracción: quedan en `propuesta_llm`.
 
 `reaplicar` hace lo mismo al reextraer, con lo guardado en la base y sin llamar al LLM.
@@ -14,10 +14,12 @@
 import json
 import sqlite3
 from decimal import Decimal
+from pathlib import Path
 
 from oversaight.base import propuestas
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
 from oversaight.documento import Documento
+from oversaight.extraccion import salida
 from oversaight.extraccion.crudos import Resultado
 from oversaight.numbers import fold
 from oversaight.schema import ReportExtraction
@@ -49,15 +51,19 @@ def _completar(regla: dict, llm: dict, campos: tuple[str, ...]) -> dict:
                                                else llm["evidence"])]}
 
 
+def _campos_metrica(regla: dict) -> tuple[str, ...]:
+    """Lo que se compara y se completa de una métrica: escala y moneda solo en un monto (un ratio con moneda
+    de las reglas no es un desacuerdo, y la del LLM no se le copia)."""
+    return _CLAVE_METRICA if regla["kind"] == "currency" else _CLAVE_METRICA[:3]
+
+
 def _coincide(regla: dict, llm: dict) -> bool:
     """Si el LLM leyó lo mismo que las reglas en todo lo que las reglas sí leyeron."""
     if "metric" in regla:
         if regla["value"] is None or llm["value"] is None:
             return False
         mismos = Decimal(str(regla["value"])) == Decimal(str(llm["value"]))
-        # escala y moneda solo en un monto: un ratio con moneda de las reglas no es un desacuerdo
-        claves = _CLAVE_METRICA if regla["kind"] == "currency" else _CLAVE_METRICA[:3]
-        return mismos and all(regla[c] is None or regla[c] == llm[c] for c in claves)
+        return mismos and all(regla[c] is None or regla[c] == llm[c] for c in _campos_metrica(regla))
     return fold(regla["rating"]) == fold(llm["rating"]) and all(
         _vacio(regla, c) or regla[c] == llm[c] for c in ("outlook", "action"))
 
@@ -66,7 +72,7 @@ def _incidencia(regla: dict, propuesta: dict) -> dict:
     datos = propuesta["datos"]
     if not datos:
         return _marcar(regla, AGOTADO)
-    campos = _CLAVE_METRICA if "metric" in regla else _CLAVE_NOTA
+    campos = _campos_metrica(regla) if "metric" in regla else _CLAVE_NOTA
     coinciden = [dato for dato in datos if _coincide(regla, dato)]
     # si coincide más de una (dos instrumentos con la misma nota) y completarían distinto, no se elige
     if len({json.dumps({c: d.get(c) for c in campos}, sort_keys=True) for d in coinciden}) == 1:
@@ -123,3 +129,19 @@ def reaplicar(conexion: sqlite3.Connection, doc_id: str, resultado: Resultado,
     pedidos = armar(resultado, documento)
     vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
     return aplicar(resultado.extraccion, [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes])
+
+
+def reaplicar_corrida(conexion: sqlite3.Connection, prediccion: Path, extraccion: ReportExtraction | None,
+                      documento: Documento) -> tuple[ReportExtraction | None, dict]:
+    """La extracción de `predictions/<doc_id>.json` con lo del LLM vigente, desde su `reglas/<doc_id>.json`
+    (solo lo escribe `extraer`), y un aviso para el evento. Sin `reglas/` (otra corrida, o una de `extraer`
+    anterior al completado), o con uno de un esquema anterior, queda la extracción guardada; en el segundo
+    caso, el aviso dice por qué."""
+    reglas = prediccion.parent.parent / "reglas" / prediccion.name
+    if not reglas.is_file():
+        return extraccion, {}
+    try:
+        resultado = salida.resultado(reglas, extraccion)
+    except ValueError as error:
+        return extraccion, {"sin_reaplicar": f"{error}: se cargó la predicción guardada"}
+    return reaplicar(conexion, prediccion.stem, resultado, documento)[0], {}

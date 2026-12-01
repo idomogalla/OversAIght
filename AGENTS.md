@@ -62,7 +62,7 @@ desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
   Del benchmark (`test`) mirá solo el número de `evaluar`.
 - El contrato v0.3 (`backend/experimentos/src/oversaight_experimentos/schema.py`) no cambia; el del sistema (0.2,
   `backend/src/oversaight/schema.py`), solo si lo pide una spec.
-- Fuera de git: `data/` salvo los seis CSV de la referencia final del sistema que enumera `.gitignore`, PDF, `runs/`, `artifacts/` (se comparte copiando la carpeta), bases SQLite, `.env` y `reports/` salvo el `README.md`
+- Fuera de git, porque traen texto de los informes o secretos (`artifacts/` y el ground truth del sistema se comparten copiando la carpeta desde el Drive): `data/` entera, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` salvo el `README.md`
   de cada ficha de `reports/experimentos/` (no las borres). `uv.lock` sí se versiona. Las carpetas se cambian con `OVERSAIGHT_DATA_DIR`,
   `OVERSAIGHT_RUNS_DIR` y `OVERSAIGHT_BASE` ([`README.md`](README.md)).
 - Los tests comprueban el resto, y su mensaje dice cómo corregirlo: capas e imports (solo `llm.py` importa
@@ -96,3 +96,5 @@ desde su salida. Vos corrés los tests rápidos y lo que no usa red ni GPU.
 - **Windows:** leé y escribí archivos siempre con `encoding="utf-8"`; la consola puede no ser UTF-8.
 - **`uv sync` es exacto:** sin `--all-packages` desinstala experimentos (y las reglas fallan); sin el extra,
   Docling y torch. Con GPU: `uv run --all-packages --extra cuda …`, o `uv run --no-sync …`.
+- **La base local migra al escribir, no al leer:** antes de iterar una spec, ver el paso 2 de la revisión previa en
+  `specs/README.md`.

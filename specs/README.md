@@ -38,7 +38,11 @@ Omitir una spec:
 La hace el agente que implementa, en modo plan, sin editar nada:
 1. Leer la spec entera, `AGENTS.md`, `docs/memoria.md` y la sección del documento de diseño que corresponda.
 2. Comprobar que existe lo que la spec da por hecho: módulos, firmas y archivos de las specs anteriores. Si la spec
-   y el código se contradicen, manda el código, y la diferencia se anota en el plan.
+   y el código se contradicen, manda el código, y la diferencia se anota en el plan. Si la spec usa la base, comprobar
+   que la local (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) tenga `PRAGMA user_version` igual al número
+   de la última migración de `backend/src/oversaight/base/migraciones/`: la lectura no migra. Si está atrasada, se
+   pone al día con el próximo comando que escribe (`extraer`, `cargar`), y se avisa a la persona antes de sacar
+   conclusiones de la base, porque sus datos tampoco son los de `main`.
 3. Buscar incongruencias (spec ↔ código ↔ diseño ↔ datos) y temas que son decisiones del sistema: umbrales,
    formatos, qué se persiste, qué se aprueba solo y qué no.
 4. Para librerías y servicios (uv, Docling, SQLite, el proveedor del LLM), consultar la documentación vigente,

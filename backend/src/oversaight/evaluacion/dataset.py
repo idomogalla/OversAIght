@@ -1,6 +1,6 @@
-"""Ground truth del sistema (`data/sistema/ground_truth/`), como referencia del evaluador, y la partición del
-catálogo del sistema: los 250 informes del piloto de D01b y los de FIX y Moody's de los 126 anotados a mano
-(los `test` y los `dev` que no estaban en el piloto).
+"""Ground truth del sistema (`data/sistema/ground_truth/`, fuera de git: se copia desde el Drive del grupo),
+como referencia del evaluador, y la partición del catálogo del sistema: los 250 informes del piloto de D01b y
+los de FIX y Moody's de los 126 anotados a mano (los `test` y los `dev` que no estaban en el piloto).
 
 Se leen `gt_informes.csv` (datos del informe y alcance), `gt_observaciones.csv` (celdas de los indicadores),
 `gt_ratings.csv` (notas y sus atributos) y `gt_factores.csv`; los eventos no se miden. Formato en
@@ -94,7 +94,11 @@ def carpeta() -> Path:
 
 
 def _filas(nombre: str) -> list[dict]:
-    with (carpeta() / nombre).open(encoding="utf-8-sig", newline="") as archivo:
+    ruta = carpeta() / nombre
+    if not ruta.is_file():  # no está en git: se copia desde el Drive del grupo
+        raise FileNotFoundError(f"falta {ruta}: copiá los CSV del ground truth del sistema desde el Drive "
+                                f"del grupo a {carpeta()}")
+    with ruta.open(encoding="utf-8-sig", newline="") as archivo:
         return list(csv.DictReader(archivo))
 
 

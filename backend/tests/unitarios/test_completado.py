@@ -20,7 +20,7 @@ from langchain_core.messages import HumanMessage
 
 from oversaight import documento, escalas, llm, perfiles, rutas
 from oversaight.completado import esquema
-from oversaight.completado.aplicar import _coincide, _incidencia, aplicar
+from oversaight.completado.aplicar import _coincide, _incidencia, aplicar, reaplicar_corrida
 from oversaight.completado.lecturas import leer, mensajes
 from oversaight.completado.marcas import combinar
 from oversaight.completado.pedidos import AGOTADO, MARCAS, NULL_CONFIRMADO, VERIFICADA, Pedido, armar, grupos
@@ -464,3 +464,33 @@ def test_12_sin_la_tabla_que_espera_el_perfil_no_hay_pedidos_de_metricas(sistema
     assert resultado.extraccion is not None and not resultado.extraccion.metrics
     assert pedidos and not [p for p in pedidos if p.tipo == "metricas"]
 
+
+
+def test_7_lecturas_que_difieren_en_lo_que_completa_el_llm_votan_por_un_solo_dato(sistema, pdf):
+    otra = {**DEUDA, "tipo_periodo": None, "moneda": "USD"}
+    propuesta = _mixtas(pdf, [metricas(otra), metricas(DEUDA), metricas(DEUDA)])
+
+    (dato,) = propuesta.datos  # una sola celda, no una por versión del período o la moneda
+    assert (dato["period_type"], dato["currency"]) == ("fiscal_year", "ARS")
+
+
+def test_7_en_un_ratio_con_incidencia_no_se_copia_la_moneda_del_llm():
+    regla = {"metric": "margen_ebitda", "kind": "percent", "value": "23.9", "period_end": None,
+             "period_months": 12, "period_type": None, "scale": None, "currency": None, "evidence": [],
+             "revision": {"estado": "pendiente", "senales": []}}
+    llm_ = {**regla, "period_end": "2018-10", "currency": "ARS", "evidence": {"page": 1}, "revision": None}
+
+    completada = _incidencia(regla, {"datos": [llm_]})
+
+    assert (completada["period_end"], completada["currency"]) == ("2018-10", None)
+
+
+def test_cargar_con_reglas_de_un_esquema_anterior_deja_la_prediccion_y_dice_por_que(tmp_path):
+    prediccion = tmp_path / "predictions/DOC.json"
+    (tmp_path / "reglas").mkdir()
+    viejo = json.dumps({"doc_id": "DOC", "campo_viejo": 1})
+    (tmp_path / "reglas/DOC.json").write_text(viejo, encoding="utf-8")
+
+    extraccion, aviso = reaplicar_corrida(None, prediccion, None, None)
+
+    assert extraccion is None and "campo_viejo" in aviso["sin_reaplicar"]
