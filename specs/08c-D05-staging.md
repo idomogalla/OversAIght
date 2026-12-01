@@ -5,9 +5,9 @@
   ciegas), `backend/src/oversaight/ratios/` o las vistas `v_*_vigente` (decisión 9), tests unitarios y de
   funcionamiento, `ARCHITECTURE.md`, `SPECS.md` y `backend/src/oversaight/base/README.md`.
 - **Depende de:** D01b y D04 (marcas de resultado), D02 (señales, `cerrado_candidato` y puntaje), D03 (decisión por
-  dato, su motivo, su grupo y su versión), D07 (base), D06 (tabla `decision`,
+  dato, su motivo, su grupo y su versión), D06 (tabla `decision`,
   `oversaight.revision` y la interfaz de revisión), D10 (derivados, `ratios/`; decisión 9).
-- **Va después de:** 09-D07.
+- **Va después de:** 08b-D03b. Reordenada el 2026-12-01 (antes era la 10): cierra la revisión humana antes de D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 

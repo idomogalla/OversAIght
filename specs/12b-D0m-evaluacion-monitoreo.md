@@ -16,12 +16,12 @@
   - tests unitarios y de funcionamiento, y los que hoy nombran `evaluar` (`backend/tests/funcionamiento/test_evaluar.py`,
     `backend/tests/gt_falso.py`, `backend/tests/unitarios/test_evaluacion.py`);
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`, `README.md`, `docs/particion.md`,
-    `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (03n y 04; decisión 13).
+    `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (08d-D0l y 04; decisión 13).
 - **Depende de:** D0h y D0i (monitoreo y su JSON), D0e (`evaluacion/dataset.py`: cruce del ground truth con el
   catálogo por `sha256`), D0g (partición).
-- **Va después de:** 03n. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 03n y 04
-  pendientes y no las bloquea. Las métricas salen de los JSON de `runs/`; la detección y la clave de reutilización
-  leen la base (decisión 11). Si 03n ya está en `main`, el catálogo se lee de la tabla `catalogo` y no del CSV.
+- **Va después de:** 12-D11. Escrita el 2026-11-29 como 03o; reordenada el 2026-12-01 antes de D12, que la
+  extiende a los tipos de alerta nuevos. Las métricas salen de los JSON de `runs/`; la detección y la clave de reutilización
+  leen la base (decisión 11). Si 08d-D0l ya está en `main`, el catálogo se lee de la tabla `catalogo` y no del CSV.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -125,7 +125,7 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     `oversaight <sub>`: no ve un `` `evaluar` `` suelto ni `DISTANCIA.md`, `docs/particion.md`, `CHANGELOG.md` o
     `specs/`. Las menciones del comando en `main` el 2026-11-30: `AGENTS.md` (Estado y Reglas), `ARCHITECTURE.md`,
     `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/abierto.md`, `CHANGELOG.md`,
-    `reports/experimentos/exp-004b_completado-llm/README.md`, esta 03n, el docstring y el comando de `cli.py`, y en
+    `reports/experimentos/exp-004b_completado-llm/README.md`, la 08d-D0l, el docstring y el comando de `cli.py`, y en
     los tests `gt_falso.py`, `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función
     `evaluacion.evaluar` del paquete, el verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep`
     (03l y 04 · D01b están cerradas y sus specs ya no existen).
@@ -156,7 +156,7 @@ Incongruencias a revisar:
    alcanza para comprobarlo: lo comprueba el `git grep` de la Verificación.
 7. **Revisar antes del plan: el holdout en los previos.** `leer.informes_previos`, las tools del analista
    (`leer_informe`, `consultar_historial`) y la detección no filtran por partición, y `monitorear` solo controla el
-   `split` del informe nuevo. La base tiene el holdout extraído (`extraer --all` lo recorre hasta 03n). Hoy, con los
+   `split` del informe nuevo. La base tiene el holdout extraído (`extraer --all` lo recorre hasta 08d-D0l). Hoy, con los
    datos del catálogo, ningún informe del holdout queda antes de uno `dev` o `test` del mismo emisor: el holdout es
    lo de 2026-05-01 en adelante o de un emisor que es todo holdout. Pero eso lo garantizan los datos, no el código, y
    una fecha o un CUIT corregidos lo pueden romper. Hay que decidir en la revisión previa: filtrar `split = holdout`
@@ -286,7 +286,7 @@ Incongruencias a revisar:
 uv run ruff check
 uv run pytest -q
 uv run pytest -q backend/experimentos/tests
-git grep -n -E '`evaluar`|oversaight evaluar([^-]|$)|\["evaluar"' -- . ':!specs/CHANGELOG.md' ':!specs/03o-D0m-evaluacion-monitoreo.md' ':!backend/experimentos'
+git grep -n -E '`evaluar`|oversaight evaluar([^-]|$)|\["evaluar"' -- . ':!specs/CHANGELOG.md' ':!specs/12b-D0m-evaluacion-monitoreo.md' ':!backend/experimentos'
 ```
 
 El `git grep` no devuelve nada (decisión 13). El 2026-11-30, sobre `main` (sin las specs de este PR), devuelve 23 líneas.

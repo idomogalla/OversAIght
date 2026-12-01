@@ -29,8 +29,6 @@ Estados:
 | 03k | D0i · Salida del monitoreo: notas por informe, configuración y tiempos | cerrada | 2026-11-29 | Sin archivo de spec. Notas por informe en la salida; `modelo` con la configuración entera. |
 | 03l | D0j · Las ejecuciones del monitoreo en la base | cerrada | 2026-11-29 | Fuera de orden. Ejecuciones del monitoreo en la base; `ejecutado_en` en UTC. |
 | 03m | D0k · Deploy que reextrae, estado del deploy y descarga de la base | cerrada | 2026-11-29 | Fuera de orden. El deploy reextrae según `deploy/rutas-*.txt`; descarga de la base. |
-| 03n | D0l · El catálogo de informes en la base | pendiente | | |
-| 03o | D0m · Ground truth y evaluación del monitoreo | pendiente | | |
 | 04 | D01b · Respaldo LLM acotado | cerrada | 2026-11-30 | `completado/`; propuestas en `propuesta_llm`; tope de USD 5 por corrida. |
 | 05 | D04 · LLM solo para texto (factores) | cerrada | 2026-12-01 | Fuera de orden. Factores en `completado/` con 3 lecturas; `category`/`polarity` opcionales. |
 | 06 | D10 · Calculadora de ratios | cerrada | 2026-12-01 | Fuera de orden. Subpaquete `ratios/`; un derivado no entra si el ratio está publicado. |
@@ -38,11 +36,13 @@ Estados:
 | 07 | D02 · Validación y señales de confianza | cerrada | 2026-12-01 | Sin confianza del LLM; duplicados D10 consistentes solo en SQLite (mayor precisión); `etiquetas.jsonl` y tabla solo en `dev`; suma `docs/metricas.md`. |
 | 08 | D03 · Router | pendiente | | |
 | 08b | D03b · Vigilancia de la autonomía | pendiente | | |
+| 08c | D05 · Staging de lo pendiente | pendiente | | |
+| 08d | D0l · El catálogo de informes en la base | pendiente | | |
 | 09 | D07 · Base de datos: hechos y texto | pendiente | | |
-| 10 | D05 · Staging de lo pendiente | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |
 | 12 | D11 · Historial del emisor | pendiente | | |
+| 12b | D0m · Ground truth y evaluación del monitoreo | pendiente | | |
 | 13 | D12 · Motor de alertas | pendiente | | |
 | 14 | D08 · Agente orquestador | pendiente | | |
 | 15 | D09 · Capa de consulta | pendiente | | |

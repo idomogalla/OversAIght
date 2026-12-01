@@ -31,8 +31,8 @@ TOPE_DESVIO = 160
 TOPE_SPEC_LINEAS = 150
 TOPE_SPEC_CRITERIOS = 8
 SPECS_EXENTAS = {
-    "03n-D0l-catalogo-en-base.md", "03o-D0m-evaluacion-monitoreo.md",
-    "08-D03-router.md", "09-D07-base-datos.md", "10-D05-staging.md",
+    "08d-D0l-catalogo-en-base.md", "12b-D0m-evaluacion-monitoreo.md",
+    "08-D03-router.md", "09-D07-base-datos.md", "08c-D05-staging.md",
 }
 
 # Locales y fuera de git: en CI no están, no se comprueban.

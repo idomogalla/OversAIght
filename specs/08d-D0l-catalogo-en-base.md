@@ -13,7 +13,7 @@
   - `backend/src/oversaight/descarga.py` (`Catalogo` lee y escribe las tablas, y al final regenera los CSV);
   - `backend/src/oversaight/cli.py` (`descargar`, `ingestar`, `extraer` con `--all` sin holdout y `--holdout`,
     `monitorear`, `cargar --catalogo` y `exportar --catalogo`);
-  - `backend/src/oversaight/revision/particion.py` y `evaluacion/dataset.py`; si 03o se cierra antes, también
+  - `backend/src/oversaight/revision/particion.py` y `evaluacion/dataset.py`; si 12b-D0m se cierra antes, también
     `monitoreo/evaluacion/casos.py` (decisión 18);
   - `deploy/desplegar.sh` (carga del catálogo antes de migrar y reextraer; decisión 14),
     `deploy/rutas-extraccion.txt` (`base/leer.py`; decisión 16) y `backend/tests/test_rutas_despliegue.py`;
@@ -24,8 +24,8 @@
     `README.md`, `deploy/README.md`, `docs/particion.md` y `docs/abierto.md`.
 - **Depende de:** D0f (descarga y catálogo), D0g (partición), D07a (base SQLite), D06 (revisión), D0e
   (evaluación), D0j (migración 7), D0k (deploy que reextrae).
-- **Va después de:** 03m. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 04 pendiente
-  y no la bloquea. La migración 7 (03l) ya está en `main`.
+- **Va después de:** 08c-D05. Escrita el 2026-11-29 como 03n; reordenada el 2026-12-01 antes de D07, porque las
+  dos rearman la tabla `informe`.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -106,7 +106,7 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     escribe en `informe`. Se revisan las raíces de `test_rutas_despliegue.py` y el motivo de la excepción `rutas`
     («dónde están las carpetas y el catálogo»), que deja de ser cierto.
 17. **03l está cerrada:** la migración 7 está en `main` y la de esta spec es la 8 (y la 9, si se parte).
-18. **Orden con 03o.** Si 03o se cierra antes, `monitoreo/evaluacion/casos.py` lee el catálogo del CSV y esta spec
+18. **Orden con 12b-D0m.** Si 12b-D0m se cierra antes, `monitoreo/evaluacion/casos.py` lee el catálogo del CSV y esta spec
     lo pasa a la tabla, como a `evaluacion/dataset.py`.
 
 Lo que se averiguó para el plan (2026-11-29):

@@ -100,7 +100,7 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 | Alarma | Ámbito | Qué la dispara | Qué hacer antes de seguir |
 |---|---|---|---|
 | **A · Regresión medida** | Desarrollo (`dev`) | `evaluar` muestra caída de precisión/*recall*/F1, caída en la separación «con vs sin señal», o error > **2 %** en `cerrado_candidato` de un grupo. | No hacer *merge*. Inspeccionar los errores en `dev`, ubicar el módulo responsable y corregir antes de re-medir. |
-| **B · Deriva sin etiquetas** | Producción (por corrida) | Suben de golpe respecto de corridas previas: informes con `extraction: null`, tasa de `pendiente`, errores `bloquea`/`revision`, `llm_agotado`, desacuerdos regla–LLM, `literal_ambiguo`, o cae `lecturas_unanimes`. *(Automatización y tableros: `03o` / `10b`)* | Pausar eventual cierre automático del grupo afectado y muestrear ~10–20 informes recientes para inspección humana del PDF. |
+| **B · Deriva sin etiquetas** | Producción (por corrida) | Suben de golpe respecto de corridas previas: informes con `extraction: null`, tasa de `pendiente`, errores `bloquea`/`revision`, `llm_agotado`, desacuerdos regla–LLM, `literal_ambiguo`, o cae `lecturas_unanimes`. *(Automatización y tableros: `12b` / `10b`)* | Pausar eventual cierre automático del grupo afectado y muestrear ~10–20 informes recientes para inspección humana del PDF. |
 | **C · Auditoría aleatoria a ciegas** | Producción (continua) | Sobre una muestra aleatoria (5 %–10 %) de ítems aprobados o `cerrado_candidato` revisada **sin ver sus señales**, la tasa de error medida supera la cota tolerada (**2 %**). *(Implementación: `10b`)* | Desactivar autonomía del grupo en el router (`D03`), registrar el caso en desarrollo (`dev` + GT si hace falta) y recalibrar reglas o señales. |
 
 ### Guía rápida: qué falla → qué revisar
@@ -119,10 +119,10 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 
 - **Hoy (D02 cerrado):** `validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, migración `0010` en `pendiente`, vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, copia a `decision.senales_vistas`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» en `evaluar` (solo `dev`).
 - **Pendiente en specs siguientes:**
-  - **`03o · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
+  - **`12b · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
   - **`08 · D03` (Router de decisiones):** usará `validacion.py` y `cerrado_candidato` para enrutar entre `bloqueado`, `automatico` y `pendiente`, con motivos (`duda_router`, `candidato_en_calibracion`, `auditoria_azar` 5 %, `muestra_null` 10 %, `llm_agotado`) y cota de error <= 2 % por grupo y versión.
   - **`09 · D07` (Base de datos: hechos y texto):** consolida consultas sobre hechos y texto validado sobre SQLite.
-  - **`10 · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, guardará el motivo de llegada en `decision`, implementará la auditoría a ciegas y separará qué etiquetas miden error real y cuáles no.
+  - **`08c · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, guardará el motivo de llegada en `decision`, implementará la auditoría a ciegas y separará qué etiquetas miden error real y cuáles no.
   - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará las corridas en SQLite, la **Alarma B** sobre proporciones sin etiquetas y la **Alarma C** con evolución de la auditoría aleatoria.
   - **`13 · D12` (Motor de alertas):** alertas crediticias completas entre informes del mismo emisor.
 

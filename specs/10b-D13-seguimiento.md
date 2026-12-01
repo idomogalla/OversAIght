@@ -11,7 +11,7 @@
   - D07 (historia de lo que cambia al reprocesar, también en el registro final);
   - D05 (motivo de llegada en `decision`);
   - D06 (tabla `decision` y la interfaz web).
-- **Va después de:** 10-D05.
+- **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
