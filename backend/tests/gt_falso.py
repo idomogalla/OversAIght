@@ -118,9 +118,10 @@ def ground_truth(repo, informes=None, celdas=None, notas=None, factores=None, pa
         {"doc_id": gt_id(d), "instrumento": i, "objeto": o, "ambito_moneda": a, "rating": r,
          **ATRIBUTOS, **(extra[0] if extra else {})}
         for d in particion for i, o, a, r, *extra in notas.get(d, NOTAS)])
-    _csv(gt / "gt_factores.csv", ["doc_id", "clase", "categoria", "polaridad", "cita", "region"], [
-        {"doc_id": gt_id(d), "clase": c, "categoria": cat, "polaridad": p, "cita": cita, "region": region}
-        for d in particion for c, cat, p, cita, region in factores.get(d, FACTORES)])
+    _csv(gt / "gt_factores.csv", ["doc_id", "clase", "categoria", "polaridad", "pagina", "cita", "region"], [
+        {"doc_id": gt_id(d), "clase": c, "categoria": cat, "polaridad": p,
+         "pagina": extra[0] if extra else "1", "cita": cita, "region": region}
+        for d in particion for c, cat, p, cita, region, *extra in factores.get(d, FACTORES)])
     _csv(repo / "data/corpus/manifest.csv", ["doc_id", "sha256", "split"],
          [{"doc_id": d, "sha256": f"hash-{d}", "split": s} for d, s in particion.items()])
     if not (repo / "config/sistema/perfiles").exists():

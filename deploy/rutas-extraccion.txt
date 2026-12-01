@@ -6,6 +6,7 @@ backend/src/oversaight/base/fragmentos.py
 backend/src/oversaight/base/claves.py
 backend/src/oversaight/base/propuestas.py
 backend/src/oversaight/completado/pedidos.py
+backend/src/oversaight/completado/factores.py
 backend/src/oversaight/completado/aplicar.py
 backend/src/oversaight/seccionado.py
 backend/src/oversaight/secciones.py

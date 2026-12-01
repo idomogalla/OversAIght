@@ -11,10 +11,14 @@ ficha de `reports/experimentos/`.
 - **Referencia del sistema:** se prepararon los CSV del piloto con los informes, calificaciones y métricas
   cotejados. El manifiesto se fijó con los IDs del comando del piloto y los SHA-256 de sus PDF. El cruce por
   hash recuperó el origen de las anotaciones históricas. El registro reúne las decisiones de cotejo, la
-  selección para auditoría y el estado pendiente de los factores. Un script temporal le sumó, cruzando por
+  selección y resultado de auditoría y la cobertura de factores. Un script temporal le sumó, cruzando por
   `sha256` y con el `doc_id` del catálogo, los informes de FIX y Moody's de la referencia de experimentos que no
   estaban (los de `test` y los de `dev` fuera del piloto): sus informes, notas y métricas, con la cohorte
-  `ground_truth_126` en el manifiesto y en el registro. Los factores no se copiaron: siguen pendientes de la extracción de factores.
+  `ground_truth_126` en el manifiesto y en el registro. Otro script temporal copió a `gt_factores.csv` los
+  factores ya revisados de la referencia de experimentos de los informes que están en la del sistema, cruzando por
+  `sha256` y con el `doc_id` del catálogo, sin tocar las demás columnas; los factores copiados se cotejaron contra
+  los PDF, se anotaron a mano los del piloto nuevo con la guía `0.4-sistema` (`alcance_factores = *` completo) y se
+  auditó la muestra sorteada contra los PDF.
   Los CSV no van a git (traen texto de los informes): se comparten desde el Drive del grupo, y `evaluar` dice
   cuál falta.
 
@@ -120,9 +124,11 @@ ficha de `reports/experimentos/`.
 - **Contrato y catálogo** (`schema.py`, `catalog.py`, `numbers.py`, `perfiles.py`, `escalas.py`): contrato 0.2,
   «todo entra» (antes 0.1, los campos y reglas de v0.3): `MetricObservation` suma `period_raw` y deja opcionales
   `period_end`, `period_months` y `period_type`, sin rechazar un monto sin escala ni un año móvil que no dura 12
-  meses; `RatingObservation` deja opcionales `instrument` e `instrument_type`; `ReportInfo`, `issuer_name`, y suma
+  meses; `RatingObservation` deja opcionales `instrument` e `instrument_type`; `QualitativeFactor` deja opcionales
+  `category` y `polarity` para abstenerse ante empates entre lecturas; `ReportInfo`, `issuer_name`, y suma
   `revision`. Métricas con nombre estándar y alias comunes (clave canónica, exacta o parcial) y categorías de
-  factores; números, meses y números por celda (también «−»); perfiles y escalas validados con Pydantic al cargar.
+  factores; números, meses, números por celda (también «−») y normalización de texto (`plano` y `esta`); perfiles y
+  escalas validados con Pydantic al cargar.
 - **Reglas de extracción** (`extraccion/`, `oversaight extraer --doc <doc_id> | --all [--force]`): salida en
   `runs/<run_id>/predictions/`, `reglas/`, `meta.json` y `observaciones.csv` (`salida.py`: una fila por valor, con
   las columnas del ground truth de experimentos más `periodo_original`, `estado_revision` y `senales`).
@@ -145,7 +151,7 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0008_propuesta_llm.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0009_propuesta_factores.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
@@ -155,7 +161,7 @@ ficha de `reports/experimentos/`.
     `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última decisión y `conflicto`) y
     `v_historial_notas`.
   - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
-    al registro final, y lo demás a `pendiente`.
+    al registro final, y lo demás a `pendiente`; un factor sin categoría o polaridad va siempre a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
     otro contenido, los dos van a staging con `clave_repetida` (que solo aplica al resolver con `resolver_duplicado`).
     La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
@@ -191,21 +197,31 @@ ficha de `reports/experimentos/`.
     todos los `doc_id` de `holdout` de cada lectura de `revision/` y rechaza su escritura; sin catálogo, falla.
   - Un informe pendiente que una persona confirma o corrige vuelve vigentes sus datos de staging automáticos.
   - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en
-    convención argentina mediante `numbers.parse_value`, escalas, períodos y evidencia opcional en `fragmento` para
-    texto narrativo), abre `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando
-    `campos_corregidos` vigentes), `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
+    convención argentina mediante `numbers.parse_value`, escalas, períodos, categoría y polaridad obligatorias al
+    confirmar o corregir factores con empate, y evidencia opcional en `fragmento` para texto narrativo), abre
+    `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando `campos_corregidos` vigentes),
+    `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
   - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
     filtrable con detección de `conflicto` tras reproceso, búsqueda FTS5 acotada a `doc_id` o emisor, ficha de
     emisor (sin comparar montos ARS entre informes), lectura opcional de tablas CSV locales y `listar_alertas`.
 - **Completado con LLM** (`completado/`, `base/propuestas.py`, `oversaight completar --doc <doc_id> | --all`):
   después de `extraer`, le pide a GPT-6 Luna por OpenRouter (proveedor de destino fijo, sin *fallbacks*, semilla
-  por lectura, sin temperatura, salida estructurada estricta) solo lo que las reglas dejaron `null` y, sin mostrarle
-  el valor de las reglas, los datos con incidencia, cada uno con su fragmento.
+  por lectura, sin temperatura, salida estructurada estricta) solo lo que las reglas dejaron `null`, a ciegas los
+  datos con incidencia y los factores cualitativos sobre `fundamentos` y `sensibilidad`, cada uno con su fragmento.
   - Python verifica la cita literal en el fragmento y el valor dentro de ella; lo que no verifica vuelve una vez con
     el error. Cada pedido sale con una marca (`llm_propuesta_verificada`, `null_confirmado`, `llm_agotado`) y todo
     lo del LLM queda `pendiente`: nada se aprueba solo. Una incidencia conserva el valor y el método de las
     reglas y solo se completa si el LLM coincide con lo que ellas leyeron; los atributos de nota y los datos del
     informe se aplican solo sobre un dato que ya estaba pendiente.
+  - Factores cualitativos (`completado/factores.py`, `completado/prompt_factores.md`): un pedido por informe con
+    extracción y texto en `fundamentos` o `sensibilidad` (ítems con página, sin tablas, furniture ni glosario),
+    leído tres veces con prompt y versión propios. Python verifica cada cita literal en la entrada y toma página,
+    `bloque_ref` y `bbox` del único ítem que la contiene o que empieza con ella (una cita en varios párrafos vuelve
+    al LLM para que la alargue); la corrección reemplaza lo que no verificó, y si vuelve vacía eso queda en las
+    lecturas crudas con su motivo. Dentro de una lectura, dos factores con la misma cita cuentan una vez; las
+    lecturas se emparejan por solapamiento en el texto plano y categoría y polaridad se deciden
+    por mayoría sin empate; ante empate sin mayoría deja el campo en `null` y agrega `empate_categoria` y/o
+    `empate_polaridad` en `revision.senales`, guardando las lecturas emparejadas en `propuesta_llm.datos`.
   - Emparejamiento: un valor responde al pedido de su mismo período antes que al que lo contiene; una nota, al de
     su tipo y alcance y, si las reglas leyeron el instrumento, al del mismo nombre; si ninguna lo nombra igual (las
     reglas lo leen recortado), a la de su tipo y alcance con la misma nota que leyeron las reglas, y si dos
@@ -217,21 +233,27 @@ ficha de `reports/experimentos/`.
     instrumento, perspectiva), y la nota anterior no se deduce de «confirmó» ni del «(*)» de FIX.
   - Concurrencia (`concurrencia` en `completado.yaml`, fuera de la versión): las lecturas corren en hilos, con
     varios informes a la vez; la base, el registro y los archivos quedan en el hilo principal.
-  - Las propuestas van a la tabla `propuesta_llm` (de solo alta, sin clave foránea a `informe`); `extraer` y
-    `cargar` las reaplican sin llamar al LLM, y `completar` pregunta solo lo que no tiene respuesta con la misma
-    huella y versión. Tope de gasto por corrida; lo que falta sigue en la corrida siguiente.
-  - Registro: un evento `llm` por llamada (modelo pedido y el que respondió, prompt, tokens, costo, duración y
-    reintentos por límite y por conexión, sin texto), `completado/<doc_id>.json` con pedidos, marcas, lecturas,
-    origen, las métricas con incidencia cuya clave completó, los atributos verificados que no se aplicaron y lo
-    respondido que no corresponde a ningún pedido, y `meta.json` con la versión y el hash de cada perfil. `--doc` se puede repetir en todos los comandos que lo aceptan.
+  - Las propuestas van a la tabla `propuesta_llm` (de solo alta, sin clave foránea a `informe`; incluye el tipo
+    `factores`); `extraer` y `cargar` las reaplican sin llamar al LLM, y `completar` pregunta solo lo que no tiene
+    respuesta con la misma huella y versión de su tipo. Tope de gasto por corrida; lo que falta sigue en la corrida
+    siguiente.
+  - Registro: un evento `llm` por llamada (`tipo`, modelo pedido y el que respondió, prompt usado, tokens, costo,
+    duración y reintentos por límite y por conexión, sin texto), `completado/<doc_id>.json` con ambas versiones
+    (`version`, `version_factores`, `prompt`, `prompt_factores`), pedidos, marcas, lecturas, origen, las métricas
+    con incidencia cuya clave completó, los atributos verificados que no se aplicaron y lo respondido que no
+    corresponde a ningún pedido, y `meta.json` con ambas versiones y el hash de cada perfil. `--doc` se puede
+    repetir en todos los comandos que lo aceptan.
 - **Evaluación** (`evaluacion/`, `oversaight evaluar --run <run_id> [--split dev|test|all]`): mide una corrida de
   `extraer` o de `completar` contra el ground truth del sistema (`data/sistema/ground_truth/`, antes el de
   experimentos), cruzado por `sha256` con el catálogo, y deja
   `runs/<run_id>/evaluacion/reporte.md` y `resultado.json`.
   - Mide todo lo que anota el ground truth salvo los eventos, con la misma lista para todos los informes:
     indicadores, `anualizado`, notas y sus cinco atributos, datos del informe y factores (regla de experimentos,
-    con categoría y polaridad), aunque el sistema todavía no los extraiga. Una acción `not_stated` cuenta como
-    faltante, y una anotada `INDETERMINADA` (el informe no la dice) es `null`.
+    con categoría y polaridad, donde `null` cuenta como faltante y el factor encontrado toma la procedencia de la
+    primera predicción que lo respalda), aunque el sistema todavía no los extraiga. Al cargar `gt_factores.csv`,
+    valida cada fila (salvo las de `holdout`, que no se leen) y falla con `gt_factores.csv:<línea>: <motivo>`
+    indicando la línea inicial real de la fila. Una acción `not_stated` cuenta como faltante, y una anotada
+    `INDETERMINADA` (el informe no la dice) es `null`.
   - Da encontrados bien, correctos y F1 por variable y por grupo, los errores por tipo (faltante, valor, escala,
     período, inexistente, duplicado), los correctos por estado de revisión, el desglose por método (regla o LLM)
     y, de lo del LLM, por origen del pedido y calificadora con las marcas; lo que suma el LLM sobre las métricas

@@ -68,6 +68,18 @@ def _combinar_correccion(previa: sqlite3.Row | None, solicitud: SolicitudRevisio
     return combinado, json.dumps(datos, ensure_ascii=False)
 
 
+def _exigir_factor_completo(solicitud: SolicitudRevision, snapshot: dict, campos_json: str | None) -> None:
+    """Un factor que llegó sin categoría o polaridad (empate entre lecturas del LLM) no se confirma ni se
+    corrige sin completarlas: si no, queda vigente sin ellas."""
+    if solicitud.tipo_dato != "factor" or solicitud.accion not in ("confirmar", "corregir"):
+        return
+    vigente = snapshot | json.loads(campos_json or "{}")
+    faltan = [campo for campo in ("categoria", "polaridad") if not vigente.get(campo)]
+    if faltan:
+        raise ValueError(f"el factor no tiene {' ni '.join(faltan)} (las lecturas del LLM empataron): "
+                         "completalas con corregir")
+
+
 def _resolucion_decision(previa: sqlite3.Row | None, solicitud: SolicitudRevision):
     if solicitud.accion == "no_esta":
         return None, None, None
@@ -212,6 +224,7 @@ def registrar_revision(
             if solicitud.tipo_dato == "informe"
             else _ctx_dato(conexion, solicitud, corr_final)
         )
+        _exigir_factor_completo(solicitud, ctx.snapshot, campos_json)
         if ctx.emisor_nuevo is not None:
             conexion.execute(_ALTA_EMISOR, ctx.emisor_nuevo)
         rev_id = conexion.execute(_ALTA_DECISION, {

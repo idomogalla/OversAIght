@@ -14,6 +14,10 @@
 
 *Aviso de D0j (2026-11-29):* las alertas del monitoreo se leen de `v_alerta` y sus causas, de `monitoreo_causa`, con las lecturas de `base.leer` (spec 03l).
 
+*Aviso de D10 (2026-12-01):* la base tiene hechos calculados por D10 (`origen = 'derived'`, con la evidencia de
+sus operandos) donde el informe no publica el ratio. Al separar «hechos publicados» de «cálculos», se distinguen
+por `origen`.
+
 ## Objetivo
 
 Responder preguntas sobre emisores con un router que elige el camino:

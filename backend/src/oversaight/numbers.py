@@ -47,6 +47,16 @@ def fold(texto: str) -> str:
     return re.sub(r"\s+", " ", sin_tildes).strip()
 
 
+def plano(texto: str) -> str:
+    """`fold` sin los separadores de celda (`|`): el texto contra el que se busca una cita."""
+    return fold(texto.replace("|", " "))
+
+
+def esta(texto: str, en: str) -> bool:
+    """Si `texto` está literal en `en` (sin mayúsculas, tildes ni separadores de celda)."""
+    return bool(texto.strip()) and plano(texto) in plano(en)
+
+
 def _sin_signo(literal: str) -> tuple[str, bool]:
     """Quita moneda, unidad y signo sin interpretar los separadores; devuelve el resto y si es negativo."""
     texto = re.sub(r"\s", "", normalize_text(literal).lower())

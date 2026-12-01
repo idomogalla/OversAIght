@@ -16,4 +16,4 @@ reintentos_conexion: 3 # por error de conexión o tiempo agotado
 espera_s: 2            # primera espera; se duplica en cada reintento
 timeout_s: 120
 tope_usd: 5            # por corrida: al alcanzarlo no llama más y la corrida siguiente sigue desde ahí
-concurrencia: 15       # lecturas en vuelo a la vez, entre todos los informes; no cambia la versión
+concurrencia: 20       # lecturas en vuelo a la vez, entre todos los informes; no cambia la versión

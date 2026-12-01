@@ -79,9 +79,10 @@ def metodo(dato: Dato) -> str:
 
 
 def _fila(datos: list[Dato], anotados: int) -> dict:
-    correctos, aciertos = sum(d.correcto for d in datos), sum(d.encontrado for d in datos)
-    return {"extraidos": len(datos), "correctos": correctos,
-            "precision": correctos / len(datos) if datos else None,
+    extraidos = [d for d in datos if d.extraido]
+    correctos, aciertos = sum(d.correcto for d in extraidos), sum(d.encontrado for d in datos)
+    return {"extraidos": len(extraidos), "correctos": correctos,
+            "precision": correctos / len(extraidos) if extraidos else None,
             "aciertos": aciertos, "recall": aciertos / anotados if anotados else None}
 
 
@@ -106,13 +107,14 @@ def resumen(datos: list[Dato], calificadoras: dict[str, str | None], marcas: dic
     """Por método; lo del LLM por origen y por calificadora; las métricas con incidencia según el LLM les
     haya completado la clave; los atributos sin aplicar (`aplicados`: los datos con ellos puestos); las
     marcas por origen."""
-    anotados, extraidos = sum(d.anotado for d in datos), [d for d in datos if d.extraido]
-    del_llm = [d for d in extraidos if metodo(d) == "llm"]
-    incidencias = [d for d in extraidos if metodo(d) == "regla" and d.origen == "incidencia"
+    anotados = sum(d.anotado for d in datos)
+    puntuados = [d for d in datos if d.extraido or d.tipo == "encontrado"]
+    del_llm = [d for d in puntuados if metodo(d) == "llm"]
+    incidencias = [d for d in puntuados if d.extraido and metodo(d) == "regla" and d.origen == "incidencia"
                    and d.variable not in {"notas", *ATRIBUTOS_NOTA}]
     agencias = sorted({calificadoras.get(d.doc_id) or "—" for d in del_llm})
     return {
-        "por_metodo": {m: _fila([d for d in extraidos if metodo(d) == m], anotados) for m in METODOS},
+        "por_metodo": {m: _fila([d for d in puntuados if metodo(d) == m], anotados) for m in METODOS},
         "llm_por_origen": {o: _fila([d for d in del_llm if d.origen == o], anotados) for o in ORIGENES},
         "llm_por_calificadora": {a: _fila([d for d in del_llm if (calificadoras.get(d.doc_id) or "—") == a],
                                           anotados) for a in agencias},

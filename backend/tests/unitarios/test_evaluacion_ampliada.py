@@ -3,7 +3,6 @@ nota y factores (`gt_falso.py`); criterio 13 de D01b: el desglose por método y 
 import pytest
 from gt_falso import (
     DEV,
-    FACTORES,
     IDENTICA,
     NOTA_IDENTICA,
     NOTAS,
@@ -63,7 +62,8 @@ def test_un_informe_del_holdout_no_se_lee(repo):
     particion = {DEV: "dev", TEST: "test", HOLDOUT: "holdout"}
 
     resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, particion=particion,
-                        informes={HOLDOUT: {"alcance_metricas": "ebitda;ventas"}})
+                        informes={HOLDOUT: {"alcance_metricas": "ebitda;ventas"}},
+                        factores={HOLDOUT: [("clase_mala", "invalida", "mala", "", "", "0")]})
 
     assert resultado["informes"] == 2
 
@@ -165,12 +165,14 @@ def test_sin_factores_recall_cero_y_precision_null(repo):
 def test_factor_con_la_cita_en_la_region_y_la_misma_clase_acierta(repo):
     del_medio = "lidera el mercado local de envases, con una participación cercana al 40 %"
 
-    numeros = _factores(repo, factor(cita=del_medio), factor(category="otro"))
+    numeros = _factores(repo, factor(cita=del_medio), factor(category="otro"),
+                        factor(category=None, polarity=None))
 
     clase = numeros["factor_calificacion"]
-    assert (clase["anotados"], clase["aciertos"], clase["extraidos"], clase["precision"]) == (1, 1, 2, 1.0)
-    assert (numeros["categoria"]["aciertos"], numeros["categoria"]["errores"]["valor"]) == (1, 1)
-    assert numeros["polaridad"]["aciertos"] == 2
+    assert (clase["anotados"], clase["aciertos"], clase["extraidos"], clase["precision"]) == (1, 1, 3, 1.0)
+    assert (numeros["categoria"]["aciertos"], numeros["categoria"]["errores"]["valor"],
+            numeros["categoria"]["errores"]["faltante"]) == (1, 1, 1)
+    assert (numeros["polaridad"]["aciertos"], numeros["polaridad"]["errores"]["faltante"]) == (2, 1)
 
 
 def test_factor_de_otra_clase_o_fuera_de_la_region_no_acierta(repo):
@@ -183,11 +185,46 @@ def test_factor_de_otra_clase_o_fuera_de_la_region_no_acierta(repo):
     assert (errores["inexistente"], errores["faltante"]) == (1, 1)
 
 
-def test_factores_sin_ninguna_region_fallan_con_el_informe(repo):
-    ground_truth(repo, factores={DEV: [(*FACTORES[0][:4], "")]})
+@pytest.mark.parametrize(("fila_mala", "esperado"), [
+    ({"clase": "otra_clase"}, "clase"),
+    ({"polaridad": "desconocida"}, "polaridad"),
+    ({"clase": "condicion_suba", "polaridad": "negativa"}, "positiva"),
+    ({"clase": "condicion_baja", "polaridad": "positiva"}, "negativa"),
+    ({"categoria": "inexistente"}, "categoría"),
+    ({"pagina": "0"}, "pagina"),
+    ({"pagina": ""}, "pagina"),
+    ({"doc_id": "NO-EXISTE-FIX-20250101"}, "gt_informes"),
+    ({"cita": ""}, "cita"),
+    ({"region": ""}, "region"),
+], ids=["clase", "polaridad", "suba_negativa", "baja_positiva", "categoria", "pagina_cero", "pagina_vacia",
+        "doc_id", "cita_vacia", "region_vacia"])
+def test_9_gt_factores_invalido_falla_con_archivo_y_linea(repo, fila_mala, esperado):
+    """Criterio 9 de D04: `gt_factores.csv` con una fila mala hace fallar a `evaluar` con `archivo:línea`."""
+    import csv
 
-    with pytest.raises(ValueError, match="ACME-FIX-20250101"):
+    from typer.testing import CliRunner
+
+    from oversaight import cli
+
+    ground_truth(repo)
+    ruta = repo / "data/sistema/ground_truth/gt_factores.csv"
+    filas = list(csv.DictReader(ruta.open(encoding="utf-8")))
+    filas[0]["region"] += "\ncontinúa en otra línea"  # un campo entre comillas que ocupa dos líneas
+    with ruta.open("w", encoding="utf-8", newline="") as archivo:
+        escritor = csv.DictWriter(archivo, fieldnames=list(filas[0]))
+        escritor.writeheader()
+        escritor.writerows(filas)
+        archivo.write("\r\n")  # una línea en blanco antes de la fila mala: no es fila, pero se cuenta
+        escritor.writerow({**filas[0], **fila_mala})
+    linea = len(filas) + 4
+
+    with pytest.raises(ValueError, match=rf"gt_factores\.csv:{linea}:.*{esperado}"):
         dataset.cargar({"FIX SCR"})
+
+    corrida = repo / "runs/corrida-gt-malo"
+    (corrida / "predictions").mkdir(parents=True)
+    resultado = CliRunner().invoke(cli.app, ["evaluar", "--run", corrida.name])
+    assert resultado.exit_code != 0 and f"gt_factores.csv:{linea}:" in resultado.output
 
 
 def _del_llm(dato: dict) -> dict:

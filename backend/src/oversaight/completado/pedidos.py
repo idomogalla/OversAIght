@@ -23,10 +23,11 @@ from typing import Literal
 
 from oversaight import seccionado, secciones
 from oversaight.base import claves
-from oversaight.documento import Documento
+from oversaight.completado import factores
+from oversaight.documento import Documento, Item
 from oversaight.extraccion.crudos import Nulo, Resultado
 from oversaight.extraccion.tablas import fragmento as texto_tabla
-from oversaight.numbers import fold
+from oversaight.numbers import plano
 from oversaight.schema import MetricObservation, RatingObservation, ReportExtraction
 
 VERIFICADA, NULL_CONFIRMADO, AGOTADO = "llm_propuesta_verificada", "null_confirmado", "llm_agotado"
@@ -42,7 +43,7 @@ class Pedido:
 
     clave: str
     origen: Literal["null", "incidencia"]
-    tipo: Literal["metricas", "notas", "atributos", "informe"]
+    tipo: Literal["metricas", "notas", "atributos", "informe", "factores"]
     campo: str
     periodo: str | None
     fragmento: str
@@ -52,6 +53,7 @@ class Pedido:
     clave_dato: str | None = None
     descripcion: str | None = None  # qué nota se pide, sin lo que se le pregunta
     nota_reglas: str | None = None  # la nota que leyeron las reglas: interna, nunca va al LLM
+    items: tuple[Item, ...] = ()  # ítems de la entrada de factores: internos, para ubicar cada cita
 
     @property
     def huella(self) -> str:
@@ -137,10 +139,6 @@ def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento) -> 
     return pedidos
 
 
-def _plano(texto: str) -> str:
-    return fold(texto.replace("|", " "))
-
-
 def _bloque(documento: Documento, bloque_ref: str | None) -> str | None:
     """El texto entero del bloque (tabla o ítem) con ese `bloque_ref`."""
     return _tabla(documento, bloque_ref) or next(
@@ -151,7 +149,7 @@ def _fragmento(nota: RatingObservation, incidencia: bool, seccion: tuple | None,
     """El texto de `calificaciones`. A una nota con incidencia se le suma el bloque de cada cita de las
     reglas que no está en él (en Moody's, la tabla de la portada queda en `administrativo`)."""
     texto = seccion[0] if seccion else ""
-    faltan = [e for e in nota.evidence if _plano(e.quote) not in _plano(texto)] if incidencia else []
+    faltan = [e for e in nota.evidence if plano(e.quote) not in plano(texto)] if incidencia else []
     if not faltan:
         return texto or _citas(nota)
     bloques = dict.fromkeys(_bloque(documento, e.bloque_ref) or e.quote for e in faltan)
@@ -186,14 +184,26 @@ def _numerar(pedidos: list[Pedido]) -> list[Pedido]:
     return numerados
 
 
+def _factores(documento: Documento, agencia: str) -> list[Pedido]:
+    """Un pedido por informe con las secciones `fundamentos` y `sensibilidad` enteras."""
+    entrada = factores.entrada(documento, agencia)
+    if entrada is None:
+        return []
+    fragmento, items = entrada
+    return [Pedido("", "null", "factores", "factores", None, fragmento, items[0].pagina,
+                   items[0].bloque_ref, items=items)]
+
+
 def armar(resultado: Resultado, documento: Documento) -> list[Pedido]:
     """Los pedidos de un informe, en orden de documento."""
     extraccion = resultado.extraccion
     if extraccion is None:
         return []
-    seccion = _calificaciones(documento, extraccion.report.agency)
+    agencia = extraccion.report.agency
+    seccion = _calificaciones(documento, agencia)
     return _numerar(_metricas_null(resultado.nulos) + _sin_fragmento(resultado.nulos, documento, seccion)
-                    + _metricas_incidencia(extraccion, documento) + _notas(extraccion, seccion, documento))
+                    + _metricas_incidencia(extraccion, documento) + _notas(extraccion, seccion, documento)
+                    + _factores(documento, agencia))
 
 
 def grupos(pedidos: list[Pedido]) -> list[list[Pedido]]:

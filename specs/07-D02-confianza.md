@@ -10,6 +10,8 @@
 
 *Aviso de D01b (2026-11-30):* las lecturas crudas de cada pedido (respuesta, si verificó, motivo y reintento) están en `propuesta_llm.lecturas` y en `runs/<run_id>/completado/<doc_id>.json`: la coincidencia entre lecturas se calcula de ahí. D01b solo elige el contenido más repetido de cada clave; no decide «cerrado candidato».
 
+*Aviso de D04 (2026-11-30):* para factores (`tipo = 'factores'`), `propuesta_llm.datos` guarda `[{"factor": <QualitativeFactor>, "lecturas": [{"lectura": i, "category": …, "polarity": …, "quote": …}]}]`, de donde se calcula `lecturas_unanimes`. Ante un empate sin mayoría entre lecturas, D04 deja `category` y/o `polarity` en `None` y suma `empate_categoria` y/o `empate_polaridad` en `revision.senales` (el factor igual entra a `pendiente` y nunca es `cerrado_candidato`). Cada evento `llm` lleva además `tipo` y `prompt`, y `meta.json` / `completado/<doc_id>.json` llevan `version_factores` y `prompt_factores`.
+
 *Aviso de D01b, lo que la verificación no mira (2026-11-30, corrida del prompt 3, `dev`):* la cita literal
 prueba que el texto está, no que el valor sea el de la fila y la columna pedidas. Lo propuesto sobre los `null`
 acertó en 580 de 1073 (54 %), y de los 493 errores:
@@ -20,6 +22,20 @@ acertó en 580 de 1073 (54 %), y de los 493 errores:
   clave (127 duplicados);
 - el mismo valor aparece en dos columnas de período («2T 2022 (Últ. 12 meses)» y «2T 2022 (6)»).
 Señales candidatas: período completo, valor en la celda de la columna pedida y propuesta repetida en otra tabla.
+
+*Aviso de D10 (2026-12-01):* cada comparación de `ratios.py` devuelve `consistente`, `inconsistente` o
+`no_calculable` (con su razón), las dos cifras, la tolerancia y los datos involucrados (clave natural y
+`bloque_ref`), para poner la señal en cada uno. «Resumen contra anexo» pasó a **mismo dato en dos tablas**
+(cualquier calificadora: FIX también tiene resumen en la pág. 1, en millones, y tabla completa en la pág. 3, en
+miles): renombrar sus señales a `coincide_en_otra_tabla` / `difiere_en_otra_tabla`. Además:
+- **Guardar uno solo (decisión a revisar a fondo acá):** hoy la base manda los dos a `pendiente` con `clave_repetida`
+  si difieren en valor o escala. En `dev`, de 4206 grupos con `clave_repetida`, 2126 son el mismo número en otra
+  escala (BOLDT-FIX-20241105: 67.363 millones y 67.363.141 miles), 917 difieren de verdad entre tablas y 957 dentro
+  de una misma tabla. La persona propone que, si D10 dice `consistente`, se guarde uno solo: **el de más precisión**
+  (67.363.141 miles). Cambia lo que se escribe en la base (`base/escribir.py`, `deploy/rutas-extraccion.txt`) y
+  puede mover `evaluar`: revisar qué tabla anota el ground truth.
+- Los derivados (`origin="derived"`, método `regla`) entran solo donde la columna no publica el ratio y heredan el
+  estado de sus operandos (`operando_pendiente`). No son del LLM: nunca son `cerrado_candidato`.
 
 *Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva (la siguiente libre; hoy existen hasta la `0007`) como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
 
@@ -63,7 +79,7 @@ Validar cada dato y devolver la lista de sus **señales determinísticas**, la c
     - `ocr_aplicado`: el dato está en una página de `Documento.paginas_ocr` (D0b dice qué páginas dispararon el OCR);
   - de coherencia, desde D10, con tres resultados por comparación (consistente, inconsistente o no calculable, sin
     señal):
-    - `coincide_resumen_y_anexo` o `resumen_y_anexo_difieren`;
+    - `coincide_en_otra_tabla` o `difiere_en_otra_tabla` (el mismo dato en dos tablas del informe);
     - `margen_consistente` o `margen_inconsistente`;
     - `deuda_neta_menor_que_bruta` o `deuda_neta_mayor_que_bruta`;
   - de evidencia (D01b y D04): `cita_literal_encontrada` en el bloque citado, `bloque_existe`, `numero_en_cita` (el
@@ -165,7 +181,8 @@ Incongruencias de partida:
    tercera clase: marcas de resultado para el router.
 4. **«Resumen contra anexo»** no existe en experimentos. Depende de lo que decidió D01 (leer o no las dos tablas):
    si no se leen, la señal queda fuera. *Aviso de D01:* se leen las dos; cada valor trae el `bloque_ref` de su
-   tabla.
+   tabla. *Aviso de D10 (2026-12-01):* pasó a «mismo dato en dos tablas», para FIX y Moody's (ver el aviso de D10
+   arriba).
 
 Decisiones de la persona:
 1. **Pesos y umbral.** *Respondida (2026-11-30):* no hay umbral de puntaje. Lo que decide es la regla de

@@ -62,16 +62,18 @@ def puntuar(informe: Informe, extraidos: list[dict]) -> list[Dato]:
     anotados, doc_id = informe.factores, informe.doc_id
     indices = [(set(_tokens(a.region)), " ".join(_tokens(a.region)), " ".join(_tokens(a.cita)))
                for a in anotados]
-    datos, encontrados = [], set()
+    datos, encontrados = [], {}
     for factor in extraidos:
         j, revision = _mejor(factor, anotados, indices), procedencia(factor)
         if j is None:
             datos.append(Dato(doc_id, CLASE[factor["kind"]], "inexistente", revision))
             continue
-        encontrados.add(j)
+        encontrados.setdefault(j, revision)
         datos.append(Dato(doc_id, anotados[j].clase, "respaldado", revision))
         datos += atributo(doc_id, "categoria", anotados[j].categoria, factor["category"], revision)
-        datos += atributo(doc_id, "polaridad", anotados[j].polaridad, POLARIDAD[factor["polarity"]], revision)
+        pol = POLARIDAD.get(factor["polarity"])
+        datos += atributo(doc_id, "polaridad", anotados[j].polaridad, pol, revision)
     for j, anotado in enumerate(anotados):
-        datos.append(Dato(doc_id, anotado.clase, "encontrado" if j in encontrados else "faltante"))
+        datos.append(Dato(doc_id, anotado.clase, "encontrado", encontrados[j])
+                     if j in encontrados else Dato(doc_id, anotado.clase, "faltante"))
     return datos

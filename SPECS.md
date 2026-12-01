@@ -314,8 +314,9 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   límite, por conexión y por error 5xx, con espera creciente; otro rechazo del proveedor (400, 401…) o una
   respuesta que el cliente no puede leer no se reintentan. Una respuesta cortada (por largo o por filtro de
   contenido) se pagó: cuenta como una que no cumple el esquema, con su costo, y va a la escalera. El error final no
-  lleva la clave ni el texto del proveedor. La **versión** (modelo,
-  destino, esfuerzo, semilla, lecturas y prompt): cambiarla vuelve a preguntar todo.
+  lleva la clave ni el texto del proveedor. La **versión** (modelo, destino, esfuerzo, semilla, lecturas y
+  prompt del tipo): cambiarla vuelve a preguntar los pedidos afectados (`completado/prompt.md` y
+  `completado/prompt_factores.md` se versionan por separado).
 - **Verificación** (`completado/verificar.py`): la cita tiene que estar literal en el fragmento (sin mayúsculas,
   tildes ni separadores de celda), tener a lo sumo 400 caracteres y contener el valor como token entero, con su
   signo (`5.904` no verifica contra `(5.904)`, ni `BBB` contra `BBB+(arg)`); la fecha del informe, con su día y
@@ -375,16 +376,53 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   terminadas (un grupo puede pasarlo por sus propias lecturas, y también lo que ya estaba en vuelo; una llamada
   sin costo informado no suma); alcanzado, no se lanza nada más,
   `runs/<run_id>/meta.json` lista los informes que quedaron sin preguntar y la corrida siguiente sigue desde ahí.
-- **Registro:** un evento `llm` por llamada con el modelo pedido y el que respondió, la versión del prompt, tokens,
-  costo, duración y los reintentos por límite y por conexión (`reintentos_limite`, `reintentos_conexion`), sin el
-  texto del informe; `runs/<run_id>/meta.json` con la versión, el hash de cada perfil, el gasto y el
-  tope; `completado/<doc_id>.json` con los pedidos, la marca vigente de cada uno, las propuestas nuevas con sus
-  lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no
-  corresponde a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por
-  qué un pedido se agotó). Lo corre el servidor al final de `tareas`, después de
-  `extraer`, sobre todas las particiones (el holdout se procesa y nadie lo mira).
-- **Medición:** EXP-004b (`reports/experimentos/exp-004b_completado-llm/README.md`): costo, tiempo y aporte por
-  método y origen en el piloto de 305 informes.
+- **Registro:** un evento `llm` por llamada con el tipo de pedido (`tipo`), el modelo pedido y el que respondió, la
+  versión del prompt usado (`prompt`), tokens, costo, duración y los reintentos por límite y por conexión
+  (`reintentos_limite`, `reintentos_conexion`), sin el texto del informe; `runs/<run_id>/meta.json` con las versiones
+  (`version`, `version_factores`, `prompt`, `prompt_factores`), el hash de cada perfil, el gasto y el tope;
+  `completado/<doc_id>.json` con ambas versiones, los pedidos, la marca vigente de cada uno, las propuestas nuevas con
+  sus lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no corresponde
+  a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por qué un pedido se
+  agotó). Lo corre el servidor al final de `tareas`, después de `extraer`, sobre todas las particiones (el holdout se
+  procesa y nadie lo mira).
+- **Factores cualitativos** (`completado/factores.py`, `completado/prompt_factores.md`):
+  - un pedido por informe con extracción (`origen = "null"`, `tipo = "factores"`, `campo = "factores"`, clave
+    `null|factores|factores||`), leído `lecturas` veces (3, semilla `seed + i`), con prompt y versión propios
+    (`prompt_factores <versión>`): cambiar `completado/prompt_factores.md` re-pregunta solo factores y cambiar
+    `completado/prompt.md`, solo métricas/notas/atributos/informe;
+  - entrada: los fragmentos de `base.fragmentos.armar` en categoría `fundamentos` o `sensibilidad`, en orden de lectura,
+    enteros y sin tope (sin tablas, furniture ni glosario); cada sección abre con `### <título>` (o `### <categoría>`)
+    solo cuando cambia respecto al fragmento anterior, y cada ítem en su propio párrafo separado por una línea en blanco.
+    Un ítem sin página no entra (no se podría ubicar su cita). Sin ítems en esas dos categorías, o sin extracción
+    (otra calificadora), no hay pedido ni llamada;
+  - esquema (`completado/esquema.py`, `Factores`): estricto, solo `tipo`, `categoria` (de `catalog.FACTOR_CATEGORIES`),
+    `polaridad`, `enunciado` y `cita`; sin números, confianza, página, `bloque_ref` ni `bbox`;
+  - verificación: cada cita (3 a 400 caracteres) se busca literal (`numbers.esta`, sin mayúsculas ni tildes) en los
+    ítems de la entrada; página, `bloque_ref` y `bbox` salen del único ítem que la contiene o, si son varios, del
+    único que empieza con ella (sin contar viñetas), nunca del LLM; si no hay uno solo, no verifica («está en más
+    de un párrafo de la entrada»). Python
+    pone `origin = "inferred"`, `metodo_extraccion = "llm"` y `revision.estado = "pendiente"`. Lo que no verifica
+    reintenta una vez con los errores (campo y motivo de cada error del contrato). La corrección devuelve la lista
+    entera: lo ya verificado en el primer intento se conserva si ningún verificado de la corrección cita lo mismo
+    (mismo `bloque_ref` y citas solapadas, sea cual sea el tipo), y lo que no verificó se reemplaza por la
+    corrección; solo si la corrección vino vacía queda en las lecturas crudas con `verificada: false` y su motivo
+    (la lectura no cuenta como «sin factores»);
+  - emparejamiento: dentro de una lectura, un factor que cita lo mismo que uno anterior se descarta (queda el
+    primero). Entre las lecturas verificadas (conservando el índice original), dos factores del mismo tipo y
+    `bloque_ref` se emparejan si sus citas se solapan en el texto plano del ítem (se une al grupo sin esa lectura con
+    mayor solapamiento contra sus citas). Categoría y polaridad salen por mayoría sin empate (3-0, 2-1 o lectura única);
+    ante un empate sin mayoría (1-1-1 o 1-1), ese campo queda `null` y suma `empate_categoria` y/o `empate_polaridad`
+    en `revision.senales`, para que entre a `pendiente` y HITL lo muestre `(sin especificar)` sin sesgo de anclaje;
+    la revisión no lo confirma ni lo corrige sin completar categoría y polaridad.
+    Enunciado y cita salen de la primera lectura que coincide con los campos decididos;
+  - persistencia y marcas: `llm_propuesta_verificada` si sale al menos un factor, `null_confirmado` si las 3 lecturas
+    devuelven lista vacía sin fallas ni motivos, y si no `llm_agotado`. En `propuesta_llm.datos` va
+    `[{"factor": <QualitativeFactor>, "lecturas": [{"lectura": i, "category": …, "polarity": …, "quote": …}]}]`, y
+    `extraer` y `cargar` reaplican los factores sin llamar al LLM.
+- **Medición:** EXP-004b (`reports/experimentos/exp-004b_completado-llm/README.md`: costo, tiempo y aporte por método y
+  origen en el piloto de 305 informes) y EXP-005 (`reports/experimentos/exp-005_factores/README.md`: F1 de factores,
+  exactitud de categoría y polaridad, coincidencia entre las tres lecturas, empates, costo y duración sobre los mismos
+  305 informes).
 
 ## Sistema: evaluación
 
@@ -400,8 +438,7 @@ oversaight evaluar --run <run_id> [--split dev|test|all]
 ```
 
 Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo lee dentro del sistema, y lee
-solo el del sistema (`data/experimentos/ground_truth/` es de experimentos). Los factores no se miden hasta D04:
-`data/sistema/ground_truth/gt_factores.csv` tiene solo el encabezado y `alcance_factores` va vacío.
+solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
 - **Qué se mide:** todo lo que anota el ground truth salvo los eventos, aunque el sistema todavía no lo extraiga:
   los 14 indicadores, `anualizado`, las notas y sus cinco atributos, los datos del informe (emisor, calificadora,
   fecha y tipo) y los factores con categoría y polaridad. Las alertas no se miden.
@@ -435,8 +472,24 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos). Los 
 - **Factores:** la regla de experimentos (`match_factors`): misma clase (`rating_driver`→`factor_calificacion`,
   `upgrade_trigger`→`condicion_suba`, `downgrade_trigger`→`condicion_baja`) y la cita dentro de la `region` del
   factor anotado (70 % de sus palabras o la frase inicial). Varias citas en el mismo factor cuentan todas como
-  correctas y el factor una vez como encontrado. `categoria` y `polaridad` se puntúan en cada cita respaldada. Un
-  informe con factores y todas sus `region` vacías hace fallar a `evaluar`.
+  correctas y el factor una vez como encontrado (con la procedencia de la primera predicción que lo respalda, para
+  que cuente en «Por método»). `categoria` y `polaridad` se puntúan en cada cita respaldada (`null` cuenta como
+  faltante). Al cargar `data/sistema/ground_truth/gt_factores.csv`, cada fila (salvo las de `holdout`, que no se
+  leen) se valida y cualquier error hace fallar a `evaluar` con `gt_factores.csv:<línea>: <motivo>`: `doc_id`
+  presente en `data/sistema/ground_truth/gt_informes.csv`,
+  `clase` en `{factor_calificacion, condicion_suba, condicion_baja}`, `categoria` en `catalog.FACTOR_CATEGORIES`,
+  `polaridad` en `{positiva, negativa, mixta}` (con `condicion_suba` siempre `positiva` y `condicion_baja` siempre
+  `negativa`), `pagina` entero ≥ 1, y `cita` y `region` no vacías.
+  - **Criterio de anotación del ground truth de factores (guía `0.4-sistema`):** en FIX, cada párrafo con rótulo de
+    «Factores relevantes de la calificación» es un `factor_calificacion` (uno por rótulo) y cada condición de
+    «Sensibilidad de la calificación» es `condicion_suba` o `condicion_baja` (uno por oración o viñeta). En Moody's,
+    cada viñeta de «Fortalezas» y «Debilidades crediticias» es un `factor_calificacion`, y cada condición de «Factores
+    que pueden generar una mejora / un deterioro» es `condicion_suba` o `condicion_baja`. No son factores el «RESUMEN»
+    de Moody's ni la prosa de «Fundamentos de las calificaciones». Un factor que el sistema ubica en otra sección se
+    anota igual porque el ground truth describe el PDF. `polaridad` es `mixta` si el propio factor marca un límite;
+    `categoria` usa las 8 de `catalog.FACTOR_CATEGORIES` (si combina varias, la del umbral cuantitativo o la primera
+    mencionada; los párrafos de acción van en `otro`); `cita` es la frase inicial literal (en FIX, el rótulo sin `:`);
+    `region` es el párrafo entero literal; `pagina` es donde empieza el factor.
 - **Datos del informe:** emisor y tipo se comparan sin mayúsculas ni acentos; calificadora y fecha, iguales.
 - **Resultado:**
   - Por variable y por grupo (montos, ratios en %, ratios en veces, atributo de celda, notas, atributos de nota,
@@ -464,7 +517,7 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos). Los 
 ## Texto narrativo
 
 El texto narrativo es lo que el informe dice en prosa: fundamentos, perfil del negocio, sensibilidad, riesgos,
-glosario. Lo usan la búsqueda (`base.leer.buscar`) y, más adelante, la lectura de factores con LLM. Esta sección
+glosario. Lo usan la búsqueda (`base.leer.buscar`) y la extracción de factores cualitativos con LLM. Esta sección
 es el único lugar con el recorrido completo, de punta a punta; los demás documentos enlazan acá.
 
 ### Recorrido
@@ -772,7 +825,8 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
     `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
   - **Calificaciones (`nota`):** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
     `rating_watch`, `accion` y `pagina`/`cita` opcionales.
-  - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales.
+  - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales. Un factor
+    sin categoría o polaridad (empate entre lecturas del LLM) no se confirma ni se corrige sin completarlas.
   - La evidencia nueva (`pagina`, `cita`) es opcional y se valida literal contra `fragmento` cuando corresponde a
     texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas. La cita nueva de
     un dato de tabla, o de un informe sin fragmentos, se guarda sin validar: queda bajo responsabilidad del revisor.

@@ -18,7 +18,7 @@ from decimal import Decimal
 from oversaight import base, escalas, ingesta, llm, perfiles
 from oversaight.completado import informe
 from oversaight.completado.informe import SISTEMA, Entorno, Informe, perfil_hash
-from oversaight.completado.lecturas import Contexto, cargar_prompt, leer
+from oversaight.completado.lecturas import PROMPT_FACTORES, Contexto, cargar_prompt, leer
 from oversaight.registro import Corrida
 
 __all__ = ["SISTEMA", "Entorno", "contexto", "ejecutar", "leer"]
@@ -28,7 +28,8 @@ def contexto() -> Contexto:
     """El contexto de `config/sistema/agentes/completado.yaml`; sin clave falla acá, no en cada informe."""
     config = llm.cargar_config("completado", llm.ConfigCompletado)
     llm.estructurado(config, 0)
-    return Contexto(config, cargar_prompt(), lambda lectura: llm.estructurado(config, lectura))
+    return Contexto(config, cargar_prompt(), lambda lectura: llm.estructurado(config, lectura),
+                    cargar_prompt(PROMPT_FACTORES))
 
 
 def _futuros(cola: list[Informe]) -> list[Future]:
@@ -112,7 +113,9 @@ def _meta(entorno: Entorno, inicio: datetime, documentos: int) -> None:
     perfiles_usados = {p.nombre: perfil_hash(p.nombre) for p in entorno.reglas[0]}
     informe.escribir_json(entorno.corrida.carpeta / "meta.json", {
         "system": SISTEMA, "run_id": entorno.corrida.run_id, "version": entorno.version,
-        "modelo": entorno.contexto.config.modelo, "prompt": entorno.contexto.prompt.version,
+        "version_factores": entorno.version_de("factores"), "modelo": entorno.contexto.config.modelo,
+        "prompt": entorno.contexto.prompt.version,
+        "prompt_factores": entorno.contexto.prompt_factores.version,
         "perfiles": perfiles_usados, "config_hash": entorno.reglas[2], "documents": documentos,
         "costo_usd": str(entorno.gastado), "tope_usd": str(entorno.contexto.config.tope_usd),
         "concurrencia": entorno.contexto.config.concurrencia,

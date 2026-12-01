@@ -81,7 +81,8 @@ def _corpus_y_ground_truth(repo, monkeypatch) -> None:
     vacios = dict.fromkeys(atributos, "")
     _csv(gt / "gt_ratings.csv", [{"doc_id": d, "instrumento": i, "objeto": o, "ambito_moneda": a, "rating": r,
                                   **vacios} for d, i, o, a, r in NOTAS])
-    _csv(gt / "gt_factores.csv", [], ["doc_id", "clase", "categoria", "polaridad", "cita", "region"])
+    _csv(gt / "gt_factores.csv", [],
+         ["doc_id", "clase", "categoria", "polaridad", "pagina", "cita", "region"])
 
 
 def test_extraer_y_evaluar_dejan_el_reporte_sin_red(repo, monkeypatch):

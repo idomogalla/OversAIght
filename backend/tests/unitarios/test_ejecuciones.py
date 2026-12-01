@@ -91,7 +91,7 @@ def test_la_migracion_7_crea_las_tablas_y_vistas_y_son_solo_de_alta(repo):
     nombres = {f["name"] for f in _filas("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
     assert {"monitoreo", "monitoreo_causa", "v_ultimo_monitoreo", "v_alerta"} <= nombres
     with closing(base.escritura()) as conexion:
-        assert base.version(conexion) == 8
+        assert base.version(conexion) == 9
         for sentencia in ("UPDATE monitoreo SET motivo = 'sin_cambio'", "DELETE FROM monitoreo",
                           "UPDATE monitoreo_causa SET cita = 'otra'", "DELETE FROM monitoreo_causa"):
             with pytest.raises(sqlite3.DatabaseError, match="solo de alta"):
