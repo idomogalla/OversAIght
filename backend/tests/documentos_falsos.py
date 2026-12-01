@@ -269,12 +269,33 @@ def fix_sin_margen() -> DoclingDocument:
     ])
 
 
-def moodys_con_tabla(filas: list[list[str]]) -> DoclingDocument:
-    """Moody's con calificadora y fecha en la portada y una tabla en el «Anexo I»."""
+def moodys_con_tabla(filas: list[list[str]], titulo: str = "Anexo I - Información financiera",
+                     titulo_despues: bool = False, previo: str | None = None) -> DoclingDocument:
+    """Moody's con calificadora y fecha en la portada y una tabla bajo `titulo` (o con el título después, en
+    el orden de lectura, como a veces lo deja Docling), y un párrafo `previo` justo antes de la tabla."""
     doc = _documento("moodys_con_tabla", 2)
     _portada(doc, "Moody's Local Argentina", "Emisora Tabla S.A.", "12 de marzo de 2025")
-    _texto(doc, DocItemLabel.SECTION_HEADER, "Anexo I - Información financiera", 2, 760)
+    if previo:
+        _texto(doc, DocItemLabel.TEXT, previo, 2, 780)
+    if not titulo_despues:
+        _texto(doc, DocItemLabel.SECTION_HEADER, titulo, 2, 760)
     doc.add_table(data=_tabla(filas), prov=_prov(2, 720, 80))
+    if titulo_despues:
+        _texto(doc, DocItemLabel.TEXT, titulo, 2, 400)
+    return doc
+
+
+def fix_tabla_que_sigue(primera: list[list[str]], segunda: list[list[str]],
+                        titulo: str | None = None) -> DoclingDocument:
+    """FIX con el «Resumen Financiero» en la página 2 y otra tabla al empezar la 3, con `titulo` si se da. La
+    segunda trae una nota con fecha, así que la ingesta no las une."""
+    doc = _documento("fix_tabla_que_sigue", 3)
+    _portada(doc, "FIX SCR", "Emisora Tabla S.A.", "15 de marzo de 2024")
+    _texto(doc, DocItemLabel.SECTION_HEADER, "Resumen Financiero", 2, 760)
+    doc.add_table(data=_tabla(primera), prov=_prov(2, 720, 80))
+    if titulo:
+        _texto(doc, DocItemLabel.SECTION_HEADER, titulo, 3, 790)
+    doc.add_table(data=_tabla(segunda, encabezado=False), prov=_prov(3, 760, 60))
     return doc
 
 

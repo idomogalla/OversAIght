@@ -11,6 +11,9 @@ base vigentes. No se usa la posición en caracteres. Las filas son de cuatro cla
   celda es contexto: una fila «título | períodos» conserva los dos;
 - cualquier otra fila se saltea.
 
+La continuación de una tabla (`Ubicada.previa`) arranca con el estado con el que terminó la anterior: sus
+períodos, escala, moneda y cierre.
+
 Un año suelto toma el mes de cierre del contexto o de una fila de la tabla («año fiscal finalizado en
 Diciembre»), si el perfil lo lee. Un año móvil sin fin propio toma el de la columna interina más cercana
 («Año Móvil» junto a «mar-25 3 meses»).
@@ -165,10 +168,7 @@ def _periodos(fila: tuple[Celda, ...], estado: _Estado) -> None:
     estado.en_periodos = True
 
 
-def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
-    """Lee una tabla ubicada con las reglas de la variante."""
-    estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
-    lectura = Lectura()
+def _recorrer(ubicada: Ubicada, variante: Variante, estado: _Estado, lectura: Lectura) -> None:
     for fila in ubicada.tabla.filas:
         rotulo = fila[0].texto
         estado.cierre = _cierre(variante, rotulo, estado.cierre)
@@ -183,4 +183,21 @@ def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
             _periodos(fila, estado)
         else:
             estado.en_periodos = False
+
+
+def _estado(ubicada: Ubicada, variante: Variante) -> _Estado:
+    """El estado inicial de la tabla: el de su contexto o, si continúa otra, con el que terminó esa."""
+    if ubicada.previa is None:
+        return _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
+    estado = _estado(ubicada.previa, variante)
+    _recorrer(ubicada.previa, variante, estado, Lectura())  # solo el estado: lo leído es de la previa
+    estado.en_periodos = False
+    estado.unidad = unidad(variante, ubicada.contexto, estado.unidad)  # lo que declare su propio contexto
+    return estado
+
+
+def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
+    """Lee una tabla ubicada con las reglas de la variante."""
+    lectura = Lectura()
+    _recorrer(ubicada, variante, _estado(ubicada, variante), lectura)
     return lectura

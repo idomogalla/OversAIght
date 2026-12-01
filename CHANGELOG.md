@@ -148,6 +148,12 @@ ficha de `reports/experimentos/`.
     definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
   - El glosario (`metodologia_glosario`) no es fuente de ninguna variable: ni notas ni tablas de métricas
     (`notas.py`, `ubicar.py`), con la sección de cada ítem de `seccionado.py`.
+  - Una tabla que sigue en la página siguiente con las mismas columnas, sin un título en el medio (un encabezado
+    de página repetido no cuenta) y después de una ubicada que no es de portada, se lee como su continuación, con
+    sus períodos, escala, moneda y cierre (`ubicar.py`, `tablas.py`). Una zona del perfil puede mirar solo el
+    encabezado de la tabla (`Zona.encabezado`): Moody's ubica así la tabla con «Últ. 12 meses» aunque Docling deje
+    el título después. Perfiles: «Anexo I: Principales indicadores» (Moody's) y «Anexo I. Datos Financieros»
+    (FIX); alias «Flujo de fondos libres», «Deuda financiera total» y, en Moody's, «CFO / Deuda ajustada».
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,

@@ -11,8 +11,11 @@ variantes:
   - &moodys
     nombre: anexo
     detectar: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
+    # La tabla de indicadores también se ubica por el año móvil de su encabezado («Feb-2024 (Últ. 12 meses)»),
+    # solo en el encabezado: a veces Docling deja el título del anexo después de la tabla.
     tablas:
       - contexto: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
+      - &ltm {contexto: '[uú]lt(?:imos|\.)?\s*12\s*meses|\bLTM\b', encabezado: true}
     # Encabezados de columna: «31/12/23», «Dic-2024», «12 Meses», «6M 2025 (Dic-2024)», «Últ. 12 meses».
     periodo:
       - '\b\d{1,2}/(?P<mes>\d{1,2})/(?P<anio>\d{4}|\d{2})\b'
@@ -70,6 +73,7 @@ variantes:
       deuda_total_ebitda: ['Deuda ajustada / EBITDA', 'Deuda / EBITDA']
       deuda_neta_ebitda: ['Deuda neta ajustada / EBITDA']
       ebitda_intereses: ['EBITDA / Gastos financieros']
+      cfo_deuda: ['CFO / Deuda ajustada']
 
   # 2022-24: «Principales Indicadores» en la portada y la tabla completa en «Información contable e indicadores».
   - <<: *moodys
@@ -77,4 +81,5 @@ variantes:
     detectar: 'principales\s+indicadores|indicadores\s+relevantes'
     tablas:
       - {contexto: 'principales\s+indicadores|indicadores\s+relevantes', paginas: [1]}
-      - contexto: 'informaci[oó]n\s+contable\s+e\s+indicadores'
+      - contexto: 'informaci[oó]n\s+contable\s+e\s+indicadores|anexo\s+i\s*[:.-]\s*principales\s+indicadores'
+      - *ltm

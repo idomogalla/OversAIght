@@ -8,6 +8,7 @@ from documentos_falsos import (
     ConvertidorFalso,
     fix_con_tabla,
     fix_integral,
+    fix_tabla_que_sigue,
     moodys_anexo,
     moodys_con_tabla,
     moodys_portada,
@@ -300,3 +301,63 @@ def test_el_ano_movil_entre_dos_interinas_toma_la_mas_reciente(sistema, pdf):
     _, resultado = _extraer(pdf, lambda: fix_con_tabla(filas))
 
     assert _periodos(resultado, "margen_ebitda")["11,2"] == ("2025-03", 12, "ltm")
+
+
+# --- D01d: tablas que no se ubicaban y rótulos sin alias ----------------------------------------------------
+
+_RESUMEN = [["Resumen Financiero (miles de ARS)", "dic-23", "dic-22"], ["Período", "12 meses", "12 meses"],
+            ["EBITDA", "41.208", "30.115"]]
+
+
+_SIGUE = [["Resultado Neto", "9.100", "7.300"], ["(*) Moneda constante a diciembre 2023", "", ""]]
+
+
+@pytest.mark.parametrize(("segunda", "titulo", "esperado"), [
+    (_SIGUE, None, {("2023-12", 12, "miles", "9.100"), ("2022-12", 12, "miles", "7.300")}),
+    ([["Resultado Neto", "9.100"], ["Total", "1"]], None, set()),
+    (_SIGUE, "Obligaciones Negociables", set()),
+], ids=["mismas_columnas", "otras_columnas", "con_titulo_propio"])
+def test_d01d_1_la_tabla_que_sigue_en_la_otra_pagina_toma_los_periodos_de_la_anterior(sistema, pdf, segunda,
+                                                                                    titulo, esperado):
+    _, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda, titulo))
+
+    leidas = {(m.period_end, m.period_months, m.scale, m.value_raw) for m in resultado.extraccion.metrics
+              if m.metric == "resultado_neto"}
+    assert leidas == esperado
+
+
+@pytest.mark.parametrize("construir", [
+    lambda: moodys_con_tabla([["", "Dic-2024", "Dic-2023"], ["EBITDA", "500", "400"]],
+                             titulo="Anexo I: Principales indicadores financieros"),
+    lambda: fix_con_tabla([["", "31/12/23 12 meses"], ["EBITDA", "500"]],
+                          titulo="Anexo I. Datos Financieros"),
+], ids=["moodys", "fix"])
+def test_d01d_2_el_anexo_con_otro_titulo_ubica_su_tabla(sistema, pdf, construir):
+    _, resultado = _extraer(pdf, construir)
+
+    assert "500" in [m.value_raw for m in resultado.extraccion.metrics]
+
+
+@pytest.mark.parametrize(("encabezado", "previo", "esperado"), [
+    ("Feb-2024 (Últ. 12 meses)", None, ["526", "875"]),
+    ("Feb-2024", "La deuda bajó en los últimos 12 meses.", []),
+], ids=["en_el_encabezado", "solo_en_el_texto"])
+def test_d01d_3_moodys_ubica_la_tabla_por_el_ano_movil_del_encabezado(sistema, pdf, encabezado, previo,
+                                                                     esperado):
+    filas = [["", encabezado, "May-2023"], ["EBITDA", "875", "526"]]
+    titulo = "Anexo I: Información contable e indicadores operativos y financieros"
+
+    _, resultado = _extraer(pdf, lambda: moodys_con_tabla(filas, titulo, titulo_despues=True, previo=previo))
+
+    assert sorted(m.value_raw for m in resultado.extraccion.metrics) == esperado
+
+
+@pytest.mark.parametrize(("agencia", "rotulo", "metrica"), [
+    ("FIX", "Flujo de fondos libres", "flujo_fondos_libre"),
+    ("FIX", "Deuda financiera total", "deuda_total"),
+    ("Moody", "CFO / Deuda ajustada", "cfo_deuda"),
+])
+def test_d01d_4_rotulos_que_ahora_tienen_alias(sistema, agencia, rotulo, metrica):
+    perfil = next(p for p in perfiles.cargar() if p.agencia.startswith(agencia))
+
+    assert {v.reconocer(rotulo).metric for v in perfil.variantes} == {metrica}
