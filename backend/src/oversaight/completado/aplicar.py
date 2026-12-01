@@ -3,10 +3,13 @@
 - Un `null` con valor verificado entra como dato nuevo (`llm`, `pendiente`, con su marca). Los atributos y los
   datos del informe completan solo lo que las reglas dejaron vacío y solo si ese dato ya estaba `pendiente`:
   lo que las reglas leyeron sin incidencia no sale del registro final; la propuesta queda en `propuesta_llm`.
-- Un dato con incidencia conserva el valor de las reglas y su método (`regla`). Si el LLM coincide en todo lo
-  que las reglas sí leyeron, completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda;
-  instrumento y su tipo, perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían
-  distinto (dos instrumentos con la misma nota), queda como estaba, con la marca a la vista.
+- Un dato con incidencia conserva el valor de las reglas. Si el LLM coincide en todo lo que las reglas sí
+  leyeron, completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda; instrumento y su
+  tipo, perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto (dos
+  instrumentos con la misma nota), queda como estaba, con la marca a la vista. La señal
+  `coincide_reglas_llm` o `difiere_reglas_llm` dice si el LLM confirmó o contradijo lo que leyeron las reglas.
+- Un dato al que el LLM le completó campos sigue con el método de las reglas (`regla`): el valor es el de
+  ellas. Cada campo que puso el LLM queda en una señal `llm_completo_<campo>` (`llm_completo_scale`).
 - `null_confirmado` y `llm_agotado` de un `null` no cambian la extracción: quedan en `propuesta_llm`.
 
 `reaplicar` hace lo mismo al reextraer, con lo guardado en la base y sin llamar al LLM.
@@ -27,12 +30,15 @@ from oversaight.schema import ReportExtraction
 _CLAVE_METRICA = ("period_end", "period_months", "period_type", "scale", "currency")
 _ATRIBUTOS = ("outlook", "action", "previous_rating", "previous_outlook")
 _CLAVE_NOTA = ("instrument", "instrument_type", *_ATRIBUTOS)
+COINCIDE, DIFIERE = "coincide_reglas_llm", "difiere_reglas_llm"  # segunda lectura de un dato con incidencia
+COMPLETO = "llm_completo_"  # prefijo de la señal de cada campo que completó el LLM
 
 
-def _marcar(dato: dict, marca: str) -> dict:
-    """El dato `pendiente`, con `marca` como su única marca de resultado."""
+def _marcar(dato: dict, marca: str, *extra: str) -> dict:
+    """El dato `pendiente`, con `marca` como su única marca de resultado (y la señal de segunda lectura)."""
     revision = dato.get("revision") or {}
-    senales = [s for s in revision.get("senales", []) if s not in MARCAS] + [marca]
+    previas = [s for s in revision.get("senales", []) if s not in (*MARCAS, COINCIDE, DIFIERE)]
+    senales = [*previas, marca, *extra]
     return {**dato, "revision": {**revision, "estado": "pendiente", "senales": senales}}
 
 
@@ -46,7 +52,9 @@ def _vacio(dato: dict, campo: str) -> bool:
 
 def _completar(regla: dict, llm: dict, campos: tuple[str, ...]) -> dict:
     nuevos = {c: llm[c] for c in campos if _vacio(regla, c) and not _vacio(llm, c)}
-    return {**regla, **nuevos,
+    revision = regla.get("revision") or {}
+    senales = [*revision.get("senales", []), *(f"{COMPLETO}{c}" for c in nuevos)]
+    return {**regla, **nuevos, "revision": {**revision, "senales": senales},
             "evidence": [*regla["evidence"], *([llm["evidence"]] if isinstance(llm["evidence"], dict)
                                                else llm["evidence"])]}
 
@@ -74,10 +82,11 @@ def _incidencia(regla: dict, propuesta: dict) -> dict:
         return _marcar(regla, AGOTADO)
     campos = _campos_metrica(regla) if "metric" in regla else _CLAVE_NOTA
     coinciden = [dato for dato in datos if _coincide(regla, dato)]
+    segunda = COINCIDE if coinciden else DIFIERE
     # si coincide más de una (dos instrumentos con la misma nota) y completarían distinto, no se elige
     if len({json.dumps({c: d.get(c) for c in campos}, sort_keys=True) for d in coinciden}) == 1:
-        return _marcar(_completar(regla, coinciden[0], campos), VERIFICADA)
-    return _marcar(regla, VERIFICADA)
+        return _marcar(_completar(regla, coinciden[0], campos), VERIFICADA, segunda)
+    return _marcar(regla, VERIFICADA, segunda)
 
 
 def _en_ruta(datos: dict, pedido: Pedido, propuesta: dict) -> str | None:

@@ -113,6 +113,8 @@ def test_14_completar_deja_las_reglas_como_estaban_y_propone_pendiente(extraido,
     assert {(m["metodo_extraccion"], m["scale"]) for m in ebitda if m["period_raw"] == PERIODO["periodo"]} \
         == {("regla", "millones")}  # el LLM coincide y completa la escala; el valor es de las reglas
     assert {VERIFICADA, AGOTADO} <= {s for m in ebitda for s in m["revision"]["senales"]}
+    senales = {s for m in ebitda for s in m["revision"]["senales"]}
+    assert {"coincide_reglas_llm", "llm_completo_scale"} <= senales  # el LLM confirmó y puso la escala
     with closing(base.lectura()) as conexion:
         filas = conexion.execute("SELECT metodo_extraccion FROM pendiente WHERE doc_id = 'MOODYS' "
                                  "AND dato ->> '$.metric' = 'deuda_neta_ebitda'").fetchall()

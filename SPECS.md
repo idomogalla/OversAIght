@@ -341,7 +341,9 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     datos del informe completan solo lo vacío y **solo si ese dato ya estaba `pendiente`**: lo que las reglas
     leyeron sin incidencia sigue en el registro final (y en el monitoreo), y la propuesta queda solo en
     `propuesta_llm` y en `completado/<doc_id>.json`.
-  - Una incidencia conserva el valor de las reglas y `metodo_extraccion = "regla"`. Si el LLM coincide en todo lo
+  - Una incidencia conserva el valor de las reglas y `metodo_extraccion = "regla"`, con la señal
+    `coincide_reglas_llm` si el LLM leyó lo mismo o `difiere_reglas_llm` si no, y una señal `llm_completo_<campo>`
+    por cada campo que completó el LLM (también en los atributos de una nota). Si el LLM coincide en todo lo
     que las reglas sí leyeron (escala y moneda, solo en un monto), completa lo que falta (cierre, meses, tipo y, en un monto, escala y moneda; instrumento y su tipo,
     perspectiva, acción, nota anterior); si no, o si coinciden dos que completarían distinto, queda como estaba,
     con la marca. Una nota del LLM responde a la incidencia de su tipo y alcance (un tipo vacío o un alcance

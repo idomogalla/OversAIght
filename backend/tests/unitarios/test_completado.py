@@ -20,7 +20,15 @@ from langchain_core.messages import HumanMessage
 
 from oversaight import documento, escalas, llm, perfiles, rutas
 from oversaight.completado import esquema
-from oversaight.completado.aplicar import _coincide, _incidencia, aplicar, reaplicar_corrida
+from oversaight.completado.aplicar import (
+    COINCIDE,
+    COMPLETO,
+    DIFIERE,
+    _coincide,
+    _incidencia,
+    aplicar,
+    reaplicar_corrida,
+)
 from oversaight.completado.lecturas import leer, mensajes
 from oversaight.completado.marcas import combinar
 from oversaight.completado.pedidos import AGOTADO, MARCAS, NULL_CONFIRMADO, VERIFICADA, Pedido, armar, grupos
@@ -483,6 +491,33 @@ def test_7_en_un_ratio_con_incidencia_no_se_copia_la_moneda_del_llm():
     completada = _incidencia(regla, {"datos": [llm_]})
 
     assert (completada["period_end"], completada["currency"]) == ("2018-10", None)
+
+
+def test_3_una_incidencia_que_el_llm_completa_sigue_de_regla_y_dice_que_campos_puso_el_llm():
+    regla = {"metric": "margen_ebitda", "kind": "percent", "value": "23.9", "period_end": None,
+             "period_months": 12, "period_type": None, "scale": None, "currency": None, "evidence": [],
+             "metodo_extraccion": "regla", "revision": {"estado": "pendiente", "senales": []}}
+    llm_ = {**regla, "period_end": "2018-10", "evidence": {"page": 1}, "revision": None}
+
+    completada = _incidencia(regla, {"datos": [llm_]})
+
+    assert completada["metodo_extraccion"] == "regla"
+    assert {VERIFICADA, COINCIDE, f"{COMPLETO}period_end"} <= set(completada["revision"]["senales"])
+    assert DIFIERE not in completada["revision"]["senales"]
+
+
+def test_7_una_incidencia_que_el_llm_contradice_queda_de_regla_y_dice_que_difiere():
+    regla = {"metric": "margen_ebitda", "kind": "percent", "value": "23.9", "period_end": None,
+             "period_months": 12, "period_type": None, "scale": None, "currency": None, "evidence": [],
+             "metodo_extraccion": "regla", "revision": {"estado": "pendiente", "senales": []}}
+    llm_ = {**regla, "value": "25.1", "period_end": "2018-10", "evidence": {"page": 1}, "revision": None}
+
+    contradicha = _incidencia(regla, {"datos": [llm_]})
+
+    assert (contradicha["metodo_extraccion"], contradicha["period_end"]) == ("regla", None)
+    assert DIFIERE in contradicha["revision"]["senales"]
+    assert COINCIDE not in contradicha["revision"]["senales"]
+    assert not [s for s in contradicha["revision"]["senales"] if s.startswith(COMPLETO)]
 
 
 def test_cargar_con_reglas_de_un_esquema_anterior_deja_la_prediccion_y_dice_por_que(tmp_path):
