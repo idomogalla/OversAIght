@@ -59,6 +59,19 @@
 
 *Aviso de D01b (2026-11-30):* lo del LLM ya está en la base: tabla `propuesta_llm` (migración 0008), de solo alta y sin clave foránea a `informe`, con la clave del pedido, la huella, la versión, la marca, los datos, las lecturas crudas, tokens y costo. `extraer` y `cargar` la reaplican sin llamar al LLM. Esta spec no la crea otra vez; si cambia cómo se reemplaza un informe, tiene que conservar esa reaplicación (criterio 16 de D01b).
 
+*Aviso de D02 (2026-12-01):* las columnas de confianza de `pendiente` van en la migración `0010` (no en la `0004`
+de arriba). **Decisión nueva de la persona, para la decisión 6 (reproceso):** hoy reextraer borra el informe y lo
+escribe de nuevo (`base/escribir.informe`), y solo sobreviven `decision` y `propuesta_llm`. Si el EBITDA pasa de
+67.363 a 67.363.141, no queda en la base que antes era otro valor ni qué corrida lo cambió (solo en `runs/`, que
+no llega al servidor). Se pide:
+- reemplazar solo lo que cambió;
+- que cada cambio deje historia (dato, valor de antes y de después, corrida, fecha y motivo), **también en el
+  registro final** (`hecho`, `nota`, `factor`), no solo en `pendiente`;
+- que las señales de confianza cuenten como parte de lo que cambió.
+
+Para qué: trazar métricas históricas de cómo evoluciona el sistema según quién cerró cada dato (las reglas, el
+LLM o una persona). En un buen sistema, la persona revisa poco y nada. Lo consume 10b · D13. Cambia el criterio 8.
+
 *Aviso de D0j (2026-11-29):* las alertas del monitoreo ya tienen tablas en la base SQLite (`monitoreo` y `monitoreo_causa`, migración 7, spec 03l). Esta spec no las crea otra vez.
 
 ## Objetivo

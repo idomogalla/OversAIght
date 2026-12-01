@@ -27,6 +27,11 @@
 
 *Aviso de D01b (2026-11-30):* `llm.py` ya tiene `ConfigCompletado` (proveedor de destino, `reasoning_effort`, semilla, reintentos propios y tope) y `cargar_config(nombre, tipo)` para cualquier modelo de configuración: `ConfigJuez` puede seguir ese camino. `LLMFalso` se mudó a `llm.py`. `evaluar` ahora también lee `completado/` y desglosa por método y origen: el renombre a `evaluar-extractor` lo conserva.
 
+*Aviso de D02 (2026-12-01):* D02 se hace antes que esta spec. `evaluar` suma `evaluacion/etiquetas.jsonl` (el
+veredicto por dato de `dev`, con su clave, sus señales y `cerrado_candidato`) y la sección «¿Las señales sirven?»
+de `reporte.md`. Las leen D03 (su gate) y 10b · D13 (seguimiento): el renombre a `evaluar-extractor` las conserva
+y actualiza el nombre del comando en esas specs.
+
 ## Objetivo
 
 Medir la calidad del agente de monitoreo con su propio ground truth y su propio comando, separado de la

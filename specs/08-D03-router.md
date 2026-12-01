@@ -21,6 +21,20 @@
   que es el fragmento del pedido: esas ausencias pueden ser falsas. No las tomes como ausencias confirmadas
   para la muestra al azar hasta revisarlas.
 
+*Aviso de D02 (2026-12-01):* las señales de confianza, `cerrado_candidato`, lo que le faltó para serlo y el
+puntaje quedan fuera del contrato: en `runs/<run_id>/confianza/<doc_id>.json` y en `pendiente` (migración
+`0010`: `confianza`, `cerrado_candidato` y `puntaje`). Los «indicadores sin etiquetas» (lecturas no unánimes,
+desacuerdo entre reglas y LLM, % de candidatos) se cuentan de ese archivo. `revision.senales` sigue con
+incidencias y marcas. `evaluar` ya trae, solo de `dev`, la tabla «¿Las señales sirven?» por grupo (candidatos,
+cuántos bien y cobertura). La decisión 6 (dónde vive el reporte de estado por grupo) puede apuntar a 10b · D13
+(seguimiento en el tiempo, con su página en Streamlit).
+- **Desarrollo y producción (decisión de la persona):** el ground truth sirve solo mientras se desarrolla: para
+  la calibración inicial y para recalibrar tras un cambio de versión. En producción, las alarmas verdaderas son
+  los indicadores sin etiquetas y la auditoría al azar y a ciegas de esta spec. Las correcciones de `duda_router`
+  van al reporte y no al gate. Lo explica el mapa de alarmas de D02.
+- **Documento de métricas:** D02 crea `docs/metricas.md`. Al cerrar, esta spec actualiza ahí el gate
+  (cobertura, riesgo y cota), los indicadores con sus bandas y la auditoría.
+
 *Aviso de D07a (2026-11-26):* hoy `base/escribir.py` reparte sin router: lo que no tiene `revision.estado = pendiente`, de un informe aprobado, va al registro final (`hecho`, `nota`, `factor`) y lo demás a `pendiente`. El router reemplaza ese criterio en ese módulo. Guardar sus decisiones pide una migración nueva.
 
 *Decisiones de la revisión de confianza (2026-11-27 y 2026-11-30):* la persona pasó de «lo del LLM nunca se

@@ -36,6 +36,7 @@ Estados:
 | 08 | D03 · Router | pendiente | | |
 | 09 | D07 · Base de datos: hechos y texto | pendiente | | |
 | 10 | D05 · Staging de lo pendiente | pendiente | | |
+| 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Decisiones de revisión previa: UI web Streamlit (`frontend/`) sobre `oversaight.revision` como interfaz principal (batch CSV diferido); tabla única `decision` extendida por `0006_revision.sql` (v6, con `campos_corregidos` JSON, `snapshot_extraido`, `senales_vistas`, `duracion_seg` y `resolver_duplicado`); vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`, `v_factor_vigente`, `v_informe_estado` y `v_pendiente_estado` unificadas; CSV de propuestas para actualización manual del GT diferido a PR posterior; `duracion_seg` sumado por `doc_id`; modo `calibration` diferido hasta D02; página y cita nuevas opcionales validadas en texto narrativo (`fragmento`) sin bloquear tablas; revisión permitida sobre bloqueados/aprobados con recálculo diferido a `monitorear`; revisor libre recortado; `confirmar` arrastra `campos_corregidos` vigentes bajo `BEGIN IMMEDIATE`; exclusión estricta del split `holdout` en lecturas y escrituras. |
 | 12 | D11 · Historial del emisor | pendiente | | |
 | 13 | D12 · Motor de alertas | pendiente | | |

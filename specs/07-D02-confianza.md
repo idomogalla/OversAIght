@@ -1,8 +1,12 @@
 # D02 · Validación y señales de confianza
 
 - **Archivos** (paquete `backend/src/oversaight/`): `validacion.py` y `confianza.py` (nombres finales en la revisión
-  previa), los pesos del puntaje en `config/`, `evaluacion/matching.py` y `evaluacion/score.py` (veredicto por dato
-  con sus señales), tests unitarios y de funcionamiento, `ARCHITECTURE.md` y `SPECS.md`.
+  previa), los pesos del puntaje en `config/sistema/confianza.yaml` (con su función en `rutas.py`), la migración
+  `0010` y `base/escribir.py` (columnas de confianza en `pendiente`), `revision/` y
+  `frontend/paginas/bandeja_hitl.py` (renglón de señales de confianza y copia a `decision.senales_vistas`),
+  `evaluacion/matching.py` y `evaluacion/score.py` (veredicto por dato con sus señales y la tabla «¿Las señales
+  sirven?»), `deploy/rutas-extraccion.txt`, tests unitarios y de funcionamiento, `ARCHITECTURE.md`, `SPECS.md` y
+  `DISTANCIA.md` (fila «Parseo»).
 - **Depende de:** D01 (registro crudo y hechos de la regla), D01b y D04 (evidencia del LLM), D10 (comparaciones).
 - **Va después de:** 06-D10.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
@@ -37,7 +41,82 @@ miles): renombrar sus señales a `coincide_en_otra_tabla` / `difiere_en_otra_tab
 - Los derivados (`origin="derived"`, método `regla`) entran solo donde la columna no publica el ratio y heredan el
   estado de sus operandos (`operando_pendiente`). No son del LLM: nunca son `cerrado_candidato`.
 
-*Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva (la siguiente libre; hoy existen hasta la `0007`) como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
+*Aviso de D07a (2026-11-26):* la base ya tiene la tabla de staging `pendiente`, con el dato del contrato en JSON y `senales` (JSON). Si el puntaje vive fuera del contrato, va en una migración nueva como columna de `pendiente`. Revisar el criterio de hoy: lo que no está `pendiente`, de un informe aprobado, va al registro final.
+
+*Revisión previa contra el código (2026-12-01):*
+- **migraciones:** existen hasta la `0009`; la de esta spec es la `0010`;
+- **`coincide_reglas_llm` ya existe:** la escribe D01b (`completado/aplicar.py`), con `difiere_reglas_llm` y
+  `llm_completo_<campo>` (cada campo que completó el LLM). Esta spec las reutiliza y no las recalcula;
+- **D10 sin conectar:** `ratios/comparar.py` solo lo llaman los tests; esta spec lo conecta a cada dato;
+- **citas:** `completado/verificar.py` ya descarta la propuesta del LLM cuya cita no está en el fragmento, así que
+  `quote_not_found` aparece sobre lo guardado (un `bloque_ref` que ya no existe tras reextraer o una cita de las
+  reglas). Se mantiene como defensa;
+- **datos de tabla:** el registro crudo no trae «fila corrida» ni «encabezado vacío»;
+  `tabla_partida_entre_paginas` sale de `Tabla.paginas_por_fila` y `ocr_aplicado`, de `Documento.paginas_ocr`;
+- **fragmento del LLM:** es texto «celda | celda» por línea (`extraccion/tablas.fragmento`), así que la columna
+  del valor citado se ubica por la posición de su celda;
+- **acuerdo entre lecturas:** ningún código lo calcula hoy (`completado/marcas.py` vota por mayoría y lo deja acá);
+  EXP-005 lo contó a mano.
+
+*Decisiones de la sesión (2026-12-01):*
+- **orden:** se hace aunque 03n y 03o sigan pendientes, como 04 a 06. La 03o renombra `evaluar` y se lleva lo que
+  suma esta spec (aviso en la 03o);
+- **«¿Las señales sirven?»:** `evaluar` suma una tabla que dice si las señales separan lo bueno de lo malo
+  (Cambio 8);
+- **seguimiento en el tiempo:** comparar corridas de `evaluar`, la página de Streamlit con la evolución y la misma
+  tabla calculada desde `decision` van a la spec nueva 10b (`specs/10b-D13-seguimiento.md`), no acá;
+- **Documento de métricas** (Cambio 9): al cerrar, `docs/metricas.md` explica todas las métricas para
+  entenderlas y presentarlas (mapa de abajo).
+
+*Mapa de las métricas y de las alarmas (2026-12-01), base del README de métricas:*
+
+**1. Métricas de resultado** (`evaluar`, contra las planillas; es corregir un examen con la plantilla):
+- **las de siempre (D0e):**
+  - precisión: de lo extraído, cuánto está bien;
+  - recall: de lo que el informe tiene, cuánto se encontró;
+  - F1;
+  - tipo de error: valor, escala, período, inexistente, duplicado o faltante;
+  - todas por variable, por grupo y por estado, más tokens, costo y duración;
+- **las que sumó el LLM:**
+  - precisión y recall por método (reglas o LLM): sobre los `null`, el LLM acertó 580 de 1073 en `dev`;
+  - por origen del pedido (`null` o incidencia) y por calificadora;
+  - incidencias con la clave completada;
+  - atributos medidos como si se aplicaran: la acción pasaría de 4 % a 58 % de recall;
+  - conteo de marcas (`llm_propuesta_verificada`, `null_confirmado`, `llm_agotado`);
+  - factores: respaldado, encontrado, categoría y polaridad;
+  - derivados de D10;
+- **medidas solo a mano en las fichas, que ningún comando calcula:**
+  - acuerdo entre las tres lecturas (EXP-005: 3 de 3 en el 73 %; esta spec lo calcula);
+  - variación entre corridas (37 % en EXP-004b);
+  - reintentos y tiempo de reloj.
+
+**2. Métricas de confianza** (esta spec):
+- las señales por dato: hechos que Python comprueba, no la opinión del LLM;
+- `cerrado_candidato` y su motivo;
+- el puntaje, que solo ordena la cola.
+
+Qué mueve la confianza: solo las señales, que cambian si cambia el PDF, lo que propone el LLM (prompt o modelo) o
+las reglas. Lo que demuestra que sirven es la tabla «¿Las señales sirven?» (Cambio 8).
+
+**3. Alarmas: cómo se sabe que algo empieza a fallar.** **El ground truth sirve solo mientras se desarrolla:**
+para medir un cambio antes de subirlo y para calibrar cada grupo, la primera vez o cuando cambia su versión (D03).
+**En producción no hay plantilla:** las alarmas verdaderas son la B y la C.
+
+| Alarma | Cuándo | Necesita | Detecta | Ejemplo | Spec |
+|---|---|---|---|---|---|
+| A. Con plantilla | Desarrollo | Ground truth de `dev` (de `test`, solo el número) | Si bajó la precisión de una variable o grupo | Con el prompt nuevo, el EBITDA de Moody's pasa de 90 % a 70 % | `evaluar`; comparar corridas, 10b |
+| B. Sin plantilla | Producción | Nada: se cuentan solos | Que una proporción se salga de su banda | FIX cambia el «Resumen Financiero» y los `null` pasan del 5 % al 25 % | D03, con las señales de esta spec |
+| C. Auditoría al azar y a ciegas | Producción | Personas | Errores en lo aprobado solo | Del 5 % auditado, un error devuelve el grupo a calibración | D03 y D05 |
+
+Además, un cambio de modelo, prompt o perfil devuelve el grupo a calibración, y se recalibra con la alarma A. Las
+correcciones de lo que llega por duda (`duda_router`) también son etiquetas, pero no miden el error de lo aprobado
+solo: van al reporte, no al gate.
+
+Qué ajustar según lo que se mueve:
+- suben los `null` o las incidencias: cambió el PDF → reglas o perfil;
+- bajan los candidatos por `periodo_en_encabezado` ✘: el LLM confunde columnas → prompt o convención de período;
+- bajan las lecturas unánimes: el LLM está inestable → prompt o modelo;
+- aparecen errores auditados con todas las señales ✔: falta una señal → esta spec evoluciona.
 
 *Decisiones de la revisión de confianza (2026-11-27 y 2026-11-30):* la persona eligió **autonomía ganada por
 grupo** (D03) con una **regla transparente**, no un modelo entrenado: un dato del LLM se puede cerrar solo si es
@@ -159,6 +238,9 @@ Incongruencias de partida:
 1. **El puntaje no tiene campo en el contrato.** El v0.3 tiene `revision.senales: list[str]`, pero no tiene dónde
    guardar el puntaje. ¿Se agrega un campo (v0.4) o el puntaje vive fuera del contrato, en la salida de la corrida y
    en la base?
+   *Respondida (2026-12-01):* fuera del contrato (el del sistema sigue en 0.2). Va en
+   `runs/<run_id>/confianza/<doc_id>.json` y en `pendiente`, migración `0010`: `confianza` (JSON con las señales
+   de confianza y lo que le faltó para ser candidato), `cerrado_candidato` y `puntaje`.
 2. **Las señales de tabla salen de lo que D01 expone en el registro crudo** (alias, números por celda, período) y
    de lo que D0b expone del documento (OCR, página de cada fila de una tabla unida). No se recalculan leyendo de
    nuevo la tabla. *Aviso de D01:* el registro crudo (`runs/<run_id>/reglas/<doc_id>.json`) trae `alias`,
@@ -179,6 +261,12 @@ Incongruencias de partida:
    `informe.senales` (`sin_cuit`, `cuit_invalido`, `sin_fecha`, `fecha_invalida`, `fecha_no_coincide`,
    `sin_extraccion`). Y las marcas de D01b (`llm_propuesta_verificada`, `null_confirmado`, `llm_agotado`) son una
    tercera clase: marcas de resultado para el router.
+   *Respondida (2026-12-01):* aparte. `revision.senales` sigue como hoy (incidencias, avisos y marcas), y las
+   señales de confianza van en `pendiente.confianza`. Así, «le falta la escala» no se pierde entre «alias exacto».
+   La bandeja las muestra en un renglón propio, «Señales de confianza», en palabras, con ✔/✘ y «No se cierra
+   solo: <lo que faltó>». El puntaje no se muestra. Al registrar una decisión, las de confianza se suman a
+   `decision.senales_vistas`: como `decision` es solo de alta, queda la historia de qué señales tenía cada dato
+   revisado.
 4. **«Resumen contra anexo»** no existe en experimentos. Depende de lo que decidió D01 (leer o no las dos tablas):
    si no se leen, la señal queda fuera. *Aviso de D01:* se leen las dos; cada valor trae el `bloque_ref` de su
    tabla. *Aviso de D10 (2026-12-01):* pasó a «mismo dato en dos tablas», para FIX y Moody's (ver el aviso de D10
@@ -200,6 +288,20 @@ Decisiones de la persona:
      con qué tolerancia de redondeo.
 
    Se escribe en la spec antes de programar.
+   *Respondida (2026-12-01):*
+   - `literal_ambiguo`: el literal tiene un solo separador seguido de exactamente cuatro dígitos («2.4885»), o el
+     perfil no fija el separador decimal;
+   - `tabla_sospechosa`: alguna celda de la fila del dato tiene `numeros_en_celda ≥ 2`. Fila corrida y encabezado
+     vacío quedan fuera: el registro crudo no los trae;
+   - `celdas_descartadas`: el conteo del informe es mayor que 0 (el registro crudo lo da por informe, no por tabla);
+   - `periodo_en_encabezado`, `escala_en_encabezado` y `fila_con_alias`: en el fragmento se busca la línea con la
+     cita y la posición de la celda del valor. El encabezado es la celda en esa posición de las líneas anteriores a
+     la primera fila de datos, y el rótulo, la primera celda de la línea. Si el fragmento no es una tabla (no tiene
+     «|»), la señal no se da y el dato no es candidato;
+   - `coincide_reglas_llm`: la de D01b (`completado/aplicar.py`), que ya compara el valor exacto y lo que las reglas
+     leyeron;
+   - `lecturas_unanimes`: valor normalizado con `numbers.py` con la tolerancia de `evaluar` (media unidad del último
+     decimal), y cierre, meses, tipo y escala iguales; en un factor, categoría y polaridad iguales.
 
 ## Cambios
 
@@ -210,11 +312,38 @@ Decisiones de la persona:
 3. `cerrado_candidato`: una función que aplica la regla del Objetivo y devuelve la condición y la lista de lo que
    no se cumplió.
 4. Puntaje derivado de las señales con los pesos de configuración, acotado a 0–1.
-5. Guardar señales, `cerrado_candidato` y puntaje según lo decidido sobre el contrato.
+5. Guardar las señales de confianza, `cerrado_candidato` y el puntaje fuera del contrato:
+   - en `runs/<run_id>/confianza/<doc_id>.json`, en `extraer` y en `completar`;
+   - en `pendiente` (migración `0010`: `confianza`, `cerrado_candidato`, `puntaje`), desde `base/escribir.py`.
 6. `oversaight evaluar` escribe el veredicto por dato de `dev` con su `doc_id`, su `clave`, su calificadora, su
    método, su origen del pedido, sus señales y `cerrado_candidato`, en un archivo de la corrida, fuera de git. D01b
    ya sumó a `Dato` (`evaluacion/matching.py`) el método y el origen; esta spec suma la clave, las señales y
    `cerrado_candidato`, también en los factores (`evaluacion/factores.py`).
+7. Bandeja de revisión: el renglón «Señales de confianza» en palabras, con ✔/✘, y «No se cierra solo: <lo que
+   faltó>». Sin puntaje. Al registrar una decisión, las señales de confianza se suman a `decision.senales_vistas`.
+8. **«¿Las señales sirven?»** en el reporte de `evaluar`, solo de `dev`:
+   - por señal, el porcentaje de acierto de los datos que la tienen y de los que no;
+   - por grupo (calificadora × tipo de dato × origen del pedido), los cerrados candidatos, cuántos están bien y
+     qué parte del grupo cubren.
+
+   Ejemplo de lo que tiene que dejar ver: «con `periodo_en_encabezado`, 97 % de acierto; sin ella, 41 %». Si la
+   diferencia es chica, esa señal no sirve para separar.
+9. **Documento de métricas, al final de todo:** `docs/metricas.md`, para entender y presentar las métricas
+   (por ejemplo, en el trabajo práctico). Se escribe con lo que quedó programado y parte del mapa de «Revisión
+   previa». Incluye:
+   - cuáles son: resultado, confianza y alarmas;
+   - qué responde cada una, cómo se calcula y de dónde sale (comando, archivo o tabla);
+   - cómo se lee, con un ejemplo con cifras reales de `dev` de las fichas (nunca de `test` dato por dato ni del
+     holdout);
+   - qué es desarrollo (alarma A) y qué es producción (alarmas B y C), y que **el ground truth sirve solo mientras
+     se desarrolla**;
+   - qué falta y en qué spec (D03, D05, D07 y 10b);
+   - una sección de cambios que cada spec que suma o cambia una métrica tiene que actualizar.
+
+   Es para personas y **no es de lectura obligatoria para el agente**, a diferencia de `docs/memoria.md`. Se suma
+   una fila en «Dónde está cada cosa» de `AGENTS.md` que lo diga, como la de `CHANGELOG.md`: «Se actualiza al
+   cerrar una spec que cambia una métrica; no se lee». Sin otra mención en «Cómo se trabaja». `AGENTS.md` ya
+   tiene 100 líneas, su tope: la fila entra acortando o juntando otra, sin sumar líneas.
 
 ## Criterios de aceptación
 
@@ -238,6 +367,12 @@ Decisiones de la persona:
    no deja señal.
 8. Funcionamiento: extracción, señales, `cerrado_candidato` y puntaje sobre la fixture, con las señales visibles por
    dato en la salida.
+9. **Base y bandeja:** un dato pendiente de la fixture tiene en `pendiente` sus señales de confianza,
+   `cerrado_candidato` y su puntaje. La ficha de la bandeja muestra las señales de confianza y el motivo de no
+   candidato, y no el puntaje. Registrar una decisión deja esas señales en `decision.senales_vistas`.
+10. **«¿Las señales sirven?»:** con etiquetas armadas a mano (una señal presente en 3 aciertos y ausente en 1
+    acierto y 2 errores), el reporte da 100 % con la señal y 33 % sin ella, y por grupo, los candidatos y cuántos
+    bien. Los datos de `test` no entran en la tabla.
 
 ## Verificación
 
@@ -247,10 +382,16 @@ uv run pytest -q
 uv run pytest -q backend/experimentos/tests
 ```
 Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en que ninguna señal dependa de un
-informe concreto y en que no se escriban veredictos dato por dato de `test`.
+informe concreto y en que no se escriban veredictos dato por dato de `test`. Un subagente que no la escribió lee
+`docs/metricas.md` y comprueba que:
+- cubre la lista del Cambio 9;
+- cada comando, archivo y tabla que nombra existe;
+- no trae cifras de `test` dato por dato ni nada del holdout.
 
 ## Fuera de alcance
 
 - Decidir aprobar, revisar o bloquear, y medir el error por grupo: es de D03.
 - Entrenar un modelo con las señales (regresión logística): «Abierto» de `docs/memoria.md`.
 - La señal contra el informe anterior del emisor (necesita D11).
+- Guardar la historia de `evaluar`, comparar corridas y mostrar la evolución en Streamlit (10b · D13).
+- Ordenar la cola por puntaje (D05).

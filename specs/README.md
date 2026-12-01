@@ -55,7 +55,16 @@ La hace el agente que implementa, en modo plan, sin editar nada:
    previa».
 
 Durante la revisión previa, las dudas son preguntas del plan. Durante la implementación, lo que aparezca y no esté en
-la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
+la spec va a un issue con la etiqueta `abierto`, como dice `AGENTS.md`.
+
+## Durante la implementación
+
+- Lo nuevo va al sistema; experimentos no cambia (`backend/experimentos/AGENTS.md`).
+- Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
+- Un script de un solo uso (migración, importación) no entra al repo: se corre desde una carpeta temporal y se anota
+  en `CHANGELOG.md` qué hizo.
+- Si cambia lo que el programa hace, en el mismo cambio se actualizan `SPECS.md` y la fila de `DISTANCIA.md`. La
+  arquitectura de `assets/` es la propuesta: no se reescribe para que describa el código.
 
 ## Tests
 
@@ -80,8 +89,9 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
   - sin parches: un fallo se arregla en su causa, no con un caso especial;
   - se cumplen las reglas del paquete nuevo: topes de tamaño, seguridad, log de corrida y ningún import de
     experimentos;
-  - la documentación quedó al día (`ARCHITECTURE.md`, `SPECS.md` y `AGENTS.md` si corresponde), y `AGENTS.md` no
-    pasa de 100 líneas: un comando nuevo reemplaza texto.
+  - la documentación quedó al día: `backend/tests/test_impacto_docs.py` pasa sin excepciones nuevas, y lo que ese
+    mapa no cubre (`ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`) se revisó a mano. `AGENTS.md` es un índice con
+    tope de tamaño (`backend/tests/test_docs.py`): lo nuevo reemplaza texto o va a un documento enlazado.
 
   Lo que encuentren se corrige o se anota como desvío antes de cerrar.
 - Una medición sobre el corpus (los EXP de cada spec) es opcional: se decide en la revisión previa. Si se hace,
@@ -90,9 +100,12 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 ## Al cerrar
 
 1. La fila de la spec en `specs/CHANGELOG.md`: `cerrada`, la fecha y los desvíos. La marca el agente, y si la
-   Verificación tiene comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida. Si un desvío cambia lo que supone
-   una spec pendiente, se nombra cuál y se corrige esa spec.
-2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin cifras de corridas: si el tema ya tiene
-   entrada, se edita esa entrada.
-3. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`.
-4. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.
+   Verificación tiene comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida.
+2. Las specs pendientes que pueden haber quedado viejas: las que nombran el id de esta spec o alguno de los archivos
+   que tocó. Se buscan, por ejemplo, con `Select-String -Path specs/*.md -Pattern '<id>|<archivo>'`. Cada una se lee
+   y, si un desvío o una decisión cambia lo que supone, se corrige; las que siguen bien se nombran en el desvío
+   («revisadas, sin cambios»).
+3. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin ids de spec ni cifras de corridas: si el tema
+   ya tiene entrada, se edita esa entrada.
+4. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`.
+5. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.
