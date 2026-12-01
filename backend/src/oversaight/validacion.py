@@ -45,25 +45,24 @@ def _textos_pagina(documento: Documento, pagina: int) -> list[str]:
     return textos
 
 
-def _tabla_por_ref(documento: Documento, bloque_ref: str | None) -> Tabla | None:
-    if not bloque_ref:
-        return None
-    return next((t for t in documento.tablas if t.bloque_ref == bloque_ref), None)
-
-
-def cita_en_bloque(documento: Documento, ev: Evidence) -> bool:
-    """Si la cita está literal en el bloque que cita (`bloque_ref`), en la página que dice."""
+def cita_en_bloque(documento: Documento, ev: Evidence, unidas: ubicar.Unidas = ()) -> bool:
+    """Si la cita está literal en el bloque que cita (`bloque_ref`), en la página que dice; una tabla que las
+    reglas unieron con su continuación (`unidas`) es un solo bloque."""
     if not ev.bloque_ref:
         return False
-    tabla = _tabla_por_ref(documento, ev.bloque_ref)
-    if tabla is not None:
+    ubicada = ubicar.de_ref(documento, ev.bloque_ref, unidas)
+    if ubicada is not None:
+        tabla = ubicada.tabla
         return ev.page in _paginas_tabla(tabla) and esta(ev.quote, tablas.fragmento(tabla.filas))
     item = next((i for i in documento.items if i.bloque_ref == ev.bloque_ref), None)
     return item is not None and item.pagina == ev.page and esta(ev.quote, item.texto)
 
 
-def validar_evidencia(documento: Documento, ev: Evidence, ruta: str) -> list[Incidencia]:
-    """Valida página, bloque y cita literal de una evidencia contra `documento`."""
+def validar_evidencia(
+    documento: Documento, ev: Evidence, ruta: str, unidas: ubicar.Unidas = (),
+) -> list[Incidencia]:
+    """Valida página, bloque y cita literal de una evidencia contra `documento`, con las tablas que las reglas
+    unieron con su continuación (`unidas`) como un solo bloque."""
     max_pag = _max_pagina(documento)
     if max_pag and ev.page > max_pag:
         return [Incidencia("page_out_of_range", "bloquea", ruta, f"la página {ev.page} supera {max_pag}")]
@@ -71,7 +70,7 @@ def validar_evidencia(documento: Documento, ev: Evidence, ruta: str) -> list[Inc
     if not textos:
         msg = f"página {ev.page} sin texto verificable"
         return [Incidencia("evidence_unverifiable", "revision", ruta, msg)]
-    if cita_en_bloque(documento, ev) or any(esta(ev.quote, t) for t in textos):
+    if cita_en_bloque(documento, ev, unidas) or any(esta(ev.quote, t) for t in textos):
         return []
     otras = [
         p for p in range(1, max_pag + 1)
@@ -92,12 +91,12 @@ def _fila_coincide(fila: tuple[Celda, ...], metrica: MetricObservation, variante
 
 
 def _veredictos_columna(
-    tabla: Tabla, metrica: MetricObservation, variante: Variante, documento: Documento,
+    ubicada: ubicar.Ubicada, metrica: MetricObservation, variante: Variante,
 ) -> list[str | None]:
     esperado = (metrica.period_end, metrica.period_months, metrica.period_type)
     veredictos: list[str | None] = []
-    rigen = tablas.vigentes(tabla, variante, ubicar.contexto_de(documento, tabla))
-    for fila, vigente in zip(tabla.filas, rigen, strict=True):
+    rigen = tablas.vigentes(ubicada, variante)
+    for fila, vigente in zip(ubicada.tabla.filas, rigen, strict=True):
         if not _fila_coincide(fila, metrica, variante):
             continue
         for celda in fila[1:]:
@@ -113,7 +112,7 @@ def _veredictos_columna(
 
 
 def _columna_incorrecta(
-    metrica: MetricObservation, documento: Documento, variante: Variante | None,
+    metrica: MetricObservation, documento: Documento, variante: Variante | None, unidas: ubicar.Unidas,
 ) -> str | None:
     if variante is None or metrica.origin == "derived":
         return None
@@ -121,15 +120,17 @@ def _columna_incorrecta(
         return None
     veredictos: list[str | None] = []
     for ev in metrica.evidence:
-        tabla = _tabla_por_ref(documento, ev.bloque_ref)
-        if tabla is not None:
-            veredictos.extend(_veredictos_columna(tabla, metrica, variante, documento))
+        ubicada = ubicar.de_ref(documento, ev.bloque_ref, unidas)
+        if ubicada is not None:
+            veredictos.extend(_veredictos_columna(ubicada, metrica, variante))
     return None if (not veredictos or None in veredictos) else veredictos[0]
 
 
 def _validar_valor_metrica(
-    m: MetricObservation, documento: Documento, variante: Variante | None, ruta: str,
+    m: MetricObservation, documento: Documento, lectura_tabla: tuple[Variante | None, ubicar.Unidas],
+    ruta: str,
 ) -> list[Incidencia]:
+    variante, unidas = lectura_tabla
     incidencias: list[Incidencia] = []
     lectura = parse_value(m.value_raw)
     if m.origin != "derived":
@@ -138,7 +139,7 @@ def _validar_valor_metrica(
         if not lectura.missing and pags and not en_pag:
             msg = f"el valor «{m.value_raw}» no figura en la página"
             incidencias.append(Incidencia("value_not_on_page", "bloquea", ruta, msg))
-        elif motivo := _columna_incorrecta(m, documento, variante):
+        elif motivo := _columna_incorrecta(m, documento, variante, unidas):
             incidencias.append(Incidencia("value_wrong_column", "revision", ruta, motivo))
     if lectura.missing:
         incidencias.append(Incidencia("value_missing", "revision", ruta, "valor ausente (NA/-)"))
@@ -148,12 +149,14 @@ def _validar_valor_metrica(
 
 
 def _validar_metrica(
-    m: MetricObservation, documento: Documento, variante: Variante | None, ruta: str,
+    m: MetricObservation, documento: Documento, lectura_tabla: tuple[Variante | None, ubicar.Unidas],
+    ruta: str,
 ) -> list[Incidencia]:
-    incidencias = [inc for ev in m.evidence for inc in validar_evidencia(documento, ev, ruta)]
+    unidas = lectura_tabla[1]
+    incidencias = [inc for ev in m.evidence for inc in validar_evidencia(documento, ev, ruta, unidas)]
     if m.kind != POR_ID[m.metric].kind:
         incidencias.append(Incidencia("kind_mismatch", "revision", ruta, f"tipo {m.kind} distinto"))
-    incidencias.extend(_validar_valor_metrica(m, documento, variante, ruta))
+    incidencias.extend(_validar_valor_metrica(m, documento, lectura_tabla, ruta))
     if m.period_type == "interim" and m.period_months == 12:
         incidencias.append(Incidencia("interim_12m", "revision", ruta, "período interino de 12 meses"))
     if m.period_type == "fiscal_year" and m.period_months not in (None, 12):
@@ -194,8 +197,10 @@ def validar(
     documento: Documento,
     variante: Variante | None = None,
     escalas: Mapping[str, Escala] | None = None,
+    unidas: ubicar.Unidas = (),
 ) -> dict[str, list[Incidencia]]:
-    """Valida toda la extracción contra el documento y devuelve incidencias agrupadas por ruta."""
+    """Valida toda la extracción contra el documento y devuelve incidencias agrupadas por ruta, con las tablas
+    que las reglas unieron con su continuación (`unidas`) como una sola."""
     salida: dict[str, list[Incidencia]] = {}
     fecha = _fecha_informe(extraccion)
     if inc_rep := [
@@ -203,7 +208,7 @@ def validar(
     ]:
         salida["report"] = inc_rep
     for idx, metrica in enumerate(extraccion.metrics):
-        if incs := _validar_metrica(metrica, documento, variante, f"metrics[{idx}]"):
+        if incs := _validar_metrica(metrica, documento, (variante, unidas), f"metrics[{idx}]"):
             salida[f"metrics[{idx}]"] = incs
     for idx, nota in enumerate(extraccion.ratings):
         if incs := _validar_nota(nota, documento, (variante, escalas, fecha), f"ratings[{idx}]"):

@@ -15,7 +15,8 @@ ningún `self_ref`) y el resto del párrafo (el ítem original). Ese grupo se le
 texto completo, el `bloque_ref` original y su `rotulo`.
 """
 import json
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from docling_core.types.doc import (
@@ -80,6 +81,19 @@ class Tabla:
     def pagina(self) -> int | None:
         """Página del primer fragmento."""
         return self.procedencia[0][0] if self.procedencia else None
+
+
+def unir(partes: Sequence[Tabla]) -> Tabla:
+    """Las partes de una tabla partida como una sola, igual que la unión de la ingesta: el `bloque_ref`, la
+    capa y el orden son los de la primera, y las filas siguen numerándose."""
+    filas: list[tuple[Celda, ...]] = []
+    for parte in partes:
+        desde = len(filas)
+        filas += [tuple(replace(celda, fila=desde + i) for celda in fila)
+                  for i, fila in enumerate(parte.filas)]
+    primera = partes[0]
+    return Tabla(primera.bloque_ref, tuple(filas), tuple(p for t in partes for p in t.paginas_por_fila),
+                 tuple(p for t in partes for p in t.procedencia), primera.capa, primera.orden)
 
 
 @dataclass(frozen=True)

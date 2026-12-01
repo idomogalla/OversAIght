@@ -67,7 +67,7 @@ Se calculan para cada informe en `oversaight extraer` y `oversaight completar`, 
    - **`bloquea`:** `page_out_of_range`, `quote_not_found`, `value_not_on_page`, `rating_not_in_evidence`.
    - **`revision`:** `quote_wrong_page`, `evidence_unverifiable`, `value_wrong_column`, `kind_mismatch`, `interim_12m`, `short_fiscal_year`, `value_missing`, `value_ambiguous`, `nota_fuera_de_escala`.
 2. **Señales deterministas (`confianza.py`):** cada ítem principal (`informe`, `metrica`, `nota`, `factor`) recibe la lista exacta de señales booleanas comprobadas en el código:
-   - *Reglas y tabla:* `alias_exacto`, `alias_parcial`, `celda_con_un_solo_numero`, `periodo_reconocido`, `literal_ambiguo`, `tabla_sospechosa`, `celdas_descartadas`, `tabla_partida_entre_paginas`, `ocr_aplicado`.
+   - *Reglas y tabla:* `alias_exacto`, `alias_parcial`, `celda_con_un_solo_numero`, `periodo_reconocido`, `literal_ambiguo`, `tabla_sospechosa`, `celdas_descartadas`, `tabla_partida_entre_paginas` (desde D01d, solo el dato cuyo período sale de un encabezado de otra página), `ocr_aplicado`.
    - *Coherencia intra-informe (D10):* `coincide_en_otra_tabla`, `difiere_en_otra_tabla`, `margen_consistente`, `margen_inconsistente`, `deuda_neta_menor_que_bruta`, `deuda_neta_mayor_que_bruta`.
    - *Evidencia, verificación y LLM:* `bloque_existe`, `cita_literal_encontrada`, `numero_en_cita`, `periodo_en_encabezado`, `escala_en_encabezado`, `fila_con_alias`, `clave_completa`, `coincide_reglas_llm`, `difiere_reglas_llm`, `lecturas_unanimes`.
    - *Método:* `metodo_regla`, `metodo_llm`, `metodo_humano`.

@@ -3,17 +3,23 @@ import logging
 import shutil
 
 import pytest
+from docling_core.types.doc import DocItemLabel
 from documentos_falsos import (
     CONFIG,
     ConvertidorFalso,
     fix_con_tabla,
     fix_integral,
+    fix_tabla_que_sigue,
     moodys_anexo,
     moodys_con_tabla,
     moodys_portada,
 )
 
-from oversaight import documento, escalas, perfiles, rutas
+from oversaight import confianza, documento, escalas, perfiles, ratios, rutas
+from oversaight.completado import esquema
+from oversaight.completado.aplicar import aplicar
+from oversaight.completado.pedidos import VERIFICADA, armar
+from oversaight.completado.verificar import items
 from oversaight.extraccion.reglas import extraer
 from oversaight.ingesta import Ingesta
 from oversaight.registro import Corrida
@@ -301,3 +307,173 @@ def test_el_ano_movil_entre_dos_interinas_toma_la_mas_reciente(sistema, pdf):
     _, resultado = _extraer(pdf, lambda: fix_con_tabla(filas))
 
     assert _periodos(resultado, "margen_ebitda")["11,2"] == ("2025-03", 12, "ltm")
+
+
+# --- D01d: tablas que no se ubicaban y rótulos sin alias ----------------------------------------------------
+
+_RESUMEN = [["Resumen Financiero (miles de ARS)", "dic-23", "dic-22"], ["Período", "12 meses", "12 meses"],
+            ["EBITDA", "41.208", "30.115"]]
+
+
+_SIGUE = [["Resultado Neto", "9.100", "7.300"], ["(*) Moneda constante a diciembre 2023", "", ""]]
+
+
+_LEIDAS = {("2023-12", 12, "miles", "9.100"), ("2022-12", 12, "miles", "7.300")}
+
+
+@pytest.mark.parametrize(("segunda", "extra", "esperado"), [
+    (_SIGUE, {}, _LEIDAS),
+    ([["Resultado Neto", "9.100"], ["Total", "1"]], {}, set()),
+    (_SIGUE, {"titulo": "Obligaciones Negociables"}, set()),
+    (_SIGUE, {"titulo": "Anexo II - Comparación con pares", "etiqueta": DocItemLabel.TEXT}, set()),
+    (_SIGUE, {"pie": "Fuente: FIX en base a los estados contables de la compañía"}, _LEIDAS),
+    (_SIGUE, {"titulo": "Obligaciones Negociables", "en_otra_pagina": "Obligaciones Negociables"}, set()),
+    (_SIGUE, {"encabezado": "Finanzas Corporativas"}, _LEIDAS),
+    (_SIGUE, {"titulo": "Flujo de Caja", "etiqueta": DocItemLabel.TEXT}, _LEIDAS),
+], ids=["mismas_columnas", "otras_columnas", "con_titulo_propio", "con_anexo_como_texto", "con_fuente_al_pie",
+        "con_titulo_repetido_en_otra_pagina", "con_encabezado_de_pagina_en_el_cuerpo", "con_subtitulo_suyo"])
+def test_d01d_1_la_tabla_que_sigue_en_la_otra_pagina_toma_los_periodos_de_la_anterior(sistema, pdf, segunda,
+                                                                                    extra, esperado):
+    _, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda, **extra))
+
+    leidas = {(m.period_end, m.period_months, m.scale, m.value_raw) for m in resultado.extraccion.metrics
+              if m.metric == "resultado_neto"}
+    assert leidas == esperado
+
+
+def test_d01d_1_la_parte_unida_toma_la_moneda_que_declara(sistema, pdf):
+    segunda = [["(millones de USD) Normas Contables", "NIIF", "NIIF"], ["Resultado Neto", "91", "73"],
+               _SIGUE[1]]  # la nota con fecha: así no la une la ingesta
+
+    _, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+
+    leidas = {(m.period_end, m.scale, m.currency, m.value_raw) for m in resultado.extraccion.metrics
+              if m.metric in ("resultado_neto", "ebitda")}
+    assert leidas == {("2023-12", "millones", "USD", "91"), ("2022-12", "millones", "USD", "73"),
+                      ("2023-12", "miles", "ARS", "41.208"), ("2022-12", "miles", "ARS", "30.115")}
+
+
+def test_d01d_1_la_continuacion_es_una_sola_tabla_para_el_completado_y_los_ratios(sistema, pdf):
+    segunda = [["Deuda total", "82.416", "60.230"], ["EBITDA", "41.208", "1"]]  # EBITDA repetido: incidencia
+
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+
+    metricas = resultado.extraccion.metrics
+    assert len({m.evidence[0].bloque_ref for m in metricas}) == 1
+    pedidos = [p for p in armar(resultado, leido) if p.tipo == "metricas"]
+    nulos = [p.campo for p in pedidos if p.origen == "null"]
+    assert len(nulos) == len(set(nulos))
+    incidencias = [p for p in pedidos if p.origen == "incidencia"]
+    assert incidencias
+    assert all("12 meses" in p.fragmento and "Deuda total" in p.fragmento for p in incidencias)
+    derivados = {(m.metric, m.period_end) for m in ratios.agregar_derivados(resultado.extraccion).metrics
+                 if m.origin == "derived"}
+    assert ("deuda_total_ebitda", "2023-12") in derivados  # EBITDA en la página 2, deuda en la 3
+
+
+def test_d01d_1_la_confianza_ve_la_continuacion_como_la_leyeron_las_reglas(sistema, pdf):
+    segunda = [["(millones de USD) Normas Contables", "NIIF", "NIIF"], ["Resultado Neto", "91", "73"],
+               _SIGUE[1]]
+
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+
+    variante = perfiles.variante_de(perfiles.cargar(), resultado.perfil, resultado.variante)
+    contexto = confianza.ContextoConfianza(resultado, variante, escalas.cargar())
+    evaluados = confianza.evaluar_informe(resultado.extraccion, leido, contexto)
+    senales = {(m.metric, m.period_end): set(evaluados[f"metrics[{i}]"].senales)
+               for i, m in enumerate(resultado.extraccion.metrics)}
+    completas = {"cita_literal_encontrada", "fila_con_alias", "periodo_en_encabezado", "escala_en_encabezado"}
+    assert completas <= senales[("ebitda", "2023-12")]
+    assert completas | {"tabla_partida_entre_paginas"} <= senales[("resultado_neto", "2023-12")]
+    assert "tabla_partida_entre_paginas" not in senales[("ebitda", "2023-12")]  # su encabezado, en su página
+
+
+def test_d01d_1_lo_que_el_llm_cita_de_la_continuacion_lleva_la_pagina_de_su_fila(sistema, pdf):
+    segunda = [["Deuda Fin. Total Ajustada", "500", "400"], _SIGUE[1]]  # sin alias: queda `null` para el LLM
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+    pedido = next(p for p in armar(resultado, leido)
+                  if p.campo == "metrics.deuda_total" and p.origen == "null")
+    valor = esquema.ValorLeido(metrica="deuda_total", rotulo="Deuda Fin. Total Ajustada", periodo="dic-23",
+                               cierre="2023-12", meses=12, tipo_periodo="fiscal_year", valor="500",
+                               escala="miles", moneda="ARS", cita="Deuda Fin. Total Ajustada | 500 | 400")
+
+    verificado = items([pedido], esquema.Metricas(valores=[valor]))[0].dato
+    guardado = verificado.model_dump(mode="json")  # como lo guardó un `completar` anterior: con la página 2
+    guardado["evidence"][0]["page"] = pedido.pagina
+    propuesta = {"marca": VERIFICADA, "datos": [guardado]}
+    extraccion, _, contextos = aplicar(resultado.extraccion, [(pedido, propuesta)])
+
+    assert pedido.pagina == 2 and verificado.evidence[0].page == 3
+    ruta, metrica = next((f"metrics[{i}]", m) for i, m in enumerate(extraccion.metrics)
+                         if m.metric == "deuda_total")
+    assert metrica.evidence[0].page == 3
+    variante = perfiles.variante_de(perfiles.cargar(), resultado.perfil, resultado.variante)
+    contexto = confianza.ContextoConfianza(resultado, variante, escalas.cargar(), contextos)
+    evaluado = confianza.evaluar_informe(extraccion, leido, contexto)[ruta]
+    assert not evaluado.incidencias
+    esperadas = {"cita_literal_encontrada", "numero_en_cita", "tabla_partida_entre_paginas"}
+    assert esperadas <= set(evaluado.senales)
+
+
+@pytest.mark.parametrize(("cita", "pagina"), [
+    ("Deuda Fin. Total Ajustada | 500 | 400", 2),
+    ("EBITDA | 41.208 | 30.115\nDeuda Fin. Total Ajustada | 500 | 400", 2),  # varias filas: dónde termina
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", 3),  # termina en la continuación
+], ids=["una_fila", "dos_filas", "cruza_la_pagina"])
+def test_d01d_1_la_pagina_de_la_cita_es_la_de_la_fila_donde_termina(sistema, pdf, cita, pagina):
+    primera = [*_RESUMEN, ["Deuda Fin. Total Ajustada", "500", "400"]]  # sin alias: `null` para el LLM
+    segunda = [["Resultado Neto", "9.100", "7.300"], ["", "", ""], ["Total", "", ""], _SIGUE[1]]
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(primera, segunda))
+
+    pedido = next(p for p in armar(resultado, leido)
+                  if p.campo == "metrics.deuda_total" and p.origen == "null")
+
+    assert pedido.pagina_de(cita) == pagina  # las filas vacías o cortas de la continuación no cuentan
+
+
+@pytest.mark.parametrize("construir", [
+    lambda: moodys_con_tabla([["", "Dic-2024", "Dic-2023"], ["EBITDA", "500", "400"]],
+                             titulo="Anexo I: Principales indicadores financieros"),
+    lambda: fix_con_tabla([["", "31/12/23 12 meses"], ["EBITDA", "500"]],
+                          titulo="Anexo I. Datos Financieros"),
+], ids=["moodys", "fix"])
+def test_d01d_2_el_anexo_con_otro_titulo_ubica_su_tabla(sistema, pdf, construir):
+    _, resultado = _extraer(pdf, construir)
+
+    assert "500" in [m.value_raw for m in resultado.extraccion.metrics]
+
+
+@pytest.mark.parametrize(("encabezado", "previo", "esperado"), [
+    ("Feb-2024 (Últ. 12 meses)", None, ["526", "875"]),
+    ("Feb-2024", "La deuda bajó en los últimos 12 meses.", []),
+], ids=["en_el_encabezado", "solo_en_el_texto"])
+def test_d01d_3_moodys_ubica_la_tabla_por_el_ano_movil_del_encabezado(sistema, pdf, encabezado, previo,
+                                                                     esperado):
+    filas = [["", encabezado, "May-2023"], ["EBITDA", "875", "526"]]
+    titulo = "Anexo I: Información contable e indicadores operativos y financieros"
+
+    _, resultado = _extraer(pdf, lambda: moodys_con_tabla(filas, titulo, titulo_despues=True, previo=previo))
+
+    assert sorted(m.value_raw for m in resultado.extraccion.metrics) == esperado
+    assert all(m.evidence[0].table is None for m in resultado.extraccion.metrics)  # sin título que citar
+
+
+def test_d01d_3_con_el_anexo_ubicado_el_ano_movil_no_suma_otras_tablas(sistema, pdf):
+    resumen = [["", "Dic-2024 (Últ. 12 meses)"], ["EBITDA", "999"]]
+    filas = [["", "Dic-2024", "Dic-2023"], ["EBITDA", "500", "400"]]
+    titulo = "Anexo I: Información contable e indicadores operativos y financieros"
+
+    _, resultado = _extraer(pdf, lambda: moodys_con_tabla(filas, titulo, resumen=resumen))
+
+    assert sorted(m.value_raw for m in resultado.extraccion.metrics) == ["400", "500"]
+
+
+@pytest.mark.parametrize(("agencia", "rotulo", "metrica"), [
+    ("FIX", "Flujo de fondos libres", "flujo_fondos_libre"),
+    ("FIX", "Deuda financiera total", "deuda_total"),
+    ("Moody", "CFO / Deuda ajustada", "cfo_deuda"),
+])
+def test_d01d_4_rotulos_que_ahora_tienen_alias(sistema, agencia, rotulo, metrica):
+    perfil = next(p for p in perfiles.cargar() if p.agencia.startswith(agencia))
+
+    assert {v.reconocer(rotulo).metric for v in perfil.variantes} == {metrica}

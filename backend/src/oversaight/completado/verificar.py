@@ -47,7 +47,7 @@ def _evidencia(pedido: Pedido, cita: str, **extra: str | None) -> dict:
     _exigir(cita, pedido.fragmento, "la cita", "el fragmento")
     if len(cita) > TOPE_CITA:
         raise NoVerificaError(f"la cita tiene más de {TOPE_CITA} caracteres: acortala")
-    evidencia = {"page": pedido.pagina, "quote": cita, "bloque_ref": pedido.bloque_ref, **extra}
+    evidencia = {"page": pedido.pagina_de(cita), "quote": cita, "bloque_ref": pedido.bloque_ref, **extra}
     _contrato(Evidence, evidencia)  # los atributos y los datos del informe no pasan por otro modelo
     return evidencia
 

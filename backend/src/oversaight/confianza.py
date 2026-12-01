@@ -137,10 +137,8 @@ def _literal_ambiguo(literal: str, sin_perfil: bool) -> bool:
     return sin_perfil and ("." in cuerpo or "," in cuerpo)
 
 
-def _tabla_de(documento: Documento, bloque_ref: str | None) -> Tabla | None:
-    if not bloque_ref:
-        return None
-    return next((t for t in documento.tablas if t.bloque_ref == bloque_ref), None)
+def _unidas(contexto: ContextoConfianza) -> list[list[str]]:
+    return contexto.resultado.unidas if contexto.resultado else []
 
 
 def _fila_sospechosa(tabla: Tabla, rotulo: str, regs: list[CeldaLeida]) -> bool:
@@ -160,9 +158,8 @@ def senales_tabla(
     ev = dato.evidence[0]
     if any(e.page in documento.paginas_ocr for e in dato.evidence):
         senales.append("ocr_aplicado")
-    tabla = _tabla_de(documento, ev.bloque_ref)
-    if tabla is not None and len({p for p in tabla.paginas_por_fila if p is not None}) > 1:
-        senales.append("tabla_partida_entre_paginas")
+    ubicada = ubicar.de_ref(documento, ev.bloque_ref, _unidas(contexto))
+    tabla = ubicada.tabla if ubicada else None
     if contexto.resultado is not None and contexto.resultado.celdas_descartadas > 0:
         senales.append("celdas_descartadas")
     if not isinstance(dato, MetricObservation):
@@ -231,7 +228,7 @@ def senales_coherencia(extraccion: ReportExtraction) -> dict[str, list[str]]:
 def _bloque_existe(documento: Documento, bloque_ref: str | None) -> bool:
     if not bloque_ref:
         return False
-    return _tabla_de(documento, bloque_ref) is not None or any(
+    return ubicar.de_ref(documento, bloque_ref) is not None or any(
         i.bloque_ref == bloque_ref for i in documento.items
     )
 
@@ -269,13 +266,16 @@ def _fila_de_cita(tabla: Tabla, ev: Evidence, valor: str) -> int | None:
 
 def _senales_tabla_evidencia(
     m: MetricObservation, ev: Evidence, documento: Documento,
-    variante: Variante | None, fragmento: str | None,
+    contexto: ContextoConfianza, fragmento: str | None,
 ) -> list[str]:
-    """Fila, período y escala del valor citado, con lo que rige en su fila al recorrer la tabla citada (el
-    fragmento del LLM son filas de esa tabla). Un fragmento que no es una tabla no da estas señales."""
-    tabla = _tabla_de(documento, ev.bloque_ref)
-    if tabla is None or (fragmento is not None and "|" not in fragmento):
+    """Fila, período y escala del valor citado, con lo que rige en su fila al recorrer la tabla citada como
+    la leyeron las reglas, unida a su continuación (el fragmento del LLM son filas de esa tabla). Un fragmento
+    que no es una tabla no da estas señales. `tabla_partida_entre_paginas`: el período del valor sale de un
+    encabezado de otra página (la tabla la unió la ingesta o las reglas)."""
+    ubicada = ubicar.de_ref(documento, ev.bloque_ref, _unidas(contexto))
+    if ubicada is None or (fragmento is not None and "|" not in fragmento):
         return []
+    tabla, variante = ubicada.tabla, contexto.variante
     indice = _fila_de_cita(tabla, ev, m.value_raw)
     if indice is None:
         return []
@@ -284,7 +284,12 @@ def _senales_tabla_evidencia(
     columnas = [c.columna for c in fila[1:] if token(m.value_raw, c.texto)]
     if variante is None or not columnas:
         return senales
-    vigente = tablas.vigentes(tabla, variante, ubicar.contexto_de(documento, tabla))[indice]
+    vigente = tablas.vigentes(ubicada, variante)[indice]
+    if vigente.fila_periodos is not None:
+        paginas = tabla.paginas_por_fila
+        del_encabezado, del_valor = paginas[vigente.fila_periodos], paginas[indice]
+        if None not in (del_encabezado, del_valor) and del_encabezado != del_valor:
+            senales.append("tabla_partida_entre_paginas")
     esperado = (m.period_end, m.period_months, m.period_type)
     if any((p.fin, p.meses, p.tipo) == esperado for p in (vigente.periodo(variante, c) for c in columnas)):
         senales.append("periodo_en_encabezado")
@@ -293,12 +298,13 @@ def _senales_tabla_evidencia(
     return senales
 
 
-def _cita_encontrada(documento: Documento, ev: Evidence, ctx_llm: ContextoLLM | None) -> bool:
+def _cita_encontrada(documento: Documento, ev: Evidence, ctx_llm: ContextoLLM | None,
+                     unidas: list[list[str]]) -> bool:
     """La cita, en el bloque citado. Del LLM sobre texto (una sección o la portada), el bloque que guarda la
     evidencia es el primero del fragmento: ahí la cita se busca en el fragmento del pedido."""
-    if ctx_llm and ctx_llm.fragmento and _tabla_de(documento, ev.bloque_ref) is None:
+    if ctx_llm and ctx_llm.fragmento and ubicar.de_ref(documento, ev.bloque_ref) is None:
         return _bloque_existe(documento, ev.bloque_ref) and esta(ev.quote, ctx_llm.fragmento)
-    return cita_en_bloque(documento, ev)
+    return cita_en_bloque(documento, ev, unidas)
 
 
 def senales_evidencia(
@@ -315,7 +321,7 @@ def senales_evidencia(
     if _bloque_existe(documento, ev_principal.bloque_ref):
         senales.append("bloque_existe")
     fallas_cita = {"quote_not_found", "quote_wrong_page", "page_out_of_range", "evidence_unverifiable"}
-    if _cita_encontrada(documento, ev_principal, ctx_llm) and not any(
+    if _cita_encontrada(documento, ev_principal, ctx_llm, _unidas(contexto)) and not any(
             inc.codigo in fallas_cita for inc in incidencias):
         senales.append("cita_literal_encontrada")
     cita_num = (
@@ -326,7 +332,7 @@ def senales_evidencia(
         senales.append("numero_en_cita")
     if isinstance(dato, MetricObservation):
         frag = ctx_llm.fragmento if ctx_llm else None
-        senales.extend(_senales_tabla_evidencia(dato, ev_principal, documento, contexto.variante, frag))
+        senales.extend(_senales_tabla_evidencia(dato, ev_principal, documento, contexto, frag))
     if _clave_completa(dato):
         senales.append("clave_completa")
     return list(dict.fromkeys(senales))
@@ -517,7 +523,7 @@ def evaluar_informe(
     """Calcula validación, señales, `cerrado_candidato` y puntaje de todos los datos del informe."""
     ctx = contexto or ContextoConfianza()
     pesos = cargar_pesos()
-    incidencias = validar(extraccion, documento, ctx.variante, ctx.escalas)
+    incidencias = validar(extraccion, documento, ctx.variante, ctx.escalas, _unidas(ctx))
     coherencia = senales_coherencia(extraccion)
     pares: list[tuple[str, str, DatoContrato]] = [("report", "informe", extraccion.report)]
     pares += [(f"metrics[{i}]", "metrica", m) for i, m in enumerate(extraccion.metrics)]

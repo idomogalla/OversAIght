@@ -121,6 +121,25 @@ def _nuevos(pedido: Pedido, datos: list[dict]) -> list[tuple[str, dict, dict | N
     return [(lista, dato, None) for dato in datos]
 
 
+def _paginar(pedido: Pedido, propuesta: dict) -> dict:
+    """La propuesta con la página de cada cita sobre la tabla del pedido como la da `Pedido.pagina_de`,
+    también en lo guardado antes de que la página saliera de la fila de la cita."""
+    if not pedido.filas or not propuesta.get("datos"):
+        return propuesta
+
+    def corregida(evidencia):
+        if not isinstance(evidencia, dict) or evidencia.get("bloque_ref") != pedido.bloque_ref:
+            return evidencia
+        return {**evidencia, "page": pedido.pagina_de(evidencia["quote"])}
+
+    def dato(propuesto: dict) -> dict:
+        evidencia = propuesto.get("evidence")
+        nueva = [corregida(e) for e in evidencia] if isinstance(evidencia, list) else corregida(evidencia)
+        return {**propuesto, "evidence": nueva} if "evidence" in propuesto else propuesto
+
+    return {**propuesta, "datos": [dato(d) for d in propuesta["datos"]]}
+
+
 def _ctx_llm(pedido: Pedido, propuesta: dict, item_factor: dict | None = None) -> ContextoLLM:
     lecturas = tuple(propuesta.get("lecturas") or ())
     lf = tuple(item_factor.get("lecturas") or ()) if item_factor else ()
@@ -134,7 +153,7 @@ def aplicar(
     tocó, por ruta (`metrics[12]`, `report.issuer_name`, `factors[0]`), y su contexto para la confianza (el
     fragmento y las lecturas crudas)."""
     datos, origenes, contextos, nuevos = extraccion.model_dump(mode="json"), {}, {}, []
-    for pedido, propuesta in pares:
+    for pedido, propuesta in ((p, _paginar(p, propuesta)) for p, propuesta in pares):
         if pedido.ruta:
             if origen := _en_ruta(datos, pedido, propuesta):
                 origenes[pedido.ruta] = origen

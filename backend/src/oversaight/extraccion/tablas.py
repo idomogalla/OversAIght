@@ -11,6 +11,9 @@ base vigentes. No se usa la posición en caracteres. Las filas son de cuatro cla
   celda es contexto: una fila «título | períodos» conserva los dos;
 - cualquier otra fila se saltea.
 
+La continuación de una tabla llega unida a ella (`ubicar`), así que sigue con sus períodos, escala, moneda y
+cierre; donde empieza cada parte, rige la escala, la moneda, la base o el cierre que declare su contexto.
+
 Un año suelto toma el mes de cierre del contexto o de una fila de la tabla («año fiscal finalizado en
 Diciembre»), si el perfil lo lee. Un año móvil sin fin propio toma el de la columna interina más cercana
 («Año Móvil» junto a «mar-25 3 meses»).
@@ -40,6 +43,7 @@ class _Estado:
     cierre: int | None
     encabezados: dict[int, str] = field(default_factory=dict)
     en_periodos: bool = False
+    fila_periodos: int | None = None  # la última fila de período que armó `encabezados`
 
 
 def fragmento(filas: tuple[tuple[Celda, ...], ...]) -> str:
@@ -132,10 +136,12 @@ def _columna(variante: Variante, encabezados: dict[int, str], cierre: int | None
 
 @dataclass(frozen=True)
 class Vigente:
-    """Lo que rige en una fila al recorrer la tabla: el encabezado de cada columna, el mes de cierre y la
-    unidad (escala, moneda y base, con la que declara el rótulo de la fila)."""
+    """Lo que rige en una fila al recorrer la tabla: el encabezado de cada columna (y la fila de período de
+    donde sale), el mes de cierre y la unidad (escala, moneda y base, con la que declara el rótulo de la
+    fila)."""
 
     encabezados: dict[int, str]
+    fila_periodos: int | None
     cierre: int | None
     unidad: dict
 
@@ -187,7 +193,7 @@ def _periodos(fila: tuple[Celda, ...], estado: _Estado) -> None:
         if celda.texto.strip() and celda.texto != fila[0].texto:
             previo = estado.encabezados.get(celda.columna)
             estado.encabezados[celda.columna] = f"{previo} {celda.texto}" if previo else celda.texto
-    estado.en_periodos = True
+    estado.en_periodos, estado.fila_periodos = True, fila[0].fila
 
 
 def _paso(fila: tuple[Celda, ...], estado: _Estado, variante: Variante) -> bool:
@@ -208,23 +214,31 @@ def _paso(fila: tuple[Celda, ...], estado: _Estado, variante: Variante) -> bool:
     return False
 
 
+def _filas(ubicada: Ubicada, variante: Variante, estado: _Estado):
+    """Las filas de la tabla en orden, con el estado ya avanzado por cada una; `True` si es de datos. Donde
+    empieza una parte unida, rige lo que declara su contexto."""
+    cortes = dict(ubicada.cortes)
+    for numero, fila in enumerate(ubicada.tabla.filas):
+        if numero in cortes:
+            estado.unidad = unidad(variante, cortes[numero], estado.unidad)
+            estado.cierre, estado.en_periodos = _cierre(variante, cortes[numero], estado.cierre), False
+        yield fila, _paso(fila, estado, variante)
+
+
 def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
     """Lee una tabla ubicada con las reglas de la variante."""
     estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
     lectura = Lectura()
-    for fila in ubicada.tabla.filas:
-        if _paso(fila, estado, variante):
+    for fila, de_datos in _filas(ubicada, variante, estado):
+        if de_datos:
             _datos(fila, ubicada, estado, variante, lectura)
     return lectura
 
 
-def vigentes(tabla: Tabla, variante: Variante, contexto: str) -> list[Vigente]:
+def vigentes(ubicada: Ubicada, variante: Variante) -> list[Vigente]:
     """Lo que rige en cada fila de la tabla, recorrida como en `leer`: la validación y la confianza miran la
     columna de un valor con el encabezado de su bloque, no con el último de la tabla."""
-    estado = _Estado(unidad(variante, contexto, {}), _cierre(variante, contexto, None))
-    salida = []
-    for fila in tabla.filas:
-        _paso(fila, estado, variante)
-        salida.append(Vigente(dict(estado.encabezados), estado.cierre,
-                              unidad(variante, fila[0].texto, estado.unidad)))
-    return salida
+    estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
+    return [Vigente(dict(estado.encabezados), estado.fila_periodos, estado.cierre,
+                    unidad(variante, fila[0].texto, estado.unidad))
+            for fila, _ in _filas(ubicada, variante, estado)]

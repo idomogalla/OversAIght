@@ -175,9 +175,9 @@ def test_9_el_registro_tiene_modelo_tokens_costo_y_version_sin_texto_ni_clave(ex
 def test_15_un_grupo_que_falla_no_pierde_lo_ya_respondido_del_informe(extraido, monkeypatch):
     real, vistos = completado_corrida.leer, []
 
-    def leer(grupo, indice, contexto):
+    def leer(grupo, indice, contexto):  # el primer grupo que llega responde; los demás fallan
         vistos.extend([] if id(grupo) in vistos else [id(grupo)])
-        if len(vistos) > 1:
+        if id(grupo) != vistos[0]:
             raise RuntimeError("falla inesperada")
         return real(grupo, indice, contexto)
 

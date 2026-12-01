@@ -236,10 +236,13 @@ def test_criterio_1_cada_senal_aparece_cuando_aplica_y_falta_cuando_no(senal):
         assert senal not in evaluar_informe(ext, _doc(), ctx0)["metrics[0]"].senales
         return
 
-    if senal == "tabla_partida_entre_paginas":
-        ext = _extraccion(_metrica(metodo="regla"))
-        assert senal in evaluar_informe(ext, _doc(_tabla_base(partida=True)))["metrics[0]"].senales
-        assert senal not in evaluar_informe(ext, _doc(_tabla_base(partida=False)))["metrics[0]"].senales
+    if senal == "tabla_partida_entre_paginas":  # el período del valor sale de un encabezado de otra página
+        ext, ctx = _extraccion(_metrica(metodo="regla")), ContextoConfianza(None, variante, esc)
+        partida = _tabla_base(partida=True)
+        misma_pagina = Tabla(partida.bloque_ref, partida.filas, (3, 3), partida.procedencia, "body", 1)
+        assert senal in evaluar_informe(ext, _doc(partida), ctx)["metrics[0]"].senales
+        assert senal not in evaluar_informe(ext, _doc(misma_pagina), ctx)["metrics[0]"].senales
+        assert senal not in evaluar_informe(ext, _doc(_tabla_base(partida=False)), ctx)["metrics[0]"].senales
         return
 
     if senal == "ocr_aplicado":

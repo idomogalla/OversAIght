@@ -132,3 +132,6 @@ class Resultado(_Estricto):
     registros: list[Registro]
     nulos: list[Nulo]
     celdas_descartadas: int = 0
+    # Los `bloque_ref` de cada tabla que las reglas unieron con su continuación (`ubicar`), como los grupos
+    # que guarda la ingesta en el manifest; la primera da el `bloque_ref` de la evidencia.
+    unidas: list[list[str]] = []

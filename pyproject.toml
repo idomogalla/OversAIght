@@ -94,6 +94,9 @@ addopts = "-m 'not slow'"
 line-length = 110
 # Los dos paquetes: ruff los necesita para ordenar sus imports como propios.
 src = ["backend/src", "backend/experimentos/src"]
+# Skills copiados tal cual del paquete streamlit 1.67.0 (`streamlit/.agents/skills/`, Apache-2.0): no son
+# código del repo.
+extend-exclude = [".agents/skills", ".claude/skills"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

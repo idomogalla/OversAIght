@@ -15,6 +15,9 @@ Un informe sin extracción (sin perfil o sin datos del informe) no genera pedido
 tablas genera pedidos de métricas: no hay de dónde. La **huella** de un pedido es el hash de su tipo, campo,
 período y fragmento: con la misma huella y la misma versión, la respuesta guardada sirve y no se paga dos
 veces.
+
+La página de una cita sale del documento, no del pedido: si el fragmento es una tabla (unida a su
+continuación, si las reglas la unieron), es la de la fila donde está la cita (`Pedido.pagina_de`).
 """
 import hashlib
 from collections import Counter, defaultdict
@@ -25,6 +28,7 @@ from oversaight import seccionado, secciones
 from oversaight.base import claves
 from oversaight.completado import factores
 from oversaight.documento import Documento, Item
+from oversaight.extraccion import ubicar
 from oversaight.extraccion.crudos import Nulo, Resultado
 from oversaight.extraccion.tablas import fragmento as texto_tabla
 from oversaight.numbers import plano
@@ -54,6 +58,7 @@ class Pedido:
     descripcion: str | None = None  # qué nota se pide, sin lo que se le pregunta
     nota_reglas: str | None = None  # la nota que leyeron las reglas: interna, nunca va al LLM
     items: tuple[Item, ...] = ()  # ítems de la entrada de factores: internos, para ubicar cada cita
+    filas: tuple[tuple[str, int | None], ...] = ()  # si el fragmento es una tabla, cada fila y su página
 
     @property
     def huella(self) -> str:
@@ -61,6 +66,20 @@ class Pedido:
         partes = [self.tipo, self.campo, self.periodo or "", self.descripcion or "", self.fragmento]
         texto = "\x1f".join(partes)
         return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
+
+    def pagina_de(self, cita: str) -> int | None:
+        """La página de una cita del fragmento: en una tabla, la de la fila donde termina su primera aparición
+        (si abarca varias filas, la última, la del valor); si no, o sin página, la del pedido."""
+        buscada = plano(cita)
+        inicio = plano("\n".join(texto for texto, _ in self.filas)).find(buscada) if buscada else -1
+        if inicio < 0:
+            return self.pagina
+        fin, previas = inicio + len(buscada), []
+        for texto, pagina in self.filas:
+            previas.append(texto)
+            if len(plano("\n".join(previas))) >= fin:
+                return pagina if pagina is not None else self.pagina
+        return self.pagina
 
 
 def _pendiente(dato: MetricObservation | RatingObservation) -> bool:
@@ -123,15 +142,19 @@ def _sin_fragmento(nulos: list[Nulo], documento: Documento, seccion: tuple | Non
     return pedidos
 
 
-def _tabla(documento: Documento, bloque_ref: str | None) -> str | None:
-    return next((texto_tabla(t.filas) for t in documento.tablas if t.bloque_ref == bloque_ref), None)
+def _tabla(documento: Documento, bloque_ref: str | None, unidas: ubicar.Unidas = ()) -> str | None:
+    """El texto de la tabla con ese `bloque_ref`; si las reglas la unieron con su continuación, de todas sus
+    partes, como la leyeron."""
+    ubicada = ubicar.de_ref(documento, bloque_ref, unidas)
+    return texto_tabla(ubicada.tabla.filas) if ubicada else None
 
 
-def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento) -> list[Pedido]:
+def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento,
+                         unidas: list[list[str]]) -> list[Pedido]:
     repetidas, pedidos = _repetidas(extraccion.metrics, claves.metrica), []
     for posicion, metrica in enumerate(extraccion.metrics):
         evidencia = metrica.evidence[0]
-        tabla = _tabla(documento, evidencia.bloque_ref)
+        tabla = _tabla(documento, evidencia.bloque_ref, unidas)
         if tabla and (_pendiente(metrica) or posicion in repetidas):
             pedidos.append(Pedido("", "incidencia", "metricas", f"metrics.{metrica.metric}",
                                   metrica.period_raw, tabla, evidencia.page, evidencia.bloque_ref,
@@ -194,6 +217,19 @@ def _factores(documento: Documento, agencia: str) -> list[Pedido]:
                    items[0].bloque_ref, items=items)]
 
 
+def _con_filas(pedidos: list[Pedido], documento: Documento, unidas: ubicar.Unidas) -> list[Pedido]:
+    """Cada pedido cuyo fragmento es su tabla entera, con el texto y la página de cada fila."""
+    salida = []
+    for pedido in pedidos:
+        ubicada = ubicar.de_ref(documento, pedido.bloque_ref, unidas)
+        if ubicada and texto_tabla(ubicada.tabla.filas) == pedido.fragmento:
+            filas = tuple((texto_tabla((fila,)), pagina) for fila, pagina
+                          in zip(ubicada.tabla.filas, ubicada.tabla.paginas_por_fila, strict=True))
+            pedido = replace(pedido, filas=filas)
+        salida.append(pedido)
+    return salida
+
+
 def armar(resultado: Resultado, documento: Documento) -> list[Pedido]:
     """Los pedidos de un informe, en orden de documento."""
     extraccion = resultado.extraccion
@@ -201,9 +237,10 @@ def armar(resultado: Resultado, documento: Documento) -> list[Pedido]:
         return []
     agencia = extraccion.report.agency
     seccion = _calificaciones(documento, agencia)
-    return _numerar(_metricas_null(resultado.nulos) + _sin_fragmento(resultado.nulos, documento, seccion)
-                    + _metricas_incidencia(extraccion, documento) + _notas(extraccion, seccion, documento)
-                    + _factores(documento, agencia))
+    pedidos = (_metricas_null(resultado.nulos) + _sin_fragmento(resultado.nulos, documento, seccion)
+               + _metricas_incidencia(extraccion, documento, resultado.unidas)
+               + _notas(extraccion, seccion, documento) + _factores(documento, agencia))
+    return _numerar(_con_filas(pedidos, documento, resultado.unidas))
 
 
 def grupos(pedidos: list[Pedido]) -> list[list[Pedido]]:

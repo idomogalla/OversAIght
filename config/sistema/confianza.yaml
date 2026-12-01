@@ -17,7 +17,7 @@ pesos:
   literal_ambiguo: -0.25           # notación dudosa o separador seguido de 4 dígitos
   tabla_sospechosa: -0.10          # otra celda de la fila tiene dos o más números
   celdas_descartadas: -0.02        # el informe descartó celdas vacías o repetidas
-  tabla_partida_entre_paginas: -0.05  # Docling unió fragmentos de distintas páginas
+  tabla_partida_entre_paginas: -0.05  # el período sale de un encabezado de otra página (tabla unida)
   ocr_aplicado: -0.08              # la página disparó OCR por poco texto
 
   # Señales de coherencia intra-informe (D10): solo cuentan cuando la comparación fue calculable.

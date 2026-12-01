@@ -34,6 +34,7 @@ Estados:
 | 04 | D01b · Respaldo LLM acotado | cerrada | 2026-11-30 | `completado/`; propuestas en `propuesta_llm`; tope de USD 5 por corrida. |
 | 05 | D04 · LLM solo para texto (factores) | cerrada | 2026-12-01 | Fuera de orden. Factores en `completado/` con 3 lecturas; `category`/`polarity` opcionales. |
 | 06 | D10 · Calculadora de ratios | cerrada | 2026-12-01 | Fuera de orden. Subpaquete `ratios/`; un derivado no entra si el ratio está publicado. |
+| 06b | D01d · Reglas: tablas que no se ubican y rótulos sin alias | cerrada | 2026-12-01 | Fuera de orden. Continuación de tablas partidas en las reglas; ubicación por encabezado; alias nuevos. |
 | 07 | D02 · Validación y señales de confianza | cerrada | 2026-12-01 | Sin confianza del LLM; duplicados D10 consistentes solo en SQLite (mayor precisión); `etiquetas.jsonl` y tabla solo en `dev`; suma `docs/metricas.md`. |
 | 08 | D03 · Router | pendiente | | |
 | 09 | D07 · Base de datos: hechos y texto | pendiente | | |
