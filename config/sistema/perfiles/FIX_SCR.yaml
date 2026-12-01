@@ -7,11 +7,12 @@ deteccion:
   - 'FIX\s+SCR'
   - 'fixscr'
 variantes:
-  # Informe integral: resumen en la portada («($ miles constantes a diciembre 2021)») y «Resumen Financiero».
+  # Informe integral: resumen en la portada («($ miles constantes a diciembre 2021)») y «Resumen Financiero»
+  # («Anexo I. Datos Financieros» en algunos).
   - nombre: integral
-    detectar: 'resumen\s+financiero'
+    detectar: 'resumen\s+financiero|anexo\s+i\.?\s*datos\s+financieros'
     tablas:
-      - contexto: 'resumen\s+financiero'
+      - contexto: 'resumen\s+financiero|anexo\s+i\.?\s*datos\s+financieros'
       - {contexto: '\$\s*(?:miles|millones)|(?:miles|millones)\s+de\s+ARS', paginas: [1]}
     # Encabezados: «31/12/21», «dic-23», «mar'22», un año suelto con «12 meses» en otra fila, «Año Móvil». El año
     # con punto («2.018») no se lee: es igual a un monto, y una fila de montos pasaría por fila de períodos.

@@ -52,10 +52,12 @@ class _Estricto(BaseModel):
 
 
 class Zona(_Estricto):
-    """Una tabla que mirar: regex sobre su contexto (textos previos y encabezado) y, si se dice, páginas."""
+    """Una tabla que mirar: regex sobre su contexto (textos previos y encabezado) y, si se dice, páginas. Con
+    `encabezado`, solo sobre el encabezado y fuera de la portada (página 1)."""
 
     contexto: Patron
     paginas: list[int] | None = None
+    encabezado: bool = False
 
 
 class Instrumento(_Estricto):

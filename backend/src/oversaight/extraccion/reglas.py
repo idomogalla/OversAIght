@@ -96,7 +96,8 @@ def _construir(perfil: Perfil, variante: Variante, leido: _Leido, escalas: dict[
     extraccion = ReportExtraction(report=report, ratings=ratings, metrics=metrics) if report else None
     descartadas = sum(lectura.descartadas for lectura in leido.lecturas)
     return Resultado(perfil=perfil.nombre, variante=variante.nombre, extraccion=extraccion,
-                     registros=registros, nulos=_nulos(variante, leido), celdas_descartadas=descartadas)
+                     registros=registros, nulos=_nulos(variante, leido), celdas_descartadas=descartadas,
+                     unidas=[list(u.partes) for u in leido.ubicadas if u.partes])
 
 
 def extraer(documento: Documento, perfiles: Sequence[Perfil], escalas: dict[str, Escala]) -> Resultado:
