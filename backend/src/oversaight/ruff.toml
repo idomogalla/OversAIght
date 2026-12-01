@@ -11,7 +11,16 @@ extend-select = [
     "SIM",                                   # simplificaciones
     "T20",                                   # sin print
     "ERA",                                   # sin código comentado
+    "D100", "D102", "D103", "D104",          # docstring del módulo, del paquete y de cada función pública
+    "FIX002",                                # un TODO va a docs/abierto.md, no al código
+    "TID251",                                # el sistema no importa experimentos
 ]
+
+[lint.flake8-bandit]
+check-typed-exception = true  # S110 también con `except ValueError: pass`
+
+[lint.flake8-tidy-imports.banned-api]
+"oversaight_experimentos".msg = "el sistema no importa experimentos: copiá lo que necesite al sistema"
 
 [lint.mccabe]
 max-complexity = 8

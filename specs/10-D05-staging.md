@@ -27,8 +27,7 @@ separar en la evolución lo auditado al azar de lo dudoso. Al cerrar, esta spec 
 *Aviso de D06 (2026-11-30):* la revisión humana está cerrada y es la interfaz web (`frontend/`) sobre
 `oversaight.revision`. Las decisiones van a la tabla `decision` (migración 0006), solo de alta, con
 `senales_vistas`, `snapshot_extraido` y `duracion_seg`, y las vistas `v_*_vigente` las aplican por `(doc_id, clave)`.
-La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido («Abierto» de
-`docs/memoria.md`). Staging no lleva columnas de decisión humana.
+La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido (`docs/abierto.md`). Staging no lleva columnas de decisión humana.
 
 *Aviso de la revisión de confianza (2026-11-30):* D03 fija los motivos de llegada: `duda_router`,
 `candidato_en_calibracion`, `auditoria_azar` (5 % de lo aprobado solo por un grupo en `autonomous`), `muestra_null`
@@ -153,5 +152,5 @@ pendiente al registro final y en que el motivo de revisión no se pierda en un r
 ## Fuera de alcance
 
 - La interfaz de revisión (D06, cerrada), salvo la bandeja sobre las filas nuevas (cambio 4) y lo decidido en 8.
-- El CSV de exportar y aplicar (diferido en «Abierto» de `docs/memoria.md`).
-- El acuerdo entre revisores (en «Abierto» de `docs/memoria.md`).
+- El CSV de exportar y aplicar (diferido en `docs/abierto.md`).
+- El acuerdo entre revisores (en `docs/abierto.md`).

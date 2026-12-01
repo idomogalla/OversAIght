@@ -21,7 +21,7 @@
     `test_cargar.py`, `test_ingestar.py`, `test_descargar.py`, `test_hitl_flujo.py`, `test_ui_smoke.py`), tests
     unitarios y de funcionamiento;
   - `backend/src/oversaight/base/README.md`, `ARCHITECTURE.md`, `SPECS.md`, `DISTANCIA.md`, `AGENTS.md`,
-    `README.md`, `deploy/README.md`, `docs/particion.md` y `docs/memoria.md`.
+    `README.md`, `deploy/README.md`, `docs/particion.md` y `docs/abierto.md`.
 - **Depende de:** D0f (descarga y catálogo), D0g (partición), D07a (base SQLite), D06 (revisión), D0e
   (evaluación), D0j (migración 7), D0k (deploy que reextrae).
 - **Va después de:** 03m. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 04 pendiente
@@ -139,13 +139,13 @@ Incongruencias a revisar:
 3. `descarga.Catalogo` calcula la partición de un informe nuevo con las filas que ya tiene (por emisor antes de
    `HOLDOUT_DESDE`, `holdout` desde ahí). La regla no cambia; solo cambia de dónde lee las filas.
 4. Hoy `evaluar` corre sin base. Desde esta spec necesita la base con el catálogo cargado.
-5. `docs/memoria.md` (servidor, informes nuevos) dice que `ingestar`/`extraer --all` recorren el catálogo entero,
+5. `docs/abierto.md` (servidor, informes nuevos) dice que `ingestar`/`extraer --all` recorren el catálogo entero,
    holdout incluido. La decisión 11 resuelve la parte de `extraer`; el modo de operación de los informes nuevos (qué ve el
    equipo de lo que baja `descargar`, que desde el 2026-05-01 es todo holdout) sigue abierto. La entrada de la
    memoria se edita al cerrar.
 6. `deploy/README.md` y `deploy/desplegar.sh` (`reextraer`) corren `ingestar --all` y `extraer --all --force` en
    el servidor: desde esta spec el segundo no extrae el holdout, y hay que decirlo en `deploy/README.md`.
-7. Las correcciones de datos del catálogo anotadas en `docs/memoria.md` («Catálogo: …») siguen abiertas. Con esta
+7. Las correcciones de datos del catálogo anotadas en `docs/abierto.md` («Catálogo: …») siguen abiertas. Con esta
    spec se harían en la base, no en el CSV, pero no se hacen acá.
 8. **Revisar antes del plan: la capa de `descarga`.** `ARCHITECTURE.md` la pone en la capa 2 y los `base.*` están
    en la 5: si `descarga.Catalogo` lee y escribe las tablas (Cambios 6), `test_capas_arquitectura` falla. La tabla
@@ -195,7 +195,7 @@ Incongruencias a revisar:
    `AGENTS.md` (la fila de `data/corpus/manifest.csv` y los comandos, reemplazando texto), `README.md`,
    `deploy/README.md` (que la base del servidor manda, cómo la carga el deploy y que `extraer --all` no extrae el
    holdout),
-   `docs/particion.md` (el `split` vive en la base) y `docs/memoria.md`.
+   `docs/particion.md` (el `split` vive en la base) y `docs/abierto.md`.
 
 ## Criterios de aceptación
 
@@ -266,10 +266,10 @@ pierdan filas ni dejen la web caída sobre una copia de la base real (decisiones
 - `data/experimentos/corpus/manifest.csv` y todo el paquete de experimentos.
 - Sacar los CSV de respaldo: quedan como recuperación de la base del servidor y como entrada del primer deploy.
 - Llevar a la base del servidor lo que se escribe en una copia local (ejecuciones del monitoreo, catálogo): ver
-  «Abierto» de `docs/memoria.md`.
+  `docs/abierto.md`.
 - Controles sobre cambios de partición (triggers, historia).
-- El modo de operación de los informes nuevos, que son holdout (`docs/memoria.md`).
+- El modo de operación de los informes nuevos, que son holdout (`docs/abierto.md`).
 - Medir el holdout: `evaluar --split` sigue con `dev`, `test` y `all`, y el holdout todavía no tiene ground
   truth (`docs/particion.md`).
 - Borrar lo ya extraído del holdout: lo que `extraer --all` haya dejado en `runs/` o la base.
-- Las correcciones de datos del catálogo anotadas en `docs/memoria.md`.
+- Las correcciones de datos del catálogo anotadas en `docs/abierto.md`.

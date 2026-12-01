@@ -162,8 +162,7 @@ Fuentes (revisión de confianza, 2026-11-27 y 2026-11-30):
   - sesgo de selección: si solo se revisa lo dudoso, nunca se ven los errores de lo aprobado (EXP-003: 298
     aprobados con error, vistos solo por el ground truth). Por eso la auditoría es al azar y a ciegas;
   - lo que queda `null` también es una población que nadie mira: se muestrea;
-  - la persona se ancla en la propuesta y también se equivoca: medir el acuerdo entre dos revisores («Abierto» de
-    `docs/memoria.md`), porque si es bajo las cotas quedan optimistas.
+  - la persona se ancla en la propuesta y también se equivoca: medir el acuerdo entre dos revisores (`docs/abierto.md`), porque si es bajo las cotas quedan optimistas.
 - **Estadística del gate:** se decide con la **cota superior unilateral al 95 %**, no con la tasa observada.
   - Regla del tres: con `n` casos sin error, la cota es ≈ `3 / n` (150 → 2 %; 300 → 1 %).
   - En 300 casos: 0 errores → ≈ 1,0 %; 1 → ≈ 1,6 %; 2 → ≈ 2,1 %; 5 → ≈ 3,5 % (aunque la tasa observada sea 1,7 %).
@@ -196,7 +195,7 @@ Incongruencias de partida:
    en la base. Lo que D01b marca `null_confirmado` (si sale en la muestra) o `llm_agotado` necesita una fila en
    `pendiente` (D05, decisión 7).
 5. **Recalibración en producción sin datos legítimos todavía.** Todo lo que baja `descargar` desde el 2026-05-01 es
-   holdout, que la interfaz oculta y `AGENTS.md` prohíbe mirar («Abierto» de `docs/memoria.md`, «Servidor, informes
+   holdout, que la interfaz oculta y `AGENTS.md` prohíbe mirar (`docs/abierto.md`, «Servidor, informes
    nuevos…»). Hasta que se decida el modo de operación separado de la evaluación, se calibra solo con `dev`, y el
    gate en producción se prueba con etiquetas fabricadas.
 6. **Motivo en `decision`.** El gate en producción cuenta decisiones con motivo `candidato_en_calibracion` o
@@ -219,7 +218,7 @@ Incongruencias de partida:
      los grupos que faltan. Nunca sobre `test` ni el holdout.
    - **Cuidado, anclaje:** quien revisa ve la propuesta y tiende a confirmarla, así que estas etiquetas son algo más
      optimistas que el ground truth anotado desde el PDF. Comparar los dos en los informes anotados de `dev` y, si
-     se puede, medir el acuerdo entre dos revisores («Abierto» de `docs/memoria.md`).
+     se puede, medir el acuerdo entre dos revisores (`docs/abierto.md`).
    - **Un grupo que no llega se queda en `calibration`:** si es chico, la carga humana también lo es.
 
 Decisiones de la persona:
@@ -320,5 +319,5 @@ por defecto un dato que no cumple, y en que una versión distinta o un grupo sin
 
 - Guardar las decisiones en la base y la auditoría a ciegas en la interfaz (D05).
 - La revisión humana (D06, cerrada).
-- Un modelo entrenado sobre las señales («Abierto» de `docs/memoria.md`).
-- El acuerdo entre revisores («Abierto» de `docs/memoria.md`).
+- Un modelo entrenado sobre las señales (`docs/abierto.md`).
+- El acuerdo entre revisores (`docs/abierto.md`).

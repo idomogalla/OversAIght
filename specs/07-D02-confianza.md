@@ -138,7 +138,7 @@ grupo** (D03) con una **regla transparente**, no un modelo entrenado: un dato de
   base comparable. Entran número en la cita, período, fila y escala. El salto contra el informe anterior necesita
   D11, que va después: queda fuera de la regla de partida;
 - **evolución anotada:** si la regla deja muy pocos datos cerrándose solos, una regresión logística sobre las mismas
-  señales («Abierto» de `docs/memoria.md`).
+  señales (`docs/abierto.md`).
 
 ## Objetivo
 
@@ -276,7 +276,7 @@ Decisiones de la persona:
 1. **Pesos y umbral.** *Respondida (2026-11-30):* no hay umbral de puntaje. Lo que decide es la regla de
    `cerrado_candidato`, y su error por grupo lo mide D03 con las etiquetas de `dev` (y de `test` solo el número). Los
    pesos del puntaje son de partida, en `config/`, con su motivo, y solo ordenan la cola. Una regresión logística
-   sobre las señales queda como evolución en «Abierto» de `docs/memoria.md`.
+   sobre las señales queda como evolución en `docs/abierto.md`.
 2. Qué códigos de validación se conservan de experimentos y cuáles son señales nuevas.
 3. **La condición exacta de cada señal ambigua:**
    - `literal_ambiguo`: el literal admite dos lecturas, como «2.4885»;
@@ -391,7 +391,7 @@ informe concreto y en que no se escriban veredictos dato por dato de `test`. Un 
 ## Fuera de alcance
 
 - Decidir aprobar, revisar o bloquear, y medir el error por grupo: es de D03.
-- Entrenar un modelo con las señales (regresión logística): «Abierto» de `docs/memoria.md`.
+- Entrenar un modelo con las señales (regresión logística): `docs/abierto.md`.
 - La señal contra el informe anterior del emisor (necesita D11).
 - Guardar la historia de `evaluar`, comparar corridas y mostrar la evolución en Streamlit (10b · D13).
 - Ordenar la cola por puntaje (D05).

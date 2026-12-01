@@ -16,7 +16,7 @@
   - tests unitarios y de funcionamiento, y los que hoy nombran `evaluar` (`backend/tests/funcionamiento/test_evaluar.py`,
     `backend/tests/gt_falso.py`, `backend/tests/unitarios/test_evaluacion.py`);
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`, `README.md`, `docs/particion.md`,
-    `docs/memoria.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (03n y 04; decisión 13).
+    `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (03n y 04; decisión 13).
 - **Depende de:** D0h y D0i (monitoreo y su JSON), D0e (`evaluacion/dataset.py`: cruce del ground truth con el
   catálogo por `sha256`), D0g (partición).
 - **Va después de:** 03n. Registrada por la persona el 2026-11-29, fuera de orden: puede empezar con 03n y 04
@@ -124,7 +124,7 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     `test_subcomandos_de_la_documentacion_existen` solo mira los archivos de `DOCS` y solo detecta
     `oversaight <sub>`: no ve un `` `evaluar` `` suelto ni `DISTANCIA.md`, `docs/particion.md`, `CHANGELOG.md` o
     `specs/`. Las menciones del comando en `main` el 2026-11-30: `AGENTS.md` (Estado y Reglas), `ARCHITECTURE.md`,
-    `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/memoria.md`, `CHANGELOG.md`,
+    `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/abierto.md`, `CHANGELOG.md`,
     `reports/experimentos/exp-004b_completado-llm/README.md`, esta 03n, el docstring y el comando de `cli.py`, y en
     los tests `gt_falso.py`, `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función
     `evaluacion.evaluar` del paquete, el verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep`
@@ -162,13 +162,13 @@ Incongruencias a revisar:
    una fecha o un CUIT corregidos lo pueden romper. Hay que decidir en la revisión previa: filtrar `split = holdout`
    en `leer.informes_previos` (y con eso en las tools), o marcar el caso como `previo_holdout` y no puntuarlo. En
    los dos casos, un criterio con un previo del holdout de fixture. Se decide junto con la entrada «Revisión del
-   PR #14» de «Abierto» de `docs/memoria.md` (`leer.informe` y `leer.informes_previos` leen `informe` sin las
+   PR #14» de `docs/abierto.md` (`leer.informe` y `leer.informes_previos` leen `informe` sin las
    decisiones), porque es la misma función: si pasa a leer de `v_informe_vigente`, el filtro va ahí.
 8. **Revisar antes del plan: cómo llegan las ejecuciones del monitoreo a la base del servidor.** Esta spec mide
    desde los JSON de `runs/` locales y no lo necesita. Pero la web del servidor no muestra ninguna ejecución:
    `tareas` no corre `monitorear` (llama al LLM) y los `runs/` locales no llegan al servidor (`cargar --run` los
    cargaría, pero solo en la base de quien los tiene). Que los casos que se corran acá se vean en la web depende de
-   la entrada de «Abierto» de `docs/memoria.md` sobre las ejecuciones en el servidor. No se resuelve en esta spec,
+   la entrada de `docs/abierto.md` sobre las ejecuciones en el servidor. No se resuelve en esta spec,
    pero conviene confirmar antes del plan que no cambia nada de lo que guarda `casos.json` ni de la escritura en la
    base de `recorrido.guardar`.
 
@@ -238,7 +238,7 @@ Incongruencias a revisar:
    - `AGENTS.md`: `evaluar-extractor` y `evaluar-monitoreo` en «Estado» y en los comandos que corre la persona,
      reemplazando texto para no pasar de 100 líneas;
    - `README.md`: `data/monitoreo/ground_truth/`;
-   - `docs/particion.md`, `docs/memoria.md`, `CHANGELOG.md` y las specs pendientes (Incongruencia 6).
+   - `docs/particion.md`, `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes (Incongruencia 6).
 
 ## Criterios de aceptación
 
@@ -317,7 +317,7 @@ Revisión independiente con subagentes (checklist de `specs/README.md`), con foc
 
 - Otros disparadores del monitoreo (perspectiva, Rating Watch, retiro, ratios).
 - Guardar la evaluación en la base (03l guarda las ejecuciones, no su evaluación).
-- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, «Abierto» de `docs/memoria.md`).
+- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, `docs/abierto.md`).
 - Casos fuera de los 126 anotados.
 - Anotar `gt_alertas.csv` y `gt_causas.csv`: lo hace la persona desde el PDF, fuera de la implementación.
 - Renombrar el paquete `evaluacion/` del extractor: cambia solo el nombre del comando.

@@ -1,0 +1,27 @@
+# Qué documento describe cada parte del código: si un cambio altera lo que el programa hace, se actualiza el
+# documento de lo que tocó. backend/tests/test_impacto_docs.py comprueba que el mapa cubra todo el sistema.
+# Formato: prefijo -> documento. Un prefijo puede tener varias líneas: alcanza con que cambie uno de sus documentos.
+
+backend/src/oversaight/base/ -> backend/src/oversaight/base/README.md
+backend/src/oversaight/ingesta/ -> backend/src/oversaight/ingesta/README.md
+backend/src/oversaight/ingesta/ -> SPECS.md
+backend/src/oversaight/documento.py -> backend/src/oversaight/ingesta/README.md
+backend/src/oversaight/extraccion/ -> SPECS.md
+backend/src/oversaight/perfiles.py -> SPECS.md
+backend/src/oversaight/escalas.py -> SPECS.md
+backend/src/oversaight/numbers.py -> SPECS.md
+backend/src/oversaight/catalog.py -> SPECS.md
+backend/src/oversaight/schema.py -> SPECS.md
+backend/src/oversaight/seccionado.py -> SPECS.md
+backend/src/oversaight/secciones.py -> SPECS.md
+backend/src/oversaight/ratios/ -> SPECS.md
+backend/src/oversaight/completado/ -> SPECS.md
+backend/src/oversaight/evaluacion/ -> SPECS.md
+backend/src/oversaight/monitoreo/ -> SPECS.md
+backend/src/oversaight/llm.py -> SPECS.md
+backend/src/oversaight/revision/ -> SPECS.md
+backend/src/oversaight/descarga.py -> SPECS.md
+backend/src/oversaight/cli.py -> SPECS.md
+frontend/ -> SPECS.md
+config/sistema/ -> SPECS.md
+deploy/ -> deploy/README.md

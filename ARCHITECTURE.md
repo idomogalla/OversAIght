@@ -202,8 +202,9 @@ Una excepción nueva se discute en su spec.
 
 ## Reglas del paquete nuevo
 
-Las comprueban los tests de la spec que escriba el módulo correspondiente; las de tamaño, docstrings, `TODO`,
-`except: pass`, `type: ignore` e imports, `backend/tests/test_repo_rules.py`, y las de lint,
+Las comprueban los tests de la spec que escriba el módulo correspondiente; el largo de las funciones,
+`type: ignore` sin motivo, CUIT, `doc_id`, ground truth, openai e imports por capa, `backend/tests/test_repo_rules.py`,
+y las de lint (también docstrings, `TODO`, `except: pass` e imports de experimentos),
 `backend/src/oversaight/ruff.toml`.
 
 - **Salida del LLM:** es entrada no confiable y pasa por el contrato Pydantic antes de usarse.

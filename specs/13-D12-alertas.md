@@ -58,7 +58,7 @@ Incongruencias que no se repiten:
    comparación (ver D11).
 
 Decisiones de la persona:
-1. **Apalancamiento negativo** (duda abierta en `docs/memoria.md`): caja neta no es lo mismo que EBITDA negativo.
+1. **Apalancamiento negativo** (duda abierta en `docs/abierto.md`): caja neta no es lo mismo que EBITDA negativo.
    Hoy pasar de −1,7x a 2,5x dispara un cruce de umbral, y de 3x a −2x no dispara nada. ¿Se marca «no interpretable»
    (como dice el catálogo), se crea una alerta propia o se excluye?
 2. **Recálculo:** se aplica lo que decidió D11 (carga en orden inverso). D06 decidió que guardar una decisión no

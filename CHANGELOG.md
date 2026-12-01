@@ -424,10 +424,22 @@ ficha de `reports/experimentos/`.
 
 - Se retiraron el MVP de `workflow/`, una app web previa y su API; el pipeline que quedó (`oversaight-agent`) es
   hoy experimentos.
-- Documentación: `AGENTS.md` (mapa y reglas), `CLAUDE.md`, `SPECS.md` (qué hace el programa), `ARCHITECTURE.md`
-  (capas por paquete y reglas del sistema), `DISTANCIA.md`, `docs/memoria.md` (con tope), `specs/README.md` y
-  `specs/CHANGELOG.md`, `README.md` (instalación, proveedores OpenAI, OpenRouter, Gemini y Ollama, clave, Docker) y
-  los README de `base/` e `ingesta/`.
+- Documentación: `AGENTS.md` (índice con tope de tamaño), un `AGENTS.md` por paquete con sus reglas
+  (`backend/experimentos/`, `backend/src/oversaight/`; cada uno con su `CLAUDE.md` que lo importa), `CLAUDE.md`,
+  `SPECS.md` (qué hace el programa), `ARCHITECTURE.md` (capas por paquete y reglas del sistema), `DISTANCIA.md`,
+  `docs/memoria.md` (solo «No repetir», con tope en líneas y en bytes), `docs/abierto.md` (dudas abiertas, que se
+  consultan y no se leen en cada sesión), `specs/README.md`, `specs/CHANGELOG.md` (estado, una línea por spec) y
+  `specs/historial.md` (desvíos y cifras de las cerradas), `README.md` (instalación, proveedores OpenAI, OpenRouter,
+  Gemini y Ollama, clave, Docker) y los README de `base/` e `ingesta/`.
+- Arnés del agente: `docs/impacto.txt` asocia cada parte del código con el documento que la describe, y un test
+  comprueba que cubra todo el sistema. `AGENTS.md` dice cómo se escribe código (lo más simple, reusar antes de
+  crear, borrar lo que queda sin uso, sin supuestos en silencio), y `specs/README.md` lo ata al plan («qué se
+  reusa, qué se crea, qué se borra») y a la revisión final («qué sobra», con `/simplify`); las specs nuevas tienen
+  tope de 150 líneas y 8 criterios. Docstrings, `TODO`, `except: pass` e imports de experimentos en el sistema
+  pasaron de `test_repo_rules.py` a ruff; se quitaron el tope de líneas por archivo (queda el de función) y los
+  tests que probaban las propias reglas. `.claude/settings.json` pide confirmación antes de los
+  comandos pagos, largos o con red (`completar`, `monitorear`, `descargar`, `ingestar --all`, `predict`, `ingest`,
+  `parsear --all` y Docker).
 - Proceso de specs: la revisión previa comprueba que la base local esté en la versión de la última migración,
   porque la conexión de lectura no migra.
 - La arquitectura de `assets/` iteración 1 volvió al documento original del 29 de octubre de 2026.

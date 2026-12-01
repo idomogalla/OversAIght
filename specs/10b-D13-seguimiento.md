@@ -59,8 +59,7 @@ Incongruencias de partida:
    la base (tabla nueva) o en archivos que se copian?
 2. **Holdout y `test`:** `evaluar` sobre `test` solo puede mostrar «el número» (`AGENTS.md`), y el holdout no se
    mide. La página no puede mostrar `test` dato por dato ni nada del holdout.
-3. **Producción sin datos legítimos:** todo lo que baja `descargar` desde el 2026-05-01 es holdout («Abierto» de
-   `docs/memoria.md`). Hasta que haya un modo de operación separado, «quién cerró cada dato» se calcula sobre `dev`.
+3. **Producción sin datos legítimos:** todo lo que baja `descargar` desde el 2026-05-01 es holdout (`docs/abierto.md`). Hasta que haya un modo de operación separado, «quién cerró cada dato» se calcula sobre `dev`.
 
 Decisiones de la persona:
 1. Dónde vive el historial de `evaluar` (incongruencia 1).
@@ -92,4 +91,4 @@ cuenta mezcle los motivos.
 ## Fuera de alcance
 
 - Calcular las señales (D02), el gate y los indicadores por grupo (D03), y guardar la historia de la base (D07).
-- Un modelo entrenado sobre las señales («Abierto» de `docs/memoria.md`).
+- Un modelo entrenado sobre las señales (`docs/abierto.md`).

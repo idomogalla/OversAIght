@@ -8,47 +8,22 @@ from decimal import Decimal
 
 import pytest
 import yaml
+from base_falsa import CONFIG_SECCIONES, CUIT, OTRO_CUIT
+from base_falsa import doc_id as _doc_id
+from base_falsa import evidencia as _evidencia
+from base_falsa import item as _item
 
-from oversaight import base, revision, rutas, secciones
+from oversaight import base, revision, secciones
 from oversaight.base import escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
 from oversaight.revision import CorreccionMetrica, ResolucionInforme, SolicitudRevision, registrar_revision
 from oversaight.schema import (
-    Evidence,
     MetricObservation,
     QualitativeFactor,
     ReportExtraction,
     ReportInfo,
     Revision,
 )
-
-CONFIG_SECCIONES = rutas.config_secciones()
-CUIT = "30500000003"
-OTRO_CUIT = "30600000000"
-
-
-def _doc_id(fecha: str, cuit: str = CUIT) -> str:
-    return f"{cuit}-EMISOR-FIX-{fecha.replace('-', '')}"
-
-
-@pytest.fixture
-def conexion(repo):
-    """Base vacía y migrada, y un catálogo con el CUIT de cada informe que usan los tests."""
-    filas = ["doc_id,file_name,cuit"] + [
-        f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit}"
-        for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)]
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
-    (repo / "config/sistema").mkdir(parents=True)
-    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
-    abierta = base.escritura()
-    base.migrar(abierta)
-    yield abierta
-    abierta.close()
-
-
-def _evidencia() -> list[Evidence]:
-    return [Evidence(page=3, quote="Ventas 101.978,5", bloque_ref="#/tables/0")]
 
 
 def _metrica(valor="101.978,5", estado="automatico", metrica="ventas") -> MetricObservation:
@@ -62,12 +37,6 @@ def _metrica(valor="101.978,5", estado="automatico", metrica="ventas") -> Metric
 def _extraccion(fecha: str, *metricas: MetricObservation, emisor: str = "Emisor SA") -> ReportExtraction:
     informe = ReportInfo(issuer_name=emisor, agency="FIX SCR", report_date=fecha, evidence=_evidencia())
     return ReportExtraction(report=informe, metrics=list(metricas))
-
-
-def _item(orden: int, texto: str, etiqueta: str = "text", capa: str = "body", pagina: int = 1,
-          columna: tuple[float, float] | None = None) -> Item:
-    bbox = (columna[0], 700.0, columna[1], 680.0) if columna else None
-    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", bbox, capa, orden)
 
 
 def _documento(doc_id: str, *items: Item) -> Documento:
@@ -353,8 +322,8 @@ def _secciones(armados):
 
 
 def test_un_titulo_falso_no_abre_seccion_y_su_texto_sigue_en_la_anterior():
-    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", "furniture", p)
-                   for p in (1, 2, 3)]
+    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", capa="furniture",
+                         pagina=p) for p in (1, 2, 3)]
     repetido = [_item(6 + p, "Emisora S.A.", "section_header", pagina=p) for p in (2, 3, 4)]
     documento = _documento("doc", *encabezados, _item(0, "Factores relevantes", "section_header"),
                            _item(1, "Sólida posición."),

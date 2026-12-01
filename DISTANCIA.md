@@ -35,7 +35,7 @@ Se toca solo la fila afectada.
 
 - **Objetivo:** ingesta autónoma con router determinístico (aprobar, reintentar, derivar, bloquear). La cola muestra el fragmento, el valor y el motivo. La decisión humana vuelve al catálogo.
 - **Hoy:** la capa `oversaight.revision` (capa 6) y la app web Streamlit (`frontend/app.py`) permiten revisar informes pendientes, datos con señales, conflictos tras reproceso y duplicados (`clave_repetida`), con buscador FTS5 en vivo sobre el informe, parseo en convención argentina y ficha de emisor. Todas las acciones (`confirmar`, `corregir`, `no_esta`, `resolver_duplicado`) se persisten solo-alta en `decision` (SQLite v6) con `duracion_seg` y se aplican en `v_*_vigente` excluyendo `holdout`.
-- **Distancia:** falta el router determinístico (D03) que derive automáticamente; el subcomando batch CSV `revisar`, el exportador de propuestas al GT y `calibration` quedan diferidos en `docs/memoria.md`.
+- **Distancia:** falta el router determinístico (D03) que derive automáticamente; el subcomando batch CSV `revisar`, el exportador de propuestas al GT y `calibration` quedan diferidos en `docs/abierto.md`.
 - **Decisión:** hecho para la UI HITL y persistencia sobre `decision`; router D03 pendiente.
 
 ### Ground truth y tiempo humano (secciones 9 y 10)

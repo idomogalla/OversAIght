@@ -126,7 +126,7 @@ cat /srv/oversaight-datos/runs/despliegue.json
 ## 7. Informes nuevos (apagado)
 
 No lo actives todavía: todo informe que baja `descargar` hoy es del holdout, que la interfaz no muestra. Está
-anotado en «Abierto» de `docs/memoria.md`, junto con las alertas.
+anotado en `docs/abierto.md`, junto con las alertas.
 
 Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
 `sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la

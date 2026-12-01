@@ -644,7 +644,7 @@ rótulos; el texto anterior al primer título toma una categoría por calificado
 - SION-ML-20230505: un párrafo con la descripción del negocio queda en el texto anterior al primer título, en
   `administrativo` (Docling no marcó «Sion S.A. Principales Indicadores» como título) (D07d).
 - Moody's sin extracción (17 de los 336 informes de `dev` y `test` con portada vieja): sin calificadora, su texto anterior al
-  primer título queda en `otra` (`docs/memoria.md`, «Abierto»).
+  primer título queda en `otra` (`docs/abierto.md`).
 - La barra lateral de Moody's: el orden de lectura reparte los teléfonos de los analistas entre CONTACTOS y
   CALIFICACIONES ACTUALES (todo texto fijo), y en SION-ML-20260115 notas al pie de la columna principal caen en
   SERVICIO AL CLIENTE (D07d, fuera de alcance).
@@ -657,7 +657,7 @@ rótulos; el texto anterior al primer título toma una categoría por calificado
 - Los fideicomisos de Moody's (estructura, activos, cartera) quedan en su mayoría en `otra` (D07d).
 - En AESA-FIX-20240606 queda texto de portada pegado al final de los factores (D07d).
 - Docling deja algunos textos como hijos de una figura y no se leen; tres informes tienen texto ilegible de
-  Docling; en «Analistas» de FIX aparece texto oculto del PDF (`docs/memoria.md`, «Abierto»).
+  Docling; en «Analistas» de FIX aparece texto oculto del PDF (`docs/abierto.md`).
 - Hay dos niveles de títulos (sección › subsección), no más.
 
 ### Categorías de sección
