@@ -11,8 +11,8 @@ base vigentes. No se usa la posición en caracteres. Las filas son de cuatro cla
   celda es contexto: una fila «título | períodos» conserva los dos;
 - cualquier otra fila se saltea.
 
-La continuación de una tabla (`Ubicada.previa`) arranca con el estado con el que terminó la anterior: sus
-períodos, escala, moneda y cierre.
+La continuación de una tabla llega unida a ella (`ubicar`), así que sigue con sus períodos, escala, moneda y
+cierre; donde empieza cada parte, rige la escala, la moneda, la base o el cierre que declare su contexto.
 
 Un año suelto toma el mes de cierre del contexto o de una fila de la tabla («año fiscal finalizado en
 Diciembre»), si el perfil lo lee. Un año móvil sin fin propio toma el de la columna interina más cercana
@@ -169,7 +169,11 @@ def _periodos(fila: tuple[Celda, ...], estado: _Estado) -> None:
 
 
 def _recorrer(ubicada: Ubicada, variante: Variante, estado: _Estado, lectura: Lectura) -> None:
-    for fila in ubicada.tabla.filas:
+    cortes = dict(ubicada.cortes)
+    for numero, fila in enumerate(ubicada.tabla.filas):
+        if numero in cortes:  # empieza una parte unida: rige lo que declara su contexto
+            estado.unidad = unidad(variante, cortes[numero], estado.unidad)
+            estado.cierre, estado.en_periodos = _cierre(variante, cortes[numero], estado.cierre), False
         rotulo = fila[0].texto
         estado.cierre = _cierre(variante, rotulo, estado.cierre)
         valores = [c.texto for c in fila[1:] if c.texto.strip() and c.texto != rotulo]
@@ -185,19 +189,9 @@ def _recorrer(ubicada: Ubicada, variante: Variante, estado: _Estado, lectura: Le
             estado.en_periodos = False
 
 
-def _estado(ubicada: Ubicada, variante: Variante) -> _Estado:
-    """El estado inicial de la tabla: el de su contexto o, si continúa otra, con el que terminó esa."""
-    if ubicada.previa is None:
-        return _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
-    estado = _estado(ubicada.previa, variante)
-    _recorrer(ubicada.previa, variante, estado, Lectura())  # solo el estado: lo leído es de la previa
-    estado.en_periodos = False
-    estado.unidad = unidad(variante, ubicada.contexto, estado.unidad)  # lo que declare su propio contexto
-    return estado
-
-
 def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
     """Lee una tabla ubicada con las reglas de la variante."""
+    estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
     lectura = Lectura()
-    _recorrer(ubicada, variante, _estado(ubicada, variante), lectura)
+    _recorrer(ubicada, variante, estado, lectura)
     return lectura

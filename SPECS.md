@@ -222,10 +222,14 @@ oversaight cargar --run <run_id>
   informe sale sin tabla ubicada y lo avisa el log.
 - **Tablas:** se leen las tablas cuyo contexto (textos previos y encabezado) coincide con una zona de la variante,
   resumen y anexo incluidos (en Moody's, también la que trae el año móvil, «Últ. 12 meses», en el encabezado,
-  aunque Docling deje el título después; esa zona mira solo el encabezado). Una tabla que no ubica ninguna zona se
-  lee como continuación de la anterior si esta está ubicada (no por una zona de portada), termina en la página
-  previa, tiene las mismas columnas y no hay un título en el medio (un encabezado de página repetido no cuenta):
-  arranca con sus períodos, escala, moneda y cierre (el «Resumen Financiero» de FIX que sigue en otra página). La fila se reconoce por los alias del catálogo y del perfil, comparados por su clave
+  aunque Docling deje el título después; esa zona mira solo el encabezado, no mira la portada, que resume el
+  anexo, y la tabla queda sin título). Una tabla que no ubica ninguna zona se une a la anterior, como une la ingesta una
+  tabla partida (una sola tabla, con el `bloque_ref` de la primera parte), si esta está ubicada (no por una
+  zona de portada), termina en la página previa, tiene las mismas columnas, y en el medio no hay un título ni
+  un texto que anuncie otra tabla (empieza con «Anexo» o coincide con una zona; un encabezado o pie de página,
+  fuera del cuerpo o repetido en otra página a la misma altura, no cuenta): el «Resumen Financiero» de FIX que sigue en otra página sigue con sus
+  períodos, escala, moneda y cierre, y donde empieza la segunda rige lo que declara su contexto («(millones de
+  USD, …)»). La fila se reconoce por los alias del catálogo y del perfil, comparados por su clave
   canónica (`exacto`, o `parcial` sin los paréntesis). La columna, por el período de su encabezado: las filas de
   período se juntan («2021» + «12 meses»), un año suelto toma el mes de cierre del contexto o de una fila de la
   tabla («año fiscal finalizado en octubre»), un año móvil sin fin toma el de la columna interina más cercana, y

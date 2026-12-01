@@ -270,10 +270,14 @@ def fix_sin_margen() -> DoclingDocument:
 
 
 def moodys_con_tabla(filas: list[list[str]], titulo: str = "Anexo I - Información financiera",
-                     titulo_despues: bool = False, previo: str | None = None) -> DoclingDocument:
+                     titulo_despues: bool = False, previo: str | None = None,
+                     resumen: list[list[str]] | None = None) -> DoclingDocument:
     """Moody's con calificadora y fecha en la portada y una tabla bajo `titulo` (o con el título después, en
-    el orden de lectura, como a veces lo deja Docling), y un párrafo `previo` justo antes de la tabla."""
+    el orden de lectura, como a veces lo deja Docling), un párrafo `previo` justo antes de la tabla y, si se
+    da, una tabla `resumen` en la portada."""
     doc = _documento("moodys_con_tabla", 2)
+    if resumen:
+        doc.add_table(data=_tabla(resumen), prov=_prov(1, 600, 60))
     _portada(doc, "Moody's Local Argentina", "Emisora Tabla S.A.", "12 de marzo de 2025")
     if previo:
         _texto(doc, DocItemLabel.TEXT, previo, 2, 780)
@@ -285,16 +289,27 @@ def moodys_con_tabla(filas: list[list[str]], titulo: str = "Anexo I - Informaci�
     return doc
 
 
-def fix_tabla_que_sigue(primera: list[list[str]], segunda: list[list[str]],
-                        titulo: str | None = None) -> DoclingDocument:
-    """FIX con el «Resumen Financiero» en la página 2 y otra tabla al empezar la 3, con `titulo` si se da. La
-    segunda trae una nota con fecha, así que la ingesta no las une."""
+def fix_tabla_que_sigue(primera: list[list[str]], segunda: list[list[str]], titulo: str | None = None,
+                        etiqueta: DocItemLabel = DocItemLabel.SECTION_HEADER, pie: str | None = None,
+                        en_otra_pagina: str | None = None, encabezado: str | None = None) -> DoclingDocument:
+    """FIX con el «Resumen Financiero» en la página 2 y otra tabla al empezar la 3, con `titulo` (con
+    `etiqueta`) si se da. La segunda trae una nota con fecha, así que la ingesta no las une. `pie` va al pie
+    de la página 2, después de la primera tabla, `en_otra_pagina` es un título de la página 1 y `encabezado`,
+    un encabezado de página que Docling dejó en el cuerpo de las páginas 2 y 3, a la misma altura."""
     doc = _documento("fix_tabla_que_sigue", 3)
+    if en_otra_pagina:
+        _texto(doc, DocItemLabel.SECTION_HEADER, en_otra_pagina, 1, 700)
     _portada(doc, "FIX SCR", "Emisora Tabla S.A.", "15 de marzo de 2024")
+    if encabezado:
+        _texto(doc, DocItemLabel.SECTION_HEADER, encabezado, 2, 805)
     _texto(doc, DocItemLabel.SECTION_HEADER, "Resumen Financiero", 2, 760)
     doc.add_table(data=_tabla(primera), prov=_prov(2, 720, 80))
+    if pie:
+        _texto(doc, DocItemLabel.TEXT, pie, 2, 300)
+    if encabezado:
+        _texto(doc, DocItemLabel.SECTION_HEADER, encabezado, 3, 805)
     if titulo:
-        _texto(doc, DocItemLabel.SECTION_HEADER, titulo, 3, 790)
+        _texto(doc, etiqueta, titulo, 3, 790)
     doc.add_table(data=_tabla(segunda, encabezado=False), prov=_prov(3, 760, 60))
     return doc
 

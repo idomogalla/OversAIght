@@ -148,12 +148,15 @@ ficha de `reports/experimentos/`.
     definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
   - El glosario (`metodologia_glosario`) no es fuente de ninguna variable: ni notas ni tablas de métricas
     (`notas.py`, `ubicar.py`), con la sección de cada ítem de `seccionado.py`.
-  - Una tabla que sigue en la página siguiente con las mismas columnas, sin un título en el medio (un encabezado
-    de página repetido no cuenta) y después de una ubicada que no es de portada, se lee como su continuación, con
-    sus períodos, escala, moneda y cierre (`ubicar.py`, `tablas.py`). Una zona del perfil puede mirar solo el
-    encabezado de la tabla (`Zona.encabezado`): Moody's ubica así la tabla con «Últ. 12 meses» aunque Docling deje
-    el título después. Perfiles: «Anexo I: Principales indicadores» (Moody's) y «Anexo I. Datos Financieros»
-    (FIX); alias «Flujo de fondos libres», «Deuda financiera total» y, en Moody's, «CFO / Deuda ajustada».
+  - Una tabla que sigue en la página siguiente con las mismas columnas, después de una ubicada que no es de
+    portada, sin un título en el medio ni un texto que anuncie otra tabla («Anexo…» o el contexto de una zona;
+    un encabezado o pie de página, fuera del cuerpo o repetido en otra página a la misma altura, no cuenta), se
+    une a la anterior como une la ingesta una tabla partida (`documento.unir`): sigue con sus períodos, escala,
+    moneda y cierre (salvo lo que declare el contexto de la parte nueva, como «(millones de USD, …)»), y el
+    completado y los ratios la ven como una sola tabla (`Resultado.unidas`, `ubicar.py`, `pedidos.py`). Una
+    zona del perfil puede mirar solo el encabezado de la tabla (`Zona.encabezado`), fuera de la portada:
+    Moody's ubica así, sin título, la tabla con «Últ. 12 meses» aunque Docling deje el título del anexo
+    después. Perfiles: «Anexo I: Principales indicadores» (Moody's) y «Anexo I. Datos Financieros» (FIX); alias «Flujo de fondos libres», «Deuda financiera total» y, en Moody's, «CFO / Deuda ajustada».
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,

@@ -24,7 +24,7 @@ from typing import Literal
 from oversaight import seccionado, secciones
 from oversaight.base import claves
 from oversaight.completado import factores
-from oversaight.documento import Documento, Item
+from oversaight.documento import Documento, Item, unir
 from oversaight.extraccion.crudos import Nulo, Resultado
 from oversaight.extraccion.tablas import fragmento as texto_tabla
 from oversaight.numbers import plano
@@ -123,15 +123,21 @@ def _sin_fragmento(nulos: list[Nulo], documento: Documento, seccion: tuple | Non
     return pedidos
 
 
-def _tabla(documento: Documento, bloque_ref: str | None) -> str | None:
-    return next((texto_tabla(t.filas) for t in documento.tablas if t.bloque_ref == bloque_ref), None)
+def _tabla(documento: Documento, bloque_ref: str | None, unidas: list[list[str]] | None = None) -> str | None:
+    """El texto de la tabla con ese `bloque_ref`; si las reglas la unieron con su continuación, de todas sus
+    partes, como la leyeron."""
+    refs = next((grupo for grupo in unidas or [] if grupo[0] == bloque_ref), [bloque_ref])
+    por_ref = {t.bloque_ref: t for t in documento.tablas}
+    partes = [por_ref[ref] for ref in refs if ref in por_ref]
+    return texto_tabla(unir(partes).filas) if partes else None
 
 
-def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento) -> list[Pedido]:
+def _metricas_incidencia(extraccion: ReportExtraction, documento: Documento,
+                         unidas: list[list[str]]) -> list[Pedido]:
     repetidas, pedidos = _repetidas(extraccion.metrics, claves.metrica), []
     for posicion, metrica in enumerate(extraccion.metrics):
         evidencia = metrica.evidence[0]
-        tabla = _tabla(documento, evidencia.bloque_ref)
+        tabla = _tabla(documento, evidencia.bloque_ref, unidas)
         if tabla and (_pendiente(metrica) or posicion in repetidas):
             pedidos.append(Pedido("", "incidencia", "metricas", f"metrics.{metrica.metric}",
                                   metrica.period_raw, tabla, evidencia.page, evidencia.bloque_ref,
@@ -202,7 +208,8 @@ def armar(resultado: Resultado, documento: Documento) -> list[Pedido]:
     agencia = extraccion.report.agency
     seccion = _calificaciones(documento, agencia)
     return _numerar(_metricas_null(resultado.nulos) + _sin_fragmento(resultado.nulos, documento, seccion)
-                    + _metricas_incidencia(extraccion, documento) + _notas(extraccion, seccion, documento)
+                    + _metricas_incidencia(extraccion, documento, resultado.unidas)
+                    + _notas(extraccion, seccion, documento)
                     + _factores(documento, agencia))
 
 

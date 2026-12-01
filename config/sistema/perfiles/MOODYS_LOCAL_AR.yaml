@@ -11,8 +11,8 @@ variantes:
   - &moodys
     nombre: anexo
     detectar: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
-    # La tabla de indicadores también se ubica por el año móvil de su encabezado («Feb-2024 (Últ. 12 meses)»),
-    # solo en el encabezado: a veces Docling deja el título del anexo después de la tabla.
+    # La tabla de indicadores también se ubica, sin título, por el año móvil de su encabezado («Feb-2024 (Últ. 12
+    # meses)»): a veces Docling deja el título del anexo después de la tabla. No en la portada, que resume el anexo.
     tablas:
       - contexto: 'anexo\s+i\s*[:.-]\s*informaci[oó]n\s+(?:contable|financiera)'
       - &ltm {contexto: '[uú]lt(?:imos|\.)?\s*12\s*meses|\bLTM\b', encabezado: true}

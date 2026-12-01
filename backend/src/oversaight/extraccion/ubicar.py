@@ -5,30 +5,42 @@ contexto coincide con alguna zona de la variante. El contexto son los textos del
 anterior y ella (en su página o en la anterior), donde suelen ir el título, la sección y la escala, más las
 filas de encabezado de la tabla.
 
+Una zona `encabezado` solo mira las filas de encabezado (Docling a veces deja el título del anexo después de
+su tabla) y no mira la portada, que resume el anexo. La tabla que ubica no tiene título.
+
 Una tabla que no ubica ninguna zona es la continuación de la anterior si esta está ubicada por una zona sin
-páginas fijas (o es a su vez continuación), termina en la página previa, tiene las mismas columnas y no hay un
-título entre las dos (uno repetido en otras páginas es un encabezado de página y no cuenta): el «Resumen
-Financiero» de FIX que sigue en otra página sin título ni períodos. Se lee con el estado con el que terminó la
-anterior (`tablas.leer`).
+páginas fijas (o es a su vez continuación), termina en la página previa y tiene las mismas columnas, y entre
+las dos no hay un título ni un texto que anuncie otra tabla (empieza con «Anexo» o coincide con una zona),
+aunque Docling lo deje como texto: el «Resumen Financiero» de FIX que sigue en otra página sin título ni
+períodos (un subtítulo suyo, como «Flujo de Caja», no corta). Un encabezado o pie de página no cuenta: está
+fuera del cuerpo o se repite en el cuerpo de otra página a la misma altura (como «Finanzas Corporativas» y
+el sector, que Docling deja en el cuerpo de los FIX). La continuación se une a la anterior como une la
+ingesta las tablas partidas (`documento.unir`): una sola tabla, con el `bloque_ref` de la primera parte;
+donde empieza cada parte, rige lo que declara su contexto (`cortes`: «(millones de USD, …)» en la primera
+fila de la parte en dólares).
 """
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
-from oversaight.documento import Documento, Item, Tabla
-from oversaight.perfiles import Perfil, Variante
+from oversaight.documento import Documento, Item, Tabla, unir
+from oversaight.perfiles import Perfil, Variante, Zona
 from oversaight.seccionado import TITULOS, Categorias
 from oversaight.secciones import GLOSARIO
+
+TOLERANCIA_ALTURA = 2  # puntos: el mismo texto en dos páginas a esta distancia vertical es de página
+ANEXO = re.compile(r"\s*anexo\b", re.IGNORECASE)  # un texto que empieza así abre otra tabla
 
 
 @dataclass(frozen=True)
 class Ubicada:
-    """Una tabla que hay que leer, con su contexto, el texto que la ubicó (su título) y, si es la continuación
-    de otra, esa (`previa`)."""
+    """Una tabla que hay que leer, con su contexto y el texto que la ubicó (su título), si lo hay."""
 
     tabla: Tabla
     contexto: str
-    titulo: str
-    previa: "Ubicada | None" = None
+    titulo: str | None
+    partes: tuple[str, ...] = ()  # los `bloque_ref` de las tablas unidas, si es una continuación
+    cortes: tuple[tuple[int, str], ...] = ()  # fila donde empieza cada parte unida y su contexto
 
 
 def cuerpo(documento: Documento) -> list[Item]:
@@ -60,44 +72,71 @@ def _columnas(tabla: Tabla) -> int:
     return max((len(fila) for fila in tabla.filas), default=0)
 
 
-def _titulos(documento: Documento) -> list[Item]:
-    """Los títulos del cuerpo, salvo los que se repiten en otra página, en el cuerpo o fuera de él (un
-    encabezado de página que Docling dejó en el cuerpo, como «Finanzas Corporativas» en FIX)."""
-    titulos = [i for i in cuerpo(documento) if i.etiqueta in TITULOS]
-    paginas = defaultdict(set)
+def _de_pagina(documento: Documento) -> set[str]:
+    """Los textos que son encabezado o pie de página: fuera del cuerpo, o en el cuerpo de dos páginas a la
+    misma altura (Docling deja «Finanzas Corporativas» en el cuerpo de algunas páginas de FIX, no de todas).
+    Un título que se repite en otra página, a otra altura, no es de página."""
+    alturas, fuera = defaultdict(list), set()
     for item in documento.items:
-        paginas[item.texto].add(item.pagina)
-    return [item for item in titulos if len(paginas[item.texto]) == 1]
+        if item.capa != "body":
+            fuera.add(item.texto)
+        elif item.bbox:
+            alturas[item.texto].append((item.pagina, item.bbox[1]))
+    return fuera | {texto for texto, vistas in alturas.items()
+                    if any(p != q and abs(a - b) <= TOLERANCIA_ALTURA for p, a in vistas for q, b in vistas)}
 
 
-def _continua(titulos: list[Item], anterior: Ubicada | None, tabla: Tabla) -> bool:
+def _separadores(documento: Documento, variante: Variante) -> list[Item]:
+    """Los textos del cuerpo que cortan una continuación: los títulos y los que anuncian otra tabla (un anexo
+    o el contexto de una zona), aunque Docling los deje como texto; no los encabezados o pies de página."""
+    de_pagina = _de_pagina(documento)
+    return [i for i in cuerpo(documento) if i.texto not in de_pagina and (
+        i.etiqueta in TITULOS or ANEXO.match(i.texto)
+        or any(not z.encabezado and z.contexto.search(i.texto) for z in variante.tablas))]
+
+
+def _continua(separadores: list[Item], anterior: Ubicada | None, tabla: Tabla) -> bool:
     """Si `tabla` sigue a `anterior` (la tabla inmediata previa, si puede continuar) en la página siguiente,
-    sin un título en el medio."""
+    sin un separador en el medio."""
     if anterior is None or not anterior.tabla.procedencia or tabla.pagina is None:
         return False
     ultima = max(pagina for pagina, _ in anterior.tabla.procedencia)
-    titulo = any(anterior.tabla.orden < i.orden < tabla.orden for i in titulos)
-    return tabla.pagina == ultima + 1 and _columnas(tabla) == _columnas(anterior.tabla) and not titulo
+    if tabla.pagina != ultima + 1 or _columnas(tabla) != _columnas(anterior.tabla):
+        return False
+    return not any(anterior.tabla.orden < i.orden < tabla.orden for i in separadores)
+
+
+def _zona(zonas: list[Zona], tabla: Tabla, texto: str) -> tuple[Zona | None, str | None]:
+    """La primera zona que ubica la tabla y el texto que la ubicó; sin título si es una zona `encabezado`,
+    que no mira la portada."""
+    encabezado = "\n".join(_encabezado(tabla))
+    for zona in zonas:
+        if zona.encabezado and tabla.pagina == 1:
+            continue
+        coincidencia = zona.contexto.search(encabezado if zona.encabezado else texto)
+        if coincidencia and (zona.paginas is None or tabla.pagina in zona.paginas):
+            return zona, None if zona.encabezado else coincidencia.group(0)
+    return None, None
 
 
 def tablas(documento: Documento, variante: Variante, categorias: Categorias) -> list[Ubicada]:
-    """Las tablas cuyo contexto coincide con alguna zona de la variante, en orden de lectura; las del
-    glosario, que no es fuente de ninguna variable, no."""
-    ubicadas, desde, anterior, titulos = [], -1, None, _titulos(documento)  # `anterior`: puede seguir
+    """Las tablas cuyo contexto coincide con alguna zona de la variante, en orden de lectura, con las
+    continuaciones unidas; las del glosario, que no es fuente de ninguna variable, no."""
+    ubicadas, desde, anterior = [], -1, None  # `anterior`: la última ubicada, si puede seguir
+    separadores = _separadores(documento, variante)
     for tabla in sorted(documento.tablas, key=lambda t: t.orden):
         texto = contexto(documento, tabla, desde)
         desde, previa, anterior = tabla.orden, anterior, None
         if categorias.de(tabla.orden) == GLOSARIO:
             continue
-        encabezado = "\n".join(_encabezado(tabla))
-        for zona in variante.tablas:
-            coincidencia = zona.contexto.search(encabezado if zona.encabezado else texto)
-            if coincidencia and (zona.paginas is None or tabla.pagina in zona.paginas):
-                ubicadas.append(Ubicada(tabla, texto, coincidencia.group(0)))
-                anterior = ubicadas[-1] if zona.paginas is None else None  # la de portada no sigue
-                break
-        else:
-            if _continua(titulos, previa, tabla):
-                anterior = Ubicada(tabla, texto, previa.titulo, previa)
-                ubicadas.append(anterior)
+        zona, titulo = _zona(variante.tablas, tabla, texto)
+        if zona is not None:
+            ubicadas.append(Ubicada(tabla, texto, titulo))
+            anterior = ubicadas[-1] if zona.paginas is None else None  # la de portada no sigue
+        elif _continua(separadores, previa, tabla):
+            partes = previa.partes or (previa.tabla.bloque_ref,)
+            cortes = (*previa.cortes, (len(previa.tabla.filas), texto))
+            anterior = Ubicada(unir([previa.tabla, tabla]), previa.contexto, previa.titulo,
+                               (*partes, tabla.bloque_ref), cortes)
+            ubicadas[-1] = anterior
     return ubicadas
