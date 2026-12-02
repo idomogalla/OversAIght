@@ -42,11 +42,11 @@ Decisiones respondidas (2026-12-02):
 2. **Respaldo antes de migrar.** `preparar_catalogo.py` copia la base con `base.copiar` antes de aplicar
    migraciones pendientes, y solo si las hay. Si la copia falla, no migra y el servicio sale con error: Compose no
    levanta la web nueva y el timer reintenta.
+3. **Solo la copia previa.** Se conserva una sola copia, la de antes de la última migración: al hacer una nueva, se
+   borra la anterior, después de que la nueva quedó completa.
 
 Preguntas para la persona:
-1. **Copias viejas.** La base ocupa unos 400 MB. ¿Se guardan todas las copias y se borran a mano, o se conservan solo
-   las últimas tres?
-2. **`despliegue.json`.** Sin reextracción, `reextraccion` y `commit_base` sobran. ¿Se reemplazan por la versión
+1. **`despliegue.json`.** Sin reextracción, `reextraccion` y `commit_base` sobran. ¿Se reemplazan por la versión
    de la base y el nombre de la última copia?
 
 ## Cambios
@@ -54,7 +54,7 @@ Preguntas para la persona:
 1. `desplegar.sh`: tras el `compose up`, registra el deploy y termina; sin diff contra `commit_base`, sin
    reextracción y sin `falta_ingestar`.
 2. `preparar_catalogo.py`: si `base.version` es menor que la última migración, copia la base a
-   `oversaight.sqlite.antes-v<N>` y recién después migra.
+   `oversaight.sqlite.antes-v<N>`, borra la copia anterior si había otra y recién después migra.
 3. Se borran `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt`, y la regla de `AGENTS.md` que pide
    sumarles archivos.
 4. `frontend/`: la barra lateral muestra el commit desplegado y la versión de la base, sin los estados de
@@ -64,7 +64,7 @@ Preguntas para la persona:
 
 ## Criterios de aceptación
 
-1. Con una base atrasada, preparar el catálogo deja una copia con la versión anterior y la base migrada.
+1. Con una base atrasada, preparar el catálogo deja una sola copia, la de la versión anterior, y la base migrada.
 2. Con la base al día, preparar el catálogo no copia nada.
 3. Si la copia falla, la base queda sin migrar y el proceso sale con error.
 4. `desplegar.sh` no contiene ningún camino que llame a `extraer`, y `deploy/` no tiene las listas.
