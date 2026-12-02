@@ -6,6 +6,7 @@ plazo, y deja su `documento.md` en la carpeta del artefacto. `llamada` arma una 
 (`oversaight.llm.LLMFalso`) que pide una tool: sirve para probar el grafo sin red ni costo.
 """
 import shutil
+import uuid
 from contextlib import closing
 
 from base_falsa import fila_catalogo, sembrar
@@ -27,6 +28,7 @@ CONFIG = rutas.config_secciones().parent
 CUIT = "30500000003"
 CONFIG_HASH = "c0nf1g"
 AGENCIAS = {"FIX": "FIX SCR", "ML": "Moody's Local AR"}
+CATALOGO = {"FIX": "FIX_SCR", "ML": "MOODYS_LOCAL_AR"}  # la calificadora como la guarda el catálogo
 
 
 def doc_id(fecha: str, cal: str = "FIX", emisor: str = "EMISOR") -> str:
@@ -35,7 +37,8 @@ def doc_id(fecha: str, cal: str = "FIX", emisor: str = "EMISOR") -> str:
 
 def preparar(repo, doc_ids: list[str], split: str = "dev") -> None:
     """Catálogo con esos `doc_id` y la configuración real del sistema dentro del repo de prueba."""
-    sembrar(*(fila_catalogo(d, cuit=CUIT, split=split) for d in doc_ids))
+    sembrar(*(fila_catalogo(d, cuit=CUIT, split=split, calificadora=CATALOGO[d.split("-")[2]])
+              for d in doc_ids))
     shutil.copytree(CONFIG, repo / "config/sistema", dirs_exist_ok=True)
 
 
@@ -61,7 +64,8 @@ def _apalancamiento(valor: str) -> MetricObservation:
 
 def cargar(repo, doc: str, nota: str | None, texto: str, estado_nota: str = "automatico",
            impresa: str | None = "doc_id") -> None:
-    """Escribe el informe en la base y su documento.md; `impresa` es la fecha impresa (la del `doc_id`)."""
+    """Extrae el informe en la base (una ejecución nueva cada vez, como `extraer --force`) y deja su
+    documento.md; `impresa` es la fecha impresa (la del `doc_id`)."""
     fecha = impresa if impresa != "doc_id" else f"{doc[-8:-4]}-{doc[-4:-2]}-{doc[-2:]}"
     informe = ReportInfo(issuer_name="Emisor Ficticio SA", agency=AGENCIAS[doc.split("-")[2]],
                          report_date=fecha, evidence=[Evidence(page=1, quote="Emisor Ficticio SA")])
@@ -70,7 +74,8 @@ def cargar(repo, doc: str, nota: str | None, texto: str, estado_nota: str = "aut
     with closing(base.escritura()) as conexion:
         base.migrar(conexion)
         documento = Documento(doc.ljust(64, "0"), CONFIG_HASH, (), (), ())
-        escribir.guardar(conexion, "run-fixture", doc, escribir.Paquete(extraccion, documento))
+        escribir.guardar(conexion, f"run-{uuid.uuid4().hex[:8]}", doc,
+                         escribir.Paquete(extraccion, documento))
     carpeta = repo / "artifacts/ingesta" / doc / CONFIG_HASH
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "documento.md").write_text(texto, encoding="utf-8")

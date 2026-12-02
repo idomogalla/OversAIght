@@ -70,13 +70,14 @@ Decisiones respondidas (2026-12-02):
 9. **Migración sin conversión** (2026-12-02): esquema nuevo vacío y reextracción manual, con el control de que no
    haya decisiones ni propuestas del LLM. Se conservan `catalogo`, `cnv_salteada`, `emisor`, `monitoreo` y
    `monitoreo_causa`.
-
-Preguntas para la persona:
-1. **`null_confirmado`.** Hoy el router manda a revisión el 10 % al azar (`muestra_null`). No es un dato, así que la
-   autonomía no lo alcanza. ¿Se mantiene el sorteo?
-2. **Lo que el PDF dice de sí mismo.** Sin `informe`, el nombre impreso pasa a `emisor.nombre` (como hoy) y el tipo
-   de informe y la fecha impresa, a columnas de `catalogo` que escribe `extraer`. ¿De acuerdo, o el tipo no se usa
-   y se descarta?
+10. **`null_confirmado` sin sorteo:** el router deja de mandar el 10 % al azar (`muestra_null`); lo que toca el
+    LLM ya va a revisión.
+11. **Lo que el PDF dice de sí mismo:** el nombre impreso va a `emisor.nombre` (como hoy) y la fecha impresa, a una
+    columna de `catalogo` que escribe `extraer`, para compararla con la del catálogo. El tipo de informe se
+    descarta: ninguna lectura lo usa.
+12. **`completar` escribe sobre la extracción vigente** (la última ejecución de `extraer`): la identidad de cada
+    dato sale de la base. Las reglas corren en memoria solo para saber dónde mirar (qué quedó `null` y en qué
+    fragmento); no se guarda nada más. Si no leen lo que se guardó al extraer, pide reextraer (2026-12-02).
 
 ## Cambios
 
@@ -86,14 +87,16 @@ Preguntas para la persona:
 2. `extraer` registra su ejecución y escribe la versión 1 (`reglas`) de cada dato con UUID nuevo, más los
    fragmentos. `completar` escribe la versión `llm` del dato que completa, o crea uno nuevo si las reglas no lo
    encontraron, con `propuesta_id`.
-3. Al terminar `completar` (también si no hubo nada que pedir), confianza y router escriben la versión `ruteo`
-   con señales, confianza, puntaje, `ruteo` (`aprobar`, `revisar` o `bloquear`) y `motivo`.
+3. Confianza y router escriben la versión `ruteo` con señales, confianza, puntaje, `ruteo` (`aprobar`,
+   `revisar` o `bloquear`) y `motivo`: al extraer (desvío al implementar: sin ella, la bandeja quedaría vacía
+   hasta correr `completar`, que llama al LLM) y al completar, si los datos o la decisión cambiaron.
 4. `router.decidir`: aprueba solo la lectura limpia de las reglas; todo dato del LLM va a revisión con motivo
    `llm`; se mantienen `informe_pendiente`, `bloqueado`, `duplicado`, `duda_router` y `llm_agotado`. Una métrica
-   no derivada sin `period_end` es `incompleto`.
+   no derivada sin `period_end` va con `duda_router` (`sin_cierre`).
 5. `leer`: lecturas por emisor y fecha de corte sobre las vistas nuevas, y `leer.historia(tipo, id)`.
-6. Regla de `secciones.yaml` para las definiciones de notas, y aviso en las specs pendientes que nombran
-   `informe`, `pendiente`, `decision`, grupos o autonomía.
+6. Regla de `secciones.yaml` para las definiciones de notas (por su rótulo, «Categoría A(arg):»: las reglas de
+   títulos no alcanzan, porque van dentro del dictamen), y aviso en las specs pendientes que nombran `informe`,
+   `pendiente`, `decision`, grupos o autonomía.
 
 ## Criterios de aceptación
 
@@ -122,10 +125,9 @@ La persona aplica el cambio al servidor en este orden:
 1. **Antes:** comprueba que el servidor tenga desplegada 08e-D0n, la base en la versión anterior a esta migración
    y `decision` y `propuesta_llm` vacías.
 2. **Ensayo:** baja la base con «Descargar base» de la web, la migra y la reextrae en local con la rama de D07 y
-   D07e (`cargar --catalogo` aplica solo las migraciones pendientes), y abre la web sobre ella:
+   D07e (`extraer` migra antes de escribir), y abre la web sobre ella:
    ```powershell
    $env:OVERSAIGHT_BASE = "<ruta de la copia>"
-   uv run oversaight cargar --catalogo
    uv run oversaight extraer --all
    ```
 3. **Merge:** D07 y D07e en un solo PR, con `oversaight-tareas.timer` apagado. El deploy copia la base a

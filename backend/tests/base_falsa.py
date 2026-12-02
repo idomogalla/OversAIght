@@ -31,8 +31,11 @@ def item(orden: int, texto: str, etiqueta: str = "text", *, capa: str = "body", 
 
 
 def fila_catalogo(doc: str, **campos) -> dict:
-    """Una fila de prueba; archivo y hash son únicos por documento."""
-    return {"doc_id": doc, "archivo": f"{doc}.pdf", "sha256": f"hash-{doc}", "split": "dev", **campos}
+    """Una fila de prueba de FIX con la fecha del `doc_id` (si termina en AAAAMMDD); archivo y hash son únicos
+    por documento."""
+    fecha = f"{doc[-8:-4]}-{doc[-4:-2]}-{doc[-2:]}" if doc[-8:].isdigit() else None
+    return {"doc_id": doc, "archivo": f"{doc}.pdf", "sha256": f"hash-{doc}", "split": "dev",
+            "calificadora": "FIX_SCR", "fecha": fecha, **campos}
 
 
 def sembrar(*filas: dict, ruta=None) -> None:

@@ -1,4 +1,4 @@
-"""Vista general del corpus: métricas agregadas, señales pendientes y tabla de informes."""
+"""Vista general del corpus: lo vigente, la bandeja por motivo, señal y método, y la tabla de informes."""
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -41,43 +41,36 @@ def render(ruta_str: str) -> None:
     """Dibuja la vista general del corpus."""
     st.title("Estado del corpus")
     res = leer_resumen(ruta_str)
-    inf = res["informes"]
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Informes totales", inf["total"])
-    c2.metric("Aprobados", inf["aprobados"])
-    c3.metric("Resueltos HITL", inf["confirmados"] + inf["corregidos"])
-    c4.metric("Informes pendientes", inf["pendientes"])
-    c5.metric("Excluidos", inf["excluidos"])
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Informes extraídos", res["informes"])
+    c2.metric("Informes pendientes", res["informes_pendientes"])
+    c3.metric("Emisores", res["emisores"])
+    c4.metric("Revisiones", f"{res['revisiones']} ({round(res['duracion_revision_seg'] / 60, 1)} min)")
 
-    d1, d2, d3, d4, d5 = st.columns(5)
-    d1.metric("Emisores", res["emisores"])
-    d2.metric("Hechos vigentes", res["hechos_vigentes"])
-    d3.metric("Notas vigentes", res["notas_vigentes"])
-    d4.metric("Datos pendientes", res["datos_pendientes"])
-    d5.metric("Conflictos reproceso", inf["conflictos"] + res["conflictos_datos"])
+    d1, d2, d3 = st.columns(3)
+    d1.metric("Métricas vigentes", res["metricas_vigentes"])
+    d2.metric("Notas vigentes", res["notas_vigentes"])
+    d3.metric("Datos en la bandeja", res["datos_pendientes"])
 
     st.divider()
     g1, g2, g3 = st.columns(3)
     with g1:
-        _barras(res["senales_informes"], "Informes pendientes por señal", "Señal")
+        _barras(res["por_motivo"], "Bandeja por motivo", "Motivo")
     with g2:
-        _barras(res["senales_datos"], "Datos pendientes por señal", "Señal")
+        _barras(res["senales_datos"], "Bandeja por señal", "Señal")
     with g3:
-        _barras(res["metodos_pendientes"], "Staging por método de extracción", "Método")
+        _barras(res["metodos_pendientes"], "Bandeja por método de extracción", "Método")
 
     st.divider()
     st.subheader("Explorador de informes")
     ops = leer_opciones(ruta_str)
-    f1, f2, f3, f4, f5 = st.columns([1.2, 1.3, 1.8, 1.3, 0.9])
-    estado = f1.selectbox(
-        "Estado", ["Todos", "aprobado", "pendiente", "confirmado", "corregido", "excluido"],
-    )
+    f1, f2, f3, f4 = st.columns([1.2, 1.3, 1.8, 1.3])
+    estado = f1.selectbox("Estado", ["Todos", "aprobado", "pendiente"])
     cal = f2.selectbox("Calificadora", ["Todas", *ops["calificadoras"]])
     emisor_opts = ["Todos", *(_etiqueta_emisor(e) for e in ops["emisores"])]
     emisor_sel = f3.selectbox("Emisor", emisor_opts)
     senal = f4.selectbox("Señal informe", ["Todas", *ops["senales_informe"]])
-    solo_conf = f5.checkbox("Conflictos", value=False)
 
     if "resumen_pag" not in st.session_state:
         st.session_state["resumen_pag"] = 0
@@ -89,7 +82,6 @@ def render(ruta_str: str) -> None:
         None if cal == "Todas" else cal,
         cuit_val,
         None if senal == "Todas" else senal,
-        solo_conf,
         TAM_PAGINA,
         pag * TAM_PAGINA,
     )
@@ -110,15 +102,13 @@ def render(ruta_str: str) -> None:
     tabla = pd.DataFrame([
         {
             "doc_id": r["doc_id"],
-            "Emisor": r["nombre_efectivo"],
-            "CUIT": r["cuit_efectivo"],
+            "Emisor": r["nombre"] or r["razon_social"],
+            "CUIT": r["cuit"],
             "Calificadora": r["calificadora"],
-            "Fecha": r["fecha_efectiva"],
-            "Estado": r["estado_efectivo"],
-            "Datos pend.": r["datos_pendientes"],
-            "Revisión (min)": round((r.get("duracion_total_seg") or 0) / 60, 1),
+            "Fecha": r["fecha_publicacion"],
+            "Estado": r["estado"],
+            "En la bandeja": r["datos_pendientes"],
             "Señales": ", ".join(r["senales"]),
-            "Conflicto": bool(r["conflicto"]),
         }
         for r in filas
     ])
@@ -129,7 +119,7 @@ def render(ruta_str: str) -> None:
     if a2.button("Abrir en Bandeja HITL", width='stretch'):
         st.session_state["hitl_doc_filtro"] = doc_elegido
         st.switch_page(st.session_state["paginas_nav"]["bandeja"])
-    cuit_doc = next((r["cuit_efectivo"] for r in filas if r["doc_id"] == doc_elegido), None)
+    cuit_doc = next((r["cuit"] for r in filas if r["doc_id"] == doc_elegido), None)
     if a3.button("Ver Ficha de Emisor", disabled=not cuit_doc, width='stretch'):
         st.session_state["emisor_cuit_sel"] = cuit_doc
         st.switch_page(st.session_state["paginas_nav"]["emisor"])

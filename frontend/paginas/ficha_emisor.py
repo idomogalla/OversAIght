@@ -1,10 +1,11 @@
-"""Ficha de emisor: calificaciones, evolución de ratios, montos intra-informe y búsqueda."""
+"""Ficha de emisor: calificaciones, evolución de ratios, montos intra-informe, historia de un dato y
+búsqueda."""
 from datetime import date, timedelta
 
 import altair as alt
 import pandas as pd
 import streamlit as st
-from componentes.estado import leer_buscar_emisor, leer_ficha_emisor, leer_opciones
+from componentes.estado import leer_buscar_emisor, leer_ficha_emisor, leer_historial, leer_opciones
 
 from oversaight import catalog, secciones
 
@@ -57,7 +58,7 @@ def render(ruta_str: str) -> None:
         st.info("Este emisor no tiene informes vigentes con el filtro seleccionado.")
         return
 
-    fechas = [i["fecha_efectiva"] for i in ficha["informes"] if i["fecha_efectiva"]]
+    fechas = [i["fecha_publicacion"] for i in ficha["informes"] if i["fecha_publicacion"]]
     st.caption(
         f"**CUIT:** `{ficha['cuit']}` · **Informes vigentes:** {len(ficha['informes'])} · "
         f"Rango: {min(fechas)} → {max(fechas)}"
@@ -72,7 +73,7 @@ def render(ruta_str: str) -> None:
                 "Instrumento": n["instrumento"] or "(sin instrumento)",
                 "Nota": n["nota"], "Perspectiva": n["perspectiva"], "Watch": n["rating_watch"],
                 "Acción": n["accion"], "Nota ant.": n["nota_anterior"],
-                "Revisión": n["estado_revision"], "Pág.": n["pagina"], "doc_id": n["doc_id"],
+                "Revisión": n["estado"], "Pág.": n["pagina"], "doc_id": n["doc_id"],
             }
             for n in notas
         ])
@@ -102,7 +103,7 @@ def render(ruta_str: str) -> None:
                     "Valor": float(r["valor"]) if r["valor"] is not None else None,
                     "Calificadora": r["calificadora"],
                     "Tipo período": r["tipo_periodo"] or "—",
-                    "Revisión": r["estado_revision"],
+                    "Revisión": r["estado"],
                     "Página": r["pagina"],
                     "doc_id": r["doc_id"],
                 }
@@ -157,7 +158,7 @@ def render(ruta_str: str) -> None:
                 "Concepto": m["concepto"], "Cierre": m["fecha_cierre"] or m["periodo_original"],
                 "Meses": m["meses"], "Tipo": m["tipo_periodo"], "Valor": str(m["valor"]),
                 "Moneda": m["moneda"], "Escala": m["escala"], "Base": m["base_monetaria"],
-                "Revisión": m["estado_revision"], "Pág.": m["pagina"],
+                "Revisión": m["estado"], "Pág.": m["pagina"],
             }
             for m in montos_por_inf[doc_sel]
         ]
@@ -176,8 +177,10 @@ def render(ruta_str: str) -> None:
         ]
         st.dataframe(pd.DataFrame(res_reexp), width='stretch', hide_index=True)
 
+    _historia(ruta_str, ficha)
+
     st.divider()
-    st.subheader("4. Buscador narrativo del emisor (hasta fecha de corte)")
+    st.subheader("5. Buscador narrativo del emisor (hasta fecha de corte)")
     b1, b2, b3 = st.columns([2, 1, 1])
     q_txt = b1.text_input("Buscar texto en informes vigentes del emisor", key="fe_fts")
     cats = ["(sin texto fijo)", *sorted(secciones.cargar().categorias)]
@@ -195,3 +198,20 @@ def render(ruta_str: str) -> None:
             with st.expander(titulo_exp):
                 st.markdown(r["extracto"])
                 st.text(r["texto"])
+
+
+def _historia(ruta_str: str, ficha: dict) -> None:
+    """La historia de una nota o una métrica vigente: cada versión, de las reglas a la última."""
+    st.divider()
+    st.subheader("4. Historia de un dato")
+    datos = [("nota", n["calificacion_id"], f"{n['fecha_publicacion']} · nota {n['nota']} · "
+              f"{n['instrumento'] or '(sin instrumento)'}") for n in ficha["calificaciones"]]
+    datos += [("metrica", m["metrica_id"], f"{m['fecha_publicacion']} · {m['concepto']} "
+               f"{m['fecha_cierre'] or m['periodo_original'] or ''} · {m['valor_literal']}")
+              for m in [*ficha["ratios"], *(x for xs in ficha["montos_por_informe"].values() for x in xs)]]
+    if not datos:
+        st.caption("Sin datos vigentes.")
+        return
+    elegido = st.selectbox("Elegir dato", range(len(datos)), format_func=lambda i: datos[i][2], key="fe_hist")
+    tipo, dato_id, _ = datos[elegido]
+    st.dataframe(pd.DataFrame(leer_historial(ruta_str, tipo, dato_id)), width="stretch", hide_index=True)

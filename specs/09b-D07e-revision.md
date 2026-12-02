@@ -21,11 +21,11 @@ existen `informe`, `pendiente` ni `decision`. Esta spec adapta a ese esquema tod
 - **Revisar un dato** inserta su versión siguiente con etapa `revision`: copia la anterior, aplica los campos
   corregidos y suma `decision` (`confirmar`, `corregir` o `no_esta`), `autor`, `duracion_seg`, `notas` y las señales
   que vio la persona. Cambiar de opinión es otra versión más.
-- **La re-auditoría a ciegas** (D05b) inserta versiones `reauditoria`, que nunca son la vigente.
 - **La calculadora** (D10): al corregir un operando, recalcula cada derivado y le inserta una versión `calculo`
   con `autor = calculadora`. No cuenta como revisión humana.
-- **Los problemas del informe** (CUIT, fecha o tipo que no coinciden con lo impreso) se corrigen en `catalogo`.
-  Corregir el catálogo deja los datos del informe con el motivo `informe_pendiente` resuelto.
+- **Los problemas del informe** (CUIT o fecha que no coinciden con lo impreso) se corrigen en `catalogo`, y la
+  razón social en `emisor`. Corregir o confirmar el informe deja resueltos los datos que esperaban solo por
+  `informe_pendiente`.
 - **La ficha del emisor y el resumen** leen las vistas de lo vigente.
 
 Resultado esperado a primera vista:
@@ -40,20 +40,25 @@ Qué consultar: `revision/acciones.py` (snapshots, `_recalcular_derivados`, `_ct
 `revision/consultas.py`, las páginas de `frontend/paginas/` y las vistas que deja D07.
 
 Decisiones ya tomadas (2026-12-02, en D07): la decisión de la persona es una versión `revision`, no una tabla
-aparte; la re-auditoría a ciegas (la `ronda = 2` de hoy) son versiones `reauditoria`; la autonomía por grupo está desactivada, así que las
-revisiones no alimentan ningún gate.
+aparte; la etapa `reauditoria` existe para la re-auditoría a ciegas (desactivada abajo); la autonomía por grupo
+está desactivada, así que las revisiones no alimentan ningún gate.
 
-Preguntas para la persona:
-1. **`resolver_duplicado`.** Hoy existe como decisión aparte. Con versiones, elegir una de dos métricas duplicadas
-   es `confirmar` la correcta y `no_esta` la otra. ¿Alcanza, o hace falta un botón que haga las dos cosas?
-2. **Revisar varias a la vez.** Si dos personas confirman el mismo dato al mismo tiempo, la segunda falla por la PK.
-   ¿La interfaz recarga el dato y avisa, o reintenta sola?
+Decisiones respondidas (2026-12-02):
+1. **Sin `resolver_duplicado`.** A la bandeja llegan solo los duplicados con valores distintos; la persona confirma
+   el correcto y marca `no_esta` el otro, con los botones de siempre.
+2. **Sin revisiones simultáneas:** no se contempla que dos personas revisen el mismo dato a la vez.
+3. **Re-auditoría a ciegas desactivada para el MVP:** se borran la pestaña, sus consultas, la segunda ronda y el
+   acuerdo entre revisores, y su configuración. La etapa `reauditoria` queda en la base, sin uso.
+4. **Informe pendiente resuelto sin reextraer:** al escribir un informe pendiente, `escribir.guardar` guarda en
+   `confianza` lo que el router habría decidido con el informe bien (`ruteo_sin_informe`); corregir o confirmar
+   el informe le agrega a cada dato una versión `ruteo` con esa decisión. La fecha impresa se compara con la del
+   catálogo, que es la que se corrige.
 
 ## Cambios
 
 1. `revision/consultas.py`: bandeja, conteos por motivo y estado de cada informe sobre las vistas de D07.
-2. `revision/acciones.py`: cada acción inserta una versión `revision` (o `reauditoria`) en una transacción;
-   desaparecen los snapshots y el `conflicto`.
+2. `revision/acciones.py`: cada acción inserta una versión `revision` en una transacción; desaparecen los
+   snapshots, el `conflicto`, `resolver_duplicado` y la segunda ronda.
 3. `ratios`: el recálculo de derivados inserta versiones `calculo`.
 4. Corrección del catálogo desde la bandeja para los problemas del informe.
 5. `frontend/`: la bandeja, la ficha y el resumen leen las consultas nuevas; la ficha muestra la historia de un
@@ -65,12 +70,10 @@ Preguntas para la persona:
    `revisar` o `bloquear`, con sus motivos, ordenados por `puntaje`.
 2. Confirmar, corregir o marcar `no_esta` inserta una versión `revision` con autor, duración y señales vistas, y lo
    vigente refleja la decisión; un segundo cambio de opinión es otra versión.
-3. Una revisión a ciegas inserta `reauditoria` y no cambia lo vigente ni la bandeja.
-4. Corregir un operando inserta una versión `calculo` en cada derivado que cambió, y ninguna en los que no.
-5. Corregir el CUIT o la fecha en el catálogo saca de la bandeja los datos que esperaban solo por
-   `informe_pendiente`.
-6. Dos revisiones simultáneas del mismo dato: una se guarda y la otra falla sin dejar filas a medias.
-7. Funcionamiento: con la interfaz, revisar un dato de la fixture y ver su historia completa en la ficha.
+3. Corregir un operando inserta una versión `calculo` en cada derivado que cambió, y ninguna en los que no.
+4. Corregir el CUIT o la fecha en el catálogo, o confirmar el informe, saca de la bandeja los datos que esperaban
+   solo por `informe_pendiente` y deja en ella los que tienen otro motivo.
+5. Funcionamiento: con la interfaz, revisar un dato de la fixture y ver su historia completa en la ficha.
 
 ## Verificación
 

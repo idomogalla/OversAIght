@@ -96,6 +96,7 @@ class ContextoLLM:
     lecturas: tuple[dict, ...]
     lecturas_factor: tuple[dict, ...] = ()
     version: str | None = None
+    propuesta_id: int | None = None  # la fila de `propuesta_llm` de la que salió
 
 
 @dataclass(frozen=True)

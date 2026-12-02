@@ -21,7 +21,6 @@ from oversaight.completado import corrida as completado_corrida
 from oversaight.completado.lecturas import PROMPT_FACTORES, Contexto, cargar_prompt
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA
 from oversaight.ingesta.conversion import Conversion
-from oversaight.revision import CorreccionMetrica, SolicitudRevision, registrar_revision
 
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
 CLAVE = "sk-or-clave-de-prueba"
@@ -119,9 +118,9 @@ def test_14_completar_deja_las_reglas_como_estaban_y_propone_pendiente(extraido,
     senales = {s for m in ebitda for s in m["revision"]["senales"]}
     assert {"coincide_reglas_llm", "llm_completo_scale"} <= senales  # el LLM confirmó y puso la escala
     with closing(base.lectura()) as conexion:
-        filas = conexion.execute("SELECT metodo_extraccion FROM pendiente WHERE doc_id = 'MOODYS' "
-                                 "AND dato ->> '$.metric' = 'deuda_neta_ebitda'").fetchall()
-    assert [fila["metodo_extraccion"] for fila in filas] == ["llm"]
+        filas = conexion.execute("SELECT metodo_extraccion FROM v_bandeja WHERE doc_id = 'MOODYS' "
+                                 "AND ruta LIKE 'metrics+metrica|deuda_neta_ebitda|%'").fetchall()
+    assert [fila["metodo_extraccion"] for fila in filas] == ["llm"]  # sin CUIT: con `informe_pendiente`
     # la nota de FIX que las reglas leyeron sin incidencia sigue aprobable: la acción propuesta no se aplica
     fix = _leer(corrida / "completado/FIX.json")
     assert not fix["origenes"] and VERIFICADA in {m["marca"] for m in fix["marcas"].values()}
@@ -205,25 +204,30 @@ def test_15_la_misma_huella_y_version_no_vuelve_a_preguntar(extraido, monkeypatc
     assert len(otra_version.llamadas) == len(primero.llamadas)
 
 
-def test_16_reextraer_reaplica_sin_llm_y_conserva_la_correccion_humana(extraido, monkeypatch):
-    _completar(monkeypatch)
-    with closing(base.escritura()) as conexion:
-        clave = conexion.execute("SELECT clave FROM pendiente WHERE doc_id = 'MOODYS' "
-                                 "AND dato ->> '$.metric' = 'deuda_neta_ebitda'").fetchone()["clave"]
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id="MOODYS", clave=clave, tipo_dato="metrica", accion="corregir", revisor="revisor_demo",
-            correccion=CorreccionMetrica(valor=Decimal("0.9"), valor_literal="0,9x")))
+def _ejecuciones_y_lo_del_llm(conexion) -> tuple[set[str], int]:
+    """Las extracciones vigentes de los informes y cuántos datos vigentes escribió el LLM."""
+    vigentes = {fila[0] for fila in conexion.execute("SELECT extraccion_id FROM catalogo")}
+    del_llm = conexion.execute("SELECT count(*) FROM v_metrica_vigente WHERE metodo_extraccion = 'llm'")
+    return vigentes, del_llm.fetchone()[0]
+
+
+def test_16_reextraer_no_llama_al_llm_y_completar_vuelve_a_aplicar_lo_guardado(extraido, monkeypatch):
+    """Criterio 6 de D07: reextraer es una ejecución nueva y las lecturas ven solo lo suyo."""
+    _, primero = _completar(monkeypatch)
+    with closing(base.lectura()) as conexion:
+        antes, del_llm = _ejecuciones_y_lo_del_llm(conexion)
+    assert del_llm > 0
     monkeypatch.setattr(cli.completado, "contexto", lambda: pytest.fail("extraer no llama al LLM"))
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all", "--force"]).exit_code == 0
 
     with closing(base.lectura()) as conexion:
-        vigente = conexion.execute("SELECT valor, metodo_extraccion FROM v_hecho_vigente "
-                                   "WHERE doc_id = 'MOODYS' AND clave = ?", (clave,)).fetchone()
-        del_llm = conexion.execute("SELECT count(*) FROM pendiente "
-                                   "WHERE metodo_extraccion = 'llm'").fetchone()
-    assert (Decimal(vigente["valor"]), vigente["metodo_extraccion"]) == (Decimal("0.9"), "humano")
-    assert del_llm[0] > 0
+        despues, sin_llm = _ejecuciones_y_lo_del_llm(conexion)
+    assert not antes & despues and sin_llm == 0
+    _, segundo = _completar(monkeypatch)
+    assert len(segundo.llamadas) < len(primero.llamadas)  # lo ya respondido sale de `propuesta_llm`
+    with closing(base.lectura()) as conexion:
+        assert _ejecuciones_y_lo_del_llm(conexion) == (despues, del_llm)
     with closing(base.escritura()) as conexion, pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
         conexion.execute("DELETE FROM propuesta_llm")  # lo que se reaplica no se puede borrar
 

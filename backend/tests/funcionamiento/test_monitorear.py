@@ -145,3 +145,6 @@ def test_monitorear_deja_cada_ejecucion_en_la_base_y_cargar_no_la_repite(repo, m
             assert resultado.exit_code == 0, resultado.output
             assert "1 documento(s), 1 ya en la base, 0 con error" in resultado.output
     assert (_contar("monitoreo"), _contar("monitoreo_causa")) == (2, 1)
+    with closing(base.lectura()) as conexion:  # cada corrida de `monitorear` queda en `ejecucion`
+        ejecuciones = conexion.execute("SELECT fin IS NOT NULL FROM ejecucion WHERE comando = 'monitorear'")
+        assert [f[0] for f in ejecuciones] == [1, 1]

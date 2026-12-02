@@ -3,13 +3,14 @@ import csv
 import hashlib
 import json
 import shutil
+from contextlib import closing
 
 import pytest
 from base_falsa import fila_catalogo, sembrar
 from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
 from typer.testing import CliRunner
 
-from oversaight import cli, descarga
+from oversaight import base, cli, descarga
 from oversaight.base import catalogo
 
 VIEJO = f"{CUIT_A}_2024-1-10_UNO_SA.pdf"
@@ -74,6 +75,9 @@ def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
     assert _descargar().exit_code == 0
     assert len(_filas(corpus)) == 2
     assert (sitio.cuenta("/DownloadBlob/"), sitio.cuenta("/publicview/")) == (1, 1)
+    with closing(base.lectura()) as conexion:  # cada corrida de `descargar` queda en `ejecucion`
+        ejecuciones = conexion.execute("SELECT comando, fin IS NOT NULL FROM ejecucion").fetchall()
+    assert [tuple(f) for f in ejecuciones] == [("descargar", 1)] * 2
 
 
 def test_particion_del_emisor_antes_del_corte_y_produccion_desde_el_corte(corpus, monkeypatch):

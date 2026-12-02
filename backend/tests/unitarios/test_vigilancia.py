@@ -19,6 +19,8 @@ from oversaight.documento import Documento
 from oversaight.registro import Corrida
 from oversaight.schema import MetricObservation, ReportExtraction, ReportInfo, Revision
 
+pytestmark = pytest.mark.skip(reason="autonomía desactivada (D07)")
+
 VERSION = (
     "openrouter:openai/gpt-6-luna|destino openai|esfuerzo low|seed 1|lecturas 3|prompt 4"
     "|perfil abc|respondio openai/gpt-6-luna"

@@ -1,11 +1,14 @@
-"""Base SQLite del sistema: un archivo con tres grupos de tablas (registro final, staging y texto).
+"""Base SQLite del sistema: un archivo con el catálogo, los datos versionados, el texto, el monitoreo y las
+propuestas del LLM (grupos de tablas en `base/README.md`).
 
 El esquema vive en `migraciones/NNNN_nombre.sql`. Cada archivo termina con `PRAGMA user_version = N`, y
 `migrar` aplica, en orden, los que tengan número mayor que la versión de la base. Hay dos conexiones: la de
 escritura (WAL y claves foráneas) y la de lectura, que no puede escribir (`mode=ro` + `query_only`). Todo
 SQL lleva parámetros; los decimales van en `TEXT` y se leen como `Decimal`.
 """
+import os
 import sqlite3
+import tempfile
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -18,8 +21,14 @@ class CatalogoError(ValueError):
     """El catálogo no está disponible o el respaldo no se puede restaurar."""
 
 
+class MigracionError(RuntimeError):
+    """Una migración no se puede aplicar sobre lo que tiene la base."""
+
+
 FALTA_CATALOGO = "falta el catálogo: ejecutá oversaight cargar --catalogo"
 VERSION_CATALOGO = 16  # la migración que ata `informe` al catálogo: se aplica solo con el catálogo cargado
+VERSION_METRICAS = 17  # borra el registro y el staging: solo sin decisiones humanas ni propuestas del LLM
+_CON_DATOS_HUMANOS = "SELECT (SELECT COUNT(*) FROM decision), (SELECT COUNT(*) FROM propuesta_llm)"
 
 
 def escritura(ruta: Path | None = None) -> sqlite3.Connection:
@@ -58,6 +67,19 @@ def version(conexion: sqlite3.Connection) -> int:
     return conexion.execute("PRAGMA user_version").fetchone()[0]
 
 
+def _comprobar(conexion: sqlite3.Connection, numero: int) -> None:
+    """Lo que una migración necesita encontrar en la base antes de aplicarse."""
+    if numero == VERSION_CATALOGO and not conexion.execute("SELECT 1 FROM catalogo LIMIT 1").fetchone():
+        raise CatalogoError(FALTA_CATALOGO)
+    if numero == VERSION_METRICAS:
+        decisiones, propuestas = conexion.execute(_CON_DATOS_HUMANOS).fetchone()
+        if decisiones or propuestas:
+            raise MigracionError(
+                f"la migración {VERSION_METRICAS} borra el registro y el staging sin convertirlos, y la base "
+                f"tiene {decisiones} decisión(es) humana(s) y {propuestas} propuesta(s) del LLM: "
+                "no se aplica")
+
+
 @contextmanager
 def migracion(conexion: sqlite3.Connection, archivo: Path):
     """Aplica el SQL y los datos que necesita en una transacción, con el lock desde antes de la carga."""
@@ -67,11 +89,11 @@ def migracion(conexion: sqlite3.Connection, archivo: Path):
     try:
         conexion.execute("BEGIN IMMEDIATE")
         yield
-        if version(conexion) < int(archivo.name[:4]):
-            if catalogo and not conexion.execute("SELECT 1 FROM catalogo LIMIT 1").fetchone():
-                raise CatalogoError(FALTA_CATALOGO)
+        aplicada = version(conexion) < int(archivo.name[:4])
+        if aplicada:
+            _comprobar(conexion, int(archivo.name[:4]))
             conexion.executescript(archivo.read_text(encoding="utf-8"))
-        if catalogo and (huerfanas := conexion.execute(
+        if catalogo and aplicada and (huerfanas := conexion.execute(
                 """SELECT i.doc_id, c.parent FROM pragma_foreign_key_check('informe') c
                    JOIN informe i ON i.rowid = c.rowid ORDER BY i.doc_id LIMIT 5""").fetchall()):
             detalle = ", ".join(f"{doc} → {tabla}" for doc, tabla in huerfanas)
@@ -86,12 +108,62 @@ def migracion(conexion: sqlite3.Connection, archivo: Path):
             conexion.execute("PRAGMA foreign_keys = ON")
 
 
+def _respaldar(conexion: sqlite3.Connection, version_actual: int) -> None:
+    """Copia la base a `<base>.antes-v<N>` y borra la copia anterior, después de que la nueva quedó completa.
+    Se escribe primero a un temporal único: si la copia falla, se borra y el error sale. La copia corre con el
+    lock de escritura tomado, así que ningún otro proceso migra en el medio; pide la versión ya releída."""
+    archivo = conexion.execute("PRAGMA database_list").fetchone()[2]
+    if not archivo:  # base en memoria
+        return
+    ruta = Path(archivo)
+    destino = ruta.with_name(f"{ruta.name}.antes-v{version_actual}")
+    descriptor, temporal = tempfile.mkstemp(prefix=f"{ruta.name}.copia-", dir=ruta.parent)
+    os.close(descriptor)
+    parcial = Path(temporal)
+    try:
+        copiar(parcial, ruta)
+    except BaseException:
+        parcial.unlink(missing_ok=True)
+        raise
+    parcial.replace(destino)
+    for vieja in ruta.parent.glob(f"{ruta.name}.antes-v*"):
+        if vieja != destino:
+            vieja.unlink()
+
+
+def _comprobar_antes(conexion: sqlite3.Connection, pendientes: list[Path]) -> None:
+    """Los controles de `_comprobar` de las migraciones pendientes cuyas tablas ya existen."""
+    tablas = {fila[0] for fila in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    numeros = {int(archivo.name[:4]) for archivo in pendientes}
+    if VERSION_CATALOGO in numeros and "catalogo" in tablas:
+        _comprobar(conexion, VERSION_CATALOGO)
+    if VERSION_METRICAS in numeros and {"decision", "propuesta_llm"} <= tablas:
+        _comprobar(conexion, VERSION_METRICAS)
+
+
+def _pendientes(conexion: sqlite3.Connection, hasta: int | None) -> list[Path]:
+    """Los archivos de migración con número mayor que la versión de la base y, con `hasta`, hasta ese."""
+    actual = version(conexion)
+    return [archivo for archivo in sorted(MIGRACIONES.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+            if actual < int(archivo.name[:4]) and (hasta is None or int(archivo.name[:4]) <= hasta)]
+
+
 def migrar(conexion: sqlite3.Connection, hasta: int | None = None) -> int:
-    """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final. La versión
-    se vuelve a leer con el lock tomado: si otro proceso aplicó la migración en el medio (la web y `extraer`
-    en el deploy), no se repite. Pide la conexión de `escritura` (`autocommit=True`: `executescript` no
-    confirma antes de correr)."""
-    for archivo in sorted(MIGRACIONES.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+    """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final. Si hay
+    pendientes y la base no está vacía, antes la copia (`_respaldar`) con el lock tomado: queda solo la copia
+    previa a la última migración. La versión se vuelve a leer con el lock tomado: si otro proceso aplicó la
+    migración en el medio (la web y `extraer` en el deploy), no se repite ni se copia. Pide la conexión de
+    `escritura` (`autocommit=True`: `executescript` no confirma antes de correr)."""
+    if version(conexion) > 0 and _pendientes(conexion, hasta):
+        conexion.execute("BEGIN IMMEDIATE")
+        try:
+            if pendientes := _pendientes(conexion, hasta):
+                _comprobar_antes(conexion, pendientes)  # una migración que va a abortar no rota la copia
+                _respaldar(conexion, version(conexion))
+        finally:
+            conexion.execute("ROLLBACK")
+    archivos = _pendientes(conexion, hasta)
+    for archivo in archivos:
         numero = int(archivo.name[:4])
         if numero > version(conexion) and (hasta is None or numero <= hasta):
             with migracion(conexion, archivo):

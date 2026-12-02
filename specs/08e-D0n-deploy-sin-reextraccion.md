@@ -1,11 +1,12 @@
 # D0n · Deploy sin reextracción y con respaldo de la base
 
 - **Archivos:**
-  - `deploy/desplegar.sh`, `deploy/preparar_catalogo.py`, `deploy/README.md`;
+  - `backend/src/oversaight/base/__init__.py` (respaldo en `migrar`);
+  - `deploy/desplegar.sh`, `deploy/README.md`;
   - `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt` (se borran);
   - `frontend/app.py` y `frontend/componentes/estado.py` (el estado del deploy en la barra lateral);
   - tests unitarios y de funcionamiento;
-  - `AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md` y `DISTANCIA.md`.
+  - `backend/src/oversaight/AGENTS.md` (la regla de las listas), `ARCHITECTURE.md`, `SPECS.md` y `DISTANCIA.md`.
 - **Depende de:** D0l (catálogo en la base y `preparar_catalogo.py`).
 - **Va después de:** 08d-D0l.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
@@ -39,24 +40,25 @@ Decisiones respondidas (2026-12-02):
 1. **El deploy no reextrae ni marca `falta_ingestar`.** Se borran las dos listas, la función `reextraer` y el
    subcomando `desplegar.sh reextraer`. Reextraer un informe es un comando a mano (`oversaight extraer --doc
    <doc_id> --force`), documentado en `deploy/README.md` como acción de testing.
-2. **Respaldo antes de migrar.** `preparar_catalogo.py` copia la base con `base.copiar` antes de aplicar
-   migraciones pendientes, y solo si las hay. Si la copia falla, no migra y el servicio sale con error: Compose no
-   levanta la web nueva y el timer reintenta.
+2. **Respaldo antes de migrar, dentro de `base.migrar`** (no solo en `preparar_catalogo.py`): migran también la
+   web, `extraer`, `cargar`, `completar`, `monitorear`, la revisión y la restauración del catálogo, y en local
+   cualquiera de ellos puede encontrar la base atrasada. Copia con `base.copiar` solo si hay migraciones
+   pendientes y la base no está vacía (versión 0). Si la copia falla, no migra y sale con error: en el servidor,
+   Compose no levanta la web nueva y el timer reintenta.
 3. **Solo la copia previa.** Se conserva una sola copia, la de antes de la última migración: al hacer una nueva, se
    borra la anterior, después de que la nueva quedó completa.
 
-Preguntas para la persona:
-1. **`despliegue.json`.** Sin reextracción, `reextraccion` y `commit_base` sobran. ¿Se reemplazan por la versión
-   de la base y el nombre de la última copia?
+4. **`despliegue.json`** pierde `reextraccion` y `commit_base`, sin campos nuevos: la barra lateral lee la versión
+   de la base misma.
 
 ## Cambios
 
 1. `desplegar.sh`: tras el `compose up`, registra el deploy y termina; sin diff contra `commit_base`, sin
    reextracción y sin `falta_ingestar`.
-2. `preparar_catalogo.py`: si `base.version` es menor que la última migración, copia la base a
-   `oversaight.sqlite.antes-v<N>`, borra la copia anterior si había otra y recién después migra.
-3. Se borran `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt`, y la regla de `AGENTS.md` que pide
-   sumarles archivos.
+2. `base.migrar`: si hay migraciones pendientes y la versión es mayor que 0, copia la base a
+   `<base>.antes-v<N>`, borra la copia anterior si había otra y recién después migra.
+3. Se borran `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt`, la regla de
+   `backend/src/oversaight/AGENTS.md` que pide sumarles archivos y los tests que la exigen.
 4. `frontend/`: la barra lateral muestra el commit desplegado y la versión de la base, sin los estados de
    reextracción.
 5. `deploy/README.md`: sin reextracción automática; cómo reextraer un informe a mano, cómo restaurar la copia y
@@ -64,8 +66,8 @@ Preguntas para la persona:
 
 ## Criterios de aceptación
 
-1. Con una base atrasada, preparar el catálogo deja una sola copia, la de la versión anterior, y la base migrada.
-2. Con la base al día, preparar el catálogo no copia nada.
+1. Con una base atrasada, migrar deja una sola copia, la de la versión anterior, y la base migrada.
+2. Con la base al día o vacía, migrar no copia nada.
 3. Si la copia falla, la base queda sin migrar y el proceso sale con error.
 4. `desplegar.sh` no contiene ningún camino que llame a `extraer`, y `deploy/` no tiene las listas.
 5. La barra lateral muestra commit y versión de la base con un `despliegue.json` del formato nuevo, y no falla
@@ -78,7 +80,12 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona, en el servidor, después de que el timer despliegue el merge:
+La persona, en el servidor, antes del merge comprueba que el `commit_base` del registro esté en el clon (si no, el
+script anterior reextraería todo al desplegar este commit; en ese caso, borrarlo del registro):
+```bash
+git -C /srv/oversaight cat-file -e "$(jq -r '.commit_base // empty' /srv/oversaight-datos/runs/despliegue.json)^{commit}"
+```
+Después de que el timer despliegue el merge:
 ```bash
 jq . /srv/oversaight-datos/runs/despliegue.json
 ls -la /srv/oversaight-datos/artifacts/base/

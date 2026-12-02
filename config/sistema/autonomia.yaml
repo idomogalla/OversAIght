@@ -4,11 +4,11 @@
 # (cota <= tope_error con n >= minimo_etiquetas), copiando la línea de base que muestra el comando: sin sus
 # cinco indicadores el grupo sigue en `calibration`. Después de una bajada automática (D03b), vuelve a
 # `autonomous` con una `fecha` posterior a la bajada; una fecha sin hora cuenta como sus 00:00.
+# Desactivada desde la migración 17 (métricas versionadas): el router no consulta grupos y todo lo que toca el
+# LLM va a revisión. Para reactivarla hay que adaptar el gate y la vigilancia al esquema nuevo.
+activa: false
 semilla: "oversaight-router-v1"
 tasa_auditoria: 0.05
-tasa_muestra_null: 0.10
-semilla_reauditoria: "oversaight-reauditoria-v1"
-tasa_reauditoria: 0.20
 tope_error: 0.02
 minimo_etiquetas: 150
 factor_banda: 2.0

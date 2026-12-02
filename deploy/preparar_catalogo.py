@@ -1,4 +1,5 @@
-"""Prepara el catálogo del servidor antes del arranque de la web y la reextracción."""
+"""Prepara el catálogo del servidor antes del arranque de la web: lo carga la primera vez y aplica las
+migraciones pendientes, con la copia previa que hace `base.migrar`."""
 from contextlib import closing
 
 from oversaight import base

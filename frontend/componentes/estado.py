@@ -12,20 +12,17 @@ from oversaight.revision import (
     FiltroAlertas,
     FiltroInformes,
     FiltroPendientes,
-    FiltroReauditoria,
     ResultadoRevision,
     SolicitudRevision,
     buscar_en_emisor,
     buscar_en_informe,
     contar_pendientes,
-    contar_reauditoria,
     ficha_emisor,
-    historial_decisiones,
+    historial,
     leer_despliegue,
     listar_alertas,
     listar_informes,
     listar_pendientes,
-    listar_reauditoria,
     opciones_filtros,
     registrar_revision,
     resumen_corpus,
@@ -52,7 +49,7 @@ def inicializar_base(ruta_str: str) -> bool:
 
 @st.cache_data(ttl=30)
 def leer_despliegue_cache() -> dict | None:
-    """Registro del último deploy (`None` en local), con caché corta: cambia mientras se reextrae."""
+    """Registro del último deploy (`None` en local), con caché corta: cambia con cada deploy."""
     return leer_despliegue()
 
 
@@ -100,7 +97,7 @@ def mostrar_aviso_sin_base(ruta: Path) -> None:
 
 
 def guardar_revision(ruta_str: str, solicitud: SolicitudRevision) -> ResultadoRevision:
-    """Persiste una decisión humana en conexión de escritura e invalida la caché de lecturas."""
+    """Guarda una revisión (una versión nueva del dato) e invalida la caché de lecturas."""
     with closing(base.escritura(Path(ruta_str))) as conexion:
         resultado = registrar_revision(conexion, solicitud)
     st.cache_data.clear()
@@ -116,124 +113,47 @@ def leer_resumen(ruta_str: str) -> dict:
 
 @st.cache_data(ttl=120)
 def leer_opciones(ruta_str: str) -> dict:
-    """Valores distintos de calificadoras, emisores y señales para filtros."""
+    """Valores distintos de calificadoras, emisores, señales y motivos para filtros."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return opciones_filtros(conexion)
 
 
 @st.cache_data(ttl=120)
 def leer_informes(
-    ruta_str: str,
-    estado: str | None,
-    calificadora: str | None,
-    cuit: str | None,
-    senal: str | None,
-    solo_conflictos: bool,
-    limite: int,
-    offset: int,
+    ruta_str: str, estado: str | None, calificadora: str | None, cuit: str | None, senal: str | None,
+    limite: int, offset: int,
 ) -> list[dict]:
-    """Listado paginado de informes desde `v_informe_estado`."""
-    filtro = FiltroInformes(
-        estado_efectivo=estado,
-        calificadora=calificadora,
-        cuit=cuit,
-        senal=senal,
-        solo_conflictos=solo_conflictos,
-        limite=limite,
-        offset=offset,
-    )
+    """Página de informes extraídos; `pendiente`: sus datos esperan con `informe_pendiente`."""
+    filtro = FiltroInformes(estado=estado, calificadora=calificadora, cuit=cuit, senal=senal, limite=limite,
+                            offset=offset)
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return listar_informes(conexion, filtro)
 
 
+def _filtro_pendientes(doc_id, tipo_dato, motivo, senal, calificadora, limite=None, offset=0):
+    return FiltroPendientes(doc_id=doc_id, tipo_dato=tipo_dato, motivo=motivo, senal=senal,
+                            calificadora=calificadora, limite=limite, offset=offset)
+
+
 @st.cache_data(ttl=120)
 def contar_pendientes_ui(
-    ruta_str: str,
-    doc_id: str | None,
-    tipo_dato: str | None,
-    senal: str | None,
+    ruta_str: str, doc_id: str | None, tipo_dato: str | None, motivo: str | None, senal: str | None,
     calificadora: str | None,
-    cuit: str | None,
-    solo_sin_resolver: bool,
-    solo_conflictos: bool,
 ) -> int:
-    """Cantidad de ítems lógicos en bandeja para paginar sin cargar todo en memoria."""
-    filtro = FiltroPendientes(
-        doc_id=doc_id,
-        tipo_dato=tipo_dato,
-        senal=senal,
-        calificadora=calificadora,
-        cuit=cuit,
-        solo_sin_resolver=solo_sin_resolver,
-        solo_conflictos=solo_conflictos,
-    )
+    """Cantidad de datos en la bandeja, para paginar sin cargar todo en memoria."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
-        return contar_pendientes(conexion, filtro)
+        return contar_pendientes(conexion, _filtro_pendientes(doc_id, tipo_dato, motivo, senal, calificadora))
 
 
 @st.cache_data(ttl=120)
 def leer_pendientes(
-    ruta_str: str,
-    doc_id: str | None,
-    tipo_dato: str | None,
-    senal: str | None,
-    calificadora: str | None,
-    cuit: str | None,
-    solo_sin_resolver: bool,
-    solo_conflictos: bool,
-    limite: int,
-    offset: int,
+    ruta_str: str, doc_id: str | None, tipo_dato: str | None, motivo: str | None, senal: str | None,
+    calificadora: str | None, limite: int, offset: int,
 ) -> list[dict]:
-    """Página de ítems pendientes/duplicados/conflictos desde staging."""
-    filtro = FiltroPendientes(
-        doc_id=doc_id,
-        tipo_dato=tipo_dato,
-        senal=senal,
-        calificadora=calificadora,
-        cuit=cuit,
-        solo_sin_resolver=solo_sin_resolver,
-        solo_conflictos=solo_conflictos,
-        limite=limite,
-        offset=offset,
-    )
+    """Página de datos de la bandeja (`v_bandeja`)."""
+    filtro = _filtro_pendientes(doc_id, tipo_dato, motivo, senal, calificadora, limite, offset)
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return listar_pendientes(conexion, filtro)
-
-
-@st.cache_data(ttl=120)
-def contar_reauditoria_ui(
-    ruta_str: str,
-    doc_id: str | None,
-    tipo_dato: str | None,
-    calificadora: str | None,
-) -> int:
-    """Cantidad de ítems sorteados para re-auditoría a ciegas."""
-    filtro = FiltroReauditoria(doc_id=doc_id, tipo_dato=tipo_dato, calificadora=calificadora)
-    with closing(base.lectura(Path(ruta_str))) as conexion:
-        return contar_reauditoria(conexion, filtro)
-
-
-@st.cache_data(ttl=120)
-def leer_reauditoria(
-    ruta_str: str,
-    doc_id: str | None,
-    tipo_dato: str | None,
-    calificadora: str | None,
-    revisor_actual: str | None,
-    limite: int,
-    offset: int,
-) -> list[dict]:
-    """Página de ítems sorteados para re-auditoría a ciegas (sin decisión ni revisor previos)."""
-    filtro = FiltroReauditoria(
-        doc_id=doc_id,
-        tipo_dato=tipo_dato,
-        calificadora=calificadora,
-        revisor_actual=revisor_actual,
-        limite=limite,
-        offset=offset,
-    )
-    with closing(base.lectura(Path(ruta_str))) as conexion:
-        return listar_reauditoria(conexion, filtro)
 
 
 @st.cache_data(ttl=120)
@@ -267,10 +187,10 @@ def leer_ficha_emisor(ruta_str: str, cuit: str, calificadora: str | None) -> dic
 
 
 @st.cache_data(ttl=120)
-def leer_historial(ruta_str: str, doc_id: str, clave: str) -> list[dict]:
-    """Historial append-only de decisiones sobre `(doc_id, clave)`."""
+def leer_historial(ruta_str: str, tipo_dato: str, dato_id: str) -> list[dict]:
+    """Las versiones de un dato, de las reglas a la última."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
-        return historial_decisiones(conexion, doc_id, clave)
+        return historial(conexion, tipo_dato, dato_id)
 
 
 @st.cache_data(ttl=120)

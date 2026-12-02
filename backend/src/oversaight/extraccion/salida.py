@@ -105,15 +105,3 @@ def validar(extraccion: dict | None) -> ReportExtraction | None:
     except ValidationError as error:
         campos = [".".join(map(str, detalle["loc"])) for detalle in error.errors()]
         raise ValueError(f"la predicción no cumple el contrato en {campos}") from None
-
-
-def resultado(reglas: Path, extraccion: ReportExtraction | None) -> Resultado:
-    """El resultado de las reglas de un informe, desde `reglas/<doc_id>.json` y su extracción ya validada. Un
-    archivo de un esquema anterior es un `ValueError` que dice solo qué campos fallaron."""
-    datos = json.loads(reglas.read_text(encoding="utf-8"))
-    try:
-        return Resultado.model_validate({**{k: v for k, v in datos.items() if k != "doc_id"},
-                                         "extraccion": extraccion})
-    except ValidationError as error:
-        campos = sorted({".".join(map(str, detalle["loc"])) for detalle in error.errors()})
-        raise ValueError(f"reglas/ no cumple el esquema vigente en {campos}") from None

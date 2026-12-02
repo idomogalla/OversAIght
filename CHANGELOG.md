@@ -160,31 +160,44 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0014_reauditoria.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0017_metricas_versionadas.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
-  `extraer` en un deploy), no se repite.
-  - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
-    alta: un trigger impide `UPDATE` y `DELETE`, con `ronda` `1 | 2`, `campos_corregidos` JSON, `snapshot_extraido`,
-    `senales_vistas`, `duracion_seg` y acción `resolver_duplicado`); texto (`fragmento`, `fragmento_fts` con FTS5
-    `unicode61 remove_diacritics 2`). Vistas unificadas `v_ultima_decision` (solo `ronda = 1`), `v_informe_vigente`,
-    `v_hecho_vigente`, `v_nota_vigente`, `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última
-    decisión de `ronda = 1` y `conflicto`) y `v_historial_notas`.
-  - `escribir.informe` reemplaza un informe en una transacción: el router decide qué va al registro final y qué a
-    `pendiente` (con su motivo); un factor sin categoría o polaridad va siempre a `pendiente`.
-  - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
-    otro contenido, los dos van a staging con `clave_repetida` (que solo aplica al resolver con `resolver_duplicado`).
-    La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
-  - El informe queda pendiente con `sin_cuit`, `cuit_invalido` (dígito verificador), `sin_fecha`, `fecha_invalida`
-    o `fecha_no_coincide` (la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa).
-  - `leer.hechos` y `leer.buscar(…, categoria=None)` leen por emisor y fecha de corte con conexión de solo lectura;
-    sin categoría, `buscar` saltea `metodologia_glosario` y `administrativo`.
+  `extraer` en un deploy), no se repite. Si hay migraciones pendientes y la base no está vacía, `migrar` la copia
+  antes a `<base>.antes-v<N>` y borra la copia anterior; si la copia falla, no migra.
+  - Datos versionados (`0017_metricas_versionadas.sql`): `metrica`, `calificacion` y `factor`, de solo alta, con
+    una fila por etapa de cada dato (`reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo`) y PK
+    `(<dato>_id, version)`: el UUID se asigna al insertar y `version` suma uno por etapa. `ejecucion` registra
+    cada `descargar`, `extraer`, `completar` y `monitorear` (comando, commit, `config_hash`, inicio y fin), y `catalogo` suma
+    `fecha_impresa` y `extraccion_id` (la extracción vigente). Vistas `v_metrica_vigente`,
+    `v_calificacion_vigente`, `v_factor_vigente` (la última versión sin `reauditoria`, de la extracción vigente,
+    con `estado`) y `v_bandeja`. La migración borra el registro final, el staging y los fragmentos anteriores sin
+    convertirlos (todo se regenera con `extraer`) y se niega a correr si hay decisiones humanas o propuestas del
+    LLM (`MigracionError`). Texto: `fragmento` (ligado al catálogo, lo reemplaza cada `extraer`) y
+    `fragmento_fts` con FTS5 `unicode61 remove_diacritics 2`.
+  - `escribir.guardar` escribe un informe en una transacción y reconoce cada dato por su `ruta` (la posición en la
+    lista de las reglas, que no cambia si el LLM le completa el período; un derivado, por su clave; uno del LLM,
+    por lista, clave y orden; un `null` del LLM, por su campo). `extraer` crea una extracción nueva con UUID
+    nuevos (reextraer no se vincula con la anterior, que queda en la base); `completar` escribe sobre la vigente
+    solo las versiones que cambian, después de comprobar que las reglas lean lo guardado (si no, pide
+    reextraer), así que completar dos veces sin cambios no escribe nada.
+  - Emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o una fecha válida, o si lo
+    impreso no coincide (`sin_cuit`, `cuit_invalido` con dígito verificador, `sin_fecha`, `fecha_invalida`,
+    `fecha_no_coincide`: la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa), todos los datos
+    del informe van a revisión con `informe_pendiente`.
+  - `claves` da la clave natural y `claves.contenido`, lo que dice: dos lecturas de la misma ejecución con la
+    misma clave y el mismo contenido son un dato; con otro, las dos van a revisión con `duplicado` y la señal
+    `clave_repetida`. La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
+  - `leer` cuenta solo lo aprobado o revisado de las vistas de lo vigente: `hechos`, `hechos_de`, `notas` y
+    `buscar(…, categoria=None)` (sin categoría saltea `metodologia_glosario` y `administrativo`) con conexión de
+    solo lectura y fecha de corte, e `historia(tipo, id)` con todas las versiones de un dato.
   - Monitoreo (`0007_monitoreo.sql`, `ejecuciones.py`): `monitoreo`, una fila por ejecución con o sin alerta
     (motivo, notas comparadas en `comparaciones`, resumen, rondas, costo como `Decimal` en texto, tokens y
     milisegundos), y `monitoreo_causa`, sus causas aceptadas y descartadas con página, cita, error, ronda y
     posición. Las dos son de solo alta, se ligan al informe por `doc_id` sin clave foránea (sobreviven a
     `extraer --force`) y no se reemplazan: `UNIQUE (run_id, doc_id)`. `alerta` y `notches_max` los calculan
     `v_ultimo_monitoreo` (la última ejecución de cada informe) y `v_alerta`; `leer.alertas` y `leer.causas` las
-    leen (sin CUIT en la ejecución, el del informe). `cargar --run` rearma las filas desde una corrida de
+    leen (sin CUIT en la ejecución, el del catálogo). La detección compara por el código de calificadora del
+    catálogo y su nombre en los perfiles. `cargar --run` rearma las filas desde una corrida de
     `monitorear` (el `run_id` es el nombre de su carpeta, se escriba como se escriba la ruta), saltea lo que ya
     está y no carga el formato del JSON anterior a las notas por informe.
 - **Secciones y fragmentos** (`secciones.py`, `seccionado.py`, `base/fragmentos.py`; columnas `fragmento.categoria` (con índice),
@@ -199,35 +212,33 @@ ficha de `reports/experimentos/`.
     principal).
   - Una subsección sin regla, o de un título de texto fijo, toma la categoría de su sección. El texto anterior al
     primer título toma el `sin_titulo` de la calificadora de la extracción, o `otra`. El `rotulo` abre fragmento y
-    sigue en el texto.
+    sigue en el texto; una regla puede reconocer rótulos (`rotulos`): las definiciones de las notas del dictamen
+    de FIX («Categoría A(arg):») van a `metodologia_glosario`.
 - **Revisión humana** (`revision/`): capa HITL en Capa 6 (`particion.py`, `modelos.py`, `acciones.py`,
-  `consultas.py`, `lecturas_ficha.py`), sobre `decision` y las vistas unificadas de SQLite (`base.migrar`).
+  `consultas.py`, `lecturas_ficha.py`) sobre los datos versionados: cada revisión es una versión nueva del dato,
+  nunca un `UPDATE`.
   - La revisión usa el catálogo de la base seleccionada. En producción accede a todos los informes y en
-    desarrollo excluye el holdout de las consultas y decisiones.
-  - Un informe pendiente que una persona confirma o corrige vuelve vigentes sus datos de staging automáticos.
-  - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en
-    convención argentina mediante `numbers.parse_value`, escalas, períodos, categoría y polaridad obligatorias al
-    confirmar o corregir factores con empate, y evidencia opcional en `fragmento` para texto narrativo), abre
-    `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando `campos_corregidos` vigentes),
-    `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
-  - Los `null` de un dato entero que el router manda a revisar tienen su fila en `pendiente` (`base/escribir.py`,
-    `ruta` `null:<campo>`): se corrigen con el valor, página y cita, o se marcan `no_esta`, nunca se confirman.
-  - Una decisión sobre un operando recalcula los derivados que lo usan (`ratios.recalcular`) y deja una
-    decisión de la `calculadora`, sin motivo, que no cuenta como etiqueta ni se muestra como humana; no pisa un
-    `no_esta` humano, no aprueba sola un dato en `pendiente` (`0013_calculadora.sql`) y marca
-    `operando_sin_revisar` el derivado aprobado que sale de un operando sin revisar. En uno pendiente, la bandeja
-    muestra el recalculado y confirmarlo es `corregir`.
-  - Un `null` corregido por una persona conserva su fila al reprocesar.
-  - La bandeja va por `puntaje` (lo que no tiene, primero) y a ciegas: su historial no muestra motivo, grupo ni
-    versión (`frontend/paginas/bandeja_hitl.py`). Suma la pestaña «Re-auditoría a ciegas» (`ronda = 2`, sorteo
-    reproducible del 20 % sobre `auditoria_azar` y `candidato_en_calibracion`, sin precarga ni historial salvo la
-    sugerencia de la `calculadora` que vio la ronda 1, con aviso si coincide el nombre del revisor, una por dato;
-    nunca altera lo vigente, el gate, la vigilancia, los derivados ni la duración de revisión).
-  - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
-    filtrable con detección de `conflicto` tras reproceso, cola y conteo de re-auditoría, `acuerdo_revisores`
-    (acuerdo en acción con kappa de Cohen y acuerdo exacto en valor/campos por total, tipo de dato y motivo),
+    desarrollo excluye el holdout de las consultas y de las revisiones.
+  - `registrar_revision` nombra el dato por su UUID y, en una transacción `BEGIN IMMEDIATE`, le agrega una versión
+    `revision` con la decisión (`confirmar`, `corregir`, `no_esta`), el autor, la duración y las notas; cambiar de
+    opinión es otra versión. Valida con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en convención
+    argentina mediante `numbers.parse_value`, escalas, períodos, categoría y polaridad obligatorias para un factor
+    con empate, y la cita de un dato de texto contra `fragmento`).
+  - Los `null` de un dato entero son filas `null:<campo>` en la bandeja: se corrigen con el valor, página y cita, o
+    se marcan `no_esta`, nunca se confirman.
+  - Corregir o descartar un operando recalcula los derivados del informe que salen de él (`ratios.recalcular`) y
+    les agrega una versión `calculo` con autor `calculadora` (no es una revisión humana) solo si cambian; no toca
+    un derivado descartado o revisado por una persona, y el derivado conserva su ruteo. `completar` no toca un
+    dato revisado ni uno recalculado, aunque el LLM traiga otra cosa.
+  - Un informe pendiente se resuelve corrigiendo el catálogo (CUIT, fecha) y `emisor` (razón social) o
+    confirmándolo: sus datos reciben una versión `ruteo` con lo que el router decidió sin el problema del informe
+    (`confianza.ruteo_sin_informe`), y los limpios se aprueban sin revisarlos uno por uno.
+  - `consultas.py` y `lecturas_ficha.py` exponen la bandeja (`v_bandeja`, por `puntaje`, lo que no tiene
+    primero, filtrable por tipo, motivo, señal y calificadora), los informes con su estado y sus señales, el
+    resumen del corpus (lo vigente, la bandeja por motivo, revisiones y su duración), la historia de un dato,
     búsqueda FTS5 acotada a `doc_id` o emisor, ficha de emisor (sin comparar montos ARS entre informes), lectura
-    opcional de tablas CSV locales y `listar_alertas`.
+    opcional de tablas CSV locales y `listar_alertas`. La re-auditoría a ciegas (segunda ronda y acuerdo entre
+    revisores) se desactivó para el MVP.
 - **Completado con LLM** (`completado/`, `base/propuestas.py`, `oversaight completar --doc <doc_id> | --all`):
   después de `extraer`, le pide a GPT-6 Luna por OpenRouter (proveedor de destino fijo, sin *fallbacks*, semilla
   por lectura, sin temperatura, salida estructurada estricta) solo lo que las reglas dejaron `null`, a ciegas los
@@ -257,9 +268,9 @@ ficha de `reports/experimentos/`.
     instrumento, perspectiva), y la nota anterior no se deduce de «confirmó» ni del «(*)» de FIX.
   - Concurrencia (`concurrencia` en `completado.yaml`, fuera de la versión): las lecturas corren en hilos, con
     varios informes a la vez; la base, el registro y los archivos quedan en el hilo principal.
-  - Las propuestas van a la tabla `propuesta_llm` (de solo alta, sin clave foránea a `informe`; incluye el tipo
-    `factores`); `extraer` y `cargar` las reaplican sin llamar al LLM, y `completar` pregunta solo lo que no tiene
-    respuesta con la misma huella y versión de su tipo. Tope de gasto por corrida; lo que falta sigue en la corrida
+  - Las propuestas van a la tabla `propuesta_llm` (de solo alta, sin clave foránea al catálogo; incluye el tipo
+    `factores`); `completar` aplica las guardadas sin llamar al LLM (también después de reextraer: `extraer` y
+    `cargar` ya no las aplican) y pregunta solo lo que no tiene respuesta con la misma huella y versión de su tipo. Tope de gasto por corrida; lo que falta sigue en la corrida
     siguiente.
   - Registro: un evento `llm` por llamada (`tipo`, modelo pedido y el que respondió, prompt usado, tokens, costo,
     duración y reintentos por límite y por conexión, sin texto), `completado/<doc_id>.json` con ambas versiones
@@ -339,8 +350,9 @@ ficha de `reports/experimentos/`.
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
 - **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
-  corpus, bandeja HITL con verificador FTS5 en vivo, parsing de valores en convención argentina y envíos diff-only,
-  ficha de emisor sin comparar montos en ARS entre informes distintos y alertas del monitoreo de `v_alerta`, una
+  corpus, bandeja HITL con las pestañas «Informes pendientes» y «Datos en revisión», verificador FTS5 en vivo,
+  parsing de valores en convención argentina y envíos diff-only, ficha de emisor sin comparar montos en ARS entre
+  informes distintos y con la historia de un dato, y alertas del monitoreo de `v_alerta`, una
   por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los
   eventos observables; con una base sin el monitoreo, avisa y muestra los eventos). Aplica sola las migraciones
   que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma
@@ -350,13 +362,14 @@ ficha de `reports/experimentos/`.
 
 - **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
   - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.
-  - Guardado en `runs/<run_id>/confianza/<doc_id>.json` (`extraer` y `completar`) y en `pendiente` (`confianza`, `cerrado_candidato`, `puntaje`, reflejados en `v_pendiente_estado` junto a `cargar`); deduplicación al escribir SQLite de métricas consistentes entre tablas dejando la de mayor precisión sin perder `predictions/` ni `coincide_en_otra_tabla`, y bloqueo de `cerrado_candidato` ante `clave_repetida`.
+  - Guardado en `runs/<run_id>/confianza/<doc_id>.json` (`extraer` y `completar`) y en la versión `ruteo` de cada dato en la base (`confianza`, `cerrado_candidato`, `puntaje`, también con `cargar`); deduplicación al escribir SQLite de métricas consistentes entre tablas dejando la de mayor precisión sin perder `predictions/` ni `coincide_en_otra_tabla`, y bloqueo de `cerrado_candidato` ante `clave_repetida`.
   - Bandeja HITL muestra «Señales de confianza» (✔/✘) y «No se cierra solo» sin exponer `puntaje`, y suma sus señales a `decision.senales_vistas`; `evaluar` genera `evaluacion/etiquetas.jsonl` y la tabla «¿Las señales sirven?» exclusivamente sobre `dev` (sin `test` ni `holdout`).
 - **Router, vigilancia y autonomía por grupo** (`router.py`, `vigilancia.py`, `config/sistema/autonomia.yaml`, migraciones `0011_router.sql` y `0012_vigilancia.sql`, `base/escribir.py`, `base/propuestas.py`, `completado/`, `revision/`, `evaluacion/score.py`, `cli.py`, `oversaight autonomia`):
-  - Cada dato se aprueba, se revisa o se bloquea en código, con su motivo (`informe_pendiente`, `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`); los `null` del LLM, con `llm_agotado` siempre y una muestra de los `null_confirmado` (`muestra_null`). El sorteo es un hash de la semilla, el `doc_id` y la clave. Un candidato del LLM se aprueba solo si su grupo (calificadora · tipo de dato · origen) está en `autonomous` con la misma versión (pedido, perfil y modelo que respondió) y no tiene una bajada vigente en `autonomia_baja`; si no, va a revisión.
-  - `pendiente` y `decision` guardan `motivo`, `grupo` y `version`, y `propuesta_llm` el modelo que respondió; las vistas `v_*_vigente` no dejan pasar sin decisión lo bloqueado ni lo que está en revisión, y la bandeja lo muestra. Cada corrida deja `runs/<run_id>/router/<doc_id>.json` (con sus conteos y las señales de cada ítem para vigilancia) y cuenta en su log por decisión y motivo.
+  - Cada dato se aprueba, se revisa o se bloquea en código, con su motivo: `informe_pendiente`, `bloqueado`, `duplicado`, `llm` (todo lo que tocó el LLM, también un `null` confirmado), `llm_agotado` y `duda_router` (un dato de regla con duda, o una métrica no derivada sin cierre de período). Solo se aprueba la lectura limpia de las reglas.
+  - La versión `ruteo` de cada dato guarda `ruteo` y `motivo`, y `propuesta_llm` el modelo que respondió; las lecturas no ven sin revisión lo bloqueado ni lo que está en revisión, y la bandeja (`v_bandeja`) lo muestra. Cada corrida deja `runs/<run_id>/router/<doc_id>.json` (con sus conteos y la decisión de cada dato) y cuenta en su log por decisión y motivo.
+  - La autonomía por grupo está desactivada (`activa: false` en `autonomia.yaml`): el router no consulta grupos, la CLI no llama a la vigilancia y `oversaight autonomia` lo avisa. Lo que sigue queda en el código, sin uso hasta adaptarlo al esquema de datos versionados.
   - Vigilancia automática (`vigilancia.py`): la alarma B (al cierre de cada corrida que rutea, con al menos 30 datos del grupo) baja el grupo a `calibration` si alguno de los cinco indicadores sin etiquetas (pedidos del grupo, cerrados candidatos, `difiere_reglas_llm`, lecturas no unánimes o `llm_agotado`) se duplica o cae a la mitad respecto de su línea de base (con piso 1 %); la alarma C (al inicio de cada corrida que rutea) baja el grupo si en la ventana llena de las últimas 150 decisiones `auditoria_azar` (sin `holdout`) la cota Clopper-Pearson al 95 % supera el 2 %. La bajada queda en `autonomia_baja` (solo de alta) y en `eventos.jsonl` sin modificar `config/`, y rige hasta una fecha posterior en `autonomia.yaml`.
-  - `oversaight autonomia` muestra por grupo y versión las etiquetas (`ronda = 1`), la cobertura, la cota de error (Clopper-Pearson al 95 %), el modo del yaml, el modo efectivo, los cinco indicadores contra su línea de base, la ventana de auditoría, las bajadas activas y, cuando hay segunda ronda, el acuerdo entre revisores, sin `holdout`; `evaluar` suma la cota a la tabla por grupo (solo `dev`). El pase a `autonomous` lo escribe una persona en el yaml.
+  - `oversaight autonomia` muestra por grupo y versión las etiquetas (`ronda = 1`), la cobertura, la cota de error (Clopper-Pearson al 95 %), el modo del yaml, el modo efectivo, los cinco indicadores contra su línea de base, la ventana de auditoría y las bajadas activas, sin `holdout`; `evaluar` suma la cota a la tabla por grupo (solo `dev`). El pase a `autonomous` lo escribe una persona en el yaml.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -429,7 +442,7 @@ ficha de `reports/experimentos/`.
     destino `openai`, esfuerzo de razonamiento, semilla, lecturas, reintentos, tiempo de espera, tope por corrida y
     concurrencia).
   - `confianza.yaml`: puntaje `base` y pesos configurables por señal determinística para ordenar la cola HITL.
-  - `autonomia.yaml`: semilla del sorteo, tasas de auditoría, muestra de `null` y re-auditoría (`semilla_reauditoria`, `tasa_reauditoria`), tope de error, mínimo de
+  - `autonomia.yaml`: `activa` (la autonomía por grupo, hoy desactivada), semilla del sorteo, tasa de auditoría, tope de error, mínimo de
     etiquetas, bandas y ventana de vigilancia (`factor_banda`, `minimo_datos_corrida`, `ventana_auditoria`) y,
     por grupo, el modo (`calibration` o `autonomous`), versión, fecha y línea de base.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
@@ -451,12 +464,11 @@ ficha de `reports/experimentos/`.
   túnel de Cloudflare y el servicio `tareas` (descargar, ingestar, extraer y completar, con
   `OPENROUTER_API_KEY` del `.env`), y `deploy/` con el script y las
   unidades de systemd: deploy de `main` cada 5 minutos si su CI pasó, e informes nuevos a diario (instalado sin
-  activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`. El deploy deja la base al día: si el diff
-  desde el último commit con la base al día toca `deploy/rutas-extraccion.txt`, corre `extraer --all --force`; si
-  toca `deploy/rutas-ingesta.txt`, marca `falta_ingestar` (la ingesta sigue a mano, y después
-  `desplegar.sh reextraer`). Deja su estado en `runs/despliegue.json` (con `jq`; en un merge, el título es el del
-  PR), y el deploy y `reextraer` corren en fila (`flock`). Un test exige que las listas cubran los imports de la
-  extracción y la ingesta.
+  activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`. El deploy actualiza el código y no los
+  datos: reextraer e ingestar son manuales (un informe con `extraer --doc <doc_id> --force`). Deja su registro en
+  `runs/despliegue.json` (con `jq`; en un merge, el título es el del PR; el formato anterior traía `commit_base` y
+  `reextraccion`), dos deploys corren en fila (`flock`), y la barra lateral muestra el commit y la versión de la
+  base.
 
 ## Repositorio
 

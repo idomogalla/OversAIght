@@ -3,6 +3,7 @@ import json
 import shutil
 from contextlib import closing
 
+import pytest
 import yaml
 from base_falsa import CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
@@ -19,6 +20,8 @@ from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
 from oversaight.ingesta.conversion import Conversion
 from oversaight.schema import MetricObservation, ReportExtraction, ReportInfo, Revision
+
+pytestmark = pytest.mark.skip(reason="autonomía desactivada (D07)")
 
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
 GRUPO = "FIX SCR · metrica · null"

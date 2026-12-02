@@ -1,4 +1,11 @@
-"""Router determinístico y gate de autonomía ganada por grupo y versión (D03)."""
+"""Router determinístico y gate de autonomía ganada por grupo y versión.
+
+El router aprueba solo la lectura limpia de las reglas: todo dato que tocó el LLM va a revisión (`llm` o
+`llm_agotado`), igual que una métrica no derivada sin cierre de período (`duda_router`). La autonomía por
+grupo está desactivada (`autonomia.yaml`, `activa: false`): `decidir` no consulta grupos, y el gate, las
+bajas y la vigilancia quedan en el código sin uso; para reactivarlos hay que adaptarlos al esquema de la
+migración 17.
+"""
 import hashlib
 import math
 import sqlite3
@@ -14,16 +21,7 @@ from oversaight import rutas
 from oversaight.base import catalogo
 
 DecisionRouter = Literal["aprobar", "revisar", "bloquear"]
-MotivoRouter = Literal[
-    "informe_pendiente",
-    "bloqueado",
-    "duplicado",
-    "duda_router",
-    "candidato_en_calibracion",
-    "auditoria_azar",
-    "muestra_null",
-    "llm_agotado",
-]
+MotivoRouter = Literal["informe_pendiente", "bloqueado", "duplicado", "duda_router", "llm", "llm_agotado"]
 
 _SQL_GATE = """
 SELECT grupo, version,
@@ -91,11 +89,9 @@ class ConfigAutonomia(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    activa: bool = False  # autonomía por grupo: desactivada desde la migración 17
     semilla: str = "oversaight-router-v1"
     tasa_auditoria: float = Field(default=0.05, ge=0.0, le=1.0)
-    tasa_muestra_null: float = Field(default=0.10, ge=0.0, le=1.0)
-    semilla_reauditoria: str = "oversaight-reauditoria-v1"
-    tasa_reauditoria: float = Field(default=0.20, ge=0.0, le=1.0)
     tope_error: float = Field(default=0.02, ge=0.0, le=1.0)
     minimo_etiquetas: int = Field(default=150, ge=1)
     factor_banda: float = Field(default=2.0, gt=1.0)
@@ -106,43 +102,38 @@ class ConfigAutonomia(BaseModel):
 
 @dataclass(frozen=True)
 class EntradaDato:
-    """Datos mínimos comprobables para rutear una extracción (sin ground truth)."""
+    """Lo comprobable de un dato para rutearlo (sin ground truth)."""
 
     doc_id: str
     clave: str
     tipo_dato: str
-    calificadora: str | None
     metodo: str | None
-    origen_llm: str | None
-    version: str | None
+    origen_llm: str | None  # `null` o `incidencia` si el LLM lo tocó
     pendiente_extraccion: bool
     incompleto: bool
     duplicado: bool
     incidencias_severidad: tuple[str, ...]
-    cerrado_candidato: bool
+    sin_cierre: bool = False  # una métrica no derivada sin `period_end`
 
 
 @dataclass(frozen=True)
 class EntradaNull:
-    """Pedido `null` sin fila en el contrato (`null_confirmado` o `llm_agotado`)."""
+    """Pedido `null` de un dato entero sin dato en el contrato (`null_confirmado` o `llm_agotado`)."""
 
     clave: str
     tipo: str
     tipo_dato: str
     campo: str
     marca: Literal["null_confirmado", "llm_agotado"]
-    calificadora: str | None
-    version: str | None
+    propuesta_id: int | None = None
 
 
 @dataclass(frozen=True)
 class ResultadoRouter:
-    """Decisión del router, motivo (cuando no aprueba solo) y etiqueta de grupo/versión."""
+    """Decisión del router y su motivo (`None` cuando aprueba)."""
 
     decision: DecisionRouter
     motivo: MotivoRouter | None
-    grupo: str
-    version: str | None
 
 
 @dataclass(frozen=True)
@@ -193,17 +184,6 @@ def sorteado(semilla: str, doc_id: str, clave: str, tasa: float) -> bool:
     return fraccion < tasa
 
 
-def _es_regla_limpia(entrada: EntradaDato) -> bool:
-    """Verdadero si el dato es de regla (o derivado) sin señales de revisión ni incidencias."""
-    return (
-        entrada.metodo == "regla"
-        and entrada.origen_llm is None
-        and not entrada.pendiente_extraccion
-        and not entrada.incompleto
-        and not entrada.incidencias_severidad
-    )
-
-
 def instante(texto: str) -> datetime:
     """Fecha ISO como hora local sin zona, la de `autonomia_baja.fecha` y `decision.revisado_en`; una fecha
     sin hora es su 00:00."""
@@ -252,40 +232,25 @@ def _es_autonomo_vigente(
     return not baja_vigente(cfg.fecha, (bajas or {}).get((grupo, version)))
 
 
-def decidir(
-    entrada: EntradaDato,
-    estado_informe: str,
-    config: ConfigAutonomia,
-    bajas: Mapping[tuple[str, str], str] | None = None,
-) -> ResultadoRouter:
-    """Aplica la tabla de decisión de D03 en orden estricto; ninguna rama aprueba por defecto."""
-    grupo = nombre_grupo(entrada.calificadora, entrada.tipo_dato, entrada.origen_llm)
-    ver = entrada.version
+def decidir(entrada: EntradaDato, estado_informe: str) -> ResultadoRouter:
+    """La tabla de decisión en orden estricto: aprueba solo la lectura limpia de las reglas."""
     if estado_informe != "aprobado":
-        return ResultadoRouter("revisar", "informe_pendiente", grupo, ver)
+        return ResultadoRouter("revisar", "informe_pendiente")
     if "bloquea" in entrada.incidencias_severidad:
-        return ResultadoRouter("bloquear", "bloqueado", grupo, ver)
+        return ResultadoRouter("bloquear", "bloqueado")
     if entrada.duplicado:
-        return ResultadoRouter("revisar", "duplicado", grupo, ver)
-    if _es_regla_limpia(entrada):
-        return ResultadoRouter("aprobar", None, grupo, ver)
-    if entrada.incompleto or not entrada.cerrado_candidato:
-        return ResultadoRouter("revisar", "duda_router", grupo, ver)
-    if not _es_autonomo_vigente(grupo, ver, config, bajas):
-        return ResultadoRouter("revisar", "candidato_en_calibracion", grupo, ver)
-    if sorteado(config.semilla, entrada.doc_id, entrada.clave, config.tasa_auditoria):
-        return ResultadoRouter("revisar", "auditoria_azar", grupo, ver)
-    return ResultadoRouter("aprobar", None, grupo, ver)
+        return ResultadoRouter("revisar", "duplicado")
+    if entrada.origen_llm is not None or entrada.metodo == "llm":
+        return ResultadoRouter("revisar", "llm")
+    if (entrada.metodo != "regla" or entrada.pendiente_extraccion or entrada.incompleto or entrada.sin_cierre
+            or entrada.incidencias_severidad):
+        return ResultadoRouter("revisar", "duda_router")
+    return ResultadoRouter("aprobar", None)
 
 
-def decidir_null(entrada: EntradaNull, doc_id: str, config: ConfigAutonomia) -> ResultadoRouter:
-    """Decide qué `null` del LLM entra a revisión (`llm_agotado` siempre; `null_confirmado` al 10 %)."""
-    grupo = nombre_grupo(entrada.calificadora, entrada.tipo_dato, "null")
-    if entrada.marca != "null_confirmado":
-        return ResultadoRouter("revisar", "llm_agotado", grupo, entrada.version)
-    if sorteado(config.semilla, doc_id, entrada.clave, config.tasa_muestra_null):
-        return ResultadoRouter("revisar", "muestra_null", grupo, entrada.version)
-    return ResultadoRouter("aprobar", None, grupo, entrada.version)
+def decidir_null(entrada: EntradaNull) -> ResultadoRouter:
+    """Un `null` que tocó el LLM va siempre a revisión: `llm_agotado`, o `llm` si lo confirmó."""
+    return ResultadoRouter("revisar", "llm" if entrada.marca == "null_confirmado" else "llm_agotado")
 
 
 def _binomial_cdf(n: int, k: int, p: float) -> float:

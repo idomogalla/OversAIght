@@ -26,6 +26,7 @@ from documentos_falsos import (
 from typer.testing import CliRunner
 
 from oversaight import cli, ratios, rutas
+from oversaight.base import leer
 from oversaight.ingesta.conversion import Conversion
 from oversaight.schema import ReportExtraction
 
@@ -119,8 +120,8 @@ def test_extraer_con_force_reextrae_los_que_ya_estan_en_la_base(ingerido):
 
     assert set(_eventos_reglas(corrida).values()) == {"fin"}
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        run_ids = {fila[0] for fila in conexion.execute("SELECT run_id FROM informe")}
-    assert run_ids == {corrida.name}
+        extracciones = {fila[0] for fila in conexion.execute("SELECT extraccion_id FROM catalogo")}
+    assert extracciones == {corrida.name}
 
 
 def test_la_corrida_deja_observaciones_csv_con_una_fila_por_valor(ingerido):
@@ -199,8 +200,8 @@ NOTAS_DOBLES = {
     SIN_TABLA: lambda: fix_notas(["FIX asignó en AA(arg) la calificación de emisor de largo plazo.",
                                   "Sus accionistas están calificados por FIX en 'AAA(arg)'."]),
 }
-VIGENTES = """SELECT n.doc_id, n.tipo_instrumento, n.alcance_moneda, n.nota FROM v_nota_vigente n
-    JOIN v_informe_vigente USING (doc_id) WHERE n.tipo_instrumento LIKE 'issuer%' ORDER BY 1, 4"""
+VIGENTES = """SELECT doc_id, tipo_instrumento, alcance_moneda, nota FROM v_calificacion_vigente
+    WHERE estado IN ('aprobado', 'revisado') AND tipo_instrumento LIKE 'issuer%' ORDER BY 1, 4"""
 
 
 def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_alcance(repo, monkeypatch):
@@ -208,15 +209,16 @@ def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        estados = dict(conexion.execute("SELECT doc_id, estado FROM informe"))
-        vigentes = conexion.execute(VIGENTES).fetchall()
+        conexion.row_factory = sqlite3.Row
+        estados = {doc_id: leer.informe(conexion, doc_id)["estado"] for doc_id in NOTAS_DOBLES}
+        vigentes = [tuple(fila) for fila in conexion.execute(VIGENTES)]
     assert estados == {CON_TABLA: "aprobado", SIN_TABLA: "aprobado"}
     assert vigentes == [(CON_TABLA, "issuer_long_term", "unspecified", "A-(arg)")]
 
     corrida = max(repo.glob("runs/*-extraccion-*")).name
     assert CliRunner().invoke(cli.app, ["cargar", "--run", corrida]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        assert conexion.execute(VIGENTES).fetchall() == vigentes
+        assert [tuple(fila) for fila in conexion.execute(VIGENTES)] == vigentes
 
 
 def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(repo, monkeypatch):
@@ -248,7 +250,8 @@ def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(
     assert origenes == ["derived"]
     assert all(f["origen"] == "extracted" for f in obs if f["doc_id"] == con_m)
 
-    sql = "SELECT origen FROM hecho WHERE doc_id = ? AND concepto = 'margen_ebitda'"
+    sql = ("SELECT origen FROM v_metrica_vigente WHERE doc_id = ? AND concepto = 'margen_ebitda' "
+           "AND estado = 'aprobado'")
     with closing(sqlite3.connect(rutas.base())) as conexion:
         assert conexion.execute(sql, (sin_m,)).fetchall() == [("derived",)]
 

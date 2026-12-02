@@ -27,7 +27,6 @@ from oversaight.completado.aplicar import (
     _coincide,
     _incidencia,
     aplicar,
-    reaplicar_corrida,
 )
 from oversaight.completado.lecturas import leer, mensajes
 from oversaight.completado.marcas import combinar
@@ -519,14 +518,3 @@ def test_7_una_incidencia_que_el_llm_contradice_queda_de_regla_y_dice_que_difier
     assert DIFIERE in contradicha["revision"]["senales"]
     assert COINCIDE not in contradicha["revision"]["senales"]
     assert not [s for s in contradicha["revision"]["senales"] if s.startswith(COMPLETO)]
-
-
-def test_cargar_con_reglas_de_un_esquema_anterior_deja_la_prediccion_y_dice_por_que(tmp_path):
-    prediccion = tmp_path / "predictions/DOC.json"
-    (tmp_path / "reglas").mkdir()
-    viejo = json.dumps({"doc_id": "DOC", "campo_viejo": 1})
-    (tmp_path / "reglas/DOC.json").write_text(viejo, encoding="utf-8")
-
-    extraccion, aviso, _, _ = reaplicar_corrida(None, prediccion, None, None)
-
-    assert extraccion is None and "campo_viejo" in aviso["sin_reaplicar"]

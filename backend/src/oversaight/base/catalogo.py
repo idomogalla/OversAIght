@@ -2,7 +2,7 @@
 ocultan según el entorno.
 
 Está aparte de `base.leer` porque decide qué `doc_id` toma la extracción y el CUIT que se escribe en
-`informe`: va en `deploy/rutas-extraccion.txt`, y un cambio en las consultas de la interfaz no reextrae.
+`informe`, no qué consulta la interfaz.
 """
 import json
 import sqlite3

@@ -1,3 +1,0 @@
-backend/src/oversaight/ingesta/
-backend/src/oversaight/documento.py
-config/sistema/docling.yaml

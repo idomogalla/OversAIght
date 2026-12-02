@@ -8,6 +8,7 @@ solo metadatos.
 import json
 import logging
 import secrets
+import subprocess
 import time
 import traceback
 from collections.abc import Iterator
@@ -17,6 +18,16 @@ from datetime import datetime
 from oversaight import rutas
 
 log = logging.getLogger(__name__)
+
+
+def commit() -> str | None:
+    """El commit del código que corre (`git rev-parse HEAD`); `None` sin git (la imagen del servidor)."""
+    try:
+        salida = subprocess.run(["git", "rev-parse", "HEAD"],  # noqa: S607
+                                cwd=rutas.RAIZ, capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return salida.stdout.strip() or None
 
 
 class Corrida:

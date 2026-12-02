@@ -10,9 +10,8 @@ from oversaight import schema
 from oversaight.base.escribir import cuit_valido
 from oversaight.numbers import parse_value
 
-AccionRevision = Literal["confirmar", "corregir", "no_esta", "resolver_duplicado"]
+AccionRevision = Literal["confirmar", "corregir", "no_esta"]
 TipoDatoRevision = Literal["informe", "metrica", "nota", "factor"]
-RondaRevision = Literal[1, 2]
 _CIERRE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -113,11 +112,11 @@ class CorreccionFactor(_ConEvidenciaOpcional):
 
 
 class ResolucionInforme(_Estricto):
-    """Campos para resolver un informe pendiente por CUIT, fecha, emisor o tipo."""
+    """Campos para resolver un informe pendiente: CUIT y fecha van al catálogo; la razón social, a
+    `emisor`."""
     cuit: TextoOpcional = None
     fecha_publicacion: TextoOpcional = None
     nombre_impreso: TextoOpcional = Field(default=None, min_length=1)
-    tipo_informe: TextoOpcional = Field(default=None, min_length=1)
 
     @field_validator("cuit")
     @classmethod
@@ -146,13 +145,12 @@ CorreccionPayload = CorreccionMetrica | CorreccionNota | CorreccionFactor | Reso
 
 
 class SolicitudRevision(_Estricto):
-    """Pedido validado de una acción humana sobre un informe o dato."""
+    """Pedido validado de una acción humana sobre un dato (por su UUID, `dato_id`) o sobre el informe."""
     doc_id: str = Field(min_length=1)
-    clave: str = Field(min_length=1)
     tipo_dato: TipoDatoRevision
+    dato_id: str | None = None  # el UUID del dato; `None` en el informe
     accion: AccionRevision
     revisor: str = Field(min_length=1, max_length=120)
-    ronda: RondaRevision = 1
     correccion: CorreccionPayload | None = None
     duracion_seg: int | None = Field(default=None, ge=0)
     notas: str | None = Field(default=None, max_length=1000)
@@ -169,11 +167,12 @@ class SolicitudRevision(_Estricto):
 
     @model_validator(mode="after")
     def _validar_accion(self) -> "SolicitudRevision":
-        requiere = self.accion in ("corregir", "resolver_duplicado")
-        if requiere and self.correccion is None:
-            raise ValueError(f"la acción {self.accion} requiere campos de corrección")
-        if not requiere and self.correccion is not None:
-            raise ValueError(f"la acción {self.accion} no admite campos de corrección")
+        if (self.tipo_dato == "informe") != (self.dato_id is None):
+            raise ValueError("un dato se revisa por su dato_id; el informe, sin dato_id")
+        if self.tipo_dato == "informe" and self.accion == "no_esta":
+            raise ValueError("un informe se confirma o se corrige")
+        if (self.accion == "corregir") != (self.correccion is not None):
+            raise ValueError("solo corregir lleva campos de corrección, y los lleva siempre")
         esperado = {"informe": ResolucionInforme, "metrica": CorreccionMetrica,
                     "nota": CorreccionNota, "factor": CorreccionFactor}[self.tipo_dato]
         if self.correccion is not None and not isinstance(self.correccion, esperado):
@@ -182,46 +181,33 @@ class SolicitudRevision(_Estricto):
 
 
 class ResultadoRevision(_Estricto):
-    """Confirmación de una revisión persistida en `decision`."""
-    id: int
+    """La revisión guardada: la versión nueva del dato (`None` en el informe)."""
     doc_id: str
-    clave: str
     tipo_dato: TipoDatoRevision
+    dato_id: str | None
     accion: AccionRevision
+    version: int | None
     revisado_en: str
-    ronda: RondaRevision = 1
 
 
 class FiltroInformes(_Estricto):
-    """Filtros para listar informes del corpus desde `v_informe_estado`."""
-    estado_efectivo: str | None = None
+    """Filtros para listar los informes extraídos; `pendiente`: sus datos esperan con `informe_pendiente`."""
+    estado: Literal["pendiente", "aprobado"] | None = None
     calificadora: str | None = None
     cuit: str | None = None
     senal: str | None = None
-    solo_conflictos: bool = False
     limite: int | None = Field(default=None, ge=1)
     offset: int = Field(default=0, ge=0)
 
 
 class FiltroPendientes(_Estricto):
-    """Filtros para la bandeja de ítems pendientes, duplicados y conflictos."""
+    """Filtros para la bandeja de datos (`v_bandeja`)."""
     doc_id: str | None = None
     tipo_dato: Literal["metrica", "nota", "factor"] | None = None
+    motivo: str | None = None
     senal: str | None = None
     calificadora: str | None = None
     cuit: str | None = None
-    solo_sin_resolver: bool = True
-    solo_conflictos: bool = False
-    limite: int | None = Field(default=None, ge=1)
-    offset: int = Field(default=0, ge=0)
-
-
-class FiltroReauditoria(_Estricto):
-    """Filtros para la pestaña de re-auditoría a ciegas (segunda ronda)."""
-    doc_id: str | None = None
-    tipo_dato: Literal["metrica", "nota", "factor"] | None = None
-    calificadora: str | None = None
-    revisor_actual: str | None = None
     limite: int | None = Field(default=None, ge=1)
     offset: int = Field(default=0, ge=0)
 

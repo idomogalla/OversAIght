@@ -12,19 +12,18 @@
   ellas. Cada campo que puso el LLM queda en una señal `llm_completo_<campo>` (`llm_completo_scale`).
 - `null_confirmado` y `llm_agotado` de un `null` no cambian la extracción: quedan en `propuesta_llm`.
 
-`reaplicar` hace lo mismo al reextraer, con lo guardado en la base y sin llamar al LLM.
+`reaplicar` hace lo mismo con lo guardado en la base, sin llamar al LLM: `completar` lo usa al cerrar cada
+informe, con lo de esta corrida y lo de las anteriores.
 """
 import json
 import sqlite3
 from decimal import Decimal
-from pathlib import Path
 
 from oversaight import ratios, router
 from oversaight.base import propuestas
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
 from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
-from oversaight.extraccion import salida
 from oversaight.extraccion.crudos import Resultado
 from oversaight.numbers import fold
 from oversaight.schema import ReportExtraction
@@ -147,7 +146,8 @@ def _ctx_llm(pedido: Pedido, propuesta: dict, item_factor: dict | None = None) -
     version = router.version_dato(
         propuesta.get("version"), propuesta.get("perfil_hash"), propuesta.get("modelo_respondio"),
     )
-    return ContextoLLM(pedido.origen, pedido.tipo, pedido.fragmento, lecturas, lf, version)
+    return ContextoLLM(pedido.origen, pedido.tipo, pedido.fragmento, lecturas, lf, version,
+                       propuesta.get("id"))
 
 
 def aplicar(
@@ -176,12 +176,6 @@ def aplicar(
     return ReportExtraction.model_validate(datos), origenes, contextos
 
 
-def _sin_derivados(extraccion: ReportExtraction | None) -> ReportExtraction | None:
-    if extraccion is None:
-        return None
-    return extraccion.model_copy(update={"metrics": [m for m in extraccion.metrics if m.origin != "derived"]})
-
-
 def reaplicar(
     conexion: sqlite3.Connection, doc_id: str, resultado: Resultado, documento: Documento,
 ) -> tuple[ReportExtraction | None, dict, dict[str, ContextoLLM]]:
@@ -194,30 +188,6 @@ def reaplicar(
     pares = [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes]
     aplicada, origenes, contextos = aplicar(resultado.extraccion, pares)
     return ratios.agregar_derivados(aplicada), origenes, contextos
-
-
-def reaplicar_corrida(
-    conexion: sqlite3.Connection, prediccion: Path, extraccion: ReportExtraction | None, documento: Documento,
-) -> tuple[ReportExtraction | None, dict, Resultado | None, dict[str, ContextoLLM]]:
-    """La extracción de `predictions/<doc_id>.json` con lo del LLM vigente, desde su `reglas/<doc_id>.json`
-    (solo lo escribe `extraer`), un aviso para el evento, el `Resultado` de las reglas y el contexto de cada
-    dato del LLM. Sin `reglas/` (otra corrida, o una de `extraer` anterior al completado), o con uno de un
-    esquema anterior, queda la extracción guardada con sus derivados recalculados, sin `Resultado`; en el
-    segundo caso, el aviso dice por qué."""
-    reglas = prediccion.parent.parent / "reglas" / prediccion.name
-    if not reglas.is_file():
-        return (ratios.agregar_derivados(extraccion) if extraccion else None), {}, None, {}
-    try:
-        resultado = salida.resultado(reglas, _sin_derivados(extraccion))
-    except ValueError as error:
-        return (
-            (ratios.agregar_derivados(extraccion) if extraccion else None),
-            {"sin_reaplicar": f"{error}: se cargó la predicción guardada"},
-            None,
-            {},
-        )
-    aplicada, _, contextos = reaplicar(conexion, prediccion.stem, resultado, documento)
-    return aplicada, {}, resultado, contextos
 
 
 _TIPO_DATO = {
@@ -237,14 +207,11 @@ def nulos_llm(
         return ()
     pedidos = armar(resultado, documento)
     vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
-    agencia = resultado.extraccion.report.agency
     salida: list[router.EntradaNull] = []
     for p in pedidos:
         prop = vigentes.get(p.clave)
         if not prop or p.origen != "null" or prop["marca"] not in ("null_confirmado", "llm_agotado"):
             continue
-        ver = router.version_dato(prop.get("version"), prop.get("perfil_hash"), prop.get("modelo_respondio"))
-        salida.append(router.EntradaNull(
-            p.clave, p.tipo, _TIPO_DATO[p.tipo], p.campo, prop["marca"], agencia, ver,
-        ))
+        salida.append(router.EntradaNull(p.clave, p.tipo, _TIPO_DATO[p.tipo], p.campo, prop["marca"],
+                                         prop.get("id")))
     return tuple(salida)
