@@ -15,7 +15,7 @@ from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 
 from oversaight import base, secciones
-from oversaight.base import escribir, fragmentos, leer
+from oversaight.base import cierres, escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
 from oversaight.schema import (
     Evidence,
@@ -72,9 +72,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
 
     base.migrar(conexion, hasta=15)
     escribir.alta_catalogo(conexion, fila_catalogo("DOC"))
-    assert base.migrar(conexion) == base.VERSION_METRICAS
+    assert base.migrar(conexion) == 18
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == base.VERSION_METRICAS
+    assert base.migrar(conexion) == 18
     assert _filas(conexion, esquema) == antes
     assert {"ejecucion", "metrica", "calificacion", "factor", "fragmento_fts", "v_metrica_vigente",
             "v_bandeja"} <= {n for _, n, _ in antes}
@@ -500,3 +500,42 @@ def test_clave_repetida_bloquea_cerrado_candidato(conexion):
         assert "clave_repetida" in json.loads(senales_raw)
         assert candidato == 0
         assert "clave_repetida" in json.loads(conf_raw)["faltantes"]
+
+
+def _error_sqlite(codigo: int) -> sqlite3.OperationalError:
+    error = sqlite3.OperationalError("falla de prueba")
+    error.sqlite_errorcode = codigo
+    return error
+
+
+def test_la_apertura_con_la_base_ocupada_deja_los_cierres_para_la_siguiente(conexion, monkeypatch):
+    def recuperar(*_):
+        raise error
+
+    monkeypatch.setattr(cierres, "recuperar", recuperar)
+    error = _error_sqlite(sqlite3.SQLITE_BUSY)
+    with closing(base.escritura()) as otra:
+        assert base.version(otra) == base.version(conexion)
+    error = _error_sqlite(sqlite3.SQLITE_IOERR)  # otro error sí sale
+    with pytest.raises(sqlite3.OperationalError):
+        base.escritura()
+
+
+def test_sin_enlaces_duros_la_marca_se_publica_sin_pisar_la_primera(tmp_path, monkeypatch):
+    def sin_enlaces(*_):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(cierres.os, "link", sin_enlaces)
+    monkeypatch.setattr(cierres.os, "name", "posix")
+    marca = tmp_path / "corrida.fin"
+    publicadas = []
+    for texto in ("primera", "segunda"):
+        parcial = tmp_path / f"{texto}.tmp"
+        parcial.write_text(texto, encoding="utf-8")
+        try:
+            cierres._sin_pisar(parcial, marca)
+            publicadas.append(texto)
+        except FileExistsError:
+            pass
+    monkeypatch.undo()
+    assert publicadas == ["primera"] and marca.read_text(encoding="utf-8") == "primera"

@@ -1,6 +1,8 @@
 """Criterios 5 y 11 de D0h y 6, 8 y 10 de D0j: `oversaight monitorear` de punta a punta, con la fixture y un
 LLM falso."""
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
 
@@ -8,14 +10,81 @@ import pytest
 from monitoreo_falso import CUIT, cargar, doc_id, llamada, paginas, preparar
 from typer.testing import CliRunner
 
-from oversaight import base, llm, rutas
+from oversaight import base, descarga, llm, lotes, rutas
+from oversaight.base import escribir
 from oversaight.cli import app
 from oversaight.llm import LLMFalso
-from oversaight.monitoreo import trazas
+from oversaight.monitoreo import recorrido, trazas
 
 VIEJO, ANTERIOR, NUEVO = doc_id("2022-03-15"), doc_id("2023-03-15"), doc_id("2024-03-15")
 CITA = "La baja refleja el aumento del endeudamiento y la menor liquidez del emisor."
 TEXTO_PRIVADO = "Párrafo del informe que no debe salir en los eventos"
+
+
+@pytest.mark.parametrize("bloqueada", [False, True])
+@pytest.mark.parametrize(("comando", "argumentos", "modulo", "operacion"), [
+    ("descargar", [], descarga, "presentaciones"),
+    ("extraer", ["--all", "--force"], lotes, "ejecutar"),
+    ("monitorear", ["--doc", NUEVO], recorrido, "ejecutar"),
+])
+def test_la_corrida_cortada_registra_inicio_fin_y_commit(repo, monkeypatch, comando, argumentos,
+                                                        modulo, operacion, bloqueada):
+    preparar(repo, [NUEVO])
+    if comando == "monitorear":
+        cargar(repo, NUEVO, "AA(arg)", paginas("Emisor AA(arg)"))
+    monkeypatch.setenv("OVERSAIGHT_COMMIT", "abc123")
+    consulta = "SELECT inicio, fin, commit_git FROM ejecucion WHERE comando = ?"
+    durante = []
+    abrir = base.escritura
+
+    def escritura_rapida(ruta=None):
+        con = abrir(ruta)
+        con.execute("PRAGMA busy_timeout = 20")
+        return con
+
+    def cortar(*args, **kwargs):
+        with closing(base.lectura()) as con:
+            durante.extend(tuple(f) for f in con.execute(consulta, (comando,)))
+        if bloqueada:
+            escritor.execute("BEGIN IMMEDIATE")
+        raise RuntimeError("corrida cortada")
+
+    monkeypatch.setattr(modulo, operacion, cortar)
+    monkeypatch.setattr(base, "escritura", escritura_rapida)
+    with closing(base.escritura()) as escritor:
+        escribir.ejecucion(escritor, "historica-sin-cierre", "completar")
+        res = CliRunner().invoke(app, [comando, *argumentos])
+        termino = datetime.now().isoformat(timespec="seconds")
+    assert res.exit_code == 1
+    # Un fin que no pudo registrarse se avisa, pero no tapa el error de la corrida.
+    assert isinstance(res.exception, RuntimeError) and str(res.exception) == "corrida cortada"
+    if bloqueada:
+        assert "La próxima escritura aplicará los cierres pendientes" in res.output
+        copia = repo / "otra.sqlite"
+        base.copiar(copia)
+        with closing(base.escritura(copia)) as con:
+            assert con.execute(consulta, (comando,)).fetchone()["fin"] is None
+
+        # La reparación ocurre en otro segundo y dos escritores pueden intentarla a la vez.
+        time.sleep(1.01)
+
+        def reparar():
+            with closing(base.escritura()) as con:
+                return con.execute(consulta, (comando,)).fetchone()["fin"]
+
+        with ThreadPoolExecutor(2) as hilos:
+            a, b = [hilos.submit(reparar) for _ in range(2)]
+            assert a.result() == b.result()
+        with closing(base.escritura()) as con:
+            sql = "SELECT ejecucion_id FROM ejecucion WHERE comando = ?"
+            run_id, = con.execute(sql, (comando,)).fetchone()
+            escribir.fin_ejecucion(con, run_id)  # repetir el cierre tampoco cambia la primera hora confirmada
+    with closing(base.lectura()) as con:
+        [(inicio, fin, commit_git)] = con.execute(consulta, (comando,))
+        historica, = con.execute("SELECT fin FROM ejecucion WHERE comando = 'completar'").fetchone()
+        assert historica is None
+    assert durante == [(inicio, None, "abc123")]
+    assert inicio and fin and inicio <= fin <= termino and commit_git == "abc123"
 
 
 @pytest.mark.parametrize(("split", "entorno", "mensaje"), [
@@ -105,23 +174,42 @@ def _downgrade(repo, monkeypatch) -> None:
     monkeypatch.setattr(llm, "modelo", lambda config: falso)
 
 
-def test_si_la_base_falla_queda_el_json_sin_filas_y_sale_con_1(repo, monkeypatch):
-    """Criterio 8 de D0j: un trigger real hace fallar el `INSERT` de las causas, después del de la ejecución,
-    dentro de la misma transacción."""
+@pytest.mark.parametrize("fallo", ["insertar causa", "base bloqueada"])
+def test_si_la_base_falla_queda_el_json_sin_filas_y_sale_con_1(repo, monkeypatch, fallo):
+    """Un error en la transacción o un bloqueo que dura hasta el cierre dejan el JSON recuperable."""
     preparar(repo, [ANTERIOR, NUEVO])
     _downgrade(repo, monkeypatch)
     with closing(base.escritura()) as conexion:
-        base.migrar(conexion)
-        conexion.execute("CREATE TRIGGER falla BEFORE INSERT ON monitoreo_causa "
-                         "BEGIN SELECT RAISE(ABORT, 'falla simulada'); END")
+        if fallo == "insertar causa":
+            conexion.execute("CREATE TRIGGER falla BEFORE INSERT ON monitoreo_causa "
+                             "BEGIN SELECT RAISE(ABORT, 'falla simulada'); END")
+        else:
+            guardar = recorrido.guardar
 
-    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
+            def bloquear(corrida, escritura, datos):
+                conexion.execute("BEGIN IMMEDIATE")
+                escritura.execute("PRAGMA busy_timeout = 10")
+                return guardar(corrida, escritura, datos)
+
+            monkeypatch.setattr(recorrido, "guardar", bloquear)
+        resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
 
     assert resultado.exit_code == 1
     [carpeta] = (repo / "runs").iterdir()
     assert (carpeta / "alertas" / f"{NUEVO}.json").is_file()
     assert f"cargar --run {carpeta.name}" in resultado.output
+    assert isinstance(resultado.exception, SystemExit)
     assert (_contar("monitoreo"), _contar("monitoreo_causa")) == (0, 0)
+    with closing(base.lectura()) as con:
+        fin = con.execute("SELECT fin FROM ejecucion WHERE ejecucion_id = ?", (carpeta.name,)).fetchone()[0]
+        assert (fin is None) == (fallo == "base bloqueada")
+    if fallo == "insertar causa":
+        with closing(base.escritura()) as con:
+            con.execute("DROP TRIGGER falla")
+    recuperado = CliRunner().invoke(app, ["cargar", "--run", carpeta.name])
+    assert recuperado.exit_code == 0 and (_contar("monitoreo"), _contar("monitoreo_causa")) == (1, 1)
+    with closing(base.lectura()) as con:
+        assert con.execute("SELECT fin FROM ejecucion WHERE ejecucion_id = ?", (carpeta.name,)).fetchone()[0]
 
 
 def test_monitorear_deja_cada_ejecucion_en_la_base_y_cargar_no_la_repite(repo, monkeypatch):

@@ -425,6 +425,69 @@ Los duplicados se resuelven por UUID. La re-auditoría a ciegas y la autonomía 
   volver a revisar desde la ficha y la historia de factores. D0p y D0q actualizan sus referencias.
   La comprobación en el servidor corresponde a D0q. D13 y D0m se revisaron sin cambios.
 
+## 09c · D07f · Correcciones de la revisión de D0o, D07 y D07e
+
+Cerrada el 2026-12-02. Se verificaron los ocho criterios y la adjudicación de discrepancias incorporada
+durante la revisión con la persona.
+
+- Una primera carga de predicciones exige una corrida de extracción. Para recargar la vigente se compara
+  la predicción original bajo el bloqueo de escritura. Desde v18 se conserva su huella completa. En filas
+  heredadas de v17 se compara lo recuperable. Otra extracción vigente o una predicción alterada da error.
+- Las reglas se verifican antes de armar los pedidos y de nuevo al escribir. El caso de las dos lecturas
+  inicialmente iguales ya pasaba con la comparación original. Se verificó por separado que un cambio real
+  de las reglas deja cero llamadas y cero propuestas del informe.
+- Dos datos iguales cuentan una vez. Se prioriza al revisado, a la regla limpia y a la primera posición.
+  Ante dos decisiones humanas incompatibles se suspenden ambos UUID. La tercera persona ve las alternativas,
+  sus autores y citas. Al elegir conserva toda la historia y al corregir debe resolver la diferencia.
+  El control de identidad usa el nombre de revisor de la aplicación. La versión vista se exige para todo el grupo.
+- Un pedido sin respuesta para su huella actual conserva lo anterior. La revisión independiente detectó que
+  dos tablas podían generar pedidos distintos con la misma ruta de ausencia. Ahora se emparejan por pedido y
+  UUID. Cuando el reemplazo de un `null` es único, el enlace señala al UUID que sobrevive a la deduplicación.
+  Los casos de cabecera ya resuelta y de adjudicar un antiguo `null` corregido también se probaron.
+- La migración conservó nueve versiones de tres tipos en testing, los seis triggers y los nombres de emisor.
+  Se restauró el respaldo `<base>.antes-v17` en testing y se repitió la migración con `foreign_key_check` vacío.
+  La base local habitual estaba en v16 y solo se consultó su versión. Se probó la bandeja y la ficha en
+  Streamlit con datos sintéticos y se verificó la adjudicación en la base.
+- Se simplificó el diff manualmente y se hizo la revisión independiente. `uv run ruff check` pasó.
+  `uv run pytest -q` dio 589 aprobadas, 16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy.
+  Se actualizaron D07g (la ficha ya muestra factores), D13 (cierres vigentes) y D08 (qué puede importar).
+  D0p, D0q, D11, D0m, D12 y D09 se revisaron sin cambios.
+
+## 09c2 · D07g · Calculadora, interfaz y trazabilidad de las corridas
+
+Cerrada el 2026-12-02. Se verificaron los cinco criterios con bases temporales y datos sintéticos.
+
+- Para calcular un ratio deben coincidir el cierre, la cantidad de meses y el tipo de período de los
+  operandos. Si difieren, la ficha y la bandeja explican la discrepancia. Un derivado automático existente
+  conserva su UUID con una versión sin valor. Prevalece la decisión humana sobre un derivado revisado.
+  Si al corregir los períodos la fórmula resulta calculable por primera vez, se crea el UUID con evidencia
+  y ruteo cuando los operandos son inequívocos y el ratio no está publicado.
+- La revisión independiente detectó cálculos que usaban el valor original después de una corrección humana,
+  un margen que desaparecía al repetir el completado con lecturas unificadas y predicciones históricas que
+  podían publicar un ratio de períodos distintos al cargarse por primera vez. Se corrigieron y se probaron
+  por las entradas de revisión, completado y carga, incluida la recarga de la predicción original.
+- En Streamlit se volvió a revisar una venta descartada desde su ficha. El historial quedó en el mismo UUID
+  después de guardar. Se comprobó la historia de calificaciones, métricas y factores. La interfaz presenta
+  los errores de migración, de bloqueo y del JSON de despliegue. También se reprodujo el bloqueo al cambiar
+  un filtro con la caché ya cargada y la consulta volvió a funcionar al liberarlo.
+- Descarga, extracción y monitoreo registran el inicio antes del trabajo y conservan la hora real del cierre
+  aunque SQLite esté bloqueada. La próxima apertura de escritura recupera la marca de esa base. Se probó
+  un bloqueo real en Windows y en Linux, con dos escritores, un cambio de zona horaria y un reintento.
+  `cargar --run` recuperó el cierre y un único resultado de monitoreo del JSON.
+- Docker y Compose construyeron la etapa `revision` sin pasarle el SHA, como hace el script anterior en
+  el primer deploy. Dentro del contenedor, `registro.commit()` devolvió el mismo SHA que `git rev-parse HEAD`.
+  BuildKit comprobó los archivos incluidos y excluidos del contexto y validó el target `ui`. Se probaron
+  además una rama empaquetada, HEAD desacoplado y un archivo de fuentes con SHA explícito.
+- Dos escritores migraron de v15 a v18 conservando una sola copia v15, que pudo abrirse.
+  El preparador conservó el catálogo existente sin CSV. Se comprobaron las claves foráneas y la limpieza
+  del temporal ante un error posterior a la copia. La base local habitual siguió en v16.
+- En el índice de búsqueda, los rótulos del glosario de FIX se excluyen dentro del anexo del dictamen
+  y se conservan en fundamentos. Se ajustaron 09d (respaldo previo y cierres pendientes por base) y 10b
+  (revisiones sucesivas del mismo UUID). Se revisaron 09e, 12, 12b, 13, 14 y 15 sin cambios por 09c2.
+- Se simplificó manualmente el diff al no estar disponible `/simplify`. Dos revisores independientes
+  contrastaron la implementación con los criterios y repitieron los casos que habían fallado.
+  `uv run ruff check` pasó. `uv run pytest -q` dio 626 aprobadas y 16 omitidas, con un aviso de deprecación de MLflow/SQLAlchemy.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

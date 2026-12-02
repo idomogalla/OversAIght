@@ -4,7 +4,8 @@
 import json
 import logging
 import os
-from contextlib import closing
+import sqlite3
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
@@ -68,17 +69,35 @@ def _documentos(docs: list[str] | None, todos: bool, disponibles: dict) -> list[
     return list(disponibles) if todos else list(dict.fromkeys(docs))
 
 
+@contextmanager
+def _ejecucion(corrida: Corrida, comando: str, config_hash: str | None = None):
+    """Registra la corrida antes de trabajar y su fin incluso si el comando se corta."""
+    with closing(base.escritura()) as conexion:
+        base.migrar(conexion)
+        escribir.ejecucion(conexion, corrida.run_id, comando, config_hash, commit())
+        try:
+            yield conexion
+        finally:  # un fallo al cerrar no tapa el error de la corrida: solo se avisa
+            if aviso := escribir.cerrar_ejecucion(conexion, corrida.run_id):
+                typer.echo(aviso, err=True)
+            if comando == "extraer":
+                with suppress(sqlite3.OperationalError):  # el próximo checkpoint truncará el WAL
+                    base.finalizar(conexion)
+        if aviso:
+            raise typer.Exit(1)
+
+
 @app.command()
 def descargar(
     desde: Annotated[datetime | None, typer.Option(formats=["%Y-%m-%d"], help="Desde esta fecha")] = None,
 ) -> None:
     """Baja de la CNV los informes de Empresas que faltan: PDF en data/corpus/pdf/ y fila en el catálogo."""
-    catalogo, s = descarga.Catalogo(), descarga.sesion()
-    nuevas = [p for p in descarga.presentaciones(s, desde and desde.date()) if p.url not in catalogo.fuentes]
+    catalogo = descarga.Catalogo()
     fallidos, guardados = [], 0
-    with Corrida("descarga") as corrida, closing(base.escritura()) as conexion:
-        base.migrar(conexion)
-        escribir.ejecucion(conexion, corrida.run_id, "descargar", commit_git=commit())
+    with Corrida("descarga") as corrida, _ejecucion(corrida, "descargar"):
+        s = descarga.sesion()
+        presentaciones = descarga.presentaciones(s, desde and desde.date())
+        nuevas = [p for p in presentaciones if p.url not in catalogo.fuentes]
         for posicion, p in enumerate(nuevas, 1):
             presentacion = p.url.rsplit("/", 1)[1]  # el doc_id sale del XML: va como `informe` en el fin
             corrida.documento(presentacion, posicion, len(nuevas))
@@ -91,7 +110,6 @@ def descargar(
         if not os.getenv("OVERSAIGHT_BASE"):  # una base aparte no pisa el respaldo del repo
             with corrida.etapa("catalogo", "exportar") as fin:
                 fin.update(respaldo.exportar())
-        escribir.fin_ejecucion(conexion, corrida.run_id)
     typer.echo(f"{len(nuevas)} presentación(es) sin ver, {guardados} guardada(s), {len(fallidos)} con error. "
                f"Log: {corrida.carpeta}")
     if os.getenv("OVERSAIGHT_BASE"):
@@ -145,9 +163,7 @@ def extraer(
     doc_ids, inicio = _documentos(doc, todos, catalogo.pdfs()), datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
-    with Corrida("extraccion") as corrida, closing(base.escritura()) as conexion:
-        base.migrar(conexion)
-        escribir.ejecucion(conexion, corrida.run_id, "extraer", config_hash, commit())
+    with Corrida("extraccion") as corrida, _ejecucion(corrida, "extraer", config_hash) as conexion:
         trabajos = []
         for posicion, doc_id in enumerate(doc_ids, 1):
             if force or not leer.escrito(conexion, doc_id):
@@ -161,9 +177,7 @@ def extraer(
         documentos = _anunciar(corrida, trabajos, len(doc_ids), "reglas")
         try:
             fallidos = lotes.ejecutar(lote, corrida, conexion, documentos, cantidad)
-            escribir.fin_ejecucion(conexion, corrida.run_id)
         finally:
-            base.finalizar(conexion)
             procesados = sum(corrida.ultima.get(doc, {}).get("evento") in {"fin", "error"}
                              for _, doc in trabajos)
             salida.meta(corrida, config_hash, procesados, inicio, cantidad)
@@ -187,10 +201,16 @@ def _cargar_lote(conexion, corrida: Corrida, carpeta, archivos, procesos) -> tup
         lote = lotes.Lote(corrida.carpeta.resolve(), rutas.base().resolve(), carpeta.resolve(), ())
         trabajos = enumerate((ruta.stem for ruta in archivos), 1)
         documentos = _anunciar(corrida, trabajos, len(archivos), "base", origen=carpeta.name)
+        cambios = conexion.total_changes
         try:
-            return lotes.ejecutar(lote, corrida, conexion, documentos, cantidad), 0
+            fallidos = lotes.ejecutar(lote, corrida, conexion, documentos, cantidad)
+            if (meta := carpeta / "meta.json").is_file():
+                datos = json.loads(meta.read_text(encoding="utf-8"))
+                escribir.cerrar_importada(conexion, carpeta.name, datos)
+            return fallidos, sum(ultima["evento"] == "saltado" for ultima in corrida.ultima.values())
         finally:
-            base.finalizar(conexion)
+            if conexion.total_changes != cambios:
+                base.finalizar(conexion)
     fallidos, salteados = [], 0
     for posicion, ruta in enumerate(archivos, 1):
         corrida.documento(ruta.stem, posicion, len(archivos))
@@ -234,6 +254,11 @@ def cargar(
         return
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     archivos = sorted((carpeta / "predictions").glob("*.json"))
+    if archivos:
+        try:
+            escribir.exigir_extraccion(carpeta.name)
+        except ValueError as error:
+            raise typer.BadParameter(str(error)) from None
     if not archivos:
         archivos = sorted((carpeta / "alertas").glob("*.json"))
     if not archivos:
@@ -260,7 +285,9 @@ def completar(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
     tope = f", tope alcanzado en {len(entorno.sin_tope)} informe(s)" if entorno.sin_tope else ""
     typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error, USD {entorno.gastado:.4f}{tope}. "
                f"Salida y log: {corrida.carpeta}")
-    if fallidos:
+    if entorno.aviso_cierre:
+        typer.echo(entorno.aviso_cierre, err=True)
+    if fallidos or entorno.aviso_cierre:
         raise typer.Exit(1)
 
 
@@ -306,15 +333,14 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, visib
                                      "sobre él (docs/particion.md)")
         if not leer.escrito(conexion, doc):
             raise typer.BadParameter(f"{doc} no está en la base: corré antes `oversaight extraer`")
-        config = llm.cargar_config("monitoreo")
-        with Corrida("monitoreo") as corrida:
+        with Corrida("monitoreo") as corrida, _ejecucion(corrida, "monitorear") as escritura:
+            config = llm.cargar_config("monitoreo")
             corrida.documento(doc, 1, 1)
             datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
-            escrito = recorrido.guardar(corrida, datos)
-    if not escrito:
-        typer.echo(f"{doc}: JSON en {corrida.carpeta}, pero falló la base; sin volver a llamar al LLM: "
-                   f"oversaight cargar --run {corrida.run_id}", err=True)
-        raise typer.Exit(1)
+            if not recorrido.guardar(corrida, escritura, datos):
+                typer.echo(f"{doc}: el JSON quedó en {corrida.carpeta}. Cuando la base admita escrituras, "
+                           f"ejecutá oversaight cargar --run {corrida.run_id}", err=True)
+                raise typer.Exit(1)
     estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
     typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
 

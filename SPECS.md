@@ -201,7 +201,8 @@ que llegan, en una transacción por informe, y conserva el último nombre impres
 de entrada. También escribe los eventos, el resumen y el CSV de observaciones. En el CSV se conserva el orden
 de las métricas de cada informe y los informes aparecen por orden de entrega. El evento de documento identifica
 su posición de entrada. Un error registra el traceback y el lote sigue con los
-demás. En `extraer`, `runs/<run_id>/meta.json` registra la cantidad de procesos usada y el reloj de la corrida.
+demás. En `extraer`, `runs/<run_id>/meta.json` registra la cantidad de procesos usada, el reloj y el commit de la
+corrida.
 Con Ctrl+C se cancelan los trabajos que lo admiten y se terminan de escribir los ya iniciados. Toda corrida termina con un evento `cierre` (`completa` o `cortada`, con el
 motivo), que la barra lateral de la web muestra.
 
@@ -216,8 +217,11 @@ oversaight extraer --doc <doc_id> | --all [--force]
       dato, con UUID nuevos, y los fragmentos; lo del LLM vuelve con `completar` («completado con LLM», abajo)
 
 oversaight cargar --run <run_id>
-    → la misma escritura en la base desde runs/<run_id>/predictions/ y la ingesta, sin reextraer, como la
-      extracción `<run_id>` (si ya está en la base, no cambia nada)
+    → importa predictions/ de extraer con la ingesta si el informe carece de extracción
+    → omite ratios históricos que mezclaban períodos y conserva la huella de la predicción original completa
+    → si <run_id> ya es la extracción vigente, compara con su predicción original y saltea la idéntica
+    → si difiere la predicción o hay otra extracción vigente, da error; el reemplazo requiere extraer --force
+    → para trasladar el trabajo de completar y la revisión humana se copia la base SQLite
 ```
 
 - **Contrato del sistema 0.2** (`backend/src/oversaight/schema.py`): parte del contrato v0.3, pero **todo entra**.
@@ -278,20 +282,23 @@ oversaight cargar --run <run_id>
   (una cita de menos de 3 caracteres) queda pendiente en `reglas/<doc_id>.json` con su error. «nT AAAA» son 3n meses; más de
   12 meses no es una duración (es un año mal leído).
 - **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural); `confianza/<doc_id>.json`, con la evaluación de `validacion.py` y `confianza.py` (`bloquea`/`revision`, señales determinísticas, `cerrado_candidato`, `faltantes` y `puntaje`; la tabla que las reglas unieron con su continuación se valida unida, con el contexto de cada parte, y `tabla_partida_entre_paginas` marca solo el dato cuyo período sale de un encabezado de otra página, la una la ingesta o las reglas); `router/<doc_id>.json`, con la decisión y motivo de cada dato y cada `null` del LLM; `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia, números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en `unidad` y `tipo_periodo`), que después carga la base. El evento de fin de la etapa `reglas` trae perfil, variante y conteos, sin texto del informe.
-- **Ratios derivados y comparaciones (`ratios/`):** cada vez que se arma la extracción (`extraer`, `completar` y `cargar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`, salvo que cada contenido esté en otra tabla y todos sean el mismo valor en escala base (`ratios.derivados.claves_resueltas`, la regla de «mismo dato en dos tablas») y ninguna copia esté `pendiente`, porque entonces la base guarda solo la más precisa, aprobada; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
+- **Ratios derivados y comparaciones (`ratios/`):** al armar la extracción (`extraer` y `completar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con el mismo cierre, duración en meses y tipo de período, y la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`, salvo que cada contenido esté en otra tabla y todos sean el mismo valor en escala base (`ratios.derivados.claves_resueltas`, la regla de «mismo dato en dos tablas») y ninguna copia esté `pendiente`, porque entonces la base guarda solo la más precisa, aprobada; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
 - **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
   `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Tablas, columnas, claves y vistas:
   `backend/src/oversaight/base/README.md`. Cada informe se escribe en una transacción, y su evento de fin trae
   el estado y los conteos.
-  - **Datos versionados** (migración 17): `metrica`, `calificacion` y `factor` guardan una fila por etapa de
+  - **Datos versionados** (migraciones 17 y 18): `metrica`, `calificacion` y `factor` guardan una fila por etapa de
     cada dato (`reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo`), con PK `(<dato>_id, version)`:
     el UUID se asigna al insertar el dato y `version` suma uno por etapa. Cada fila copia la anterior y le
     agrega lo suyo; son de solo alta. La vigente es la última sin contar las de `reauditoria`. Una métrica a la
     que el LLM le completa el período conserva su UUID: se reconoce por su posición en la lista de las reglas
     (`ruta`).
   - **Ejecuciones.** `ejecucion` guarda comando, commit disponible, inicio y fin. En `extraer` y `completar`
-    también guarda el hash de la configuración de ingesta. `monitorear` registra la ejecución al guardar el
-    resultado. Reextraer crea una ejecución con UUID nuevos. Las revisiones se hacen de nuevo.
+    también guarda el hash de la configuración de ingesta. `monitorear` registra el inicio antes de detectar cambios. `descargar`, `extraer` y
+    `monitorear` conservan la hora de cierre también si salen con una excepción. Si SQLite está bloqueada,
+    la siguiente apertura de escritura recupera esa hora. La imagen conserva el SHA del checkout desde su
+    primer build, incluso cuando el script anterior omite el argumento `OVERSAIGHT_COMMIT`.
+    Reextraer crea una ejecución con UUID nuevos. Las revisiones se hacen de nuevo.
     `catalogo.extraccion_id` marca la extracción vigente y las vistas `v_*_vigente` solo ven sus datos.
     Lo anterior queda en la base.
   - **Informe pendiente:** emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o
@@ -313,6 +320,14 @@ oversaight cargar --run <run_id>
     revisión (`duplicado`, señal `clave_repetida`). Si están una vez en cada tabla y todos los pares son
     `consistente` (`ratios.derivados.claves_resueltas`, la regla de `comparar_dos_tablas`), se guarda solo la
     de mayor precisión; la extracción cruda queda intacta en `runs/<run_id>/predictions/`.
+  - **Completado y revisión.** Antes de pedir lecturas y al escribir, se compara la extracción original con las
+    reglas de hoy. Cuando dos UUID quedan con igual clave y contenido, cuenta uno. Gana la revisión humana,
+    luego la regla intacta y luego la primera posición. La copia recibe un ruteo `retirar` con `igual_a`.
+    Si dos revisiones humanas discrepan para la misma clave, los hechos se suspenden. La bandeja muestra
+    ambas evidencias y exige que un tercer revisor elija o corrija. La historia conserva las decisiones.
+    Si una respuesta efectiva para la huella actual omite un dato agregado por el LLM, se retira con
+    `sin_propuesta`, salvo revisión humana. Un `null` retirado enlaza al reemplazo único. El valor nuevo
+    necesita revisión para publicarse. La corrección humana del nombre del emisor prevalece para todo su CUIT.
   - **Autonomía por grupo, desactivada** (`config/sistema/autonomia.yaml`, `activa: false`): el router no
     consulta grupos, la CLI no llama a la vigilancia y `oversaight autonomia` solo avisa que está desactivada.
     El gate (Clopper-Pearson), las bajadas (`autonomia_baja`) y la vigilancia (`vigilancia.py`, alarmas B y C)
@@ -607,8 +622,8 @@ PDF
    - Si PyMuPDF no abre el PDF, queda un evento `error` de la etapa `tipografia` en `runs/<run_id>/eventos.jsonl`
      y el informe sigue sin tipografía: no cuenta como fallido (`ingestar` termina con 0 si no hubo otros
      errores), sus títulos quedan en un solo nivel, sin padre, sin rótulos y sin unir. Como no queda
-     tipografia.json, la próxima `ingestar` lo reintenta; los fragmentos cambian recién al volver a correr
-     `extraer` o `cargar --run` (los dos releen la ingesta).
+     tipografia.json, la próxima `ingestar` lo reintenta. En un informe ya extraído, los fragmentos se
+     actualizan con `extraer --force`.
 3. **Lectura.** `documento.leer` aplica tipografia.json en el formato de Docling (el `level` de cada título,
    el título partido unido en su primera línea, el rótulo en un `InlineGroup`) y da cada ítem con su `nivel` y
    su `rotulo`, que también sigue en el texto.
@@ -757,7 +772,7 @@ Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
    `administrativo`). Sin tipografía, todo en nivel 1.
 7. Un párrafo con rótulo abre un fragmento nuevo con ese `rotulo`; el rótulo sigue en el texto y los párrafos
    que siguen en la misma sección van en ese fragmento. Si una regla reconoce el rótulo (`rotulos`), el
-   fragmento toma su categoría en vez de la de la sección: en FIX, las definiciones de las notas del dictamen
+   fragmento toma su categoría en vez de la de la sección: en FIX, solo dentro del anexo del dictamen o de una de sus subsecciones, las definiciones de las notas
    («Categoría A(arg):», «A1(arg):», «Rating Watch:») van a `metodologia_glosario`.
 8. El texto anterior al primer título real toma la categoría `sin_titulo` de su calificadora: `fundamentos` en
    FIX y `administrativo` en Moody's; sin declaración o sin calificadora, `otra`.
@@ -869,6 +884,7 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   aplica lo corregido (`corregir` pone `metodo_extraccion = humano`) y suma `decision`, `autor` (obligatorio, sin
   espacios laterales), `duracion_seg` y `notas`; las señales que vio la persona son las de esa versión. Cambiar
   de opinión es otra versión. El dato se nombra por su UUID (`dato_id`), en una transacción `BEGIN IMMEDIATE`.
+  Desde la ficha se puede revisar de nuevo un dato revisado o descartado, con control de la versión vista.
   La historia de un dato (`revision.historial`, sobre `leer.historia`) muestra cada versión con su etapa,
   autor, decisión, ruteo, valor, evidencia y señales. La ficha permite consultar también métricas y notas
   descartadas, sin incluirlas entre los hechos. Al guardar desde la web se comprueba la versión que se mostró.
@@ -887,7 +903,10 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
 - **Derivados al revisar un operando:** corregir o descartar una métrica recalcula, en la misma transacción,
   los derivados del informe que salen de ella (misma tabla y columna; `ratios.recalcular`, en `Decimal`) con
   los operandos como quedan vigentes, sin los descartados, salvo los derivados que una persona descartó o
-  revisó (manda su revisión). Restaurar un operando descartado también recalcula. Si dos tablas compartían una
+  revisó (manda su revisión). Restaurar un operando descartado también recalcula. Cuando los períodos difieren, la ficha y los operandos
+  en la bandeja indican la fórmula y los períodos vigentes. Un derivado automático previo recibe valor `NULL`.
+  Si una corrección iguala por primera vez los períodos y los operandos son inequívocos, se crea el derivado
+  con evidencia y ruteo, siempre que el informe no publique ese ratio. Si dos tablas compartían una
   lectura unificada, se usa el operando canónico cuando se puede identificar por sus datos y evidencia originales.
   Ante una asociación ambigua el resultado queda sin valor. A cada derivado cuyo valor, metadatos o evidencia
   cambian le agrega una versión `calculo` con autor
@@ -938,6 +957,7 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   `cierre` que `registro.Corrida` escribe al salir) o `sin cerrar`: en curso o detenida a la fuerza (OOM,
   `docker stop`), con la hora de su último evento. Una corrida anterior al evento de cierre que dejó su resumen
   al salir dice «terminada, sin registro de cierre».
+  La barra lateral explica las migraciones abortadas, los bloqueos SQLite y un registro de despliegue inválido.
   Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
   `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
   hacer clic, con la API de backup de SQLite.
@@ -945,7 +965,8 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   interfaz, Compose carga el catálogo si está vacío y migra la base; el registro queda en `runs/despliegue.json`.
   Reextraer o ingestar es manual (`deploy/README.md`).
 - **Copia antes de migrar:** si hay migraciones pendientes y la base no está vacía, `base.migrar` la copia a
-  `<base>.antes-v<N>` (`N`, la versión previa) y borra la copia anterior; si la copia falla, no migra.
+  `<base>.antes-v<N>` con la versión anterior a la primera migración del lote. Un error de respaldo limpia
+  el temporal y detiene la migración.
 
 ## Fuera de este programa
 

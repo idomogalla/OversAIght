@@ -14,7 +14,7 @@
 
 *Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`). `monitorear --all` (09e) ya recorre lo que falta: el orquestador lo puede sumar a `tareas`.
 
-*Aviso de D07a (2026-11-26):* el paso 7 ya ocurre dentro de `oversaight extraer` (etapa `base`), y `oversaight cargar --run` recarga una corrida. La base es un archivo SQLite local: no hace falta red para alcanzarla.
+El paso 7 ocurre dentro de `oversaight extraer` (etapa `base`). Para importar la primera extracción de un informe desde una corrida se usa `oversaight cargar --run`. El completado y la revisión se trasladan con el archivo SQLite.
 
 *Aviso de D0h (2026-11-28):* para el monitoreo, la decisión central ya está tomada: es un grafo de LangGraph híbrido, con la detección y el control en código y un analista ReAct (`backend/src/oversaight/monitoreo/grafo.py`). Las trazas van a MLflow local. Para la extracción, la decisión sigue abierta. El paso 9 (alertas) puede llamar a `monitoreo.recorrido.ejecutar`.
 

@@ -1,4 +1,5 @@
 """Aplicación Streamlit para revisión HITL y exploración de la base SQLite de OversAIght."""
+import sqlite3
 import sys
 from contextlib import closing
 from datetime import datetime
@@ -36,17 +37,22 @@ def _hora(fecha_iso: str | None) -> str:
 
 def _despliegue() -> None:
     st.subheader("Despliegue")
-    registro = leer_despliegue_cache()
-    if registro is None:
-        st.caption("Local, sin despliegue")
+    try:
+        registro = leer_despliegue_cache()
+    except (ValueError, OSError) as error:
+        st.error(f"No se pudo leer despliegue.json: {error}")
+        commit = "desconocido"
     else:
-        desplegado = registro["desplegado_en"]
-        st.markdown(f"{registro['rama']} · `{registro['commit'][:7]}` · {registro['titulo']}")
-        st.caption(f"Desplegado {hace(desplegado)} ({datetime.fromisoformat(desplegado):%d/%m/%Y %H:%M})")
+        commit = registro["commit"][:7] if registro else "local"
+        if registro is None:
+            st.caption("Local, sin despliegue")
+        else:
+            desplegado = registro["desplegado_en"]
+            st.markdown(f"{registro['rama']} · `{commit}` · {registro['titulo']}")
+            st.caption(f"Desplegado {hace(desplegado)} ({datetime.fromisoformat(desplegado):%d/%m/%Y %H:%M})")
     if rutas.base().is_file():
         with closing(base.lectura(rutas.base())) as conexion:
             st.caption(f"Base: versión {base.version(conexion)}")
-        commit = registro["commit"][:7] if registro else "local"
         nombre = f"oversaight-{commit}-{datetime.now():%Y%m%d-%H%M}.sqlite"
         st.download_button(
             "Descargar base", data=copia_de_la_base, file_name=nombre,
@@ -76,6 +82,13 @@ def _corridas() -> None:
             st.success(f"{texto} · completa")
 
 
+def _error_sqlite(error: sqlite3.OperationalError) -> None:
+    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        st.error("La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura.")
+    else:
+        st.error(f"No se pudo acceder a la base SQLite: {error}")
+
+
 def _barra_lateral() -> tuple[str, bool]:
     with st.sidebar:
         st.title("OversAIght")
@@ -97,8 +110,11 @@ def _barra_lateral() -> tuple[str, bool]:
         try:
             ok = inicializar_base(ruta_str)
             res = leer_resumen(ruta_str) if ok else None
-        except base.CatalogoError as error:
+        except (base.CatalogoError, base.MigracionError) as error:
             st.error(str(error))
+            st.stop()
+        except sqlite3.OperationalError as error:
+            _error_sqlite(error)
             st.stop()
         if ok:
             st.success("Base conectada (lecturas RO)")
@@ -108,7 +124,12 @@ def _barra_lateral() -> tuple[str, bool]:
             )
         else:
             st.error("Base SQLite no encontrada")
-        _despliegue()
+        try:
+            _despliegue()
+        except sqlite3.OperationalError as error:
+            _error_sqlite(error)
+            if Path(ruta_str).resolve() == rutas.base().resolve():
+                st.stop()
         _corridas()
         return ruta_str, ok
 
@@ -132,7 +153,12 @@ def main() -> None:
         "emisor": p_emi,
         "alertas": p_ale,
     }
-    st.navigation([p_res, p_hitl, p_emi, p_ale]).run()
+    pagina = st.navigation([p_res, p_hitl, p_emi, p_ale])
+    try:
+        pagina.run()
+    except sqlite3.OperationalError as error:
+        with st.sidebar:
+            _error_sqlite(error)
 
 
 if __name__ == "__main__":

@@ -86,7 +86,10 @@ def armar(documento: Documento, reglas: Secciones, calificadora: str | None = No
         largo = actual.items and len(actual.texto) + len(item.texto) > MAXIMO
         if titulo is not de_actual or item.rotulo or largo:
             fragmentos.append(actual)
-            por_rotulo = item.rotulo and reglas.categoria_rotulo(calificadora, item.rotulo)
+            por_rotulo = None
+            if item.rotulo:
+                secciones = (t.texto for t in (titulo, titulo and titulo.padre) if t)
+                por_rotulo = reglas.categoria_rotulo(calificadora, item.rotulo, *secciones)
             actual = _abrir(titulo, item.rotulo, por_rotulo or (sin_titulo if titulo is None else None))
             de_actual = titulo
         actual.items.append(item)

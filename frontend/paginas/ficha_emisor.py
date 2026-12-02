@@ -5,7 +5,15 @@ from datetime import date, timedelta
 import altair as alt
 import pandas as pd
 import streamlit as st
-from componentes.estado import leer_buscar_emisor, leer_ficha_emisor, leer_historial, leer_opciones
+from componentes.estado import (
+    leer_avisos_periodo,
+    leer_buscar_emisor,
+    leer_dato_revisado,
+    leer_ficha_emisor,
+    leer_historial,
+    leer_opciones,
+)
+from componentes.revision_dato import formulario_dato
 
 from oversaight import catalog, secciones
 
@@ -84,6 +92,9 @@ def render(ruta_str: str) -> None:
 
     st.divider()
     st.subheader("2. Evolución de ratios y márgenes (comparables entre informes)")
+    for informe in ficha["informes"]:
+        for aviso in leer_avisos_periodo(ruta_str, informe["doc_id"]):
+            st.warning(f"{informe['doc_id']} · {aviso['mensaje']}")
     ratios = ficha["ratios"]
     if ratios:
         conceptos = sorted({r["concepto"] for r in ratios})
@@ -202,14 +213,32 @@ def render(ruta_str: str) -> None:
 
 
 def _historia(ruta_str: str, ficha: dict) -> None:
-    """La historia de una nota o una métrica vigente: cada versión, de las reglas a la última."""
+    """Cada versión de una nota, métrica o factor, con el motivo y el UUID asociado a cada retiro."""
     st.divider()
     st.subheader("4. Historia de un dato")
     datos = ficha["datos_historia"]
     if not datos:
         st.caption("Sin datos con historia.")
         return
+    if guardado := st.session_state.pop("fe_dato_guardado", None):
+        vigente = next((d for d in datos if d["dato_id"] == guardado), None)
+        if vigente is not None:
+            st.session_state["fe_hist"] = vigente
     elegido = st.selectbox("Elegir dato", datos, key="fe_hist",
                            format_func=lambda d: f"{d['etiqueta']} · {d['dato_id']}")
     versiones = leer_historial(ruta_str, elegido["tipo_dato"], elegido["dato_id"])
-    st.dataframe(pd.DataFrame(versiones), width="stretch", hide_index=True)
+    st.dataframe(pd.DataFrame(versiones), width="stretch", hide_index=True,
+                 column_config={"igual_a": "Igual al dato", "reemplazado_por": "Reemplazado por"})
+    if elegido["estado"] not in ("revisado", "descartado"):
+        return
+    identidad = (ruta_str, elegido["tipo_dato"], elegido["dato_id"])
+    if st.button("Revisar de nuevo", key=f"fe_revisar_{elegido['dato_id']}"):
+        st.session_state["fe_revision"] = identidad
+    if st.session_state.get("fe_revision") == identidad:
+        item = leer_dato_revisado(*identidad)
+        if item is None:
+            st.info("El dato ya no está disponible para volver a revisarlo.")
+        elif formulario_dato(ruta_str, item):
+            st.session_state["fe_dato_guardado"] = item["dato_id"]
+            del st.session_state["fe_revision"]
+            st.rerun()

@@ -20,6 +20,7 @@ from oversaight.numbers import formatear_decimal, parse_value
 
 AccionRevision = Literal["confirmar", "corregir", "no_esta"]
 TipoDatoRevision = Literal["informe", "metrica", "nota", "factor"]
+CAMPO_DEL_NULL = {"metrica": "valor", "nota": "nota", "factor": "enunciado"}
 _CIERRE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -166,6 +167,7 @@ class SolicitudRevision(_Estricto):
     tipo_dato: TipoDatoRevision
     dato_id: str | None = None  # el UUID del dato; `None` en el informe
     version_vista: int | None = Field(default=None, ge=1)
+    conflicto_visto: dict[str, int] | None = None  # UUID y versión de cada alternativa que vio el tercero
     cabecera_vista: tuple[str, str | None, str | None, str | None] | None = None
     accion: AccionRevision
     revisor: str = Field(min_length=1, max_length=120)
@@ -193,7 +195,8 @@ class SolicitudRevision(_Estricto):
     def _validar_accion(self) -> "SolicitudRevision":
         if (self.tipo_dato == "informe") != (self.dato_id is None):
             raise ValueError("un dato se revisa por su dato_id; el informe, sin dato_id")
-        if (self.version_vista is not None and self.tipo_dato == "informe"
+        dato_visto = self.version_vista is not None or self.conflicto_visto is not None
+        if (dato_visto and self.tipo_dato == "informe"
                 or self.cabecera_vista is not None and self.tipo_dato != "informe"):
             raise ValueError("indicá la versión del dato o la cabecera del informe que revisaste")
         if self.tipo_dato == "informe" and self.accion == "no_esta":

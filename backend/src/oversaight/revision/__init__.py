@@ -2,8 +2,10 @@
 
 from oversaight.revision.acciones import registrar_revision
 from oversaight.revision.consultas import (
+    avisos_periodo,
     contar_pendientes,
     historial,
+    item,
     listar_alertas,
     listar_informes,
     listar_pendientes,
@@ -43,11 +45,13 @@ __all__ = [
     "ResolucionInforme",
     "ResultadoRevision",
     "SolicitudRevision",
+    "avisos_periodo",
     "buscar_en_emisor",
     "buscar_en_informe",
     "contar_pendientes",
     "ficha_emisor",
     "historial",
+    "item",
     "leer_despliegue",
     "listar_alertas",
     "listar_informes",

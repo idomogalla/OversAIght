@@ -8,10 +8,17 @@ en `confianza.ruteo_sin_informe` (las del informe, no las del dato).
 import json
 import sqlite3
 
-from oversaight.base import catalogo, leer
+from oversaight.base import calculos, catalogo, claves, leer
 from oversaight.base.escribir import RUTA_NULL
-from oversaight.revision.acciones import TABLAS
-from oversaight.revision.modelos import AlertaResumen, FiltroAlertas, FiltroInformes, FiltroPendientes
+from oversaight.revision import conflictos
+from oversaight.revision.conflictos import TABLAS
+from oversaight.revision.modelos import (
+    CAMPO_DEL_NULL,
+    AlertaResumen,
+    FiltroAlertas,
+    FiltroInformes,
+    FiltroPendientes,
+)
 
 _FILTRO_BANDEJA = """FROM v_bandeja b
     WHERE b.doc_id NOT IN (SELECT value FROM json_each(:holdout))
@@ -89,38 +96,56 @@ def contar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | N
     return conexion.execute(_CONTAR, params).fetchone()[0]
 
 
-def _dato(fila: dict, tipo: str) -> dict:
-    """El dato con los nombres del contrato, para los formularios de la bandeja."""
-    evidencia = json.loads(fila["evidencia"])
-    if tipo == "metrica":
-        return {"metric": fila["concepto"], "label_original": fila["etiqueta_original"],
-                "value_raw": fila["valor_literal"], "value": fila["valor"], "kind": fila["tipo"],
-                "currency": fila["moneda"], "scale": fila["escala"], "currency_basis": fila["base_monetaria"],
-                "period_raw": fila["periodo_original"], "period_end": fila["fecha_cierre"],
-                "period_months": fila["meses"], "period_type": fila["tipo_periodo"], "origin": fila["origen"],
-                "evidence": evidencia}
-    if tipo == "nota":
-        return {"instrument": fila["instrumento"], "instrument_type": fila["tipo_instrumento"],
-                "currency_scope": fila["alcance_moneda"], "rating": fila["nota"],
-                "outlook": fila["perspectiva"], "rating_watch": fila["rating_watch"],
-                "action": fila["accion"],
-                "evidence": evidencia}
-    return {"kind": fila["tipo"], "category": fila["categoria"], "polarity": fila["polaridad"],
-            "statement": fila["enunciado"], "origin": fila["origen"], "evidence": evidencia}
+def _periodo(op) -> str:
+    meses = f"{op.period_months} meses" if op.period_months else "duración desconocida"
+    cierre = op.period_end or "cierre desconocido"
+    if op.period_end:
+        anio, mes = op.period_end.split("-")
+        nombres = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+        abreviatura = nombres[int(mes) - 1]
+        cierre = f"{abreviatura}-{anio}"
+    return f"{op.metric} ({meses} a {cierre}, {op.period_type or 'tipo desconocido'})"
 
 
-def item(conexion: sqlite3.Connection, tipo: str, dato_id: str, config_hash: str | None = None) -> dict:
+def avisos_periodo(conexion: sqlite3.Connection, doc_id: str) -> list[dict]:
+    """Fórmulas incompatibles en la extracción vigente, con los UUID de sus operandos para la bandeja."""
+    if doc_id in catalogo.ocultos(conexion):
+        return []
+    avisos = []
+    for formula in calculos.formulas(conexion, doc_id):
+        if ops := formula.discrepancia():
+            lista = [_periodo(op) for op in ops]
+            detalle = ", ".join(lista[:-1]) + " y " + lista[-1]
+            mensaje = f"{formula.definicion.metric} sin calcular: {detalle} tienen períodos distintos."
+            if formula.fila and formula.fila["estado"] in ("revisado", "descartado"):
+                mensaje += " Se conserva la decisión de la revisión humana."
+            avisos.append({"mensaje": mensaje, "operandos": formula.operandos})
+    return avisos
+
+
+def _item(conexion: sqlite3.Connection, tipo: str, dato_id: str, ocultos: str,
+          config_hash: str | None = None) -> dict | None:
     """Un dato vigente como lo muestra la bandeja."""
     _, columna, vista = TABLAS[tipo]
-    fila = dict(conexion.execute(f"SELECT * FROM {vista} WHERE {columna} = ?", (dato_id,)).fetchone())  # noqa: S608
-    es_null = fila["ruta"].startswith(RUTA_NULL)
-    dato = _dato(fila, tipo) | ({"campo": fila["ruta"].removeprefix(RUTA_NULL)} if es_null else {})
+    sql = f"SELECT * FROM {vista} WHERE {columna} = ? AND doc_id NOT IN (SELECT value FROM json_each(?))"  # noqa: S608
+    actual = conexion.execute(sql, (dato_id, ocultos)).fetchone()
+    if actual is None:
+        return None
+    fila = dict(actual)
+    es_null = fila["ruta"].startswith(RUTA_NULL) and fila[CAMPO_DEL_NULL[tipo]] in (None, "")
+    dato = claves.dato_de_fila(fila, tipo)
+    if es_null:
+        dato["campo"] = fila["ruta"].removeprefix(RUTA_NULL)
     candidato = fila["cerrado_candidato"]
     return {
         "doc_id": fila["doc_id"], "tipo_dato": tipo, "dato_id": dato_id, "version": fila["version"],
         "ruta": fila["ruta"], "etapa": fila["etapa"], "ruteo": fila["ruteo"], "motivo": fila["motivo"],
         "estado": fila["estado"], "senales": json.loads(fila["senales"]),
         "confianza": json.loads(fila["confianza"]),
+        "conflicto": [{"dato_id": uuid, "version": r["version_suspendida"], "ruta": r["ruta"],
+                       "revisor": r["autor"], "dato": claves.dato_de_fila(r, tipo),
+                       "pagina": r["pagina"], "cita": r["cita"]}
+                      for uuid, r in conflictos.grupo(conexion, tipo, fila).items()],
         "cerrado_candidato": None if candidato is None else bool(candidato), "puntaje": fila["puntaje"],
         "metodo_extraccion": fila["metodo_extraccion"], "pagina": fila["pagina"],
         "bloque_ref": fila["bloque_ref"], "cuit": fila["cuit"], "calificadora": fila["calificadora"],
@@ -128,11 +153,17 @@ def item(conexion: sqlite3.Connection, tipo: str, dato_id: str, config_hash: str
         "autor": fila["autor"], "dato": dato}
 
 
+def item(conexion: sqlite3.Connection, tipo: str, dato_id: str,
+         config_hash: str | None = None) -> dict | None:
+    """El dato vigente con su versión para editarlo, si el informe está visible en este entorno."""
+    return _item(conexion, tipo, dato_id, catalogo.ocultos_json(conexion), config_hash)
+
+
 def listar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> list[dict]:
     """Los datos de la bandeja, paginados, de lo que no tiene puntaje a lo de menor puntaje."""
     params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
-    return [item(conexion, f["tipo_dato"], f["dato_id"], f["config_hash"])
-            for f in conexion.execute(_BANDEJA, params).fetchall()]
+    return [dato for f in conexion.execute(_BANDEJA, params).fetchall()
+            if (dato := _item(conexion, f["tipo_dato"], f["dato_id"], params["holdout"], f["config_hash"]))]
 
 
 def _senales_informe(filas: list[dict]) -> list[str]:

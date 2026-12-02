@@ -5,19 +5,21 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from base_falsa import OTRO_CUIT, fila_catalogo, sembrar
+from base_falsa import OTRO_CUIT, doc_id, evidencia, fila_catalogo, sembrar
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 st = pytest.importorskip("streamlit")
 
 
-from oversaight import base, rutas  # noqa: E402
+from oversaight import base, ratios, rutas  # noqa: E402
 from oversaight.base import escribir  # noqa: E402
 from oversaight.documento import Documento, Item  # noqa: E402
+from oversaight.revision import SolicitudRevision, ficha_emisor, registrar_revision  # noqa: E402
 from oversaight.schema import (  # noqa: E402
     Evidence,
     MetricObservation,
+    QualitativeFactor,
     RatingObservation,
     ReportExtraction,
     ReportInfo,
@@ -178,6 +180,142 @@ def _barra(at) -> dict[str, list[str]]:
             for tipo in ("markdown", "caption", "success", "info", "warning", "error")}
 
 
+@pytest.mark.parametrize(("problema", "mensaje"), [
+    ("migracion", "no se aplica"), ("bloqueo", "bloqueada"),
+    ("json", "despliegue.json"), ("campos", "despliegue.json"),
+])
+def test_d07g_barra_lateral_explica_el_error(repo, monkeypatch, problema, mensaje):
+    db = _crear_base_demo(repo) if problema in ("json", "campos") else repo / "prueba.sqlite"
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    st.cache_data.clear()
+    with closing(base.escritura(db)) as conexion:
+        if problema == "migracion":
+            base.migrar(conexion, hasta=15)
+            doc = doc_id("2024-03-15")
+            escribir.alta_catalogo(conexion, fila_catalogo(doc, cuit=CUIT))
+            base.migrar(conexion, hasta=16)
+            conexion.execute("INSERT INTO decision (doc_id, clave, decision, revisor, revisado_en) "
+                             "VALUES (?, 'ventas', 'confirmar', 'ana', '2024-04-01')", (doc,))
+        elif problema == "bloqueo":
+            conexion.execute("PRAGMA journal_mode = DELETE")
+            conexion.execute("BEGIN EXCLUSIVE")
+        else:
+            rutas.despliegue().parent.mkdir(parents=True)
+            rutas.despliegue().write_text("{" if problema == "json" else "{}", encoding="utf-8")
+        at = AppTest.from_file(str(APP), default_timeout=20).run()
+        assert not at.exception
+        assert any(mensaje in e.value for e in at.sidebar.error)
+        if problema in ("json", "campos"):
+            assert at.selectbox(key="res_doc_jump").options
+
+
+def _abrir_ficha():
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=20).run()
+    next(b for b in at.button if b.label == "Ver Ficha de Emisor").click().run()
+    assert not at.exception
+    return at
+
+
+@pytest.mark.parametrize("bloqueada", ["elegida", "descarga"])
+def test_d07g_bloqueo_despues_de_abrir_la_pagina(repo, monkeypatch, bloqueada):
+    descarga = _crear_base_demo(repo)
+    elegida = repo / "elegida.sqlite"
+    base.copiar(elegida, descarga)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(descarga))
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=20).run()
+    at.text_input(key="base_ruta_input").set_value(str(elegida)).run()
+    assert at.selectbox(key="res_doc_jump").options
+    with closing(base.escritura(elegida if bloqueada == "elegida" else descarga)) as conexion:
+        conexion.execute("PRAGMA journal_mode = DELETE")
+        conexion.execute("BEGIN EXCLUSIVE")
+        next(s for s in at.selectbox if s.label == "Estado").select("aprobado").run()
+        assert not at.exception
+        assert any("bloqueada" in aviso.value for aviso in at.sidebar.error)
+        if bloqueada == "descarga":
+            assert at.selectbox(key="res_doc_jump").options
+    at.run()
+    assert not at.exception and not at.sidebar.error
+    assert at.selectbox(key="res_doc_jump").options
+
+
+@pytest.mark.parametrize(("tipo", "primera", "boton", "segunda"), [
+    ("factor", "no_esta", "Confirmar", "confirmar"),
+    ("metrica", "confirmar", "Guardar corrección", "corregir"),
+    ("nota", "confirmar", "No está", "no_esta"),
+])
+def test_d07g_revisar_de_nuevo_desde_la_historia(conexion, tipo, primera, boton, segunda):
+    fecha = "2024-03-15"
+    doc = doc_id(fecha)
+    ev = evidencia(1, "Buena liquidez.", "#/texts/1")
+    factor = QualitativeFactor(kind="rating_driver", category="endeudamiento_liquidez", polarity="positive",
+                               statement="Buena liquidez.", evidence=ev)
+    reporte = ReportInfo(issuer_name="Emisor", agency="FIX SCR", report_date=fecha, evidence=ev)
+    nota = RatingObservation(instrument="Emisor", rating="A(arg)", action="affirmed", evidence=ev)
+    metrica = MetricObservation(metric="ventas", label_original="Ventas", value_raw="100", kind="currency",
+                                currency="ARS", scale="millones", evidence=ev)
+    ext = ReportExtraction(report=reporte, factors=[factor], ratings=[nota], metrics=[metrica])
+    escribir.guardar(conexion, "r1", doc, escribir.Paquete(ext, Documento("0" * 64, "config", (), (), ())))
+    elegido = next(d for d in ficha_emisor(conexion, CUIT)["datos_historia"] if d["tipo_dato"] == tipo)
+    uuid = elegido["dato_id"]
+    registrar_revision(conexion, SolicitudRevision(doc_id=doc, tipo_dato=tipo, dato_id=uuid,
+                                                  accion=primera, revisor="ana"))
+    at = _abrir_ficha()
+    at.text_input(key="revisor").set_value("ana").run()
+    selector = at.selectbox(key="fe_hist")
+    selector.select_index(next(i for i, op in enumerate(selector.options) if uuid in op)).run()
+    next(b for b in at.button if b.label == "Revisar de nuevo").click().run()
+    if tipo == "metrica":
+        next(w for w in at.text_input if w.label == "Valor (convención AR)").set_value("110")
+    next(b for b in at.button if b.label == boton).click().run()
+    assert not at.exception
+    historia = next(df.value for df in at.dataframe if "etapa" in df.value)
+    revisiones = historia[historia["etapa"] == "revision"]
+    assert list(revisiones["decision"]) == [primera, segunda]
+    columna = {"factor": "factor_id", "metrica": "metrica_id", "nota": "calificacion_id"}[tipo]
+    assert set(revisiones[columna]) == {uuid}
+    if tipo == "factor":
+        assert set(revisiones["enunciado"]) == {"Buena liquidez."}
+    if tipo == "metrica":
+        assert list(revisiones["valor_literal"]) == ["100", "110"]
+
+
+def test_d07g_avisos_del_periodo_en_ficha_y_cada_operando(conexion):
+    fecha = "2024-03-15"
+    doc = doc_id(fecha)
+    reporte = ReportInfo(issuer_name="Emisor", agency="FIX SCR", report_date=fecha, evidence=evidencia())
+    metricas = [
+        MetricObservation(metric=concepto, label_original=concepto, value_raw=valor, kind="currency",
+                          currency="ARS", scale="millones", period_raw="2023", period_end=cierre,
+                          period_months=12, period_type="fiscal_year", metodo_extraccion="regla",
+                          revision=Revision(estado="pendiente", senales=["periodo_ambiguo"]),
+                          evidence=[Evidence(page=1, quote=f"{concepto} {valor}", row=concepto,
+                                             column="2023", bloque_ref="#/tables/0")])
+        for concepto, valor, cierre in (("ventas", "100", "2023-06"), ("ebitda", "30", "2023-12"))
+    ]
+    ext = ratios.agregar_derivados(ReportExtraction(report=reporte, metrics=metricas))
+    escribir.guardar(conexion, "r1", doc, escribir.Paquete(ext, Documento("0" * 64, "config", (), (), ())))
+    ficha = _abrir_ficha()
+    aviso = next(e.value for e in ficha.warning if "margen_ebitda" in e.value)
+    assert "ventas (12 meses a jun-2023" in aviso and "ebitda (12 meses a dic-2023" in aviso
+    at = _bandeja(rutas.base()).run()
+    at.session_state["revisor"] = "ana"
+    at.segmented_control(key="panel_revision").select("Datos en revisión").run()
+    for concepto in ("ebitda", "ventas"):
+        sel = next(s for s in at.selectbox if s.label == "Seleccionar dato")
+        sel.select_index(next(i for i, op in enumerate(sel.options) if f" · {concepto} " in op)).run()
+        [en_bandeja] = [e.value for e in at.warning if "margen_ebitda" in e.value]
+        assert aviso == f"{doc} · {en_bandeja}"
+    next(w for w in at.text_input if w.label == "Cierre (YYYY-MM)").set_value("2023-12")
+    next(b for b in at.button if b.label == "Guardar corrección").click().run()
+    assert any("Revisión guardada" in e.value for e in at.success)
+    ficha.run()
+    assert not ficha.exception and not any("margen_ebitda" in e.value for e in ficha.warning)
+    at.button(key="hd_continuar").click().run()
+    assert not at.exception and not any("margen_ebitda" in e.value for e in at.warning)
+
+
 def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch):
     monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
     st.cache_data.clear()
@@ -303,7 +441,7 @@ def test_criterio_5_revisar_un_dato_en_la_bandeja_y_ver_su_historia_en_la_ficha(
     assert any("cambios en la cabecera" in e.value for e in at.warning)
     next(b for b in at.button if b.label == "Guardar y resolver el informe").click().run()
     ahora = 300
-    monkeypatch.setattr("paginas.bandeja_hitl.monotonic", lambda: ahora)
+    monkeypatch.setattr("componentes.revision_dato.monotonic", lambda: ahora)
     at.segmented_control(key="panel_revision").select("Datos en revisión").run()
     at.selectbox(key="hd_tipo").set_value("metrica").run()
     selector = next(s for s in at.selectbox if s.label == "Seleccionar dato")

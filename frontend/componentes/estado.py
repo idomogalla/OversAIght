@@ -14,11 +14,13 @@ from oversaight.revision import (
     FiltroPendientes,
     ResultadoRevision,
     SolicitudRevision,
+    avisos_periodo,
     buscar_en_emisor,
     buscar_en_informe,
     contar_pendientes,
     ficha_emisor,
     historial,
+    item,
     leer_despliegue,
     listar_alertas,
     listar_informes,
@@ -190,6 +192,21 @@ def leer_ficha_emisor(ruta_str: str, cuit: str, calificadora: str | None) -> dic
     """Calificaciones, ratios, montos intra-informe y reexpresiones del emisor."""
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return ficha_emisor(conexion, cuit, calificadora)
+
+
+@st.cache_data(ttl=120)
+def leer_avisos_periodo(ruta_str: str, doc_id: str) -> list[dict]:
+    """Fórmulas sin calcular por períodos distintos en el informe."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return avisos_periodo(conexion, doc_id)
+
+
+@st.cache_data(ttl=120)
+def leer_dato_revisado(ruta_str: str, tipo: str, dato_id: str) -> dict | None:
+    """La versión vigente de un dato revisado o descartado por una persona."""
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        dato = item(conexion, tipo, dato_id)
+        return dato if dato and dato["estado"] in ("revisado", "descartado") else None
 
 
 @st.cache_data(ttl=120)

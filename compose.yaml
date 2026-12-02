@@ -19,6 +19,8 @@ services:
     build:
       context: .
       target: ui
+      args:
+        OVERSAIGHT_COMMIT: ${OVERSAIGHT_COMMIT:-}
     image: oversaight-ui
     restart: unless-stopped
     depends_on:

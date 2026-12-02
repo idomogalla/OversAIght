@@ -37,7 +37,7 @@ def test_respaldo_restaura_las_dos_tablas_y_rechaza_segunda_carga(repo, monkeypa
     assert respaldo.importar() == conteos
     antes = _estado()
     assert antes == [[("a", "a.pdf", "hash-a", "Emisor", None, "Agencia", "2025-01-01", "holdout",
-                       '["url1", "url2"]', None, None)], [("url3", "sin PDF", "2025-01-01")]]
+                       '["url1", "url2"]', None, None, None)], [("url3", "sin PDF", "2025-01-01")]]
     with pytest.raises(ValueError, match="ya tiene filas"):
         respaldo.importar()
     with closing(base.escritura()) as con:  # otra descarga ya salteó la misma URL

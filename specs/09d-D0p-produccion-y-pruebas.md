@@ -15,7 +15,7 @@
 
 ## Objetivo
 
-Hoy el servidor tiene una sola base. Lo único que la respalda es la copia `antes-v<N>` de la última migración. La
+Hoy el servidor tiene una sola base. Lo único que la respalda es la copia `antes-v<N>` de la versión anterior al último lote de migraciones. La
 persona decidió (2026-12-02) que la base de producción **no se reconstruye más**: lo que guarda tiene costo (LLM,
 revisiones, monitoreo). Desde la carga inicial (09e):
 - **Producción** muestra el sistema, con el holdout visible: forma parte de las alertas.
@@ -64,10 +64,11 @@ A decidir en la revisión:
 2. **Selector en `frontend/app.py`.** El campo de texto libre queda solo sin `OVERSAIGHT_ENTORNO`. En Testing, un
    aviso fijo de color. «Descargar base» descarga la base elegida.
 3. **`oversaight respaldar`** (CLI).
-   - Copia producción con `base.copiar` a `OVERSAIGHT_RESPALDOS` y borra las más viejas hasta dejar 7.
+   - Antes de copiar producción con `base.copiar`, recupera en ella los cierres pendientes de la 09c2.
+     Deja la copia en `OVERSAIGHT_RESPALDOS` y borra las más viejas hasta dejar 7.
    - `--inicial` la guarda como `oversaight-inicial.sqlite`, que la rotación no toca.
    - `--pruebas` además la copia sobre `OVERSAIGHT_BASE_PRUEBAS` con un temporal y un `replace` atómico, y borra
-     sus `-wal` y `-shm` viejos.
+     sus `-wal` y `-shm` viejos. Aparta los cierres pendientes de la copia de testing reemplazada.
 4. **Unidades de systemd.** `oversaight-respaldo.service` y `.timer` corren todos los días a las 2:30
    (`docker compose run --rm tareas oversaight respaldar`). `tareas` y respaldo toman el mismo `flock` que el
    deploy.

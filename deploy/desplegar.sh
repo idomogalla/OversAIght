@@ -62,7 +62,7 @@ git reset --hard --quiet "$nuevo"
 # Antes de arrancar la interfaz, Compose espera al servicio catalogo: carga los CSV si es la primera
 # vez, copia la base si hay migraciones pendientes y las aplica. Un fallo (también de la copia) deja el commit
 # sin registrar para que el timer lo reintente.
-docker compose up -d --build --remove-orphans ui cloudflared
+OVERSAIGHT_COMMIT="$nuevo" docker compose up -d --build --remove-orphans ui cloudflared
 docker image prune -f
 escribir_registro "$nuevo" "$(ahora)"
 echo "Desplegado ${nuevo:0:7}"

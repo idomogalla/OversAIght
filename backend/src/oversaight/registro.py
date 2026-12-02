@@ -10,6 +10,7 @@ del informe ni una clave: solo metadatos.
 """
 import json
 import logging
+import os
 import secrets
 import subprocess
 import time
@@ -24,7 +25,12 @@ log = logging.getLogger(__name__)
 
 
 def commit() -> str | None:
-    """El commit del código que corre (`git rev-parse HEAD`); `None` sin git (la imagen del servidor)."""
+    """El commit de la imagen o del clon local; sin ambas fuentes se desconoce."""
+    if desplegado := os.getenv("OVERSAIGHT_COMMIT", "").strip():
+        return desplegado
+    imagen = rutas.RAIZ / "COMMIT_IMAGEN"
+    if imagen.is_file():
+        return imagen.read_text(encoding="utf-8").strip()
     try:
         salida = subprocess.run(["git", "rev-parse", "HEAD"],  # noqa: S607
                                 cwd=rutas.RAIZ, capture_output=True, text=True, timeout=5, check=True)

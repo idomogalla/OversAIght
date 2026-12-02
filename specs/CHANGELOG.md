@@ -43,8 +43,8 @@ Estados:
 | 08f | D0o · Deploy sin reextracción y con respaldo de la base | cerrada | 2026-12-02 | Deploy sin reextraer, copia previa al migrar y versión en la web. Verificación del servidor en la carga inicial. |
 | 09 | D07 · Base de datos: métricas versionadas con identidad propia | cerrada | 2026-12-02 | SQLite v17 con UUID por dato y versiones por etapa. Al completar, se comprueba la lectura original aun si el LLM cambió el período. |
 | 09b | D07e · Revisión humana sobre las métricas versionadas | cerrada | 2026-12-02 | Revisión por UUID y versión en v17. Corrección manual de BOLDT verificada en la ficha y en la bandeja. |
-| 09c | D07f · Correcciones de la revisión de D0o, D07 y D07e | pendiente | | |
-| 09c2 | D07g · Calculadora, interfaz y trazabilidad de las corridas | pendiente | | |
+| 09c | D07f · Correcciones de la revisión de D0o, D07 y D07e | cerrada | 2026-12-02 | SQLite v18. Recarga protegida, control antes del LLM, retiros por UUID, nombre humano por CUIT y tercera revisión ante discrepancias. |
+| 09c2 | D07g · Calculadora, interfaz y trazabilidad de las corridas | cerrada | 2026-12-02 | Ratios por período, nueva revisión desde la ficha, cierres recuperables, SHA desde el primer build y respaldo previo a la primera migración. |
 | 09d | D0p · Base de producción, base de testing y respaldo diario | pendiente | | |
 | 09e | D0q · Carga inicial de la base de producción | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |

@@ -14,6 +14,7 @@ from multiprocessing import parent_process
 from pathlib import Path
 
 from oversaight import rutas
+from oversaight.base import cierres
 
 MIGRACIONES = Path(__file__).parent / "migraciones"
 
@@ -44,6 +45,16 @@ def escritura(ruta: Path | None = None) -> sqlite3.Connection:
     conexion.execute("PRAGMA synchronous = FULL")
     conexion.execute("PRAGMA foreign_keys = ON")
     conexion.execute("PRAGMA busy_timeout = 5000")
+    try:
+        if version(conexion) >= VERSION_METRICAS:
+            cierres.recuperar(conexion, ruta)
+    except sqlite3.OperationalError as error:
+        if not cierres.ocupada(error):  # con otro escritor, los cierres quedan para la próxima apertura
+            conexion.close()
+            raise
+    except BaseException:
+        conexion.close()
+        raise
     return conexion
 
 
@@ -90,25 +101,40 @@ def _comprobar(conexion: sqlite3.Connection, numero: int) -> None:
                 "no se aplica")
 
 
-@contextmanager
-def migracion(conexion: sqlite3.Connection, archivo: Path):
-    """Aplica el SQL y los datos que necesita en una transacción, con el lock desde antes de la carga."""
-    catalogo = int(archivo.name[:4]) == VERSION_CATALOGO
-    if catalogo:
-        conexion.execute("PRAGMA foreign_keys = OFF")
-    try:
-        conexion.execute("BEGIN IMMEDIATE")
-        yield
-        aplicada = version(conexion) < int(archivo.name[:4])
-        if aplicada:
-            _comprobar(conexion, int(archivo.name[:4]))
-            conexion.executescript(archivo.read_text(encoding="utf-8"))
-        if catalogo and aplicada and (huerfanas := conexion.execute(
+def _aplicar(conexion: sqlite3.Connection, archivos: list[Path]) -> None:
+    for archivo in archivos:
+        numero = int(archivo.name[:4])
+        _comprobar(conexion, numero)
+        conexion.executescript(archivo.read_text(encoding="utf-8"))
+        if numero == VERSION_CATALOGO and (huerfanas := conexion.execute(
                 """SELECT i.doc_id, c.parent FROM pragma_foreign_key_check('informe') c
                    JOIN informe i ON i.rowid = c.rowid ORDER BY i.doc_id LIMIT 5""").fetchall()):
             detalle = ", ".join(f"{doc} → {tabla}" for doc, tabla in huerfanas)
             raise CatalogoError(f"hay referencias huérfanas al migrar informe al catálogo: {detalle}")
+
+
+@contextmanager
+def migracion(conexion: sqlite3.Connection, *archivos: Path):
+    """Toma el bloqueo, permite preparar el respaldo o cargar el catálogo, y aplica las pendientes juntas."""
+    catalogo = any(int(archivo.name[:4]) == VERSION_CATALOGO for archivo in archivos)
+    if catalogo:
+        conexion.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conexion.execute("BEGIN IMMEDIATE")
+        actual = version(conexion)
+        pendientes = [archivo for archivo in archivos if int(archivo.name[:4]) > actual]
+        yield pendientes
+        # En una base anterior a v15, la tabla catálogo recién creada queda vacía. Debe quedar disponible
+        # para que cargar --catalogo la complete antes de atar informe al catálogo en v16.
+        falta_catalogo = catalogo and actual < VERSION_CATALOGO - 1
+        if falta_catalogo:
+            pendientes = [archivo for archivo in pendientes if int(archivo.name[:4]) < VERSION_CATALOGO]
+        _aplicar(conexion, pendientes)
+        if catalogo and pendientes and (falla := conexion.execute("PRAGMA foreign_key_check").fetchone()):
+            raise MigracionError(f"referencia huérfana en {falla[0]} hacia {falla[2]}")
         conexion.execute("COMMIT")
+        if falta_catalogo:
+            raise CatalogoError(FALTA_CATALOGO)
     except BaseException:
         if conexion.in_transaction:
             conexion.execute("ROLLBACK")
@@ -128,14 +154,13 @@ def _respaldar(conexion: sqlite3.Connection, version_actual: int) -> None:
     ruta = Path(archivo)
     destino = ruta.with_name(f"{ruta.name}.antes-v{version_actual}")
     descriptor, temporal = tempfile.mkstemp(prefix=f"{ruta.name}.copia-", dir=ruta.parent)
-    os.close(descriptor)
     parcial = Path(temporal)
     try:
+        os.close(descriptor)
         copiar(parcial, ruta)
-    except BaseException:
+        parcial.replace(destino)
+    finally:
         parcial.unlink(missing_ok=True)
-        raise
-    parcial.replace(destino)
     for vieja in ruta.parent.glob(f"{ruta.name}.antes-v*"):
         if vieja != destino:
             vieja.unlink()
@@ -159,23 +184,11 @@ def _pendientes(conexion: sqlite3.Connection, hasta: int | None) -> list[Path]:
 
 
 def migrar(conexion: sqlite3.Connection, hasta: int | None = None) -> int:
-    """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final. Si hay
-    pendientes y la base no está vacía, antes la copia (`_respaldar`) con el lock tomado: queda solo la copia
-    previa a la última migración. La versión se vuelve a leer con el lock tomado: si otro proceso aplicó la
-    migración en el medio (la web y `extraer` en el deploy), no se repite ni se copia. Pide la conexión de
-    `escritura` (`autocommit=True`: `executescript` no confirma antes de correr)."""
-    if version(conexion) > 0 and _pendientes(conexion, hasta):
-        conexion.execute("BEGIN IMMEDIATE")
-        try:
-            if pendientes := _pendientes(conexion, hasta):
-                _comprobar_antes(conexion, pendientes)  # una migración que va a abortar no rota la copia
-                _respaldar(conexion, version(conexion))
-        finally:
-            conexion.execute("ROLLBACK")
-    archivos = _pendientes(conexion, hasta)
-    for archivo in archivos:
-        numero = int(archivo.name[:4])
-        if numero > version(conexion) and (hasta is None or numero <= hasta):
-            with migracion(conexion, archivo):
-                pass
+    """Aplica en una transacción las migraciones pendientes y devuelve la versión final. Mantiene el bloqueo
+    de escritura desde la comprobación de la versión y la copia hasta el fin de la última migración."""
+    if archivos := _pendientes(conexion, hasta):
+        with migracion(conexion, *archivos) as pendientes:
+            if pendientes and (actual := version(conexion)) > 0:
+                _comprobar_antes(conexion, pendientes)
+                _respaldar(conexion, actual)
     return version(conexion)

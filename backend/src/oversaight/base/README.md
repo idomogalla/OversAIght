@@ -2,16 +2,17 @@
 
 Un solo archivo SQLite: `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversaight.sqlite` (fuera de git: trae
 texto de los informes). `oversaight extraer` escribe un informe por vez, `oversaight completar` le agrega lo del
-LLM y `oversaight cargar --run <run_id>` puede volver a escribir la extracción de una corrida desde
+LLM y `oversaight cargar --run <run_id>` permite importar la primera extracción de un informe desde
 `predictions/` y la ingesta. La base del servidor contiene el catálogo de origen, junto con las presentaciones
 salteadas, las extracciones y las revisiones humanas. Las copias locales son independientes. `monitoreo` y
 `monitoreo_causa` las escribe `oversaight monitorear`, y `oversaight cargar --run <run_id>` las rearma desde
 `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 17). Si hay
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 18). Si hay
 alguna pendiente y la base no está vacía, antes la copia a `<base>.antes-v<N>` (`N`, la versión previa) y borra la
-copia anterior: queda solo la de antes de la última migración. Si la copia falla, no migra; si una migración
+copia anterior: queda la de antes de la primera migración del lote. El bloqueo cubre el respaldo y las migraciones
+hasta confirmar la transacción. Si falla la copia o el reemplazo, se limpia el temporal; si una migración
 pendiente va a abortar (sin catálogo, o con decisiones o propuestas antes de la 17), aborta antes de copiar. Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
@@ -20,7 +21,8 @@ En extracción y recarga de predicciones, los procesos de trabajo abren una cone
 y devuelven filas serializables. Solo el principal abre `base.escritura()`. Con WAL y `synchronous=FULL`,
 toma el bloqueo con `BEGIN IMMEDIATE`, compara el informe con lo guardado, le agrega las versiones nuevas y
 confirma. La espera por el bloqueo es de 5 s. Otra conexión puede guardar una revisión
-entre transacciones. Al terminar, el principal ejecuta `PRAGMA optimize` y `wal_checkpoint(TRUNCATE)`.
+entre transacciones. Al terminar una extracción o una carga que escribió, el principal ejecuta
+`PRAGMA optimize` y `wal_checkpoint(TRUNCATE)`.
 Un lector con una transacción activa puede impedir el truncado. [SQLite WAL](https://sqlite.org/wal.html).
 
 La migración 15 crea `catalogo` (`doc_id`, `archivo`, `sha256`, `razon_social`, `cuit`, `calificadora`,
@@ -36,6 +38,11 @@ La migración 17 (métricas versionadas) borra el registro final, el staging y l
 (`informe`, `hecho`, `nota`, `factor`, `pendiente`, `decision`, `fragmento` y sus vistas) sin convertirlos: todo
 se regenera con `extraer`. Se niega a correr si `decision` o `propuesta_llm` tienen filas (`MigracionError`), y
 suma a `catalogo` las columnas `fecha_impresa` y `extraccion_id`.
+
+La migración 18 copia todas las versiones de las tres tablas con sus UUID y reconstruye sus índices, vistas y
+triggers de solo alta. Conserva los nombres de emisor. Desde esta versión, corregir un nombre lo protege para
+todos los informes del CUIT. Para restaurar una base que se migró desde v17 se usa `<base>.antes-v17`
+según [la guía de restauración](../../../../deploy/README.md#8-reextraer-y-restaurar-a-mano).
 
 ## Grupos de tablas
 
@@ -84,7 +91,7 @@ erDiagram
         INTEGER version PK
         TEXT etapa "reglas | llm | ruteo | revision | reauditoria | calculo"
         TEXT ruta
-        TEXT ruteo "aprobar | revisar | bloquear"
+        TEXT ruteo "aprobar | revisar | bloquear | retirar"
         TEXT decision "confirmar | corregir | no_esta"
     }
     calificacion {
@@ -133,20 +140,30 @@ escribe sus versiones nuevas en una transacción, en el proceso principal; `guar
 a medias. Ninguna fila se modifica ni se borra (triggers de solo alta).
 
 - **`extraer`** registra su ejecución en `ejecucion`, reemplaza los fragmentos y deja `catalogo.extraccion_id`
-  (la extracción vigente) y `catalogo.fecha_impresa` en esa ejecución. Cada dato recibe un UUID nuevo y dos
-  versiones: la de sus datos (`reglas`, o `calculo` si es un derivado; `llm` si viene del LLM, al cargar con
-  `cargar --run` una corrida de `completar`) y la del router (`ruteo`).
-- **`completar`** escribe sobre la extracción vigente. Al guardar, compara las lecturas deduplicadas de las
-  reglas, tal como estaban antes de las propuestas del LLM, con los datos y la evidencia que guardó `extraer`.
+  (la extracción vigente) y `catalogo.fecha_impresa` en esa ejecución. Cada dato recibe un UUID nuevo, una
+  versión de datos (`reglas` o `calculo` para un derivado) y otra del router (`ruteo`).
+- **`completar`** escribe sobre la extracción vigente. Antes de armar los pedidos y otra vez al guardar, compara
+  las lecturas deduplicadas de las reglas con los datos y la evidencia originales que guardó `extraer`.
   Si difieren, pide reextraer y revierte la escritura de las versiones del informe.
+  Los derivados automáticos usan los operandos vigentes de igual cierre, meses y tipo de período. Si los períodos
+  difieren, un derivado automático anterior recibe un `calculo` sin valor. Una revisión humana prevalece.
+  Cuando los períodos coinciden por primera vez tras corregir un operando, se crea el derivado con evidencia y ruteo.
   Si el LLM le completó el período o la escala a un dato, le agrega una versión `llm` y un `ruteo` con el
   mismo UUID. Un derivado recalculado
   recibe `calculo` y `ruteo`; un dato que agregó el LLM recibe un UUID con `llm` y `ruteo`; un `null` de un dato
   entero (`null_confirmado` o `llm_agotado`) deja una fila con sus columnas de datos vacías. A un dato igual le
   agrega solo un `ruteo`, si el router decide otra cosa y ninguna persona lo revisó. Completar dos veces sin
   cambios no escribe nada.
-- **`cargar --run`** escribe las predicciones de la corrida con su `run_id` como extracción: si ya está en la
-  base, no cambia nada.
+- **`cargar --run`** importa las predicciones de `extraer` solo cuando el informe carece de extracción.
+  Si la corrida histórica mezclaba períodos, omite el ratio incompatible y conserva los operandos. La huella
+  sigue correspondiendo a la predicción original completa.
+  Si su `run_id` ya es el vigente, una predicción idéntica se saltea bajo el bloqueo de escritura.
+  Un contenido distinto o cualquier otro `run_id` vigente da error. Para cambiar de extracción se usa
+  `extraer --force`. Para llevar a otra base el completado y las revisiones se copia el archivo SQLite.
+  Desde v18, `catalogo.huella_prediccion` guarda el SHA-256 del JSON canónico de la extracción validada,
+  con sus derivados. En extracciones heredadas de v17 se cotejan los datos y la evidencia de las primeras
+  versiones escritas por la extracción, la fecha impresa y el `config_hash` cuando consta. Así, una
+  corrección humana posterior del nombre o de la cabecera se conserva.
 
 Cada versión copia la anterior y le agrega lo suyo. Lo que se lee hoy se compara con la última versión que
 escribió el programa solo (sin autor: ni una `revision` de una persona ni un `calculo` de la `calculadora`): lo
@@ -154,12 +171,13 @@ que corrigió una persona o recalculó la calculadora manda: un dato cuya vigent
 `calculo` de la calculadora no se toca, aunque el LLM traiga otra cosa. Si leen otra cosa, la versión de datos nueva no hereda el ruteo, la confianza ni la revisión de
 la anterior: se rutea y se revisa de nuevo. Las señales van con la versión `ruteo`. El estado del informe sale
 de lo que leyeron las reglas: lo que el LLM completó del informe (la fecha impresa) no lo aprueba.
-`cargar --run` de una corrida de `completar` falla: se carga la de `extraer` y se corre `completar`.
 
 1. **Identidad (`ruta`).** Un dato que leyeron las reglas se reconoce por su posición en la lista de las reglas
    (`metrics[3]`, `ratings[0]`, `factors[1]`), que no cambia aunque el LLM le complete el período; un derivado,
    por su clave (`derivado|<clave>`); uno que agregó el LLM, por su lista, su clave y el orden entre los de igual
-   clave (`metrics+<clave>#1`); un `null` del LLM, por su campo (`null:metrics.ventas`).
+   clave (`metrics+<clave>#1`). Un `null` del LLM muestra su campo (`null:metrics.ventas`). La clave del pedido
+   en `propuesta_llm` distingue los UUID cuando dos tablas generan el mismo campo o la misma clave natural.
+   Invertir el orden de esos pedidos conserva las rutas y los UUID de las lecturas anteriores.
 2. **Estado del informe.** Queda pendiente si tiene alguna de estas señales; entonces todos sus datos van a
    revisión con motivo `informe_pendiente` y las señales del informe en `senales`:
 
@@ -193,6 +211,21 @@ de lo que leyeron las reglas: lo que el LLM completó del informe (la fecha impr
 
 ## Clave natural (`base/claves.py`)
 
+Al completar o revisar, dos UUID con igual clave y contenido cuentan una vez. Se conserva la revisión humana,
+después la regla limpia y luego la primera posición. Entre dos revisiones iguales gana la primera posición.
+La copia conserva su historia y recibe un ruteo `retirar`, motivo `repetido`, con `confianza.igual_a`.
+
+Si las revisiones humanas discrepan para la misma clave, `conflicto_humano` suspende los hechos. La bandeja
+muestra los valores, las citas y quién los revisó. Una tercera persona puede elegir uno, lo que retira las
+alternativas con `conflicto_resuelto`, o corregir la diferencia y comparar de nuevo. La adjudicación comprueba
+las versiones de todo el grupo y los nombres de los revisores. Una corrección que todavía deja la discrepancia
+se rechaza antes de confirmar la transacción. La misma persona puede corregirla y volver a enviarla.
+
+Si una respuesta vigente para la huella actual deja de proponer un dato que nació del LLM, se retira con
+`sin_propuesta` salvo que tenga una decisión humana. Un `null` retirado señala `confianza.reemplazado_por`
+cuando hay un único reemplazo. El valor del LLM pasa a hechos al confirmarlo. Los pedidos sin respuesta por
+tope o falla conservan lo anterior. La ficha muestra motivos y UUID relacionados en la historia.
+
 Reconoce dos lecturas de la misma cifra dentro de una ejecución (duplicados) y arma la `ruta` de un dato que
 agregó el LLM. No es la identidad del dato (esa es el UUID). Es texto con partes separadas por `|` (una parte
 `NULL` queda vacía):
@@ -216,21 +249,31 @@ cerrada tienen su `CHECK`, con el vocabulario del contrato del sistema (`backend
 | Columna | Tipo | Qué guarda |
 |---|---|---|
 | `cuit` | TEXT PK | CUIT del catálogo, 11 dígitos |
-| `nombre` | TEXT | Razón social impresa en el último informe cargado que la traía |
+| `nombre` | TEXT | Razón social corregida por una persona o leída en el informe |
+| `nombre_corregido` | INTEGER | Vale 1 desde una corrección humana del nombre en v18. Los nombres heredados de v17 conservan su texto con marca 0 |
 
 ### `ejecucion`
 
 Una fila por corrida de `descargar`, `extraer`, `completar` o `monitorear` (`ejecucion_id` = el `run_id` de
-`runs/<run_id>/`). En monitoreo se inserta al guardar el resultado. Una interrupción durante la detección o
-el análisis queda en la corrida de archivos y puede carecer de fila en esta tabla.
+`runs/<run_id>/`). En monitoreo se registra el inicio antes de la detección. Descarga, extracción, completado
+y monitoreo conservan la hora del cierre también al salir por una excepción, y un fallo al registrarla no tapa
+el error ni el resultado de la corrida: se avisa en la consola y el comando sale con código 1. Antes de actualizar `fin`, el escritor
+guarda esa hora en `<base>.cierres/`, junto al archivo SQLite. Si otro proceso bloquea la base, la marca
+queda pendiente. La siguiente apertura de escritura recupera la hora original para esa corrida. Una consulta
+de solo lectura puede ver `fin` en `NULL` hasta entonces. Si el monitoreo guardó su JSON y falló la
+escritura del resultado, `oversaight cargar --run <run_id>` recupera el resultado y los cierres pendientes.
+Si la apertura encuentra la base tomada, deja las marcas para la siguiente y abre igual. La extracción que
+importa `cargar --run` toma el inicio, el fin y el commit de `runs/<run_id>/meta.json`, salvo que ya hubiera
+cerrado en esta base. Un respaldo de solo lectura contiene lo ya confirmado en SQLite. Para incluir los cierres pendientes,
+abrí primero la base original para escritura después de liberar el bloqueo.
 
 | Columna | Tipo | Qué guarda |
 |---|---|---|
 | `ejecucion_id` | TEXT PK | La corrida |
 | `comando` | TEXT NOT NULL | `descargar`, `extraer`, `completar` o `monitorear` |
-| `commit_git` | TEXT | `git rev-parse HEAD` al correr; `NULL` si no hay git (en Docker) |
+| `commit_git` | TEXT | `OVERSAIGHT_COMMIT`, el SHA grabado en la imagen al construirla o `git rev-parse HEAD` en el clon local, en ese orden. Si se desconoce, `NULL` |
 | `config_hash` | TEXT | Hash de la configuración de la ingesta con que se leyó el PDF |
-| `inicio`, `fin` | TEXT | Cuándo empezó y terminó (ISO, segundos); `fin` `NULL` si no terminó |
+| `inicio`, `fin` | TEXT | Cuándo empezó y terminó (ISO, segundos). `fin` queda `NULL` hasta que se registra el cierre |
 
 `catalogo` suma `fecha_impresa` (la fecha que leyeron las reglas en el PDF, sin validar) y `extraccion_id`
 (→ `ejecucion`: la extracción vigente del informe; `NULL` si nunca se extrajo).
@@ -257,7 +300,7 @@ Una fila por etapa de cada dato. PK `(<dato>_id, version)`: el UUID (`metrica_id
 | `confianza` | JSON con `tipo_dato`, `senales`, `faltantes`, `incidencias` y `puntaje` (D02) |
 | `cerrado_candidato` | `1` si cumple las condiciones de candidato de D02, `0` si no (o con `clave_repetida`) |
 | `puntaje` | 0–1, para ordenar la cola (`config/sistema/confianza.yaml`); nunca se muestra |
-| `ruteo`, `motivo` | Lo que decidió el router: `aprobar`, `revisar` o `bloquear`, y `informe_pendiente`, `bloqueado`, `duplicado`, `duda_router`, `llm` o `llm_agotado` |
+| `ruteo`, `motivo` | `aprobar`, `revisar`, `bloquear` o `retirar`. La conciliación agrega los motivos `repetido`, `sin_propuesta`, `conflicto_humano` y `conflicto_resuelto` |
 | `decision`, `autor`, `notas`, `duracion_seg` | La revisión de una persona: `confirmar`, `corregir` o `no_esta` (obligatorios en `revision`). `autor` también en un `calculo` de la `calculadora` y en el `ruteo` que resolvió el informe |
 | `creado_en` | Cuándo se escribió la versión (ISO) |
 
@@ -443,7 +486,7 @@ tres triggers la mantienen al día). El tokenizador quita acentos: «calificacio
 
 | Vista | Qué devuelve |
 |---|---|
-| `v_metrica_vigente`, `v_calificacion_vigente`, `v_factor_vigente` | La última versión (sin contar las de `reauditoria`) de cada dato de la extracción vigente del informe (`catalogo.extraccion_id`), con `cuit`, `calificadora` y `fecha_publicacion` del catálogo y su `estado`: `descartado` (una persona dijo `no_esta`), `revisado` (otra decisión), `aprobado` (el router aprobó) o `pendiente` |
+| `v_metrica_vigente`, `v_calificacion_vigente`, `v_factor_vigente` | Última versión de cada UUID de la extracción vigente (excepto `reauditoria`), con CUIT, calificadora, fecha y estado. Se publican `aprobado` y `revisado`. La bandeja muestra `pendiente`. Un descarte humano queda `descartado` y un retiro queda `retirado`. |
 | `v_bandeja` | Lo `pendiente` de las tres, con `tipo_dato`, `dato_id`, `ruta`, `ruteo`, `motivo`, señales y confianza |
 | `v_ultimo_monitoreo` | La última ejecución del monitoreo de cada `doc_id` (por `ejecutado_en` y después por `id`), con `alerta` (1 si algún elemento de `comparaciones` bajó) y `notches_max` |
 | `v_alerta` | Las de `v_ultimo_monitoreo` con `alerta = 1`: una fila por informe |
@@ -463,7 +506,7 @@ de lo vigente; las de un emisor, solo informes publicados **antes** de la fecha 
 - `buscar(conexion, texto, cuit, fecha_corte, categoria=None)`: hasta 10 fragmentos con todas las palabras
   (cada una como frase FTS5, nunca como sintaxis), ordenados por `bm25` (el título pesa el doble), con un
   `extracto`. Sin categoría saltea el texto fijo (`metodologia_glosario` y `administrativo`, también las
-  definiciones de las notas de FIX).
+  definiciones de las notas en el anexo del dictamen de FIX).
 - `alertas(conexion, cuit=None, calificadora=None)`: las filas de `v_alerta`, con el nombre del emisor y `bajas`,
   las comparaciones que bajaron. `causas(conexion, monitoreo_id)`: las causas aceptadas de una ejecución, en su
   orden. No filtran el holdout: fuera de producción lo hace `revision.listar_alertas`.

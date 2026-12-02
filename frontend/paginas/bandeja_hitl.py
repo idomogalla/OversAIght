@@ -1,43 +1,30 @@
 """Bandeja HITL: informes pendientes y datos que el router mandó a revisión. Cada revisión es una versión
 nueva del dato."""
-from time import monotonic
-
 import streamlit as st
 from componentes.estado import (
     contar_pendientes_ui,
     exigir_revisor,
-    guardar_revision,
+    leer_avisos_periodo,
     leer_historial,
     leer_informes,
     leer_opciones,
     leer_pendientes,
 )
-from componentes.formularios import campos_factor, campos_metrica, campos_nota
+from componentes.revision_dato import avisar_sin_revisor, formulario_dato, guardar, iniciar_formulario
 from componentes.visor_texto import render_visor_informe
 
 from oversaight.confianza import formatear_bandeja
-from oversaight.revision import ResultadoRevision, SolicitudRevision
+from oversaight.revision import ResultadoRevision
 
 TAM_PAGINA = 25
-
-
-def _iniciar_formulario(clave_notas: str) -> None:
-    # Streamlit quita la clave del widget cuando deja de mostrarse, incluso al cambiar de página.
-    if clave_notas not in st.session_state:
-        st.session_state["inicio_revision"] = monotonic()
 
 
 def _texto(valor: str | None) -> str:
     return (valor or "").strip()
 
 
-def _guardar(ruta_str: str, **campos) -> None:
-    try:
-        duracion = round(monotonic() - st.session_state.inicio_revision)
-        solicitud = SolicitudRevision(**campos, duracion_seg=duracion)
-        resultado = guardar_revision(ruta_str, solicitud)
-    except Exception as error:
-        st.error(f"No se pudo guardar: {error}")
+def _confirmar_guardado(ruta_str: str, resultado: ResultadoRevision | None) -> None:
+    if resultado is None:
         return
     clave = "hi" if resultado.tipo_dato == "informe" else "hd"
     st.session_state[f"{clave}_recibo"] = (ruta_str, resultado)
@@ -53,11 +40,6 @@ def _recibo(ruta_str: str, clave: str) -> ResultadoRevision | None:
     return None
 
 
-def _avisar_sin_revisor(revisor: str | None) -> None:
-    if not revisor:
-        st.warning("Ingresá tu nombre en «Revisor» en la barra lateral para guardar decisiones.")
-
-
 def _form_informe(ruta_str: str, inf: dict) -> None:
     doc_id = inf["doc_id"]
     st.markdown(f"**Señales:** {', '.join(f'`{s}`' for s in inf['senales']) or 'Ninguna'} · "
@@ -69,7 +51,7 @@ def _form_informe(ruta_str: str, inf: dict) -> None:
     cabecera = (inf["extraccion_id"], inf["cuit"], inf["fecha_publicacion"], inf["nombre"])
     clave = f"{doc_id}_{cabecera!r}"
     clave_notas = f"inf_notas_{clave}"
-    _iniciar_formulario(clave_notas)
+    iniciar_formulario(clave_notas)
     cuit_i, fec_i = inf["cuit"] or "", inf["fecha_publicacion"] or ""
     nom_i = inf["nombre"] or inf["razon_social"] or ""
     fijo = inf["estado"] != "pendiente"
@@ -82,7 +64,7 @@ def _form_informe(ruta_str: str, inf: dict) -> None:
     nom_v = c3.text_input("Razón social / emisor", value=nom_i, key=f"inf_nom_{clave}")
     notas = _texto(st.text_area("Notas de revisión", key=clave_notas, height=68)) or None
     revisor = exigir_revisor()
-    _avisar_sin_revisor(revisor)
+    avisar_sin_revisor(revisor)
     cambios = {k: v for k, v, o in (
         ("cuit", _texto(cuit_v) or None, _texto(cuit_i) or None),
         ("fecha_publicacion", _texto(fecha_v) or None, _texto(fec_i) or None),
@@ -94,19 +76,19 @@ def _form_informe(ruta_str: str, inf: dict) -> None:
     se_puede_confirmar = inf["estado"] == "pendiente" and inf["datos_pendientes"]
     confirmar = se_puede_confirmar and b1.form_submit_button("Confirmar el catálogo", disabled=not revisor,
                                                              key=f"inf_ok_{clave}", width="stretch")
-    guardar = "Guardar y resolver el informe" if se_puede_confirmar else "Guardar corrección"
-    corregir = b2.form_submit_button(guardar, disabled=not revisor, key=f"inf_fix_{clave}", width="stretch")
+    etiqueta = "Guardar y resolver el informe" if se_puede_confirmar else "Guardar corrección"
+    corregir = b2.form_submit_button(etiqueta, disabled=not revisor, key=f"inf_fix_{clave}", width="stretch")
     if confirmar and cambios:
-        st.warning(f"Hay cambios en la cabecera. Usá «{guardar}» para registrarlos.")
+        st.warning(f"Hay cambios en la cabecera. Usá «{etiqueta}» para registrarlos.")
     elif confirmar:
-        _guardar(ruta_str, **comun, accion="confirmar")
+        _confirmar_guardado(ruta_str, guardar(ruta_str, **comun, accion="confirmar"))
     elif corregir:
         if not cambios:
             st.warning("Editá al menos un campo de la cabecera.")
         elif None in cambios.values():
             st.warning("Ingresá un valor para cada campo de la cabecera que modificaste.")
         else:
-            _guardar(ruta_str, **comun, accion="corregir", correccion=cambios)
+            _confirmar_guardado(ruta_str, guardar(ruta_str, **comun, accion="corregir", correccion=cambios))
 
 
 def _paginar(key: str, etiqueta: str, hay_mas: bool) -> int:
@@ -175,42 +157,8 @@ def _tab_informes(ruta_str: str, ops: dict) -> None:
         render_visor_informe(ruta_str, inf["doc_id"], inf["config_hash"], {"page": 1}, key_pref="vis_inf")
 
 
-def _botones_dato(ruta_str: str, item: dict, corr, editado: bool, notas: str | None, key_base: str) -> None:
-    revisor = exigir_revisor()
-    _avisar_sin_revisor(revisor)
-    comun = {"doc_id": item["doc_id"], "tipo_dato": item["tipo_dato"], "dato_id": item["dato_id"],
-             "revisor": revisor, "version_vista": item["version"], "notas": notas}
-    # El backend no acepta revisar ningún dato de un informe pendiente, sea cual sea su motivo.
-    informe = leer_informes(ruta_str, None, None, None, None, 1, 0, item["doc_id"])
-    pendiente = not informe or informe[0]["estado"] == "pendiente"
-    bloqueado = not revisor or pendiente
-    if pendiente:
-        st.info("Resolvé primero el catálogo en «Informes pendientes».")
-    b1, b2, b3 = st.columns(3)
-    sin_calculo = item["dato"].get("origin") == "derived" and item["dato"].get("value") is None
-    if sin_calculo:
-        st.info("El derivado no tiene un valor calculado que confirmar.")
-    confirmar = b1.form_submit_button("Confirmar", disabled=bloqueado or item["es_null"] or sin_calculo,
-                                      key=f"{key_base}_ok", width="stretch")
-    corregir = b2.form_submit_button("Guardar corrección", disabled=bloqueado, key=f"{key_base}_fix",
-                                     width="stretch")
-    descartar = b3.form_submit_button("No está", disabled=bloqueado, key=f"{key_base}_no", width="stretch")
-    if corregir and corr is not None:
-        _guardar(ruta_str, **comun, accion="corregir", correccion=corr)
-    elif corregir and not editado:
-        st.warning("Editá al menos un campo para guardar una corrección.")
-    elif confirmar or descartar:
-        if editado:
-            st.warning("Hay campos editados. Usá «Guardar corrección» o restablecé los valores originales.")
-        else:
-            _guardar(ruta_str, **comun, accion="confirmar" if confirmar else "no_esta")
-
-
 def _form_dato(ruta_str: str, item: dict) -> None:
     tipo_dato, dato = item["tipo_dato"], item["dato"]
-    key_base = f"frm_{item['dato_id']}_{item['version']}"
-    clave_notas = f"{key_base}_notas"
-    _iniciar_formulario(clave_notas)
     senales = ", ".join(f"`{s}`" for s in item["senales"]) or "Ninguna"
     st.markdown(f"**Motivo:** `{item['motivo']}` · **Señales:** {senales}")
     renglon_conf, no_cand = formatear_bandeja(item.get("confianza") or {}, item.get("cerrado_candidato"))
@@ -220,26 +168,27 @@ def _form_dato(ruta_str: str, item: dict) -> None:
     if item["motivo"] == "duplicado":
         st.caption("La misma cifra se leyó dos veces con valores distintos: confirmá la correcta y marcá "
                    "«No está» la otra.")
+    if alternativas := item["conflicto"]:
+        st.info("Estas revisiones discrepan. Una tercera persona puede elegir la lectura seleccionada "
+                "y retirar las otras, o corregir el dato para que se vuelvan a comparar.")
+        st.dataframe([{"Lectura": a["ruta"], "Dato": a["dato_id"], "Revisor": a["revisor"],
+                       "Página": a["pagina"], "Cita": a["cita"],
+                       **{k: v for k, v in a["dato"].items() if k != "evidence"}}
+                      for a in alternativas], hide_index=True, width="stretch")
     if item["es_null"]:
         st.caption(f"Sin dato en el informe para **{dato.get('campo')}**: si figura, corregilo con página "
                    "y cita.")
     elif tipo_dato == "metrica":
+        for aviso in leer_avisos_periodo(ruta_str, item["doc_id"]):
+            if item["dato_id"] in aviso["operandos"]:
+                st.warning(aviso["mensaje"])
         st.caption(f"Rótulo: **{dato.get('label_original')}** · Literal: `{dato.get('value_raw')}` · "
                    f"Período: `{dato.get('period_raw')}`")
         if item.get("autor") == "calculadora":
             st.warning(f"Valor recalculado: **{dato.get('value_raw')}** (cambió un dato del que sale).")
     elif tipo_dato == "nota":
         st.caption(f"Instrumento: **{dato.get('instrument') or '—'}** · Nota: `{dato.get('rating')}`")
-    formulario = {"metrica": campos_metrica, "nota": campos_nota, "factor": campos_factor}[tipo_dato]
-    with st.form(key_base, enter_to_submit=False):
-        try:
-            corr = formulario(item, key_base)
-            editado = corr is not None
-        except ValueError as error:
-            st.error(str(error))
-            corr, editado = None, True
-        notas = _texto(st.text_area("Notas", key=clave_notas, height=68)) or None
-        _botones_dato(ruta_str, item, corr, editado, notas, key_base)
+    _confirmar_guardado(ruta_str, formulario_dato(ruta_str, item))
 
 
 def _etiqueta(item: dict) -> str:

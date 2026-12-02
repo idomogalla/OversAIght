@@ -76,7 +76,10 @@ _DATOS_HISTORIA = """SELECT tipo_dato, dato_id, doc_id, ruta, fecha_publicacion,
     SELECT 'metrica', metrica_id, doc_id, ruta, fecha_publicacion,
            concepto || ' ' || COALESCE(fecha_cierre, periodo_original, '') || ' · ' ||
            COALESCE(valor_literal, '—'),
-           estado, cuit, calificadora FROM v_metrica_vigente)
+           estado, cuit, calificadora FROM v_metrica_vigente
+    UNION ALL
+    SELECT 'factor', factor_id, doc_id, ruta, fecha_publicacion, COALESCE(enunciado, 'Sin factor'),
+           estado, cuit, calificadora FROM v_factor_vigente)
     WHERE cuit = :cuit AND (:calificadora IS NULL OR calificadora = :calificadora)
       AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
     ORDER BY fecha_publicacion, doc_id, tipo_dato DESC, ruta"""
@@ -158,7 +161,7 @@ def ficha_emisor(
     nombre = next((i["nombre"] for i in reversed(informes) if i["nombre"]), None)
     return {
         "cuit": cuit, "nombre": nombre, "informes": informes, "calificaciones": notas,
-        "datos_historia": [{"tipo_dato": f["tipo_dato"], "dato_id": f["dato_id"],
+        "datos_historia": [{"tipo_dato": f["tipo_dato"], "dato_id": f["dato_id"], "estado": f["estado"],
                             "etiqueta": f"{f['descripcion']} · {f['doc_id']} · {f['ruta']} · {f['estado']}"}
                            for f in conexion.execute(_DATOS_HISTORIA, params)],
         "ratios": ratios, "montos_por_informe": dict(montos_por_informe),

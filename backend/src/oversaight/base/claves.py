@@ -11,6 +11,8 @@ Dos datos de la misma clave son el mismo si dicen lo mismo (`contenido`), aunque
 con otro rótulo: queda uno. Las lecturas en conflicto llegan a la bandeja de revisión.
 """
 import hashlib
+import json
+from decimal import Decimal
 
 from oversaight.schema import MetricObservation, QualitativeFactor, RatingObservation
 
@@ -40,11 +42,20 @@ def nota(dato: RatingObservation) -> str:
 
 def contenido(dato: MetricObservation | RatingObservation | QualitativeFactor) -> tuple:
     """Lo que dice el dato, sin rótulo, período tal como figura ni evidencia: valor, nota o enunciado."""
-    if isinstance(dato, MetricObservation):
-        return dato.value, dato.value_raw if dato.value is None else None, dato.kind, dato.scale
-    if isinstance(dato, RatingObservation):
-        return dato.rating, dato.outlook, dato.rating_watch, dato.action, dato.previous_rating
-    return dato.polarity, dato.statement
+    tipo = ("metrica" if isinstance(dato, MetricObservation) else
+            "nota" if isinstance(dato, RatingObservation) else "factor")
+    return contenido_dict(tipo, vars(dato))
+
+
+def contenido_dict(tipo: str, dato: dict) -> tuple:
+    """Compara igual los valores del contrato y los de una versión vigente leída de SQLite."""
+    if tipo == "metrica":
+        valor = dato["value"]
+        return (Decimal(valor) if valor is not None else None, dato["value_raw"] if valor is None else None,
+                dato["kind"], dato["scale"])
+    if tipo == "nota":
+        return tuple(dato[c] for c in ("rating", "outlook", "rating_watch", "action", "previous_rating"))
+    return dato["polarity"], dato["statement"]
 
 
 def factor(dato: QualitativeFactor) -> str:
@@ -64,3 +75,23 @@ def clave_dict(tipo: str, dato: dict) -> str:
         return _unir("nota", inst, dato.get("instrument_type"), dato.get("currency_scope"))
     huella = hashlib.sha256((dato.get("statement") or "").encode("utf-8")).hexdigest()[:12]
     return _unir("factor", dato.get("kind"), dato.get("category"), huella)
+
+
+def dato_de_fila(fila: dict, tipo: str) -> dict:
+    """El dato con los nombres del contrato, para comparar versiones y presentar sus valores."""
+    evidencia = json.loads(fila["evidencia"])
+    if tipo == "metrica":
+        return {"metric": fila["concepto"], "label_original": fila["etiqueta_original"],
+                "value_raw": fila["valor_literal"], "value": fila["valor"], "kind": fila["tipo"],
+                "currency": fila["moneda"], "scale": fila["escala"], "currency_basis": fila["base_monetaria"],
+                "period_raw": fila["periodo_original"], "period_end": fila["fecha_cierre"],
+                "period_months": fila["meses"], "period_type": fila["tipo_periodo"], "origin": fila["origen"],
+                "evidence": evidencia}
+    if tipo == "nota":
+        return {"instrument": fila["instrumento"], "instrument_type": fila["tipo_instrumento"],
+                "currency_scope": fila["alcance_moneda"], "rating": fila["nota"],
+                "outlook": fila["perspectiva"], "rating_watch": fila["rating_watch"],
+                "action": fila["accion"], "previous_rating": fila["nota_anterior"],
+                "evidence": evidencia}
+    return {"kind": fila["tipo"], "category": fila["categoria"], "polarity": fila["polaridad"],
+            "statement": fila["enunciado"], "origin": fila["origen"], "evidence": evidencia}

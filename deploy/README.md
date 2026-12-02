@@ -34,6 +34,10 @@ sudo mkdir -p /srv/oversaight /srv/oversaight-datos/data /srv/oversaight-datos/a
 sudo chown -R oversaight: /srv/oversaight /srv/oversaight-datos
 ```
 
+`/srv/oversaight-datos` va en el disco local de la VM (ext4 o ZFS), no en un recurso de red montado
+(NFS, SMB/CIFS): SQLite en modo WAL necesita un sistema de archivos local, y las horas de fin pendientes
+(`<base>.cierres/`) se publican con un enlace duro.
+
 ## 2. El repo (privado)
 
 Como `oversaight`, con un token *fine-grained* de GitHub solo para este repo, con permisos de lectura de
@@ -121,9 +125,15 @@ OPENROUTER_API_KEY=<clave de OpenRouter>   # solo para `completar` en `tareas`; 
 
 ```bash
 cd /srv/oversaight
-docker compose up -d --build
+OVERSAIGHT_COMMIT="$(git rev-parse HEAD)" docker compose up -d --build
 docker compose logs -f ui
 ```
+
+El build graba el SHA en `/app/COMMIT_IMAGEN` en la imagen compartida por `ui`, `catalogo` y `tareas`.
+El timer actual pasa el SHA como argumento. Si el primer deploy arranca con el script anterior, la etapa
+`revision` lee el HEAD del clon en ese mismo build. El build exige que el argumento y el checkout coincidan
+cuando cuenta con ambas fuentes. En un archivo de fuentes o worktree con el directorio Git fuera del
+contexto, pasá el argumento explícito como en el comando de arriba.
 
 La carga inicial procesa todos los informes una vez y sube la base SQLite completa, con sus extracciones,
 propuestas del LLM y revisiones. En los arranques siguientes, `catalogo` prepara esa misma base antes de que
@@ -145,7 +155,9 @@ particiones. `ingestar --all` y `extraer --all` procesan el catálogo entero en 
 
 El deploy actualiza el código. Al arrancar, el servicio `catalogo` aplica las migraciones pendientes. Si la
 versión previa `N` es mayor que cero, primero guarda `oversaight.sqlite.antes-v<N>`. Cuando la copia está
-completa, borra el respaldo previo y empieza a migrar. Si la copia falla, no migra,
+completa, borra el respaldo previo y aplica todas las migraciones pendientes en una sola transacción.
+El bloqueo abarca la copia y las migraciones, por lo que otro comando concurrente conserva la copia del
+estado anterior a la primera. Si la copia falla, no migra,
 Compose no levanta la web nueva y el timer reintenta. Cualquier comando que migre (la web, `extraer`, `cargar`,
 `completar`) hace la misma copia.
 
@@ -209,7 +221,7 @@ revisiones.
   respaldo="oversaight.sqlite.antes-v$version"
   fallida=$(mktemp -d fallida.XXXXXX)
   cp -- "$respaldo" "$fallida/restaurada"
-  for f in oversaight.sqlite oversaight.sqlite-wal oversaight.sqlite-shm; do
+  for f in oversaight.sqlite oversaight.sqlite-wal oversaight.sqlite-shm oversaight.sqlite.cierres; do
     if [ -e "$f" ]; then mv -- "$f" "$fallida/"; fi
   done
   mv -- "$fallida/restaurada" oversaight.sqlite

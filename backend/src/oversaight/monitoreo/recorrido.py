@@ -11,18 +11,17 @@ recuperarla con `oversaight cargar --run`.
 import json
 import time
 from collections.abc import Callable
-from contextlib import closing
 from datetime import UTC, datetime
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
-from oversaight import base, escalas, llm, perfiles
-from oversaight.base import ejecuciones, escribir
+from oversaight import escalas, llm, perfiles
+from oversaight.base import ejecuciones
 from oversaight.llm import ConfigAgente
 from oversaight.monitoreo import grafo, herramientas, salida, skills, trazas
 from oversaight.monitoreo.deteccion import Deteccion, detectar
-from oversaight.registro import Corrida, commit
+from oversaight.registro import Corrida
 
 
 def _valores_prompt(deteccion: Deteccion) -> dict[str, str]:
@@ -101,14 +100,11 @@ def ejecutar(corrida: Corrida, conexion, doc_id: str, config: ConfigAgente,
     return datos
 
 
-def guardar(corrida: Corrida, datos: dict) -> bool:
+def guardar(corrida: Corrida, conexion, datos: dict) -> bool:
     """Escribe la ejecución en la base (conexión de escritura); `False` si falló, sin filas a medias."""
     try:
-        with corrida.etapa(datos["doc_id"], "base") as fin, closing(base.escritura()) as conexion:
-            base.migrar(conexion)
-            escribir.ejecucion(conexion, corrida.run_id, "monitorear", commit_git=commit())
+        with corrida.etapa(datos["doc_id"], "base") as fin:
             fin.update(ejecuciones.escribir(conexion, corrida.run_id, datos))
-            escribir.fin_ejecucion(conexion, corrida.run_id)
     except Exception:  # el error ya quedó en eventos.jsonl
         return False
     return True

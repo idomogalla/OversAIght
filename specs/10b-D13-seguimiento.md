@@ -34,14 +34,16 @@ modelo, una regla o un cambio en los PDF.
 
 - **Métrica estrella: quién cerró cada dato.** Por período, calificadora, tipo de dato y origen del pedido,
   mostrar cuántos datos aprobaron las reglas y cuántos cerró una persona. Entre los revisados, distinguir los que
-  tuvieron intervención del LLM y contar cuántos se corrigieron. Los recálculos de la calculadora tienen etapa
-  `calculo` y se excluyen de las decisiones humanas.
+  tuvieron intervención del LLM y contar cuántos se corrigieron. Para los cierres cuentan los UUID en estado
+  `aprobado` o `revisado`. Un retiro o una suspensión por discrepancia queda en la historia. Los recálculos de
+  la calculadora tienen etapa `calculo` y se excluyen de las decisiones humanas.
 - **Historial de `evaluar`** (alarma con planillas): cada resultado queda guardado, sin pisar el anterior, con su
   corrida, su fecha y la versión (modelo, prompt, hash de los perfiles). Una comparación contra una corrida de
   referencia marca qué variable o grupo bajó. Ejemplo: «con el prompt 5, el EBITDA de Moody's pasó de 90 % a 70 %
   de precisión».
-- **«¿Las señales sirven?» con revisiones humanas.** Comparar las señales del ruteo previo con la decisión de la
-  persona sobre el mismo UUID. Desglosar las correcciones por motivo de llegada a la bandeja. Con el muestreo
+- **«¿Las señales sirven?» con revisiones humanas.** Comparar las señales del ruteo previo con la decisión de la persona sobre el mismo UUID.
+  La ficha admite varias versiones `revision` por UUID. Al definir el indicador, distinguir una nueva revisión
+  de una nueva lectura del extractor. Desglosar las correcciones por motivo de llegada a la bandeja. Con el muestreo
   desactivado, el error de los datos aprobados automáticamente queda sin estimación.
 - **Página en Streamlit** con esos resultados y el historial de `evaluar`. En la revisión previa se determinará
   cuáles de los indicadores de D03b se pueden reconstruir con las corridas disponibles.

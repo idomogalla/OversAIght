@@ -215,9 +215,10 @@ hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se constr
 
 ```powershell
 docker build -f backend/experimentos/Dockerfile -t oversaight-exp .
-docker build --target prod -t oversaight .
-docker build --target dev -t oversaight-dev .
-docker build --target ui -t oversaight-ui .
+$commitImagen = git rev-parse HEAD
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target prod -t oversaight .
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target dev -t oversaight-dev .
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target ui -t oversaight-ui .
 ```
 
 El resto de esta sección usa la de experimentos. Trae Docling con torch de CPU, sus modelos (layout, TableFormer y

@@ -43,6 +43,7 @@ class Entorno:
     reglas: tuple  # perfiles, escalas y hash de la configuración de la ingesta
     gastado: Decimal = Decimal(0)
     sin_tope: list[str] = field(default_factory=list)  # informes con pedidos que el tope dejó sin preguntar
+    aviso_cierre: str | None = None  # si la hora de fin no quedó en la base (`cierres.cerrar`)
 
     def version_de(self, tipo: str) -> str:
         """Lo que, si cambia, obliga a volver a preguntar un pedido de `tipo`."""
@@ -97,6 +98,7 @@ def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
         raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
     leido = documento.leer(carpeta)
     resultado = extraer_reglas(leido, perfiles_c, escalas)
+    escribir.comprobar_extraccion(entorno.conexion, doc_id, resultado.extraccion)
     pedidos = armar(resultado, leido)
     versiones = {p.tipo: entorno.version_de(p.tipo) for p in pedidos}
     respondidas = {v: propuestas.respondidas(entorno.conexion, doc_id, v) for v in set(versiones.values())}
@@ -195,12 +197,11 @@ def _sin_aplicar(pedidos: list[Pedido], vigentes: dict, origenes: dict) -> dict:
 
 
 def _completado(entorno: Entorno, informe: Informe, aplicada: ReportExtraction | None,
-                origenes: dict) -> None:
+                origenes: dict, vigentes: dict) -> None:
     """Pedidos, la marca vigente de cada uno (de esta corrida o de una anterior), las propuestas nuevas con
     sus lecturas, el origen de cada dato que tocó el LLM, las incidencias a las que les completó la clave, los
     atributos que no se aplicaron y lo que respondió que no fue de ningún pedido."""
     pedidos, reglas = informe.pedidos, informe.resultado.extraccion
-    vigentes = propuestas.vigentes(entorno.conexion, informe.doc_id, {p.clave: p.huella for p in pedidos})
     completadas = _completadas(reglas, aplicada, origenes) if reglas and aplicada else []
     escribir_json(entorno.corrida.carpeta / "completado" / f"{informe.doc_id}.json", {
         "doc_id": informe.doc_id, "version": entorno.version,
@@ -230,18 +231,21 @@ def cerrar(entorno: Entorno, informe: Informe) -> dict:
     """Las versiones nuevas del informe (lo que completó el LLM, con su ruteo) sobre la extracción vigente y
     su salida en la corrida; devuelve los conteos de su etapa (sin texto del informe)."""
     doc_id, resultado = informe.doc_id, informe.resultado
-    extraccion, origenes, contextos = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
+    huellas = {p.clave: p.huella for p in informe.pedidos}
+    vigentes = propuestas.vigentes(entorno.conexion, doc_id, huellas)
+    aplicadas = {clave: (huella, vigentes.get(clave, {}).get("id")) for clave, huella in huellas.items()}
+    extraccion, origenes, contextos = reaplicar(resultado, informe.pedidos, vigentes)
     reporte_conf = _reporte_confianza(entorno, informe, extraccion, contextos)
     escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
         "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
         "extraction": extraccion and extraccion.model_dump(mode="json")})
     salida.escribir_confianza(entorno.corrida.carpeta, doc_id, reporte_conf)
-    _completado(entorno, informe, extraccion, origenes)
-    nulos = nulos_llm(entorno.conexion, doc_id, resultado, informe.leido)
+    _completado(entorno, informe, extraccion, origenes, vigentes)
+    nulos = nulos_llm(informe.pedidos, vigentes)
     guardado = escribir.guardar(
         entorno.conexion, entorno.corrida.run_id, doc_id,
         escribir.Paquete(extraccion, informe.leido, reporte_conf, contextos, nulos, resultado.extraccion,
-                         "completar"),
+                         "completar", pedidos_llm=aplicadas),
         salida_router=salida.ruta_router(entorno.corrida, doc_id),
     )
     marcas = [fila["marca"] for fila in informe.filas]
