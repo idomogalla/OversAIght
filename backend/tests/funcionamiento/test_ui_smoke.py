@@ -227,9 +227,53 @@ def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, mon
     )
     at = AppTest.from_string(codigo, default_timeout=20)
     at.run()
+    at.selectbox(key="hd_tipo").set_value("metrica").run()  # la nota, sin puntaje, va primero en la cola
     assert not at.exception
     textos = "\n".join(m.value for m in at.markdown)
     assert "Señales de confianza:" in textos
     assert "✔" in textos and "✘" in textos
     assert "No se cierra solo:" in textos
     assert "0.8765" not in textos and "0,88" not in textos
+
+
+def _bandeja_del_dato(db: Path, motivo: str) -> tuple[list[str], list[list[str]]]:
+    """Lo que la bandeja muestra de la métrica pendiente con ese motivo: textos y columnas del historial."""
+    con = base.escritura(db)
+    try:
+        con.execute("UPDATE pendiente SET motivo = ?, grupo = 'g', version = 'v' WHERE tipo_dato = 'metrica'",
+                    (motivo,))
+        con.commit()
+    finally:
+        con.close()
+    st.cache_data.clear()
+    codigo = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
+        "from paginas import bandeja_hitl\n"
+        f"bandeja_hitl.render({str(db)!r})\n"
+    )
+    at = AppTest.from_string(codigo, default_timeout=20)
+    at.run()
+    at.selectbox(key="hd_tipo").set_value("metrica").run()
+    at.checkbox(key="hd_sr").uncheck().run()  # el dato ya tiene una decisión: se ve con su historial
+    assert not at.exception
+    return [e.value for e in (*at.markdown, *at.caption)], [list(df.value.columns) for df in at.dataframe]
+
+
+def test_criterio_4_auditado_y_en_calibracion_se_ven_igual(repo, monkeypatch):
+    db = _crear_base_demo(repo)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    con = base.escritura(db)
+    try:
+        con.execute(
+            "INSERT INTO decision (doc_id, clave, decision, revisor, revisado_en, motivo, grupo, version) "
+            "SELECT doc_id, clave, 'confirmar', 'ana', '2026-12-01T10:00:00', 'auditoria_azar', 'g', 'v' "
+            "FROM pendiente WHERE tipo_dato = 'metrica'")
+        con.commit()
+    finally:
+        con.close()
+
+    auditado = _bandeja_del_dato(db, "auditoria_azar")
+    assert auditado == _bandeja_del_dato(db, "candidato_en_calibracion")
+    [columnas] = auditado[1]
+    assert "accion" in columnas and not {"motivo", "grupo", "version"} & set(columnas)

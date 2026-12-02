@@ -10,7 +10,8 @@
   - D03 (modo de cada grupo y motivo de llegada en `decision`) y D03b (indicadores sin etiquetas y bajadas a
     `calibration`);
   - D07 (historia de lo que cambia al reprocesar, también en el registro final);
-  - D05 (auditoría a ciegas y filas `null` en `pendiente`);
+  - D05 (auditoría a ciegas y filas `null` en `pendiente`; las decisiones de revisor `calculadora`, con `motivo`
+    NULL, no son etiquetas humanas y no se cuentan);
   - D06 (tabla `decision` y la interfaz web).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga

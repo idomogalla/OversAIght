@@ -161,6 +161,8 @@ class SolicitudRevision(_Estricto):
         limpio = texto.strip()
         if not limpio:
             raise ValueError("indicá el nombre del revisor")
+        if limpio.casefold() == "calculadora":
+            raise ValueError("«calculadora» está reservado para los recálculos de derivados")
         return limpio
 
     @model_validator(mode="after")

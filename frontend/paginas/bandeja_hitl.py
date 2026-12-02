@@ -166,7 +166,9 @@ def _botones_dato(ruta_str: str, item: dict, corr, notas: str | None, key_t: str
             ), key_t)
         return
     b1, b2, b3 = st.columns(3)
-    if b1.button("Confirmar", disabled=not revisor, key=f"{key_base}_ok", use_container_width=True):
+    # Un `null` no tiene valor que confirmar: se corrige con página y cita o se marca «No está».
+    if b1.button("Confirmar", disabled=not revisor or item["es_null"], key=f"{key_base}_ok",
+                 use_container_width=True):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="confirmar",
             revisor=revisor, duracion_seg=dur, notas=notas,
@@ -195,9 +197,16 @@ def _form_dato(ruta_str: str, item: dict) -> None:
     if no_cand:
         st.markdown(f"**No se cierra solo:** {no_cand}")
     dato = item["dato"]
-    if tipo_dato == "metrica":
+    if item["es_null"]:
+        st.caption(f"Sin dato en el informe para **{dato.get('campo')}**: si figura, corregilo con página "
+                   "y cita.")
+    elif tipo_dato == "metrica":
         st.caption(f"Rótulo: **{dato.get('label_original')}** · Literal: `{dato.get('value_raw')}` · "
                    f"Período: `{dato.get('period_raw')}`")
+        if item.get("revisor") == "calculadora" and item.get("campos_corregidos"):
+            recalculado = item["campos_corregidos"].get("valor_literal")
+            st.warning(f"Valor recalculado: **{recalculado}** (cambió un dato del que sale). Confirmar "
+                       "aprueba el recalculado.")
     elif tipo_dato == "nota":
         st.caption(f"Instrumento: **{dato.get('instrument') or '—'}** · Nota: `{dato.get('rating')}`")
 

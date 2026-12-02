@@ -273,7 +273,7 @@ oversaight cargar --run <run_id>
     el calendario), `fecha_no_coincide` (la fecha impresa vale solo si coincide con la del `doc_id`, `-AAAAMMDD` o
     `_AAAA-MM-DD`; si no, se guarda la del `doc_id`) y las del contrato.
   - Registro final (`hecho`, `nota`, `factor`): los datos que aprueba el router (`router.decidir`): datos de regla/derivados sin señales de revisión ni incidencias de `validacion.py`, y candidatos del LLM cuyo grupo (`calificadora · tipo_dato · origen`) está en `autonomous` con la misma versión (`propuesta_llm.version|perfil ...|respondio ...`) en `config/sistema/autonomia.yaml` y no salieron en el 5 % de auditoría al azar, siempre de un informe aprobado y sin clave repetida. Los valores van en `TEXT` y se leen como `Decimal`.
-  - Staging (`pendiente`): lo demás (informe pendiente `informe_pendiente`, incidencia `bloquea` → `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`), con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` (`0011_router.sql`). `oversaight autonomia` mide el gate por grupo y versión sobre `decision` (motivos `candidato_en_calibracion` y `auditoria_azar`, sin `holdout` ni `resolver_duplicado`): habilita con `n ≥ 150` y cota superior Clopper-Pearson al 95 % ≤ 2 %, y muestra modo del yaml, modo efectivo, los cinco indicadores sin etiquetas contra su línea de base, la ventana de auditoría y las bajadas activas. El comando deja los conteos del router en `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json` (incluidos `llm_agotado`, el 10 % `muestra_null` sobre `null_confirmado` y las señales de cada ítem para vigilancia).
+  - Staging (`pendiente`): lo demás (informe pendiente `informe_pendiente`, incidencia `bloquea` → `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`), con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` (`0011_router.sql`). `oversaight autonomia` mide el gate por grupo y versión sobre `decision` (motivos `candidato_en_calibracion` y `auditoria_azar`, sin `holdout` ni `resolver_duplicado`): habilita con `n ≥ 150` y cota superior Clopper-Pearson al 95 % ≤ 2 %, y muestra modo del yaml, modo efectivo, los cinco indicadores sin etiquetas contra su línea de base, la ventana de auditoría y las bajadas activas. El comando deja los conteos del router en `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json` (incluidos `llm_agotado`, el 10 % `muestra_null` sobre `null_confirmado` y las señales de cada ítem para vigilancia); los `null` en revisión de un dato entero también entran a `pendiente`.
   - Vigilancia de la autonomía (`vigilancia.py`, D03b): un grupo en `autonomous` vuelve solo a `calibration` (bajada persistida en `autonomia_baja`, `0012_vigilancia.sql`, sin escribir `config/sistema/autonomia.yaml`, vigente hasta que el yaml declare una `fecha` posterior) si dispara la **alarma B** (al cierre de cada corrida que rutea, si el grupo tiene al menos 30 datos en la corrida y alguno de sus cinco indicadores sin etiquetas —% de pedidos del grupo, % de cerrados candidatos, % de `difiere_reglas_llm`, % de lecturas no unánimes y % de `llm_agotado`— se duplica o cae a la mitad respecto de su `linea_base` en `config/sistema/autonomia.yaml`, usando piso 1 % y solo la subida cuando la base es < 1 %; cada versión se mide sumando su variante `|respondio -`, igual que la línea de base que muestra `oversaight autonomia`; corre también si la corrida se corta) o la **alarma C** (al inicio de cada corrida que rutea, sobre la ventana de las últimas 150 decisiones `auditoria_azar` del grupo y versión sin `holdout`, si la cota superior Clopper-Pearson al 95 % supera `tope_error` = 2 %; con la ventana incompleta no se evalúa). Cada bajada queda además en `runs/<run_id>/eventos.jsonl` (`etapa = "vigilancia"`, `evento = "baja"`). Un grupo `autonomous` sin los cinco indicadores de `linea_base` no queda suelto (sigue en `calibration` y `autonomia` dice cuáles faltan). Las fechas del yaml se comparan en hora local (una fecha sin hora es su 00:00, así que para volver a soltar el mismo día hace falta la hora; `autonomia` muestra la fecha que hay que superar).
   - `decision`: solo de alta, no se borra al reprocesar. Las vistas `v_hecho_vigente` y `v_nota_vigente`
     aplican la última decisión y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
@@ -355,7 +355,8 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     período o, si no hay uno igual, al único cuyo período (las filas del encabezado unidas, «2.018 12 meses»)
     contiene sus palabras («2.018»); si están en más de un período pedido («12 meses»), a ninguno. Un período
     igual gana aunque esté contenido en otro («1T 2023» y «1T 2023 (Últ.12 meses)»).
-  - `null_confirmado` y `llm_agotado` de un `null` no dejan dato: quedan en `propuesta_llm` (las lee D05).
+  - `null_confirmado` y `llm_agotado` de un `null` no dejan dato: quedan en `propuesta_llm`. Los de un dato entero
+    que el router manda a revisar dejan además una fila `null` en `pendiente` (ver «Revisión humana»).
 - **Persistencia:** cada propuesta va a `propuesta_llm` con su clave de pedido, huella, versión, hash del perfil,
   origen, marca, los datos elegidos, las lecturas crudas, el motivo si se agotó, tokens, costo, duración y run.
   `extraer` y `cargar` reaplican la última propuesta de cada pedido cuya huella sigue siendo la del pedido actual
@@ -821,6 +822,28 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` (incluyendo las señales de `pendiente.confianza`) y `campos_corregidos` (JSON) bajo transacción
   `BEGIN IMMEDIATE` previa a leer la foto del dato. La bandeja HITL muestra en renglones propios «Señales de confianza» (✔/✘ en palabras) y «No se cierra solo» cuando corresponde, sin mostrar `puntaje` al revisor. Si se confirma (`confirmar`) un dato previamente corregido, se
   arrastran sus `campos_corregidos` vigentes para conservar la corrección.
+- **Cola y a ciegas:** la bandeja va de menor a mayor `puntaje`, con lo que no tiene puntaje primero (filas `null`,
+  duplicados). Un dato auditado al azar se ve igual que uno en calibración: ni la bandeja ni su historial muestran
+  `motivo`, `grupo` o `version`.
+- **Filas `null`:** cada `null` de un dato entero (métrica, notas o factores) que el router manda a revisar
+  (`muestra_null` o `llm_agotado`) tiene su fila en `pendiente` (`ruta` `null:<campo>`, clave del pedido). Admite
+  `corregir`, con el valor (nota o enunciado), página y cita obligatorios, y `no_esta`; `confirmar` falla. Corregida, entra a `v_*_vigente` con
+  la clave del pedido, y su fila se reescribe en cada reproceso mientras el pedido siga `null`, aunque el router
+  ya no lo mande a revisar (con el motivo, grupo y versión de la decisión).
+- **Derivados al decidir un operando:** una decisión sobre una métrica recalcula, en la misma transacción, los
+  derivados que la usan (misma tabla y columna; `ratios.recalcular`, en `Decimal`), salvo los que una persona marcó
+  `no_esta`, sobre los operandos como quedan: lo extraído con sus decisiones aplicadas, aunque un operando siga en
+  `pendiente` sin revisar (manda el informe). Agrega la decisión de la `calculadora`: `corregir` con el valor nuevo
+  (y la moneda, el período o la escala si cambian, y la página y la cita que una persona haya corregido en el
+  derivado) o `no_esta` si un operando quedó `no_esta`, sin valor o el cálculo no da. Lleva `motivo`, `grupo` y
+  `version` NULL y `senales_vistas` vacías: no cuenta como etiqueta en el gate ni en la vigilancia, y nadie más
+  puede firmar como `calculadora`.
+  - **Derivado aprobado:** el valor recalculado queda vigente. En `v_hecho_vigente` conserva su método (`regla`) y
+    su estado, o `operando_sin_revisar` si sale de un operando que sigue en `pendiente` sin decisión humana; cuando
+    una persona decide ese operando, se recalcula y pierde la marca.
+  - **Derivado en `pendiente` sin decisión humana:** la decisión de la `calculadora` no lo aprueba (migración 13:
+    en `v_hecho_vigente` y en la cola cuenta solo una decisión humana). La bandeja muestra el valor recalculado, y
+    confirmarlo se guarda como `corregir` con ese valor.
 - **Campos corregibles y validaciones:**
   - **Informes (`informe`):** `cuit` (módulo 11, crea o actualiza `emisor`), `fecha_publicacion` (`YYYY-MM-DD`),
     `nombre_impreso` y `tipo_informe`.

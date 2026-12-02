@@ -2,15 +2,22 @@
 
 No modifica las tablas de extracción ni los módulos de ingesta/reglas. Las decisiones se ligan por
 `(doc_id, clave)` natural para sobrevivir a `oversaight extraer --all` y convivir con `monitorear`.
+
+Una decisión sobre un operando recalcula, en la misma transacción, los derivados que lo usan (misma tabla
+y columna, `ratios`), salvo los que una persona marcó `no_esta`: les agrega una decisión de la `calculadora`,
+sin motivo ni señales, que no cuenta como etiqueta humana. En uno aprobado, el valor recalculado queda
+vigente, con estado `operando_sin_revisar` si sale de un operando que sigue en `pendiente` sin decisión
+humana; en uno en `pendiente` sin decisión humana es solo la sugerencia que ve la persona
+(`0013_calculadora.sql`), y confirmarla se guarda como `corregir`.
 """
 import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 
-from oversaight import base
+from oversaight import base, ratios
 from oversaight.base import claves
-from oversaight.base.escribir import cuit_valido
+from oversaight.base.escribir import CAMPOS_HECHO, RUTA_NULL, cuit_valido
 from oversaight.revision import particion
 from oversaight.revision.modelos import (
     CorreccionMetrica,
@@ -18,6 +25,7 @@ from oversaight.revision.modelos import (
     ResultadoRevision,
     SolicitudRevision,
 )
+from oversaight.schema import MetricObservation
 
 _BUSCAR_INFORME = """SELECT doc_id, cuit, tipo, fecha_publicacion, fecha_impresa, nombre_impreso,
     estado, senales FROM informe WHERE doc_id = ?"""
@@ -26,7 +34,7 @@ _BUSCAR_HECHO = "SELECT * FROM hecho WHERE doc_id = ? AND clave = ?"
 _BUSCAR_NOTA = "SELECT * FROM nota WHERE doc_id = ? AND clave = ?"
 _BUSCAR_FACTOR = "SELECT * FROM factor WHERE doc_id = ? AND clave = ?"
 _ULTIMA_DEC = (
-    "SELECT decision, valor_corregido, campos_corregidos FROM v_ultima_decision "
+    "SELECT decision, valor_corregido, campos_corregidos, revisor FROM v_ultima_decision "
     "WHERE doc_id = ? AND clave = ?"
 )
 _ALTA_DECISION = """INSERT INTO decision
@@ -35,6 +43,25 @@ _ALTA_DECISION = """INSERT INTO decision
     VALUES (:doc_id, :clave, :decision, :valor_corregido, :campos_corregidos, :valor_extraido,
             :snapshot_extraido, :senales_vistas, :motivo, :grupo, :version, :revisor, :revisado_en,
             :duracion_seg, :notas)"""
+_HECHOS_INFORME = "SELECT * FROM hecho WHERE doc_id = ?"
+_METRICAS_PENDIENTES = """SELECT clave, dato FROM pendiente
+    WHERE doc_id = ? AND tipo_dato = 'metrica' AND ruta NOT LIKE 'null:%'"""
+# Última decisión de cada métrica y la última humana (su acción y sus campos corregidos).
+_DECISIONES_METRICAS = """SELECT d.*, h.decision AS humana, h.campos_corregidos AS campos_humanos
+    FROM v_ultima_decision d
+    LEFT JOIN decision h ON h.id = (SELECT MAX(x.id) FROM decision x WHERE x.doc_id = d.doc_id
+        AND x.clave = d.clave AND x.revisor != 'calculadora')
+    WHERE d.doc_id = ? AND d.clave LIKE 'metrica|%'"""
+_VIGENTES = "SELECT clave FROM v_hecho_vigente WHERE doc_id = ?"
+# Lo que se compara de una métrica al reprocesar (`snapshot_extraido` y el `conflicto` de las vistas).
+_SNAPSHOT_METRICA = ("valor", "escala", "moneda", "fecha_cierre", "meses", "tipo_periodo", "tipo")
+# Lo que la `calculadora` corrige de un derivado, además del valor, si cambia.
+_CAMPOS_DERIVADO = ("moneda", "base_monetaria", "periodo_original", "fecha_cierre", "meses", "tipo_periodo",
+                    "escala")
+# Marca de la `calculadora` en `campos_corregidos` (la vista la toma como `estado_revision`): el derivado sale
+# de un operando en `pendiente` sin decisión humana. No es un campo corregible.
+ESTADO_CALCULADORA = "estado_revision"
+SIN_REVISAR = "operando_sin_revisar"
 _ALTA_EMISOR = """INSERT INTO emisor (cuit, nombre) VALUES (?, ?)
     ON CONFLICT (cuit) DO UPDATE SET nombre = COALESCE(excluded.nombre, emisor.nombre)"""
 
@@ -50,16 +77,21 @@ class _Contexto:
     version: str | None = None
 
 
+def _campos_previos(previa: sqlite3.Row | None) -> dict:
+    """Los campos corregidos de la última decisión, sin la marca de la `calculadora`."""
+    if not (previa and previa["decision"] in ("corregir", "resolver_duplicado", "confirmar")
+            and previa["campos_corregidos"]):
+        return {}
+    campos = json.loads(previa["campos_corregidos"])
+    campos.pop(ESTADO_CALCULADORA, None)
+    return campos
+
+
 def _combinar_correccion(previa: sqlite3.Row | None, solicitud: SolicitudRevision):
     corr = solicitud.correccion
     if corr is None:
         return None, None
-    base_prev = (
-        json.loads(previa["campos_corregidos"])
-        if previa and previa["decision"] in ("corregir", "resolver_duplicado", "confirmar")
-        and previa["campos_corregidos"]
-        else {}
-    )
+    base_prev = _campos_previos(previa)
     nuevos = corr.como_json() if isinstance(corr, CorreccionMetrica) else corr.model_dump(exclude_none=True)
     if "valor" in nuevos and "valor_literal" not in nuevos:
         base_prev.pop("valor_literal", None)
@@ -85,17 +117,21 @@ def _exigir_factor_completo(solicitud: SolicitudRevision, snapshot: dict, campos
 
 
 def _resolucion_decision(previa: sqlite3.Row | None, solicitud: SolicitudRevision):
+    """La acción que se guarda, la corrección final, sus campos en JSON y el valor corregido. Confirmar lo que
+    recalculó la `calculadora` es aceptar un valor distinto del extraído: se guarda como `corregir`."""
     if solicitud.accion == "no_esta":
-        return None, None, None
+        return solicitud.accion, None, None, None
     if solicitud.accion == "confirmar":
         if previa and previa["decision"] in ("corregir", "resolver_duplicado", "confirmar"):
-            campos_json = previa["campos_corregidos"]
+            campos = _campos_previos(previa)
+            campos_json = json.dumps(campos, ensure_ascii=False) if campos else None
             valor_corr = previa["valor_corregido"]
             corr_prev = None
             if solicitud.tipo_dato == "informe" and campos_json:
                 corr_prev = ResolucionInforme.model_validate_json(campos_json)
-            return corr_prev, campos_json, valor_corr
-        return None, None, None
+            accion = "corregir" if campos_json and previa["revisor"] == "calculadora" else "confirmar"
+            return accion, corr_prev, campos_json, valor_corr
+        return solicitud.accion, None, None, None
     corr_final, campos_json = _combinar_correccion(previa, solicitud)
     datos = json.loads(campos_json)
     valor_corr = None
@@ -103,7 +139,7 @@ def _resolucion_decision(previa: sqlite3.Row | None, solicitud: SolicitudRevisio
         valor_corr = datos.get("valor")
     elif solicitud.tipo_dato == "nota":
         valor_corr = datos.get("nota")
-    return corr_final, campos_json, valor_corr
+    return solicitud.accion, corr_final, campos_json, valor_corr
 
 
 def _ctx_informe(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_final=None) -> _Contexto:
@@ -132,8 +168,7 @@ def _ctx_informe(conexion: sqlite3.Connection, solicitud: SolicitudRevision, cor
 
 def _snapshot_metrica(fila: sqlite3.Row, de_pendiente: bool) -> tuple[dict, str | None, int | None, bool]:
     if not de_pendiente:
-        snap = {c: fila[c] for c in ("valor", "escala", "moneda", "fecha_cierre", "meses", "tipo_periodo")}
-        return snap | {"tipo": fila["tipo"]}, fila["valor"], fila["pagina"], False
+        return {c: fila[c] for c in _SNAPSHOT_METRICA}, fila["valor"], fila["pagina"], False
     dato = json.loads(fila["dato"])
     snap = {"valor": dato.get("value"), "escala": dato.get("scale"), "moneda": dato.get("currency"),
             "fecha_cierre": dato.get("period_end"), "meses": dato.get("period_months"),
@@ -190,10 +225,23 @@ def _validar_evidencia_narrativa(
         raise ValueError(f"la cita indicada no figura literal en fragmento (página {pag})")
 
 
+def _exigir_null(solicitud: SolicitudRevision, corr_final) -> None:
+    """Una fila `null` no tiene valor que confirmar, y corregirla pide página y cita: no hay evidencia
+    extraída."""
+    if solicitud.accion == "confirmar":
+        raise ValueError("un null no tiene valor que confirmar: corregilo con página y cita o marcá no_esta")
+    campo = {"metrica": "valor", "nota": "nota", "factor": "enunciado"}[solicitud.tipo_dato]
+    if solicitud.accion == "corregir" and (getattr(corr_final, campo) in (None, "") or not corr_final.pagina
+                                           or not corr_final.cita):
+        raise ValueError(f"corregir un null exige {campo}, página y cita")
+
+
 def _ctx_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_final=None) -> _Contexto:
     pendientes = conexion.execute(
         _BUSCAR_PENDIENTE, (solicitud.doc_id, solicitud.clave, solicitud.tipo_dato),
     ).fetchall()
+    if pendientes and pendientes[0]["ruta"].startswith(RUTA_NULL):
+        _exigir_null(solicitud, corr_final)
     consulta = {"metrica": _BUSCAR_HECHO, "nota": _BUSCAR_NOTA, "factor": _BUSCAR_FACTOR}[solicitud.tipo_dato]
     final = conexion.execute(consulta, (solicitud.doc_id, solicitud.clave)).fetchone()
     if not pendientes and final is None:
@@ -224,18 +272,119 @@ def _ctx_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_f
     return _Contexto(snap, senales, val_ext, motivo=motivo, grupo=grupo, version=version)
 
 
+def _metricas_del_informe(conexion: sqlite3.Connection, doc_id: str) -> list[tuple[str, MetricObservation]]:
+    """Las métricas extraídas del informe (sin las filas `null`), con su clave."""
+    salida = []
+    for fila in conexion.execute(_HECHOS_INFORME, (doc_id,)):
+        datos = {campo: fila[columna] for columna, campo in CAMPOS_HECHO.items()} | {
+            "metodo_extraccion": fila["metodo_extraccion"], "evidence": json.loads(fila["evidencia"]),
+            "anualizado": None if fila["anualizado"] is None else bool(fila["anualizado"])}
+        salida.append((fila["clave"], MetricObservation.model_validate(datos)))
+    salida += [(f["clave"], MetricObservation.model_validate_json(f["dato"]))
+               for f in conexion.execute(_METRICAS_PENDIENTES, (doc_id,))]
+    return salida
+
+
+def _vigente(dato: MetricObservation, decision: sqlite3.Row | None) -> MetricObservation | None:
+    """La métrica con su última decisión aplicada, o `None` si quedó `no_esta`."""
+    if decision is None:
+        return dato
+    if decision["decision"] == "no_esta":
+        return None
+    campos = json.loads(decision["campos_corregidos"] or "{}")
+    if decision["valor_corregido"] is not None:
+        campos.setdefault("valor", decision["valor_corregido"])
+    cambios = {CAMPOS_HECHO[c]: v for c, v in campos.items() if c in CAMPOS_HECHO}
+    if not cambios:
+        return dato
+    return MetricObservation.model_validate(
+        dato.model_dump() | cambios | {"revision": {"estado": "corregido"}})
+
+
+def _campos(dato: MetricObservation | None, columnas: tuple[str, ...]) -> dict | None:
+    """Columnas de `hecho` de una métrica (`valor` como texto), o `None` si no hay métrica."""
+    if dato is None:
+        return None
+    return {c: str(dato.value) if c == "valor" else getattr(dato, CAMPOS_HECHO[c]) for c in columnas}
+
+
+def _decision_calculadora(extraido: MetricObservation, nuevo: MetricObservation | None,
+                          campos_humanos: str | None, sin_revisar: bool) -> dict:
+    """La decisión de la `calculadora`: `corregir` con el valor recalculado (y moneda, período o escala si
+    cambian, la página y la cita que haya corregido una persona, y la marca si un operando sigue sin
+    revisar), o `no_esta` si no se puede calcular."""
+    if nuevo is None:
+        return {"decision": "no_esta", "valor_corregido": None, "campos_corregidos": None}
+    antes = _campos(extraido, _CAMPOS_DERIVADO)
+    humanos = json.loads(campos_humanos or "{}")
+    campos = {c: humanos[c] for c in ("pagina", "cita") if c in humanos} | {
+        "valor": str(nuevo.value), "valor_literal": nuevo.value_raw} | {
+        c: v for c, v in _campos(nuevo, _CAMPOS_DERIVADO).items() if v != antes[c]}
+    if sin_revisar:
+        campos[ESTADO_CALCULADORA] = SIN_REVISAR
+    return {"decision": "corregir", "valor_corregido": campos["valor"],
+            "campos_corregidos": json.dumps(campos, ensure_ascii=False, sort_keys=True)}
+
+
+def _hace_falta(derivado: MetricObservation, ultima: sqlite3.Row | None, nueva: dict) -> bool:
+    """Si la decisión de la `calculadora` cambia algo: contra la suya anterior, la decisión entera (también la
+    marca); si no, el valor y los campos vigentes, o la marca."""
+    if ultima is not None and ultima["revisor"] == "calculadora":
+        anteriores = json.loads(ultima["campos_corregidos"] or "null")
+        return (ultima["decision"], anteriores) != (nueva["decision"],
+                                                    json.loads(nueva["campos_corregidos"] or "null"))
+    if nueva["decision"] == "no_esta":
+        return True
+    vigente = _vigente(derivado, ultima)
+    campos = json.loads(nueva["campos_corregidos"])
+    columnas = ("valor", *_CAMPOS_DERIVADO)
+    recalculado = {c: campos.get(c, valor) for c, valor in _campos(derivado, columnas).items()}
+    return ESTADO_CALCULADORA in campos or recalculado != _campos(vigente, columnas)
+
+
+def _recalcular_derivados(conexion: sqlite3.Connection, doc_id: str, clave: str, ahora: str) -> None:
+    """Recalcula los derivados que usan la métrica decidida, sobre los operandos tal como quedan (lo extraído,
+    con las decisiones aplicadas), salvo los que una persona marcó `no_esta`."""
+    metricas = _metricas_del_informe(conexion, doc_id)
+    decisiones = {f["clave"]: f for f in conexion.execute(_DECISIONES_METRICAS, (doc_id,))}
+    tocadas = [m for c, m in metricas if c == clave and m.origin != "derived"]
+    afectados = [(c, m) for c, m in metricas
+                 if m.origin == "derived" and (c not in decisiones or decisiones[c]["humana"] != "no_esta")
+                 and any(ratios.deriva_de(m, t) for t in tocadas)]
+    if not afectados:
+        return
+    operandos = [(c, v) for c, m in metricas
+                 if m.origin != "derived" and (v := _vigente(m, decisiones.get(c))) is not None]
+    columnas = ratios.agrupar_columnas([v for _, v in operandos])
+    vigentes = {f["clave"] for f in conexion.execute(_VIGENTES, (doc_id,))}
+    contexto = {"doc_id": doc_id, "revisado_en": ahora, "notas": f"recalculado al decidir {clave}"}
+    for clave_d, derivado in afectados:
+        ev = derivado.evidence[0]
+        nuevo = ratios.recalcular(derivado.metric, columnas.get((ev.bloque_ref, ev.column), {}))
+        sin_revisar = nuevo is not None and any(
+            c not in vigentes for c, v in operandos if ratios.deriva_de(derivado, v))
+        ultima = decisiones.get(clave_d)
+        humanos = ultima["campos_humanos"] if ultima else None
+        nueva = _decision_calculadora(derivado, nuevo, humanos, sin_revisar)
+        if _hace_falta(derivado, ultima, nueva):
+            conexion.execute(_ALTA_DECISION, contexto | nueva | {
+                "clave": clave_d, "valor_extraido": str(derivado.value),
+                "snapshot_extraido": json.dumps(_campos(derivado, _SNAPSHOT_METRICA), sort_keys=True),
+                "senales_vistas": "[]", "motivo": None, "grupo": None, "version": None,
+                "revisor": "calculadora", "duracion_seg": None})
+
+
 def registrar_revision(
     conexion: sqlite3.Connection, solicitud: SolicitudRevision,
 ) -> ResultadoRevision:
     """Valida, captura snapshot y persiste la decisión humana en `decision` atómicamente."""
     particion.exigir_no_holdout(solicitud.doc_id)
-    if base.version(conexion) < 11:
-        base.migrar(conexion)
+    base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")
     try:
         previa = conexion.execute(_ULTIMA_DEC, (solicitud.doc_id, solicitud.clave)).fetchone()
-        corr_final, campos_json, valor_corr = _resolucion_decision(previa, solicitud)
+        accion, corr_final, campos_json, valor_corr = _resolucion_decision(previa, solicitud)
         ctx = (
             _ctx_informe(conexion, solicitud, corr_final)
             if solicitud.tipo_dato == "informe"
@@ -245,7 +394,7 @@ def registrar_revision(
         if ctx.emisor_nuevo is not None:
             conexion.execute(_ALTA_EMISOR, ctx.emisor_nuevo)
         rev_id = conexion.execute(_ALTA_DECISION, {
-            "doc_id": solicitud.doc_id, "clave": solicitud.clave, "decision": solicitud.accion,
+            "doc_id": solicitud.doc_id, "clave": solicitud.clave, "decision": accion,
             "valor_corregido": valor_corr, "campos_corregidos": campos_json,
             "valor_extraido": ctx.valor_extraido,
             "snapshot_extraido": json.dumps(ctx.snapshot, ensure_ascii=False, sort_keys=True),
@@ -254,10 +403,12 @@ def registrar_revision(
             "revisor": solicitud.revisor, "revisado_en": ahora,
             "duracion_seg": solicitud.duracion_seg, "notas": solicitud.notas,
         }).lastrowid
+        if solicitud.tipo_dato == "metrica":
+            _recalcular_derivados(conexion, solicitud.doc_id, solicitud.clave, ahora)
         conexion.execute("COMMIT")
     except BaseException:
         if conexion.in_transaction:
             conexion.execute("ROLLBACK")
         raise
     return ResultadoRevision(id=rev_id, doc_id=solicitud.doc_id, clave=solicitud.clave,
-                             tipo_dato=solicitud.tipo_dato, accion=solicitud.accion, revisado_en=ahora)
+                             tipo_dato=solicitud.tipo_dato, accion=accion, revisado_en=ahora)

@@ -160,7 +160,7 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0012_vigilancia.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0013_calculadora.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
@@ -210,6 +210,16 @@ ficha de `reports/experimentos/`.
     confirmar o corregir factores con empate, y evidencia opcional en `fragmento` para texto narrativo), abre
     `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando `campos_corregidos` vigentes),
     `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
+  - Los `null` de un dato entero que el router manda a revisar tienen su fila en `pendiente` (`base/escribir.py`,
+    `ruta` `null:<campo>`): se corrigen con el valor, página y cita, o se marcan `no_esta`, nunca se confirman.
+  - Una decisión sobre un operando recalcula los derivados que lo usan (`ratios.recalcular`) y deja una
+    decisión de la `calculadora`, sin motivo, que no cuenta como etiqueta ni se muestra como humana; no pisa un
+    `no_esta` humano, no aprueba sola un dato en `pendiente` (`0013_calculadora.sql`) y marca
+    `operando_sin_revisar` el derivado aprobado que sale de un operando sin revisar. En uno pendiente, la bandeja
+    muestra el recalculado y confirmarlo es `corregir`.
+  - Un `null` corregido por una persona conserva su fila al reprocesar.
+  - La bandeja va por `puntaje` (lo que no tiene, primero) y a ciegas: su historial no muestra motivo, grupo ni
+    versión (`frontend/paginas/bandeja_hitl.py`).
   - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
     filtrable con detección de `conflicto` tras reproceso, búsqueda FTS5 acotada a `doc_id` o emisor, ficha de
     emisor (sin comparar montos ARS entre informes), lectura opcional de tablas CSV locales y `listar_alertas`.

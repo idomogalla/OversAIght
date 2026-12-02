@@ -3,6 +3,7 @@ import json
 import sqlite3
 
 from oversaight.base import leer
+from oversaight.base.escribir import RUTA_NULL
 from oversaight.revision import particion
 from oversaight.revision.modelos import AlertaResumen, FiltroAlertas, FiltroInformes, FiltroPendientes
 
@@ -15,9 +16,10 @@ _SENALES_INF = """SELECT s.value AS senal, COUNT(*) AS total FROM v_informe_esta
     WHERE i.estado_efectivo = 'pendiente'
       AND i.doc_id NOT IN (SELECT value FROM json_each(:holdout))
     GROUP BY 1 ORDER BY 2 DESC"""
-_SENALES_DATOS = """SELECT s.value AS senal, COUNT(*) AS total FROM pendiente p
-    LEFT JOIN v_ultima_decision d ON d.doc_id = p.doc_id AND d.clave = p.clave, json_each(p.senales) s
-    WHERE p.tipo_dato != 'informe' AND d.decision IS NULL
+# Sin resolver: sin decisión humana (la de la `calculadora` sola no resuelve un dato en `pendiente`).
+_SENALES_DATOS = """SELECT s.value AS senal, COUNT(*) AS total FROM pendiente p, json_each(p.senales) s
+    WHERE p.tipo_dato != 'informe' AND NOT EXISTS (SELECT 1 FROM decision h
+        WHERE h.doc_id = p.doc_id AND h.clave = p.clave AND h.revisor != 'calculadora')
       AND p.doc_id NOT IN (SELECT value FROM json_each(:holdout))
     GROUP BY 1 ORDER BY 2 DESC"""
 _METODOS = """SELECT COALESCE(metodo_extraccion, 'desconocido') AS metodo, COUNT(*) AS total
@@ -26,8 +28,8 @@ _METODOS = """SELECT COALESCE(metodo_extraccion, 'desconocido') AS metodo, COUNT
     GROUP BY 1 ORDER BY 2 DESC"""
 _INFORME_FILTRO = """SELECT i.*, (
         SELECT COUNT(*) FROM pendiente p
-        LEFT JOIN v_ultima_decision d ON d.doc_id = p.doc_id AND d.clave = p.clave
-        WHERE p.doc_id = i.doc_id AND p.tipo_dato != 'informe' AND d.decision IS NULL
+        WHERE p.doc_id = i.doc_id AND p.tipo_dato != 'informe' AND NOT EXISTS (SELECT 1 FROM decision h
+            WHERE h.doc_id = p.doc_id AND h.clave = p.clave AND h.revisor != 'calculadora')
           AND (COALESCE(p.dato ->> '$.revision.estado', 'automatico') = 'pendiente'
                OR COALESCE(p.motivo, 'informe_pendiente') != 'informe_pendiente'
                OR EXISTS (
@@ -65,11 +67,12 @@ _PENDIENTES_PAG = """WITH filtrados AS (
            OR conflicto = 1)
 ),
 claves_pag AS (
-    SELECT doc_id, clave FROM filtrados GROUP BY doc_id, clave
-    ORDER BY doc_id, clave LIMIT COALESCE(:limite, -1) OFFSET :offset
+    SELECT doc_id, clave, MAX(puntaje IS NULL) AS sin_puntaje, MIN(puntaje) AS puntaje_min
+    FROM filtrados GROUP BY doc_id, clave
+    ORDER BY sin_puntaje DESC, puntaje_min, doc_id, clave LIMIT COALESCE(:limite, -1) OFFSET :offset
 )
 SELECT f.* FROM filtrados f JOIN claves_pag cp USING (doc_id, clave)
-ORDER BY f.doc_id, f.clave, f.id"""
+ORDER BY cp.sin_puntaje DESC, cp.puntaje_min, f.doc_id, f.clave, f.id"""
 _PENDIENTES_CONTAR = """SELECT COUNT(*) FROM (
     SELECT 1 FROM v_pendiente_estado
     WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout))
@@ -97,9 +100,9 @@ _CUENTA_CONFLICTOS_FINAL = """SELECT
        WHERE conflicto = 1 AND doc_id NOT IN (SELECT value FROM json_each(:holdout)))
     + (SELECT COUNT(*) FROM v_factor_vigente
        WHERE conflicto = 1 AND doc_id NOT IN (SELECT value FROM json_each(:holdout)))"""
+# A ciegas: sin `motivo`, `grupo` ni `version`, que dirían si el dato se auditó al azar o está en calibración.
 _HISTORIAL = """SELECT id, doc_id, clave, decision AS accion, valor_corregido, campos_corregidos,
-           valor_extraido, snapshot_extraido, senales_vistas, motivo, grupo, version,
-           revisor, revisado_en, duracion_seg, notas
+           valor_extraido, snapshot_extraido, senales_vistas, revisor, revisado_en, duracion_seg, notas
     FROM decision
     WHERE doc_id = :doc_id AND clave = :clave
       AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
@@ -193,6 +196,7 @@ def listar_pendientes(
             campos = fila["campos_corregidos"]
             agrupados[clave_g] = dict(fila) | {
                 "dato": dato, "senales": senales, "es_repetida": bool(fila["es_rep"]),
+                "es_null": fila["ruta"].startswith(RUTA_NULL),
                 "campos_corregidos": json.loads(campos) if campos else None, "candidatos": [cand],
                 "confianza": conf, "cerrado_candidato": cand["cerrado_candidato"], "puntaje": puntaje,
             }
@@ -205,7 +209,8 @@ def listar_pendientes(
 def historial_decisiones(
     conexion: sqlite3.Connection, doc_id: str, clave: str,
 ) -> list[dict]:
-    """Devuelve el historial append-only en `decision` para `(doc_id, clave)` (sin `holdout`)."""
+    """Devuelve el historial append-only en `decision` para `(doc_id, clave)` (sin `holdout`), a ciegas: sin
+    motivo, grupo ni versión."""
     params = {"doc_id": doc_id, "clave": clave, "holdout": particion.holdout_json()}
     return [
         dict(r) | {

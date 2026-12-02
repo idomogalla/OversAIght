@@ -36,7 +36,7 @@ Estados:
 | 07 | D02 · Validación y señales de confianza | cerrada | 2026-12-01 | Sin confianza del LLM; duplicados D10 consistentes solo en SQLite (mayor precisión); `etiquetas.jsonl` y tabla solo en `dev`; suma `docs/metricas.md`. |
 | 08 | D03 · Router | cerrada | 2026-12-01 | Router en código y gate por grupo y versión; `modelo_respondio` en `propuesta_llm`; sin tests de experimentos (no toca experimentos). |
 | 08b | D03b · Vigilancia de la autonomía | cerrada | 2026-12-01 | Módulo `vigilancia.py`; migración `0012`; señales en `router/*.json`; sin tests de experimentos ni `test_ui_smoke`. |
-| 08c | D05 · Staging de lo pendiente | pendiente | | |
+| 08c | D05 · Staging de lo pendiente | cerrada | 2026-12-02 | Filas `null` sin migración; `0013`: la calculadora no aprueba lo pendiente; verificación cortada a 15 min (249 informes). |
 | 08c2 | D05b · Re-auditoría a ciegas y acuerdo entre revisores | pendiente | | |
 | 08d | D0l · El catálogo de informes en la base | pendiente | | |
 | 09 | D07 · Base de datos: hechos y texto | pendiente | | |

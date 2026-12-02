@@ -32,6 +32,7 @@ DERIVADOS: tuple[DefinicionDerivado, ...] = (
     DefinicionDerivado("cfo_deuda", ("flujo_caja_operativo", "deuda_total"), True),
 )
 DERIVADO_IDS: tuple[str, ...] = tuple(d.metric for d in DERIVADOS)
+_POR_METRICA = {d.metric: d for d in DERIVADOS}
 
 
 @dataclass(frozen=True)
@@ -223,6 +224,31 @@ def _construir_derivado(defn: DefinicionDerivado, ops: list[MetricObservation], 
     return dato, (1 if pendiente else 0, max(_ORDEN_ESCALA.get(op.scale or "", 9) for op in ops))
 
 
+def _derivar(defn: DefinicionDerivado, col: dict,
+             repetidas: set[str]) -> tuple[MetricObservation, tuple[int, int]] | None:
+    """El derivado de una columna y su prioridad, o `None` si un operando falta, no sirve o el cálculo no
+    da."""
+    ops, valores, _ = preparar_operandos(col, defn.operandos)
+    res = calcular_derivado(defn.metric, valores, _primero(ops, "period_months")) if ops else None
+    if res is None or res.valor is None:
+        return None
+    return _construir_derivado(defn, ops, res.valor, repetidas)
+
+
+def recalcular(metric: str, col: dict) -> MetricObservation | None:
+    """El derivado `metric` con los operandos de una columna de `agrupar_columnas` (al decidir un operando en
+    la revisión), o `None` si no se puede calcular."""
+    derivado = _derivar(_POR_METRICA[metric], col, set())
+    return derivado[0] if derivado else None
+
+
+def deriva_de(derivado: MetricObservation, operando: MetricObservation) -> bool:
+    """Si el derivado sale de ese operando: su fórmula lo nombra y está en su misma tabla y columna."""
+    ev = operando.evidence[0]
+    return operando.metric in _POR_METRICA[derivado.metric].operandos and any(
+        e.bloque_ref == ev.bloque_ref and e.column == ev.column for e in derivado.evidence)
+
+
 def agregar_derivados(extraccion: ReportExtraction) -> ReportExtraction:
     """Agrega los ratios derivables no publicados en su columna ni en otra tabla; idempotente."""
     base = [m for m in extraccion.metrics if m.origin != "derived"]
@@ -232,11 +258,10 @@ def agregar_derivados(extraccion: ReportExtraction) -> ReportExtraction:
         for defn in DERIVADOS:
             if defn.metric in col:
                 continue
-            ops, valores, _ = preparar_operandos(col, defn.operandos)
-            res = calcular_derivado(defn.metric, valores, _primero(ops, "period_months")) if ops else None
-            if res is None or res.valor is None:
+            derivado = _derivar(defn, col, repetidas)
+            if derivado is None:
                 continue
-            dato, prio = _construir_derivado(defn, ops, res.valor, repetidas)
+            dato, prio = derivado
             clave = clave_metrica(dato)
             if clave not in publicados and (clave not in elegidos or (*prio, orden) < elegidos[clave][0]):
                 elegidos[clave] = ((*prio, orden), dato)

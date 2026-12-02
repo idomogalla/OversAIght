@@ -41,7 +41,8 @@ Decisiones de la persona:
 
 Para revisar al planear:
 - La migración toma el número siguiente al último de `base/migraciones/` y rehace `v_ultima_decision` y las vistas que
-  dependen de ella.
+  dependen de ella, partiendo de su última versión: `v_hecho_vigente` y `v_pendiente_estado` son las de la `0013`
+  (D05: en `pendiente`, solo una decisión humana aprueba; la de revisor `calculadora` no es etiqueta ni se re-audita).
 - Que la segunda ronda no cambie el gate de D03, la vigilancia de D03b ni las cuentas por motivo de D13.
 
 ## Cambios
