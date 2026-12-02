@@ -7,6 +7,8 @@
 semilla: "oversaight-router-v1"
 tasa_auditoria: 0.05
 tasa_muestra_null: 0.10
+semilla_reauditoria: "oversaight-reauditoria-v1"
+tasa_reauditoria: 0.20
 tope_error: 0.02
 minimo_etiquetas: 150
 factor_banda: 2.0

@@ -4,12 +4,14 @@ import time
 import streamlit as st
 from componentes.estado import (
     contar_pendientes_ui,
+    contar_reauditoria_ui,
     exigir_revisor,
     guardar_revision,
     leer_historial,
     leer_informes,
     leer_opciones,
     leer_pendientes,
+    leer_reauditoria,
 )
 from componentes.formularios import campos_factor, campos_metrica, campos_nota, elegir_candidato
 from componentes.visor_texto import render_visor_informe
@@ -36,6 +38,7 @@ def _guardar(ruta_str: str, solicitud: SolicitudRevision, key_inicio: str) -> No
         st.session_state.pop(key_inicio, None)
         st.session_state["hi_seq"] = st.session_state.get("hi_seq", 0) + 1
         st.session_state["hd_seq"] = st.session_state.get("hd_seq", 0) + 1
+        st.session_state["ra_seq"] = st.session_state.get("ra_seq", 0) + 1
         st.success(f"Revisión guardada ({solicitud.accion}) para `{solicitud.clave}`.")
         st.rerun()
     except Exception as error:
@@ -143,9 +146,12 @@ def _tab_informes(ruta_str: str, ops: dict) -> None:
         render_visor_informe(ruta_str, inf["doc_id"], inf["config_hash"], {"page": 1}, key_pref="vis_inf")
 
 
-def _botones_dato(ruta_str: str, item: dict, corr, notas: str | None, key_t: str) -> None:
+def _botones_dato(
+    ruta_str: str, item: dict, corr, notas: str | None, key_t: str,
+    ronda: int = 1, key_pref: str = "",
+) -> None:
     doc_id, clave, tipo_dato = item["doc_id"], item["clave"], item["tipo_dato"]
-    key_base = f"frm_{doc_id}_{clave}"
+    key_base = f"frm_{key_pref}{doc_id}_{clave}"
     revisor = exigir_revisor()
     if not revisor:
         st.warning("Ingresá tu nombre en «Revisor» en la barra lateral para guardar decisiones.")
@@ -156,13 +162,13 @@ def _botones_dato(ruta_str: str, item: dict, corr, notas: str | None, key_t: str
                      use_container_width=True):
             _guardar(ruta_str, SolicitudRevision(
                 doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="resolver_duplicado",
-                revisor=revisor, correccion=corr, duracion_seg=dur, notas=notas,
+                revisor=revisor, ronda=ronda, correccion=corr, duracion_seg=dur, notas=notas,
             ), key_t)
         if b2.button("No está en el informe", disabled=not revisor, key=f"{key_base}_no",
                      use_container_width=True):
             _guardar(ruta_str, SolicitudRevision(
                 doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="no_esta",
-                revisor=revisor, duracion_seg=dur, notas=notas,
+                revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
             ), key_t)
         return
     b1, b2, b3 = st.columns(3)
@@ -171,24 +177,24 @@ def _botones_dato(ruta_str: str, item: dict, corr, notas: str | None, key_t: str
                  use_container_width=True):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="confirmar",
-            revisor=revisor, duracion_seg=dur, notas=notas,
+            revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
         ), key_t)
     if b2.button("Guardar corrección", disabled=not revisor or corr is None, key=f"{key_base}_fix",
                  use_container_width=True):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="corregir",
-            revisor=revisor, correccion=corr, duracion_seg=dur, notas=notas,
+            revisor=revisor, ronda=ronda, correccion=corr, duracion_seg=dur, notas=notas,
         ), key_t)
     if b3.button("No está", disabled=not revisor, key=f"{key_base}_no", use_container_width=True):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="no_esta",
-            revisor=revisor, duracion_seg=dur, notas=notas,
+            revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
         ), key_t)
 
 
-def _form_dato(ruta_str: str, item: dict) -> None:
+def _form_dato(ruta_str: str, item: dict, ronda: int = 1, key_pref: str = "") -> None:
     doc_id, clave, tipo_dato = item["doc_id"], item["clave"], item["tipo_dato"]
-    key_t = f"t_dat_{doc_id}_{clave}"
+    key_t = f"t_dat_{key_pref}{doc_id}_{clave}"
     _duracion(key_t)
     senales = ", ".join(f"`{s}`" for s in item["senales"]) or "Ninguna"
     st.markdown(f"**Clave:** `{clave}` · **Señales:** {senales} · **Conflicto:** `{bool(item['conflicto'])}`")
@@ -210,13 +216,13 @@ def _form_dato(ruta_str: str, item: dict) -> None:
     elif tipo_dato == "nota":
         st.caption(f"Instrumento: **{dato.get('instrument') or '—'}** · Nota: `{dato.get('rating')}`")
 
-    prefill = elegir_candidato(item)
-    key_base = f"frm_{doc_id}_{clave}"
+    key_base = f"frm_{key_pref}{doc_id}_{clave}"
+    prefill = elegir_candidato(item, key_base)
     corr = {"metrica": campos_metrica, "nota": campos_nota, "factor": campos_factor}[tipo_dato](
         item, prefill, key_base,
     )
     notas = _texto(st.text_area("Notas", key=f"{key_base}_notas", height=68)) or None
-    _botones_dato(ruta_str, item, corr, notas, key_t)
+    _botones_dato(ruta_str, item, corr, notas, key_t, ronda=ronda, key_pref=key_pref)
 
 
 def _tab_datos(ruta_str: str, ops: dict) -> None:
@@ -267,12 +273,63 @@ def _tab_datos(ruta_str: str, ops: dict) -> None:
         render_visor_informe(ruta_str, item["doc_id"], item.get("config_hash"), ev0, key_pref="vis_dat")
 
 
+def _tab_reauditoria(ruta_str: str, ops: dict) -> None:
+    f1, f2, f3 = st.columns([1.2, 1.3, 1.8])
+    tipo = f1.selectbox("Tipo de dato", ["Todos", "metrica", "nota", "factor"], key="ra_tipo")
+    cal = f2.selectbox("Calificadora", ["Todas", *ops["calificadoras"]], key="ra_cal")
+    doc_txt = f3.text_input("Filtrar por doc_id exacto", key="ra_doc")
+
+    doc_f, tipo_f = _texto(doc_txt) or None, None if tipo == "Todos" else tipo
+    cal_f = None if cal == "Todas" else cal
+    total = contar_reauditoria_ui(ruta_str, doc_f, tipo_f, cal_f)
+    max_pag = max(0, (total - 1) // TAM_PAGINA)
+    pag = st.session_state.get("ra_pag", 0)
+    if pag > max_pag:
+        pag = st.session_state["ra_pag"] = 0
+    _paginar(
+        "ra_pag",
+        f"Total para re-auditar: **{total}** · Página {pag + 1} de {max_pag + 1}",
+        pag < max_pag,
+    )
+
+    items = leer_reauditoria(ruta_str, doc_f, tipo_f, cal_f, exigir_revisor(), TAM_PAGINA, pag * TAM_PAGINA)
+    if not items:
+        st.info("No hay datos sorteados para re-auditoría con esos filtros.")
+        return
+
+    sel = st.selectbox(
+        "Seleccionar ítem a re-auditar", range(len(items)),
+        format_func=lambda i: (f"{items[i]['doc_id']} · {items[i]['tipo_dato']} · "
+                               f"{items[i]['dato'].get('metric') or items[i]['clave']}"),
+        key=f"ra_sel_{st.session_state.get('ra_seq', 0)}",
+    )
+    item = items[sel]
+    ev_list = item["dato"].get("evidence") or []
+    ev0 = ev_list[0] if ev_list else {"page": item["pagina"], "bloque_ref": item["bloque_ref"]}
+    col_izq, col_der = st.columns([1.15, 1])
+    with col_izq:
+        if item.get("mismo_revisor"):
+            st.warning(
+                "Este dato ya fue revisado con el mismo nombre de revisor en primera ronda; "
+                "podés guardarlo igual (medirá consistencia intra-revisor)."
+            )
+        _form_dato(ruta_str, item, ronda=2, key_pref="ra_")
+    with col_der:
+        render_visor_informe(ruta_str, item["doc_id"], item.get("config_hash"), ev0, key_pref="vis_ra")
+
+
 def render(ruta_str: str) -> None:
     """Dibuja la Bandeja HITL."""
     st.title("Bandeja de revisión humana (HITL)")
     ops = leer_opciones(ruta_str)
-    tab_inf, tab_dat = st.tabs(["Informes pendientes / conflictos", "Datos pendientes / duplicados"])
+    tab_inf, tab_dat, tab_ra = st.tabs([
+        "Informes pendientes / conflictos",
+        "Datos pendientes / duplicados",
+        "Re-auditoría a ciegas",
+    ])
     with tab_inf:
         _tab_informes(ruta_str, ops)
     with tab_dat:
         _tab_datos(ruta_str, ops)
+    with tab_ra:
+        _tab_reauditoria(ruta_str, ops)

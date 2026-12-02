@@ -87,7 +87,8 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     - las claves foráneas se apagan antes del `BEGIN` (un caso de `migrar` para esa migración) y se corre
       `PRAGMA foreign_key_check` antes del `COMMIT`: si hay filas huérfanas, rollback y error;
     - las siete vistas y el índice `informe_emisor_fecha` se borran y se recrean, cada una en su última versión
-      (*aviso de D05, 2026-12-02:* `v_hecho_vigente` y `v_pendiente_estado` son las de `0013_calculadora.sql`);
+      (*aviso de D05b, 2026-12-02:* `v_hecho_vigente` y `v_pendiente_estado` son las de `0014_reauditoria.sql`, y
+      `v_ultima_decision` también está ahí);
     - la clave de `informe` a `catalogo` se impone solo con el catálogo cargado (Pregunta 2).
 13. **La base del servidor manda.** Es la que alimenta `descargar` (servicio `tareas`) y la que lee la interfaz web.
     Una base local es una copia bajada con «Descargar base»: lo que se cambie en ella no vuelve al servidor. Un

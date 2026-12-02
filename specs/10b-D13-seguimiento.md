@@ -11,7 +11,8 @@
     `calibration`);
   - D07 (historia de lo que cambia al reprocesar, también en el registro final);
   - D05 (auditoría a ciegas y filas `null` en `pendiente`; las decisiones de revisor `calculadora`, con `motivo`
-    NULL, no son etiquetas humanas y no se cuentan);
+    NULL, no son etiquetas humanas y no se cuentan) y D05b (`ronda = 2` no entra a las cuentas por motivo; su
+    acuerdo se puede seguir en el tiempo acá);
   - D06 (tabla `decision` y la interfaz web).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga

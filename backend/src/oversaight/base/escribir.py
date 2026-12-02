@@ -49,7 +49,8 @@ RUTA_NULL = "null:"  # prefijo de la `ruta` de una fila `null` en `pendiente`
 # Los `null` que una persona corrigió (su última decisión humana es `corregir` sobre un valor extraído
 # `null`): su fila se reescribe aunque el router ya no los mande a revisar, así la corrección sigue vigente.
 _NULOS_CORREGIDOS = """SELECT clave, motivo, grupo, version FROM decision
-    WHERE id IN (SELECT MAX(id) FROM decision WHERE doc_id = ? AND revisor != 'calculadora' GROUP BY clave)
+    WHERE id IN (SELECT MAX(id) FROM decision
+                 WHERE doc_id = ? AND ronda = 1 AND revisor != 'calculadora' GROUP BY clave)
       AND decision = 'corregir' AND valor_extraido IS NULL"""
 # Columna de `hecho` -> campo de la métrica del contrato (también las claves de `campos_corregidos`).
 CAMPOS_HECHO = {"concepto": "metric", "etiqueta_original": "label_original", "valor_literal": "value_raw",

@@ -168,7 +168,7 @@ def campos_factor(item: dict, prefill: dict | None, key_base: str) -> Correccion
     return _construir_modelo(CorreccionFactor, cambios)
 
 
-def elegir_candidato(item: dict) -> dict | None:
+def elegir_candidato(item: dict, key_base: str | None = None) -> dict | None:
     """Tabla + selector para elegir candidato base ante `clave_repetida`."""
     if not item["es_repetida"]:
         return None
@@ -186,5 +186,5 @@ def elegir_candidato(item: dict) -> dict | None:
     st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
     idx = st.radio("Elegir candidato base", range(len(cands)),
                    format_func=lambda i: f"Candidato {i + 1} ({cands[i]['ruta']}, p. {cands[i]['pagina']})",
-                   horizontal=True, key=f"cand_{doc_id}_{clave}")
+                   horizontal=True, key=f"cand_{key_base or f'{doc_id}_{clave}'}")
     return cands[idx]["dato"]

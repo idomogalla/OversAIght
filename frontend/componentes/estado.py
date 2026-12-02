@@ -12,17 +12,20 @@ from oversaight.revision import (
     FiltroAlertas,
     FiltroInformes,
     FiltroPendientes,
+    FiltroReauditoria,
     ResultadoRevision,
     SolicitudRevision,
     buscar_en_emisor,
     buscar_en_informe,
     contar_pendientes,
+    contar_reauditoria,
     ficha_emisor,
     historial_decisiones,
     leer_despliegue,
     listar_alertas,
     listar_informes,
     listar_pendientes,
+    listar_reauditoria,
     opciones_filtros,
     registrar_revision,
     resumen_corpus,
@@ -195,6 +198,42 @@ def leer_pendientes(
     )
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return listar_pendientes(conexion, filtro)
+
+
+@st.cache_data(ttl=120)
+def contar_reauditoria_ui(
+    ruta_str: str,
+    doc_id: str | None,
+    tipo_dato: str | None,
+    calificadora: str | None,
+) -> int:
+    """Cantidad de ítems sorteados para re-auditoría a ciegas."""
+    filtro = FiltroReauditoria(doc_id=doc_id, tipo_dato=tipo_dato, calificadora=calificadora)
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return contar_reauditoria(conexion, filtro)
+
+
+@st.cache_data(ttl=120)
+def leer_reauditoria(
+    ruta_str: str,
+    doc_id: str | None,
+    tipo_dato: str | None,
+    calificadora: str | None,
+    revisor_actual: str | None,
+    limite: int,
+    offset: int,
+) -> list[dict]:
+    """Página de ítems sorteados para re-auditoría a ciegas (sin decisión ni revisor previos)."""
+    filtro = FiltroReauditoria(
+        doc_id=doc_id,
+        tipo_dato=tipo_dato,
+        calificadora=calificadora,
+        revisor_actual=revisor_actual,
+        limite=limite,
+        offset=offset,
+    )
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return listar_reauditoria(conexion, filtro)
 
 
 @st.cache_data(ttl=120)

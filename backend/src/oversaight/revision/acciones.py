@@ -18,7 +18,7 @@ from datetime import datetime
 from oversaight import base, ratios
 from oversaight.base import claves
 from oversaight.base.escribir import CAMPOS_HECHO, RUTA_NULL, cuit_valido
-from oversaight.revision import particion
+from oversaight.revision import consultas, particion
 from oversaight.revision.modelos import (
     CorreccionMetrica,
     ResolucionInforme,
@@ -39,18 +39,18 @@ _ULTIMA_DEC = (
 )
 _ALTA_DECISION = """INSERT INTO decision
     (doc_id, clave, decision, valor_corregido, campos_corregidos, valor_extraido, snapshot_extraido,
-     senales_vistas, motivo, grupo, version, revisor, revisado_en, duracion_seg, notas)
+     senales_vistas, motivo, grupo, version, revisor, revisado_en, duracion_seg, notas, ronda)
     VALUES (:doc_id, :clave, :decision, :valor_corregido, :campos_corregidos, :valor_extraido,
             :snapshot_extraido, :senales_vistas, :motivo, :grupo, :version, :revisor, :revisado_en,
-            :duracion_seg, :notas)"""
+            :duracion_seg, :notas, :ronda)"""
 _HECHOS_INFORME = "SELECT * FROM hecho WHERE doc_id = ?"
 _METRICAS_PENDIENTES = """SELECT clave, dato FROM pendiente
     WHERE doc_id = ? AND tipo_dato = 'metrica' AND ruta NOT LIKE 'null:%'"""
-# Última decisión de cada métrica y la última humana (su acción y sus campos corregidos).
+# Última decisión de cada métrica y la última humana de ronda 1 (su acción y sus campos corregidos).
 _DECISIONES_METRICAS = """SELECT d.*, h.decision AS humana, h.campos_corregidos AS campos_humanos
     FROM v_ultima_decision d
     LEFT JOIN decision h ON h.id = (SELECT MAX(x.id) FROM decision x WHERE x.doc_id = d.doc_id
-        AND x.clave = d.clave AND x.revisor != 'calculadora')
+        AND x.clave = d.clave AND x.ronda = 1 AND x.revisor != 'calculadora')
     WHERE d.doc_id = ? AND d.clave LIKE 'metrica|%'"""
 _VIGENTES = "SELECT clave FROM v_hecho_vigente WHERE doc_id = ?"
 # Lo que se compara de una métrica al reprocesar (`snapshot_extraido` y el `conflicto` de las vistas).
@@ -371,7 +371,39 @@ def _recalcular_derivados(conexion: sqlite3.Connection, doc_id: str, clave: str,
                 "clave": clave_d, "valor_extraido": str(derivado.value),
                 "snapshot_extraido": json.dumps(_campos(derivado, _SNAPSHOT_METRICA), sort_keys=True),
                 "senales_vistas": "[]", "motivo": None, "grupo": None, "version": None,
-                "revisor": "calculadora", "duracion_seg": None})
+                "revisor": "calculadora", "duracion_seg": None, "ronda": 1})
+
+
+def _ctx_segunda_ronda(
+    conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_final,
+) -> _Contexto:
+    """Exige que el dato esté hoy en la cola de re-auditoría (sorteado y sin segunda ronda); guarda el motivo,
+    el grupo y la versión de la ronda 1 que re-audita."""
+    r1 = consultas.candidato_reauditoria(conexion, solicitud.doc_id, solicitud.clave)
+    if r1 is None:
+        raise LookupError(
+            f"({solicitud.doc_id}, {solicitud.clave}) no está en la re-auditoría: sin decisión humana de "
+            "ronda 1 sorteada, ya re-auditado o el dato ya no existe",
+        )
+    ctx = _ctx_dato(conexion, solicitud, corr_final)
+    return _Contexto(ctx.snapshot, ctx.senales, ctx.valor_extraido,
+                     motivo=r1["motivo"], grupo=r1["grupo"], version=r1["version"])
+
+
+def _contexto_revision(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_final) -> _Contexto:
+    if solicitud.ronda == 2:
+        return _ctx_segunda_ronda(conexion, solicitud, corr_final)
+    if solicitud.tipo_dato == "informe":
+        return _ctx_informe(conexion, solicitud, corr_final)
+    return _ctx_dato(conexion, solicitud, corr_final)
+
+
+def _previa(conexion: sqlite3.Connection, solicitud: SolicitudRevision) -> sqlite3.Row | None:
+    """La decisión de la que parte esta. La ronda 2 no arrastra la decisión humana anterior: parte solo de la
+    sugerencia de la `calculadora` que vio la ronda 1, así las dos deciden sobre lo mismo."""
+    if solicitud.ronda == 2:
+        return consultas.sugerencia_calculadora(conexion, solicitud.doc_id, solicitud.clave)
+    return conexion.execute(_ULTIMA_DEC, (solicitud.doc_id, solicitud.clave)).fetchone()
 
 
 def registrar_revision(
@@ -383,15 +415,11 @@ def registrar_revision(
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")
     try:
-        previa = conexion.execute(_ULTIMA_DEC, (solicitud.doc_id, solicitud.clave)).fetchone()
+        previa = _previa(conexion, solicitud)
         accion, corr_final, campos_json, valor_corr = _resolucion_decision(previa, solicitud)
-        ctx = (
-            _ctx_informe(conexion, solicitud, corr_final)
-            if solicitud.tipo_dato == "informe"
-            else _ctx_dato(conexion, solicitud, corr_final)
-        )
+        ctx = _contexto_revision(conexion, solicitud, corr_final)
         _exigir_factor_completo(solicitud, ctx.snapshot, campos_json)
-        if ctx.emisor_nuevo is not None:
+        if solicitud.ronda == 1 and ctx.emisor_nuevo is not None:
             conexion.execute(_ALTA_EMISOR, ctx.emisor_nuevo)
         rev_id = conexion.execute(_ALTA_DECISION, {
             "doc_id": solicitud.doc_id, "clave": solicitud.clave, "decision": accion,
@@ -401,9 +429,9 @@ def registrar_revision(
             "senales_vistas": json.dumps(ctx.senales, ensure_ascii=False),
             "motivo": ctx.motivo, "grupo": ctx.grupo, "version": ctx.version,
             "revisor": solicitud.revisor, "revisado_en": ahora,
-            "duracion_seg": solicitud.duracion_seg, "notas": solicitud.notas,
+            "duracion_seg": solicitud.duracion_seg, "notas": solicitud.notas, "ronda": solicitud.ronda,
         }).lastrowid
-        if solicitud.tipo_dato == "metrica":
+        if solicitud.ronda == 1 and solicitud.tipo_dato == "metrica":
             _recalcular_derivados(conexion, solicitud.doc_id, solicitud.clave, ahora)
         conexion.execute("COMMIT")
     except BaseException:
@@ -411,4 +439,5 @@ def registrar_revision(
             conexion.execute("ROLLBACK")
         raise
     return ResultadoRevision(id=rev_id, doc_id=solicitud.doc_id, clave=solicitud.clave,
-                             tipo_dato=solicitud.tipo_dato, accion=accion, revisado_en=ahora)
+                             tipo_dato=solicitud.tipo_dato, accion=accion, revisado_en=ahora,
+                             ronda=solicitud.ronda)

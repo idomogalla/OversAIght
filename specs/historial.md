@@ -220,6 +220,45 @@ Specs pendientes:
 - **Con aviso:** 08c2-D05b, 08d-D0l, 09-D07 y 10b-D13.
 - **Revisadas, sin cambios:** 12-D11, 12b-D0m, 13-D12 y 14-D08.
 
+## 08c2 · D05b · Re-auditoría a ciegas y acuerdo entre revisores
+
+Cerrada el 2026-12-02.
+
+Decisiones de revisión previa:
+1. **Muestra a re-auditar:** sorteo reproducible del 20 % (`tasa_reauditoria: 0.20`) solo sobre decisiones humanas de
+   primera ronda con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')`, usando `router.sorteado` con semilla
+   propia (`semilla_reauditoria: "oversaight-reauditoria-v1"`, distinta de `semilla` para no sortear el 100 % de
+   `auditoria_azar`).
+2. **Revisor:** se permite que quien revisa en ronda 2 coincida con ronda 1, mostrando un aviso sin revelar el nombre
+   previo ni la decisión anterior.
+3. **Medida y publicación:** acuerdo simple + kappa de Cohen por total, tipo de dato y motivo; documentado en
+   `docs/metricas.md` y reportado en `oversaight autonomia` (evolución temporal en `10b · D13`).
+4. **Criterio de acuerdo:** se reportan ambos: acuerdo en acción (con kappa de Cohen, el relevante para el gate) y
+   acuerdo exacto en acción + valor/campos de dato (normalizando `valor` como `Decimal` y sin exigir misma `pagina`,
+   `cita`, `valor_literal` ni `estado_revision`).
+
+Desvíos y hallazgos:
+- **Consultas directas fuera de `v_ultima_decision`:** además de `v_ultima_decision`, `v_hecho_vigente` y
+  `v_pendiente_estado` (`0014_reauditoria.sql`), también filtran `ronda = 1` `_SQL_GATE` (`router.py`), `_SQL_VENTANA`
+  (`vigilancia.py`), `_NULOS_CORREGIDOS` (`base/escribir.py`), `_DECISIONES_METRICAS` (`revision/acciones.py`) y
+  `_SENALES_DATOS` / `_INFORME_FILTRO` / `_HISTORIAL` (`revision/consultas.py`). En `ronda = 2`, `registrar_revision`
+  no arrastra `campos_corregidos`, no recalcula derivados ni actualiza `emisor`, y reconstruye el contexto desde ronda 1
+  si la fila desapareció de `pendiente` y de las tablas finales.
+- **`duracion_total_seg` y `duracion_revision_seg`:** siguen sumando el tiempo humano total en `decision` (ambas
+  rondas), explicitado en `backend/src/oversaight/base/README.md`.
+- **Base local:** `artifacts/base/oversaight.sqlite` estaba en `user_version = 12` con 0 decisiones; no hay cifra
+  empírica sobre corpus real en `docs/metricas.md`.
+- **UI y tests:** `test_base.py` actualizado a versión 14; `test_ui_smoke.py` se bloquea dentro del sandbox de Windows
+  y corre con `BypassSandbox: true`.
+
+Verificación: `uv run ruff check` en verde; `530 passed` en la suite principal + `12 passed` en `test_ui_smoke.py`
+(incluido `test_criterio_4_bandeja_reauditoria_es_a_ciegas`); revisión independiente (`research`) sin hallazgos
+bloqueantes.
+
+Specs pendientes:
+- **Con aviso:** `08d-D0l`, `09-D07` y `10b-D13`.
+- **Revisadas, sin cambios:** `12-D11`, `12b-D0m`, `13-D12`, `14-D08` y `15-D09`.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

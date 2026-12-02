@@ -105,8 +105,19 @@ de él: su `motivo` (copiado de `pendiente`) lo dice.
 | `duda_router`, `bloqueado`, `duplicado`, `informe_pendiente` | No | El dato ya iba a revisión por una señal o incidencia: medirlo sobrestima el error. |
 | `muestra_null`, `llm_agotado` | No (todavía) | Miden los `null`, no los datos aprobados; sin uso en el gate. |
 | NULL (revisor `calculadora`) | No | Recálculo de un derivado al decidir un operando: no hay juicio humano. |
+| `ronda = 2` (re-auditoría) | No (mide ruido humano) | Segunda revisión a ciegas; no entra al gate ni a `v_*_vigente`. |
 
 La bandeja no muestra el motivo ni el puntaje, así una auditoría al azar no se distingue de un dato en calibración.
+
+### Ruido humano: re-auditoría a ciegas y acuerdo entre revisores (D05b)
+
+Para comprobar que las cotas del gate de D03 ($\le 2\%$) no esconden desacuerdo entre revisores, la pestaña **Re-auditoría a ciegas** sortea de forma reproducible el **20 %** (`tasa_reauditoria`, semilla `semilla_reauditoria` en `config/sistema/autonomia.yaml`) de las decisiones humanas de ronda 1 con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')`, sin precarga de la corrección anterior, sin nombre del revisor previo y sin historial. Las dos rondas deciden sobre lo mismo: la segunda ve la sugerencia de la `calculadora` que vio la primera (confirmarla se guarda como `corregir` en ambas), y no entran los datos cuya ronda 1 vio precargada otra decisión humana. Cada dato admite una sola ronda 2, y su tiempo no suma a la duración de revisión. Si quien revisa usa el mismo nombre que en primera ronda, ve un aviso y puede guardar igual (mide consistencia intra-revisor).
+
+`oversaight autonomia` y `revision.acuerdo_revisores` reportan dos medidas por **total**, **tipo de dato** y **motivo** (sin `holdout`, excluyendo `calculadora`):
+- **Acuerdo en acción y kappa de Cohen ($\kappa$):** proporción de pares donde ronda 1 y ronda 2 eligen la misma acción (`confirmar`, `corregir`, `no_esta`, `resolver_duplicado`) y $\kappa = (p_o - p_e) / (1 - p_e)$ sobre esa distribución de acciones (`—` si $1 - p_e \approx 0$). Mide el acuerdo sobre si el sistema acertó o erró (lo que mueve el gate de D03).
+- **Acuerdo exacto en valor/campos:** además de coincidir la acción, coinciden todos los campos de dato corregidos (normalizando `valor` como `Decimal`, sin exigir misma `pagina`, `cita`, `valor_literal` ni `estado_revision`). Mide el ruido al corregir.
+
+*Estado en la base local:* al cerrar D05b, la base local (`artifacts/base/oversaight.sqlite`) tiene `0` decisiones registradas, por lo que todavía no hay una cifra empírica medida sobre corpus real; la evolución temporal del acuerdo queda para `10b · D13`.
 
 ---
 
@@ -132,13 +143,12 @@ La bandeja no muestra el motivo ni el puntaje, así una auditoría al azar no se
 
 ## 5. Qué está hoy vs. qué falta en otras specs
 
-- **Hoy (D05):** la cola de la bandeja va por `puntaje` y a ciegas (sin motivo en bandeja ni historial); las filas `null` en revisión están en `pendiente`; los derivados se recalculan al decidir un operando con una decisión de la `calculadora` que no es etiqueta. Confirmar un derivado recalculado por la `calculadora` se guarda como `corregir`: el valor extraído no era el correcto, así que cuenta como error y no tapa uno anterior.
+- **Hoy (D05 y D05b):** la cola de la bandeja va por `puntaje` y a ciegas (sin motivo en bandeja ni historial); las filas `null` en revisión están en `pendiente`; los derivados se recalculan al decidir un operando con una decisión de la `calculadora` que no es etiqueta (confirmar un derivado recalculado se guarda como `corregir`). La pestaña «Re-auditoría a ciegas» sortea el 20 % reproducible de `auditoria_azar` y `candidato_en_calibracion` en `ronda = 2` (`0014_reauditoria.sql`) sin cambiar lo vigente ni el gate, y `oversaight autonomia` reporta el acuerdo en acción (con kappa de Cohen) y el acuerdo exacto en valor/campos por total, tipo de dato y motivo.
 - **Hoy (D03b):** `validacion.py`, `confianza.py`, `router.py`, `vigilancia.py`, `config/sistema/confianza.yaml`, `config/sistema/autonomia.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, `runs/<run_id>/router/<doc_id>.json`, migraciones `0011` (`motivo`, `grupo`, `version` en `pendiente` y `decision`; `modelo_respondio` en `propuesta_llm`) y `0012` (`autonomia_baja` solo-alta para bajadas automáticas por alarmas B y C), `oversaight autonomia` (gate Clopper-Pearson ≤ 2 % con `n ≥ 150` por grupo y versión, modo del yaml y efectivo, los cinco indicadores contra línea de base, ventana de 150 `auditoria_azar` y bajadas, sin `holdout`), vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» (con cota al 95 %) en `evaluar` (solo `dev`).
 - **Pendiente en specs siguientes:**
   - **`12b · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
-  - **`08c2 · D05b` (Re-auditoría a ciegas):** segunda revisión de lo ya decidido y acuerdo entre revisores.
   - **`09 · D07` (Base de datos: hechos y texto):** consolida consultas sobre hechos y texto validado sobre SQLite.
-  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará tableros de evolución de calidad, alarma B y alarma C.
+  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará tableros de evolución de calidad, alarma B, alarma C y acuerdo de re-auditoría.
   - **`13 · D12` (Motor de alertas):** alertas crediticias completas entre informes del mismo emisor.
 
 ---
@@ -151,3 +161,4 @@ La bandeja no muestra el motivo ni el puntaje, así una auditoría al azar no se
 - **2026-12-01 (D03):** suma `router.py`, `config/sistema/autonomia.yaml`, `oversaight autonomia` (gate Clopper-Pearson unilateral al 95 % ≤ 2 % con `n ≥ 150` por grupo y versión), copia de `motivo`, `grupo` y `version` a `decision`, y columna `Cota 95 %` / `Habilitaría` en `evaluar` (`dev`).
 - **2026-12-01 (D03b):** suma `vigilancia.py` y `0012_vigilancia.sql` (`autonomia_baja`): alarmas B (bandas doble/mitad con mínimo 30 datos y piso 1 % sobre cinco indicadores sin etiquetas) y C (ventana de 150 `auditoria_azar` con cota > 2 %), integradas en `extraer`, `completar`, `cargar`, `router.decidir` y `oversaight autonomia`.
 - **2026-12-02 (D05):** suma «Qué decisiones son etiquetas» (el motivo separa lo que mide el error), la cola por `puntaje`, las filas `null` en `pendiente` y la decisión de la `calculadora`, que no cuenta como etiqueta.
+- **2026-12-02 (D05b):** suma la re-auditoría a ciegas en segunda ronda (20 % reproducible de `auditoria_azar` y `candidato_en_calibracion`, `ronda = 2`) y `acuerdo_revisores` en `oversaight autonomia` (acuerdo en acción con kappa de Cohen y acuerdo exacto en valor/campos por total, tipo de dato y motivo).

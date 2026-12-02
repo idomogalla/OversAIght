@@ -11,7 +11,7 @@ from typing import Literal
 
 from oversaight import router, rutas
 
-VERSION_MINIMA = 12
+VERSION_MINIMA = 14
 PISO_LINEA_BASE = 0.01
 INDICADORES = (
     ("pedidos_grupo", "pedidos"),
@@ -26,9 +26,10 @@ SELECT decision
 FROM (
     SELECT doc_id, clave, decision, revisado_en, id
     FROM decision d
-    WHERE d.id = (
+    WHERE d.ronda = 1
+      AND d.id = (
         SELECT MAX(x.id) FROM decision x
-        WHERE x.doc_id = d.doc_id AND x.clave = d.clave AND x.version IS d.version
+        WHERE x.doc_id = d.doc_id AND x.clave = d.clave AND x.version IS d.version AND x.ronda = 1
     )
       AND d.doc_id NOT IN (SELECT value FROM json_each(:holdout))
       AND d.grupo = :grupo AND d.version = :version

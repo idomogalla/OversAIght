@@ -1,6 +1,7 @@
 """Smoke tests de la aplicación Streamlit (`frontend/app.py`) y sus 4 vistas con AppTest."""
 import json
 import shutil
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ st = pytest.importorskip("streamlit")
 from oversaight import base, rutas  # noqa: E402
 from oversaight.base import escribir  # noqa: E402
 from oversaight.documento import Documento, Item  # noqa: E402
+from oversaight.revision import CorreccionMetrica, SolicitudRevision, registrar_revision  # noqa: E402
 from oversaight.schema import (  # noqa: E402
     Evidence,
     MetricObservation,
@@ -277,3 +279,62 @@ def test_criterio_4_auditado_y_en_calibracion_se_ven_igual(repo, monkeypatch):
     assert auditado == _bandeja_del_dato(db, "candidato_en_calibracion")
     [columnas] = auditado[1]
     assert "accion" in columnas and not {"motivo", "grupo", "version"} & set(columnas)
+
+
+def test_criterio_4_bandeja_reauditoria_es_a_ciegas(repo, monkeypatch):
+    db = _crear_base_demo(repo)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    (repo / "config/sistema/autonomia.yaml").write_text("tasa_reauditoria: 1.0\n", encoding="utf-8")
+    con = base.escritura(db)
+    try:
+        con.execute("UPDATE pendiente SET motivo = 'candidato_en_calibracion' WHERE tipo_dato = 'metrica'")
+        con.commit()
+        fila = con.execute("SELECT doc_id, clave FROM pendiente WHERE tipo_dato = 'metrica'").fetchone()
+        registrar_revision(con, SolicitudRevision(
+            doc_id=fila["doc_id"], clave=fila["clave"], tipo_dato="metrica",
+            accion="corregir", revisor="ana_r1", correccion=CorreccionMetrica(valor=Decimal("999")),
+        ))
+    finally:
+        con.close()
+
+    st.cache_data.clear()
+    codigo = (
+        "import sys\n"
+        "import streamlit as st\n"
+        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
+        "from paginas import bandeja_hitl\n"
+        f"bandeja_hitl.render({str(db)!r})\n"
+    )
+    at = AppTest.from_string(codigo, default_timeout=20)
+    at.session_state["revisor"] = "ana_r1"
+    at.run()
+    assert not at.exception
+    tab_ra = next(t for t in at.tabs if t.label == "Re-auditoría a ciegas")
+    assert not any(c.label == "Solo sin resolver" for c in tab_ra.checkbox)
+    assert not tab_ra.dataframe
+    assert not any("Historial" in e.label for e in tab_ra.expander)
+    inputs_ra = [
+        t for t in tab_ra.text_input
+        if t.key and t.key.startswith("frm_ra_") and t.key.endswith("_v")
+    ]
+    assert inputs_ra and inputs_ra[0].value == "100"
+    assert not any("999" in (t.value or "") for t in tab_ra.text_input)
+    textos_ra = "\n".join(e.value for e in (*tab_ra.markdown, *tab_ra.caption, *tab_ra.warning))
+    assert "ana_r1" not in textos_ra
+    assert any("mismo nombre de revisor" in w.value for w in tab_ra.warning)
+
+    # Con otro revisor no aparece el aviso, y confirmar en ronda 2 desde la pestaña no cambia lo vigente.
+    at.session_state["revisor"] = "bruno"
+    at.run()
+    tab_ra = next(t for t in at.tabs if t.label == "Re-auditoría a ciegas")
+    assert not tab_ra.warning
+    btn_ok = next(b for b in tab_ra.button if b.key and b.key.startswith("frm_ra_") and b.key.endswith("_ok"))
+    btn_ok.click().run()
+    assert not at.exception
+
+    with base.lectura(db) as lec:
+        val_vigente = lec.execute("SELECT valor FROM v_hecho_vigente WHERE concepto = 'ventas'").fetchone()[0]
+        rondas = [r[0] for r in lec.execute("SELECT ronda FROM decision ORDER BY id")]
+    assert val_vigente == "999"
+    assert rondas == [1, 2]
+
