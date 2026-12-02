@@ -37,14 +37,15 @@ _BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_h
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
 # `estado`: `pendiente` si el informe quedó pendiente (sus datos van a revisión con `informe_pendiente`) o si
 # su extracción no dejó ningún dato (sin extracción, o una calificadora que las reglas no leen)
-_CABECERA = """SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, e.config_hash,
-           CASE WHEN EXISTS (SELECT 1 FROM v_bandeja v WHERE v.doc_id = c.doc_id
+ESTADO_INFORME = """CASE WHEN EXISTS (SELECT 1 FROM v_bandeja v WHERE v.doc_id = c.doc_id
                              AND v.motivo = 'informe_pendiente')
                   OR NOT EXISTS (SELECT 1 FROM v_metrica_vigente v WHERE v.doc_id = c.doc_id)
                      AND NOT EXISTS (SELECT 1 FROM v_calificacion_vigente v WHERE v.doc_id = c.doc_id)
                      AND NOT EXISTS (SELECT 1 FROM v_factor_vigente v WHERE v.doc_id = c.doc_id)
-                THEN 'pendiente' ELSE 'aprobado' END AS estado
-    FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id"""
+                THEN 'pendiente' ELSE 'aprobado' END"""
+_CABECERA = f"""SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, e.config_hash,
+           {ESTADO_INFORME} AS estado
+    FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id"""  # noqa: S608
 _INFORME = _CABECERA + " WHERE c.doc_id = :doc_id"  # noqa: S608
 _PREVIOS = _CABECERA + (  # noqa: S608
     """ WHERE c.cuit = :cuit AND c.calificadora = :calificadora AND c.fecha < :corte

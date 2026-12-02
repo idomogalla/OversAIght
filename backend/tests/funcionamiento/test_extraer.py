@@ -312,7 +312,10 @@ def test_d0n_precedencia_y_meta(ingerido, monkeypatch, opcion, entorno, esperado
 def test_d0n_revision_durante_reextraccion(ingerido, monkeypatch):
     """La web revisa un dato mientras `extraer` escribe en paralelo: los dos escriben sin chocar."""
     _extraer(ingerido, "--all", "--procesos", "1")
-    with closing(base.lectura()) as con:
+    with closing(base.escritura()) as con:
+        revision.registrar_revision(con, revision.SolicitudRevision(
+            doc_id="FIX", tipo_dato="informe", accion="corregir", revisor="prueba",
+            correccion=revision.ResolucionInforme(cuit=CUIT, fecha_publicacion="2024-03-15")))
         nota = con.execute("SELECT calificacion_id FROM v_calificacion_vigente WHERE doc_id = 'FIX' "
                            "AND nota IS NOT NULL LIMIT 1").fetchone()[0]
     trabajos_en_vuelo = Event()

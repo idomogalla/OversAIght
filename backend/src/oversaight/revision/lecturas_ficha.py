@@ -38,17 +38,13 @@ _LISTAR_DOC = """SELECT orden, doc_id, seccion, seccion_padre, categoria, rotulo
       AND (:incluir_fijo = 1 OR categoria NOT IN (SELECT value FROM json_each(:fijo)))
       AND (:pagina IS NULL OR (pagina_desde <= :pagina AND pagina_hasta >= :pagina))
     ORDER BY orden LIMIT :limite"""
-# Los informes extraídos del emisor; `pendiente`, si alguno de sus datos espera con `informe_pendiente`.
-_EMISOR_DOCS = """SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, c.fecha_impresa,
-           COALESCE(em.nombre, c.razon_social) AS nombre,
-           CASE WHEN EXISTS (SELECT 1 FROM v_bandeja b WHERE b.doc_id = c.doc_id
-                             AND b.motivo = 'informe_pendiente')
-                THEN 'pendiente' ELSE 'aprobado' END AS estado
+_EMISOR_DOCS = f"""SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, c.fecha_impresa,
+           COALESCE(em.nombre, c.razon_social) AS nombre, {leer.ESTADO_INFORME} AS estado
     FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
     WHERE c.cuit = :cuit AND c.extraccion_id IS NOT NULL
       AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
       AND (:calificadora IS NULL OR c.calificadora = :calificadora)
-    ORDER BY c.fecha, c.doc_id"""
+    ORDER BY c.fecha, c.doc_id"""  # noqa: S608
 _NOTAS_EMISOR = """SELECT * FROM v_calificacion_vigente
     WHERE cuit = :cuit AND estado IN ('aprobado', 'revisado') AND nota IS NOT NULL
       AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
@@ -72,6 +68,18 @@ _SENALES_DAT_OPC = """SELECT DISTINCT s.value AS senal FROM v_bandeja b, json_ea
     WHERE b.doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
 _MOTIVOS_OPC = """SELECT DISTINCT motivo FROM v_bandeja
     WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
+_DATOS_HISTORIA = """SELECT tipo_dato, dato_id, doc_id, ruta, fecha_publicacion, descripcion, estado FROM (
+    SELECT 'nota' AS tipo_dato, calificacion_id AS dato_id, doc_id, ruta, fecha_publicacion,
+           COALESCE(nota, 'Sin nota') || ' · ' || COALESCE(instrumento, 'sin instrumento') AS descripcion,
+           estado, cuit, calificadora FROM v_calificacion_vigente
+    UNION ALL
+    SELECT 'metrica', metrica_id, doc_id, ruta, fecha_publicacion,
+           concepto || ' ' || COALESCE(fecha_cierre, periodo_original, '') || ' · ' ||
+           COALESCE(valor_literal, '—'),
+           estado, cuit, calificadora FROM v_metrica_vigente)
+    WHERE cuit = :cuit AND (:calificadora IS NULL OR calificadora = :calificadora)
+      AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    ORDER BY fecha_publicacion, doc_id, tipo_dato DESC, ruta"""
 
 def _consulta_fts(texto: str) -> str:
     return " ".join('"' + palabra.replace('"', '""') + '"' for palabra in texto.split())
@@ -150,6 +158,9 @@ def ficha_emisor(
     nombre = next((i["nombre"] for i in reversed(informes) if i["nombre"]), None)
     return {
         "cuit": cuit, "nombre": nombre, "informes": informes, "calificaciones": notas,
+        "datos_historia": [{"tipo_dato": f["tipo_dato"], "dato_id": f["dato_id"],
+                            "etiqueta": f"{f['descripcion']} · {f['doc_id']} · {f['ruta']} · {f['estado']}"}
+                           for f in conexion.execute(_DATOS_HISTORIA, params)],
         "ratios": ratios, "montos_por_informe": dict(montos_por_informe),
         "reexpresiones": _reexpresiones(montos),
     }

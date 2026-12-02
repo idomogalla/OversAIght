@@ -221,7 +221,11 @@ ficha de `reports/experimentos/`.
     de FIX («Categoría A(arg):») van a `metodologia_glosario`.
 - **Revisión humana** (`revision/`): capa HITL en Capa 6 (`particion.py`, `modelos.py`, `acciones.py`,
   `consultas.py`, `lecturas_ficha.py`) sobre los datos versionados: cada revisión es una versión nueva del dato,
-  nunca un `UPDATE`.
+  nunca un `UPDATE`. La web comprueba el dato o cabecera que vio la persona antes de guardar. La ficha incluye
+  la historia de las notas y métricas descartadas. Los cambios de página y cita se pueden auditar por versión.
+  Al editar un dato, «Guardar corrección» registra el valor nuevo. «Confirmar» exige los campos originales.
+  El comprobante identifica la versión guardada antes de pasar a otro dato. Los literales negativos largos
+  conservan todos sus dígitos al normalizarlos.
   - La revisión usa el catálogo de la base seleccionada. En producción accede a todos los informes y en
     desarrollo excluye el holdout de las consultas y de las revisiones.
   - `registrar_revision` nombra el dato por su UUID y, en una transacción `BEGIN IMMEDIATE`, le agrega una versión
@@ -355,7 +359,7 @@ ficha de `reports/experimentos/`.
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
 - **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
-  corpus, bandeja HITL con las pestañas «Informes pendientes» y «Datos en revisión», verificador FTS5 en vivo,
+  corpus, bandeja HITL con las secciones «Informes pendientes» y «Datos en revisión», verificador FTS5 en vivo,
   parsing de valores en convención argentina y envíos diff-only, ficha de emisor sin comparar montos en ARS entre
   informes distintos y con la historia de un dato, y alertas del monitoreo de `v_alerta`, una
   por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los

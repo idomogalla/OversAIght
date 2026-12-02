@@ -88,7 +88,7 @@ _FRAGMENTO = """INSERT INTO fragmento
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
 
 
-def _fecha(texto: str | None) -> str | None:
+def fecha_iso(texto: str | None) -> str | None:
     """La fecha ISO si existe en el calendario («2024-02-31» no), si no `None`."""
     try:
         return date.fromisoformat(texto).isoformat() if texto else None
@@ -99,9 +99,9 @@ def _fecha(texto: str | None) -> str | None:
 def senales_fecha(fecha: str | None, impresa: str | None) -> list[str]:
     """Las señales de la fecha: la del catálogo (la que vale, y la que corrige una persona) contra la que
     leyeron las reglas en el PDF."""
-    valida = _fecha(impresa)
+    valida = fecha_iso(impresa)
     senales = ["fecha_invalida"] if impresa and not valida else []
-    if _fecha(fecha) is None:
+    if fecha_iso(fecha) is None:
         return [*senales, "sin_fecha"]
     return senales if valida == fecha else [*senales, "fecha_no_coincide"]
 
@@ -394,7 +394,8 @@ def _versiones(item: dict, guardado: dict | None, comun: dict, id_col: str) -> l
     ruteo = {"ruteo": item["router"].decision, "motivo": item["router"].motivo,
              "senales": item["datos"]["senales"], **item["confianza"]}
     if cambio or (vigente["decision"] is None and any(vigente.get(k) != v for k, v in ruteo.items())):
-        nuevas.append(vigente | comun | ruteo | {"version": version + 1, "etapa": "ruteo"})
+        nuevas.append(vigente | comun | ruteo | {"version": version + 1, "etapa": "ruteo",
+                                                 "autor": None, "notas": None, "duracion_seg": None})
     return [(item["tipo"], fila) for fila in nuevas]
 
 
@@ -424,16 +425,22 @@ def _escribir_router(ruta: Path, doc_id: str, estado: str, conteos: dict, items:
                                 "datos": detalle}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _estado_para_completar(fila: dict, resuelto: bool) -> tuple:
+    """Lo que debe seguir igual al escribir las decisiones preparadas para este informe."""
+    return fila["extraccion_id"], fila["cuit"], fila["fecha"], resuelto
+
+
 def _abrir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, comando: Comando) -> str:
     """Dentro de la transacción, con la ejecución ya registrada: devuelve la extracción sobre la que se
     escribe. En `extraer`, la nueva: reemplaza los fragmentos y la deja vigente en el catálogo."""
     doc_id = cabecera["doc_id"]
     if comando == "completar":
-        extraccion_id = conexion.execute("SELECT extraccion_id FROM catalogo WHERE doc_id = ?",
-                                         (doc_id,)).fetchone()[0]
-        if extraccion_id is None:
+        fila = catalogo.fila(conexion, doc_id)
+        if fila["extraccion_id"] is None:
             raise ValueError(f"{doc_id} no tiene extracción en la base: corré extraer")
-        return extraccion_id
+        if _estado_para_completar(fila, informe_resuelto(conexion, doc_id)) != cabecera["estado_preparado"]:
+            raise ValueError(f"el informe {doc_id} cambió desde la preparación: volvé a completar")
+        return fila["extraccion_id"]
     conexion.execute("DELETE FROM fragmento WHERE doc_id = ?", (doc_id,))
     conexion.executemany(_FRAGMENTO, [
         (doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas, t.texto,
@@ -456,7 +463,7 @@ def _escribir(conexion: sqlite3.Connection, informe: "FilasInforme", actualizar_
                              "completar")
         ejecucion(conexion, run_id, comando, cabecera["config_hash"])
         extraccion_id = _abrir(conexion, run_id, cabecera, comando)
-        if cabecera["cuit"]:
+        if cabecera["cuit"] and comando == "extraer":
             nombre = cabecera["nombre_impreso"] if actualizar_nombre else None
             conexion.execute(_EMISOR, (cabecera["cuit"], nombre))
         guardados = {tipo: _guardados(conexion, tabla, doc_id, extraccion_id)
@@ -500,9 +507,11 @@ def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Pa
     ejecución que va a escribir."""
     # El estado del informe sale de lo que leyeron las reglas: lo que el LLM completó no lo aprueba.
     reglas = paquete.reglas or paquete.extraccion
+    fila = catalogo.fila(conexion, doc_id)
     resuelto = paquete.comando == "completar" and informe_resuelto(conexion, doc_id)
-    cabecera = _cabecera(catalogo.fila(conexion, doc_id), reglas, resuelto)
+    cabecera = _cabecera(fila, reglas, resuelto)
     if paquete.comando == "completar":
+        cabecera["estado_preparado"] = _estado_para_completar(fila, resuelto)
         cabecera["reglas"] = _lectura_original(reglas)
     items = _items(cabecera, paquete) if paquete.extraccion else []
     cabecera["config_hash"] = paquete.documento.config_hash

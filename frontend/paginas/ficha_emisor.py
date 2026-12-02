@@ -59,9 +59,10 @@ def render(ruta_str: str) -> None:
         return
 
     fechas = [i["fecha_publicacion"] for i in ficha["informes"] if i["fecha_publicacion"]]
+    rango = f"{min(fechas)} → {max(fechas)}" if fechas else "sin fecha de publicación"
     st.caption(
         f"**CUIT:** `{ficha['cuit']}` · **Informes vigentes:** {len(ficha['informes'])} · "
-        f"Rango: {min(fechas)} → {max(fechas)}"
+        f"Rango: {rango}"
     )
 
     st.subheader("1. Historial de calificaciones vigentes")
@@ -204,14 +205,11 @@ def _historia(ruta_str: str, ficha: dict) -> None:
     """La historia de una nota o una métrica vigente: cada versión, de las reglas a la última."""
     st.divider()
     st.subheader("4. Historia de un dato")
-    datos = [("nota", n["calificacion_id"], f"{n['fecha_publicacion']} · nota {n['nota']} · "
-              f"{n['instrumento'] or '(sin instrumento)'}") for n in ficha["calificaciones"]]
-    datos += [("metrica", m["metrica_id"], f"{m['fecha_publicacion']} · {m['concepto']} "
-               f"{m['fecha_cierre'] or m['periodo_original'] or ''} · {m['valor_literal']}")
-              for m in [*ficha["ratios"], *(x for xs in ficha["montos_por_informe"].values() for x in xs)]]
+    datos = ficha["datos_historia"]
     if not datos:
-        st.caption("Sin datos vigentes.")
+        st.caption("Sin datos con historia.")
         return
-    elegido = st.selectbox("Elegir dato", range(len(datos)), format_func=lambda i: datos[i][2], key="fe_hist")
-    tipo, dato_id, _ = datos[elegido]
-    st.dataframe(pd.DataFrame(leer_historial(ruta_str, tipo, dato_id)), width="stretch", hide_index=True)
+    elegido = st.selectbox("Elegir dato", datos, key="fe_hist",
+                           format_func=lambda d: f"{d['etiqueta']} · {d['dato_id']}")
+    versiones = leer_historial(ruta_str, elegido["tipo_dato"], elegido["dato_id"])
+    st.dataframe(pd.DataFrame(versiones), width="stretch", hide_index=True)

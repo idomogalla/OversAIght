@@ -402,6 +402,29 @@ vigente. Reextraer asigna UUID nuevos y las revisiones previas se pueden consult
   ejecuciones y el caso de duplicados al completar. También recoge el inicio tardío de `monitorear` si
   falla antes de guardar el resultado. D0p y D0q se revisaron sin cambios adicionales.
 
+## 09b · D07e · Revisión humana sobre las métricas versionadas
+
+Cerrada el 2026-12-02. Las decisiones sobre métricas, calificaciones y factores agregan una versión
+`revision` con autor, duración, notas y señales. Corregir un campo opcional permite dejarlo en `NULL`.
+Los duplicados se resuelven por UUID. La re-auditoría a ciegas y la autonomía por grupo siguen desactivadas.
+
+- La persona resuelve primero el CUIT o la fecha del informe. La bandeja recupera el ruteo de cada dato y
+  conserva las dudas que todavía requieren revisión. Un derivado pendiente que cambia por una corrección
+  sigue en la bandeja con la última etapa `calculo`. La API comprueba la versión y la cabecera vistas.
+- La prueba manual detectó que editar el valor y confirmar podía guardar el original y pasar al siguiente
+  informe. El formulario ahora envía la acción con sus campos y exige «Guardar corrección» si hubo cambios.
+  El comprobante identifica el dato guardado y permanece hasta que la persona elige continuar.
+- En la prueba final sobre una copia v17 de desarrollo, la persona corrigió `cfo_deuda` del período 2019
+  del informe `30500179151-BOLDT-FIX-20230809`. La versión 3 del UUID `a514d239-2676-4a4f-953f-cea6ccea9d7c`
+  conservó el literal `33333,319547289432625869882860`, la decisión `corregir`, el autor `ignacio` y la
+  nota `codex`. Se cotejó el comprobante con SQLite, la ficha y la salida del UUID de la bandeja.
+- Verificación independiente con pruebas de regresión y Chrome sobre bases de prueba. Ruff pasó. La suite
+  rápida dio 573 aprobadas, 16 omitidas y un aviso de deprecación de MLflow/SQLAlchemy.
+- Se dividió 09c por tema con aprobación de la persona. D07f incorpora la procedencia del nombre del emisor
+  en la próxima migración. En v17, completar ya conserva el nombre. D07g cubre períodos incompatibles,
+  volver a revisar desde la ficha y la historia de factores. D0p y D0q actualizan sus referencias.
+  La comprobación en el servidor corresponde a D0q. D13 y D0m se revisaron sin cambios.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

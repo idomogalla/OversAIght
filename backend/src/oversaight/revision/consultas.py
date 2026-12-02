@@ -35,32 +35,33 @@ _SENALES_DATOS = """SELECT s.value AS senal, COUNT(*) AS total FROM v_bandeja b,
 _METODOS = """SELECT COALESCE(metodo_extraccion, 'desconocido') AS metodo, COUNT(*) AS total FROM v_bandeja
     WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout)) GROUP BY 1 ORDER BY 2 DESC, 1"""
 # Cada informe extraído con lo suyo en la bandeja; `filas`, los datos que esperan con `informe_pendiente`.
-_INFORMES = """SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion,
+_INFORMES = f"""SELECT c.doc_id, c.extraccion_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion,
            c.fecha_impresa, c.razon_social, em.nombre, e.config_hash, COUNT(b.dato_id) AS datos_pendientes,
-           COALESCE(SUM(b.motivo = 'informe_pendiente'), 0) AS esperan,
+           {leer.ESTADO_INFORME} AS estado,
            json_group_array(json_object('senales', json(b.senales), 'confianza', json(b.confianza)))
                FILTER (WHERE b.motivo = 'informe_pendiente') AS filas
     FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
     LEFT JOIN v_bandeja b ON b.doc_id = c.doc_id LEFT JOIN emisor em ON em.cuit = c.cuit
     WHERE c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+      AND (:doc_id IS NULL OR c.doc_id = :doc_id)
       AND (:calificadora IS NULL OR c.calificadora = :calificadora)
       AND (:cuit IS NULL OR c.cuit = :cuit)
     GROUP BY c.doc_id
-    HAVING :estado IS NULL OR (:estado = 'pendiente') = (esperan > 0)
-    ORDER BY c.fecha DESC, c.doc_id"""
-_CONTEOS = """SELECT
+    HAVING :estado IS NULL OR :estado = estado
+    ORDER BY c.fecha DESC, c.doc_id"""  # noqa: S608
+_CONTEOS = f"""SELECT
     (SELECT COUNT(*) FROM catalogo WHERE extraccion_id IS NOT NULL
         AND doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS informes,
-    (SELECT COUNT(DISTINCT doc_id) FROM v_bandeja WHERE motivo = 'informe_pendiente'
+    (SELECT COUNT(*) FROM catalogo c WHERE extraccion_id IS NOT NULL AND {leer.ESTADO_INFORME} = 'pendiente'
         AND doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS informes_pendientes,
     (SELECT COUNT(DISTINCT cuit) FROM catalogo WHERE extraccion_id IS NOT NULL AND cuit IS NOT NULL
         AND doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS emisores,
-    (SELECT COUNT(*) FROM v_metrica_vigente WHERE estado IN ('aprobado', 'revisado')
+    (SELECT COUNT(valor_literal) FROM v_metrica_vigente WHERE estado IN ('aprobado', 'revisado')
         AND doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS metricas_vigentes,
-    (SELECT COUNT(*) FROM v_calificacion_vigente WHERE estado IN ('aprobado', 'revisado')
+    (SELECT COUNT(nota) FROM v_calificacion_vigente WHERE estado IN ('aprobado', 'revisado')
         AND doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS notas_vigentes,
     (SELECT COUNT(*) FROM v_bandeja
-        WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS datos_pendientes"""
+        WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS datos_pendientes"""  # noqa: S608
 # Las revisiones de personas de lo vigente: las versiones `revision` de la extracción vigente de cada informe.
 _REVISIONES = " UNION ALL ".join(
     f"""SELECT t.duracion_seg FROM {tabla} t JOIN catalogo c
@@ -76,12 +77,6 @@ _EVENTOS_NOTAS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, instru
       AND (:cuit IS NULL OR cuit = :cuit)
       AND (:calificadora IS NULL OR calificadora = :calificadora)
     ORDER BY fecha_publicacion DESC, doc_id LIMIT 200"""
-# Lo que muestra la historia de un dato (todas sus versiones).
-_HISTORIA = ("version", "etapa", "creado_en", "ejecucion_id", "autor", "decision", "ruteo", "motivo", "notas",
-             "duracion_seg")
-_VALOR = {"metrica": ("valor_literal", "valor", "escala", "moneda", "fecha_cierre", "meses", "tipo_periodo"),
-          "nota": ("nota", "perspectiva", "instrumento", "tipo_instrumento", "alcance_moneda", "accion"),
-          "factor": ("tipo", "categoria", "polaridad", "enunciado")}
 
 
 def _params(f: FiltroPendientes, holdout: str) -> dict:
@@ -150,17 +145,14 @@ def _senales_informe(filas: list[dict]) -> list[str]:
 
 
 def listar_informes(conexion: sqlite3.Connection, filtro: FiltroInformes | None = None) -> list[dict]:
-    """Los informes extraídos con su `estado` (`pendiente` si alguno de sus datos espera con
-    `informe_pendiente`), las señales del informe y cuántos datos tienen en la bandeja."""
+    """Informes extraídos con el estado de `leer.informe`, sus señales y cuántos datos esperan revisión."""
     f = filtro or FiltroInformes()
-    params = {"estado": f.estado, "calificadora": f.calificadora, "cuit": f.cuit,
-              "holdout": catalogo.ocultos_json(conexion)}
+    params = f.model_dump() | {"holdout": catalogo.ocultos_json(conexion)}
     informes = []
     for fila in conexion.execute(_INFORMES, params):
         senales = _senales_informe(json.loads(fila["filas"] or "[]"))
         if f.senal is None or f.senal in senales:
-            informes.append({k: v for k, v in dict(fila).items() if k not in ("filas", "esperan")} | {
-                "senales": senales, "estado": "pendiente" if fila["esperan"] else "aprobado"})
+            informes.append({k: v for k, v in dict(fila).items() if k != "filas"} | {"senales": senales})
     fin = None if f.limite is None else f.offset + f.limite
     return informes[f.offset:fin]
 
@@ -182,7 +174,13 @@ def historial(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> list[dic
     versiones = leer.historia(conexion, tipo, dato_id)
     if versiones and versiones[0]["doc_id"] in catalogo.ocultos(conexion):
         return []
-    return [{k: v[k] for k in (*_HISTORIA, *_VALOR[tipo])} for v in versiones]
+    for version in versiones:
+        # La persona audita las señales y faltantes que vio, sin exponer el puntaje interno de la cola.
+        confianza = json.loads(version.pop("confianza"))
+        version.pop("puntaje")
+        version["senales_confianza"] = confianza.get("senales", [])
+        version["faltantes"] = confianza.get("faltantes", [])
+    return versiones
 
 
 def listar_alertas(conexion: sqlite3.Connection, filtro: FiltroAlertas | None = None) -> dict:

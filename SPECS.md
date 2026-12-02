@@ -870,7 +870,9 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   espacios laterales), `duracion_seg` y `notas`; las señales que vio la persona son las de esa versión. Cambiar
   de opinión es otra versión. El dato se nombra por su UUID (`dato_id`), en una transacción `BEGIN IMMEDIATE`.
   La historia de un dato (`revision.historial`, sobre `leer.historia`) muestra cada versión con su etapa,
-  autor, decisión, ruteo y valor; la bandeja y la ficha del emisor la muestran. No se contempla que dos
+  autor, decisión, ruteo, valor, evidencia y señales. La ficha permite consultar también métricas y notas
+  descartadas, sin incluirlas entre los hechos. Al guardar desde la web se comprueba la versión que se mostró.
+  No se contempla que dos
   personas revisen el mismo dato a la vez.
 - **Bandeja:** `v_bandeja`, lo que el router mandó a revisión sin decisión de una persona, de menor a mayor
   `puntaje` con lo que no tiene puntaje primero, filtrable por tipo, motivo, señal, calificadora y `doc_id`, y
@@ -885,17 +887,25 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
 - **Derivados al revisar un operando:** corregir o descartar una métrica recalcula, en la misma transacción,
   los derivados del informe que salen de ella (misma tabla y columna; `ratios.recalcular`, en `Decimal`) con
   los operandos como quedan vigentes, sin los descartados, salvo los derivados que una persona descartó o
-  revisó (manda su revisión). A cada
-  uno que cambia (el valor, o la moneda, el período o la escala) le agrega una versión `calculo` con autor
+  revisó (manda su revisión). Restaurar un operando descartado también recalcula. Si dos tablas compartían una
+  lectura unificada, se usa el operando canónico cuando se puede identificar por sus datos y evidencia originales.
+  Ante una asociación ambigua el resultado queda sin valor. A cada derivado cuyo valor, metadatos o evidencia
+  cambian le agrega una versión `calculo` con autor
   `calculadora` y sin decisión: no es una revisión humana, y nadie más puede firmar como `calculadora`. El
   derivado conserva su ruteo: uno aprobado queda vigente con el valor nuevo; uno en la bandeja muestra el
   recalculado. Si no se puede calcular (un operando descartado o sin valor), queda sin valor. `completar` no
   toca un dato cuya versión vigente es una revisión de una persona o un recálculo de la `calculadora`, aunque
   el LLM traiga otra cosa. Corregir la página o la cita actualiza también la evidencia.
-- **Campos corregibles y validaciones:**
+- **Campos corregibles y validaciones:** un campo opcional borrado expresamente queda en `NULL`. Un campo
+  editado se guarda con «Guardar corrección». «Confirmar» requiere que los campos del dato conserven los
+  valores mostrados al abrirlo. El formulario envía la acción junto con los campos y las notas. Tras el
+  guardado muestra informe, UUID, versión y valor de la decisión hasta que se elige revisar otro dato. Un campo
+  omitido conserva lo que tenía. Se comprueba la combinación final, incluida la página de una cita narrativa
+  aunque solo haya cambiado la página.
   - **Informe:** `cuit` (módulo 11) y `fecha_publicacion` (`YYYY-MM-DD`) van al catálogo; `nombre_impreso`, a
     `emisor`. Confirmarlo exige un CUIT y una fecha válidos en el catálogo.
-  - **Métricas:** `valor_literal` interpretado con convención argentina (`numbers.parse_value`:
+  - **Métricas:** `valor_literal` interpretado con convención argentina, conservando los dígitos del literal
+    también al aplicar el signo negativo, sin dejar un cero negativo (`numbers.parse_value`:
     `1.234` → `1234`, `1.234,5` → `1234.5`; sin literal, el valor), `escala` (solo `currency`), `moneda`,
     `fecha_cierre`, `meses`, `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
   - **Calificaciones:** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
@@ -906,9 +916,14 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
     texto); la de un dato de tabla, o de un informe sin fragmentos, se guarda sin validar.
 - **Informe pendiente resuelto:** sus datos esperan con `informe_pendiente`. Al escribirlo, `escribir.guardar`
   guarda en `confianza.ruteo_sin_informe` lo que el router decide con el informe bien. Corregir el catálogo o
-  confirmarlo (la pestaña «Informes pendientes») le agrega a cada uno de esos datos una versión `ruteo` con esa
+  confirmarlo en «Informes pendientes» le agrega a cada uno de esos datos una versión `ruteo` con esa
   decisión y el autor de la resolución: los limpios se aprueban y `base.leer` (y con él `monitorear`) los ve;
-  los dudosos quedan en la bandeja con su motivo real. Un `completar` posterior respeta la resolución. Reextraer
+  los dudosos quedan en la bandeja con su motivo real. Antes de resolver la cabecera, la bandeja muestra los datos
+  y exige revisar el informe primero. En un informe aprobado solo se corrige la razón social: el CUIT y la fecha
+  se corrigen mientras está pendiente, porque después ningún dato se volvería a rutear con la cabecera nueva.
+  Una extracción sin datos figura pendiente en la ficha y en el resumen.
+  Un `completar` posterior conserva la razón social y la resolución. Si el catálogo o la extracción cambian
+  entre preparar y escribir el completado, se rechaza esa escritura. Reextraer
   es otra extracción: lo corregido en el catálogo queda, pero una fecha impresa que sigue sin coincidir vuelve a
   dejar el informe pendiente.
 - **Visibilidad del holdout:** producción (`OVERSAIGHT_ENTORNO=produccion`) usa el catálogo entero en revisión,

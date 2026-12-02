@@ -9,7 +9,7 @@
   - `deploy/README.md`, `README.md`, `ARCHITECTURE.md`, `SPECS.md`, `DISTANCIA.md` y `backend/src/oversaight/base/README.md`.
 - **Depende de:** D0o (copia antes de migrar, deploy sin reextracción), D0l (catálogo y holdout por entorno) y
   D06 (interfaz web).
-- **Va después de:** 09c-D07f.
+- **Va después de:** 09c2-D07g.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 

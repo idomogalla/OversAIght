@@ -177,7 +177,11 @@ de lo que leyeron las reglas: lo que el LLM completó del informe (la fecha impr
    `emisor.nombre`. Con el informe pendiente, `confianza.ruteo_sin_informe` guarda lo que el router decide
    con el informe bien (ruteo, motivo y señales sin las del informe). Resolverlo (`revision`: corregir el
    catálogo o confirmarlo) le agrega a cada uno de esos datos una versión `ruteo` con esa decisión y el autor
-   de la resolución; desde ahí, `completar` trata el informe como resuelto.
+   de la resolución. La operación valida el CUIT y la fecha final del catálogo y requiere el ruteo alternativo
+   de todos los datos que esperan. Hasta resolver la cabecera, los datos se pueden consultar. La escritura de
+   una revisión individual exige que el informe esté resuelto. Una extracción sin datos sigue pendiente.
+   Al completar se respeta la razón social guardada y se comprueba que la extracción, la fecha, el CUIT y la
+   resolución sigan siendo los mismos que al preparar las filas. Cada ruteo automático se guarda sin autor humano.
 3. **Router.** `router.decidir` da `ruteo` y `motivo` (ver `SPECS.md`, «Router»): aprueba solo la lectura limpia
    de las reglas; todo lo que tocó el LLM va a revisión (`llm` o `llm_agotado`).
 4. **Duplicados por columnas.** Dos métricas consistentes en distintas tablas

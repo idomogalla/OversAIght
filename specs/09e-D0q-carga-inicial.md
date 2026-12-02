@@ -4,7 +4,8 @@
   - `backend/src/oversaight/cli.py` (`completar --tope-usd`, `monitorear --all`) y `completado/corrida.py`;
   - tests unitarios;
   - `deploy/README.md` (cómo se hizo la carga, para repetirla si hiciera falta), `SPECS.md` y `README.md`.
-- **Depende de:** 09c-D07f (correcciones), 09d-D0p (dos bases y respaldo), D01b (completado) y D0h (monitoreo).
+- **Depende de:** D07f (base y completado), D07g (calculadora, interfaz y trazabilidad), D0p (dos bases y
+  respaldo), D01b (completado) y D0h (monitoreo).
 - **Va después de:** 09d-D0p.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`. Gran parte de la Verificación la corre la persona (GPU, LLM, servidor).
@@ -81,7 +82,7 @@ cd /srv/oversaight; docker compose run --rm tareas oversaight exportar --catalog
 Después, `scp` de `data/corpus/manifest.csv` y `cnv_salteadas.csv` del servidor a la PC (y de los PDF que falten):
 el catálogo local tiene que ser el del servidor.
 
-**1 a 5. Local, sobre `main` con 09c, 09d y esta spec mergeadas.**
+**1 a 5. Local, sobre `main` con 09c, 09c2, 09d y esta spec mergeadas.**
 ```powershell
 $env:OVERSAIGHT_BASE = "F:\carga\inicial.sqlite"; $env:OVERSAIGHT_ENTORNO = "produccion"
 uv run oversaight cargar --catalogo

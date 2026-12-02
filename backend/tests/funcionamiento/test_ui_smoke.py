@@ -5,7 +5,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from base_falsa import fila_catalogo, sembrar
+from base_falsa import OTRO_CUIT, fila_catalogo, sembrar
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
@@ -30,18 +30,23 @@ CONFIG_SECCIONES = rutas.config_secciones()
 CUIT = "30500000003"
 
 
-def _crear_base_demo(carpeta: Path, confianza: dict | None = None) -> Path:
+def _crear_base_demo(carpeta: Path, confianza: dict | None = None, *, ventas_en_conflicto=False,
+                     fecha_catalogo: str | None = "2024-03-15") -> Path:
     db = carpeta / "demo.sqlite"
     doc_id = f"{CUIT}-EMISOR-FIX-20240315"
-    sembrar(fila_catalogo(doc_id, cuit=CUIT), ruta=db)
+    otro = f"{OTRO_CUIT}-EMISOR-FIX-20240320"
+    filas = [fila_catalogo(doc_id, cuit=CUIT, fecha=fecha_catalogo)]
+    if ventas_en_conflicto:
+        filas.append(fila_catalogo(otro, cuit=OTRO_CUIT))
+    sembrar(*filas, ruta=db)
     (carpeta / "config/sistema").mkdir(parents=True)
     shutil.copy(CONFIG_SECCIONES, carpeta / "config/sistema/secciones.yaml")
     con = base.escritura(db)
     base.migrar(con)
-    ev = [Evidence(page=1, quote="Ventas 100", bloque_ref="#/texts/0")]
+    ev = [Evidence(page=1, quote="Ventas 100", bloque_ref="#/texts/1")]
     m_pend = MetricObservation(
         metric="ventas", label_original="Ventas", value_raw="100", kind="currency",
-        currency="ARS", scale=None, period_raw="2023",
+        currency="ARS", scale=None, period_raw="2023", currency_basis="moneda homogénea",
         revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
         metodo_extraccion="regla", evidence=ev,
     )
@@ -60,19 +65,28 @@ def _crear_base_demo(carpeta: Path, confianza: dict | None = None) -> Path:
         revision=Revision(estado="pendiente", senales=["nota_sin_instrumento"]),
         metodo_extraccion="regla", evidence=ev,
     )
+    metricas = [m_pend, m_ratio]
+    if ventas_en_conflicto:
+        metricas.append(MetricObservation.model_validate(m_pend.model_dump() | {
+            "value_raw": "120", "value": None, "evidence": [
+                Evidence(page=2, quote="Ventas 120", bloque_ref="#/texts/2")]}))
     ext = ReportExtraction(
         report=ReportInfo(
             issuer_name="Emisor Demo SA", agency="FIX SCR", report_date="2024-03-15", evidence=ev,
         ),
-        ratings=[n_ok, n_sin_inst], metrics=[m_pend, m_ratio],
+        ratings=[n_ok, n_sin_inst], metrics=metricas,
     )
     doc = Documento(
         "0" * 64, "c0nf1g", (),
         (Item("Fundamentos", "section_header", 1, "#/texts/0", None, "body", 0),
-         Item("Sólida liquidez del emisor.", "text", 1, "#/texts/1", None, "body", 1)),
+         Item("Ventas 100 millones en 2023. Sólida liquidez del emisor.",
+              "text", 1, "#/texts/1", None, "body", 1),
+         Item("Ventas 120 proyectadas.", "text", 2, "#/texts/2", None, "body", 2)),
         (),
     )
     escribir.guardar(con, "run-demo", doc_id, escribir.Paquete(ext, doc, confianza))
+    if ventas_en_conflicto:
+        escribir.guardar(con, "run-otro", otro, escribir.Paquete(ext.model_copy(update={"metrics": []}), doc))
     con.close()
     return db
 
@@ -245,6 +259,9 @@ def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, mon
     monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
     at = _bandeja(db)
     at.run()
+    secciones = at.segmented_control(key="panel_revision")
+    assert secciones.options == ["Informes pendientes", "Datos en revisión"]
+    secciones.select("Datos en revisión").run()
     at.selectbox(key="hd_tipo").set_value("metrica").run()  # la nota, sin puntaje, va primero en la cola
     assert not at.exception
     textos = "\n".join(m.value for m in at.markdown)
@@ -252,40 +269,98 @@ def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, mon
     assert "✔" in textos and "✘" in textos
     assert "No se cierra solo:" in textos
     assert "0.8765" not in textos and "0,88" not in textos
-    assert [t.label for t in at.tabs][:2] == ["Informes pendientes", "Datos en revisión"]
 
 
 def test_criterio_5_revisar_un_dato_en_la_bandeja_y_ver_su_historia_en_la_ficha(repo, monkeypatch):
-    """Criterio 5 de D07e: con la interfaz, corregir la escala de la métrica de la fixture y ver todas sus
-    versiones en la ficha del emisor."""
-    db = _crear_base_demo(repo)
+    """La persona resuelve la cabecera, distingue dos lecturas y ve qué pasó con cada UUID en la ficha."""
+    db = _crear_base_demo(repo, ventas_en_conflicto=True, fecha_catalogo=None)
     monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
-    at = _bandeja(db)
-    at.session_state["revisor"] = "ana"
-    at.run()
-    at.selectbox(key="hd_tipo").set_value("metrica").run()
-    [boton] = [b for b in at.button if b.key and b.key.endswith("_fix")]
-    at.selectbox(key=boton.key.removesuffix("_fix") + "_esc").set_value("millones").run()
-    [boton] = [b for b in at.button if b.key and b.key.endswith("_fix")]
-    boton.click().run()
-    assert not at.exception
-
-    st.cache_data.clear()
-    codigo = (
-        "import sys\n"
-        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
-        "from paginas import ficha_emisor\n"
-        f"ficha_emisor.render({str(db)!r})\n"
-    )
-    ficha = AppTest.from_string(codigo, default_timeout=20)
-    ficha.run()
+    at = AppTest.from_file(str(APP), default_timeout=20).run()
+    doc_id = f"{CUIT}-EMISOR-FIX-20240315"
+    monkeypatch.setattr("paginas.resumen.TAM_PAGINA", 1)
+    next(s for s in at.selectbox if s.label == "Estado").select("pendiente").run()
+    assert at.selectbox(key="res_doc_jump").value != doc_id
+    at.button(key="res_next").click().run()
+    assert at.selectbox(key="res_doc_jump").value == doc_id
+    next(b for b in at.button if b.label == "Abrir en Bandeja HITL").click().run()
+    at.text_input(key="revisor").set_value("ana").run()
+    ficha = AppTest.from_file(str(APP), default_timeout=20).run()
+    ficha.button(key="res_next").click().run()
+    next(b for b in ficha.button if b.label == "Ver Ficha de Emisor").click().run()
     assert not ficha.exception
-    historia = ficha.selectbox(key="fe_hist")
-    [ventas] = [i for i, opcion in enumerate(historia.options) if "ventas" in opcion]
-    historia.set_value(historia.options[ventas]).run()
-    etapas = [list(df.value["etapa"]) for df in ficha.dataframe if "etapa" in df.value.columns]
-    assert etapas == [["reglas", "ruteo", "revision"]]
+
     with closing(base.lectura(db)) as lectora:
-        fila = lectora.execute(
-            "SELECT escala, autor FROM v_metrica_vigente WHERE concepto = 'ventas'").fetchone()
-    assert tuple(fila) == ("millones", "ana")
+        ids = dict(lectora.execute("SELECT valor_literal, metrica_id FROM v_metrica_vigente "
+                                   "WHERE concepto = 'ventas'"))
+    at.segmented_control(key="panel_revision").select("Datos en revisión").run()
+    acciones = [b for b in at.button if b.key and b.key.startswith("frm_")]
+    assert len(acciones) == 3 and all(b.disabled for b in acciones)
+    at.segmented_control(key="panel_revision").select("Informes pendientes").run()
+    fecha = next(w for w in at.text_input if w.label.startswith("Fecha de publicación"))
+    assert doc_id in fecha.key
+    fecha.set_value("2024-03-15")
+    next(b for b in at.button if b.label == "Confirmar el catálogo").click().run()
+    assert any("cambios en la cabecera" in e.value for e in at.warning)
+    next(b for b in at.button if b.label == "Guardar y resolver el informe").click().run()
+    ahora = 300
+    monkeypatch.setattr("paginas.bandeja_hitl.monotonic", lambda: ahora)
+    at.segmented_control(key="panel_revision").select("Datos en revisión").run()
+    at.selectbox(key="hd_tipo").set_value("metrica").run()
+    selector = next(s for s in at.selectbox if s.label == "Seleccionar dato")
+    assert len(selector.options) == len(set(selector.options)) == 2
+    selector.select_index(next(i for i, opcion in enumerate(selector.options) if "120" in opcion)).run()
+    ahora += 7
+    at.button(key=f"frm_{ids['120']}_3_no").click().run()
+    assert any(ids["120"] in t.value and doc_id in t.value for t in at.text)
+    assert not any(b.label == "Confirmar" for b in at.button)
+    at.button(key="hd_continuar").click().run()
+    clave = f"frm_{ids['100']}_3"
+    literal_nuevo = "68,12700658489622671616863292"
+    assert not at.button(key=f"{clave}_ok").disabled
+    at.text_input(key=f"{clave}_v").set_value("ilegible")
+    at.button(key=f"{clave}_fix").click().run()
+    assert any("Valor no legible" in e.value for e in at.error)
+    at.text_input(key=f"{clave}_v").set_value(literal_nuevo)
+    at.selectbox(key=f"frm_{ids['100']}_3_esc").set_value("millones")
+    at.text_input(key=f"frm_{ids['100']}_3_base").set_value("")
+    at.text_input(key=f"frm_{ids['100']}_3_ecita").set_value("Ventas 100 millones en 2023.")
+    at.button(key=f"{clave}_ok").click().run()  # el clic y la edición pueden llegar en el mismo rerun
+    assert any("Guardar corrección" in e.value for e in at.warning)
+    at.button(key=f"frm_{ids['100']}_3_fix").click().run()
+    assert not at.exception and not at.error
+    at.run()
+    comprobante = "\n".join(t.value for t in at.text)
+    assert ids["100"] in comprobante and literal_nuevo in comprobante
+    assert not any(b.label == "Confirmar" for b in at.button)
+
+    ficha.run()
+    for literal, decision in (("120", "no_esta"), ("100", "corregir")):
+        selector = ficha.selectbox(key="fe_hist")
+        posicion = next(i for i, opcion in enumerate(selector.options) if ids[literal] in opcion)
+        selector.select_index(posicion).run()
+        [historia] = [df.value for df in ficha.dataframe if "etapa" in df.value.columns]
+        assert list(historia["etapa"]) == ["reglas", "ruteo", "ruteo", "revision"]
+        ultima = historia.iloc[-1]
+        assert (ultima["decision"], ultima["autor"]) == (decision, "ana")
+        assert ultima["valor_literal"] == (literal_nuevo if decision == "corregir" else literal)
+        assert ultima["creado_en"]
+        if decision == "no_esta":
+            assert ultima["duracion_seg"] == 7
+        if decision == "corregir":
+            assert ultima["valor"] == literal_nuevo.replace(",", ".")
+            assert (ultima["escala"], ultima["cita"]) == ("millones", "Ventas 100 millones en 2023.")
+            assert historia.iloc[-2]["base_monetaria"] == "moneda homogénea"
+            assert ultima.isna()["base_monetaria"]
+    with closing(base.lectura(db)) as lectora:
+        estados = dict(lectora.execute(
+            "SELECT metrica_id, estado FROM v_metrica_vigente WHERE concepto = 'ventas'"))
+    assert estados == {ids["100"]: "revisado", ids["120"]: "descartado"}
+    at.segmented_control(key="panel_revision").select("Informes pendientes").run()
+    at.button(key="hi_continuar").click().run()
+    cuit = next(w for w in at.text_input if w.label == "CUIT (11 dígitos)")
+    assert doc_id not in cuit.key  # vuelve a la cola, no al informe ya resuelto
+    at.session_state["hitl_informe_abierto"] = doc_id  # como al abrirlo desde el Resumen
+    at.run()
+    cuit = next(w for w in at.text_input if w.label == "CUIT (11 dígitos)")
+    fecha = next(w for w in at.text_input if w.label.startswith("Fecha de publicación"))
+    assert doc_id in cuit.key and cuit.value == CUIT and cuit.disabled and fecha.disabled

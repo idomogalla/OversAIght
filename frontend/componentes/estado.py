@@ -127,11 +127,11 @@ def leer_opciones(ruta_str: str) -> dict:
 @st.cache_data(ttl=120)
 def leer_informes(
     ruta_str: str, estado: str | None, calificadora: str | None, cuit: str | None, senal: str | None,
-    limite: int, offset: int,
+    limite: int, offset: int, doc_id: str | None = None,
 ) -> list[dict]:
     """Página de informes extraídos; `pendiente`: sus datos esperan con `informe_pendiente`."""
     filtro = FiltroInformes(estado=estado, calificadora=calificadora, cuit=cuit, senal=senal, limite=limite,
-                            offset=offset)
+                            offset=offset, doc_id=doc_id)
     with closing(base.lectura(Path(ruta_str))) as conexion:
         return listar_informes(conexion, filtro)
 
