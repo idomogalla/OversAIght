@@ -16,6 +16,7 @@ from oversaight.revision import (
     CorreccionMetrica,
     FiltroReauditoria,
     SolicitudRevision,
+    acciones,
     acuerdo_revisores,
     contar_reauditoria,
     listar_reauditoria,
@@ -98,12 +99,21 @@ def _reauditar_todo(repo) -> None:
 
 def _r1(conexion, doc_id: str, clave: str, decision: str, valor: str | None = None,
         campos: str | None = None, motivo: str = "auditoria_azar", revisor: str = "ana") -> None:
-    """Una decisión de ronda 1 escrita a mano (datos ya aprobados: no tienen motivo en `pendiente`)."""
+    """Una decisión de ronda 1 escrita a mano (datos ya aprobados: no tienen motivo en `pendiente`), con lo
+    extraído que vio el revisor como lo guarda `registrar_revision` (si no, la vista da conflicto)."""
+    tipo = clave.split("|", 1)[0]
+    try:
+        ctx = acciones._ctx_dato(conexion, SolicitudRevision(  # noqa: SLF001
+            doc_id=doc_id, clave=clave, tipo_dato=tipo, accion="confirmar", revisor=revisor,
+        ))
+        snapshot, extraido = json.dumps(ctx.snapshot, sort_keys=True), ctx.valor_extraido
+    except LookupError:  # el dato no existe
+        snapshot, extraido = "{}", None
     conexion.execute(
         "INSERT INTO decision (doc_id, clave, decision, valor_corregido, campos_corregidos, valor_extraido, "
         "snapshot_extraido, senales_vistas, motivo, grupo, version, revisor, revisado_en) "
-        "VALUES (?, ?, ?, ?, ?, NULL, '{}', '[]', ?, ?, ?, ?, '2026-12-01T10:00:00')",
-        (doc_id, clave, decision, valor, campos, motivo, GRUPO_M, VERSION, revisor),
+        "VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, '2026-12-01T10:00:00')",
+        (doc_id, clave, decision, valor, campos, extraido, snapshot, motivo, GRUPO_M, VERSION, revisor),
     )
     conexion.commit()
 
@@ -201,21 +211,9 @@ def test_criterio_2_segunda_ronda_no_arrastra_ni_entra_al_gate_ni_vigilancia(con
     clave_derivado = claves["cfo_deuda"]
 
     # Etiquetas del gate y vigilancia en ronda 1.
-    conexion.execute(
-        "INSERT INTO decision (doc_id, clave, decision, valor_corregido, campos_corregidos, "
-        "valor_extraido, snapshot_extraido, senales_vistas, motivo, grupo, version, revisor, revisado_en) "
-        "VALUES (?, ?, 'corregir', '1747', '{\"valor\": \"1747\", \"escala\": \"millones\"}', "
-        "'2289', '{}', '[]', 'candidato_en_calibracion', ?, ?, 'ana', '2026-12-01T10:00:00')",
-        (DOC, clave_deuda, GRUPO_M, VERSION),
-    )
-    conexion.execute(
-        "INSERT INTO decision (doc_id, clave, decision, valor_extraido, snapshot_extraido, "
-        "senales_vistas, motivo, grupo, version, revisor, revisado_en) "
-        "VALUES (?, ?, 'confirmar', '9.04', '{}', '[]', 'auditoria_azar', ?, ?, 'ana', "
-        "'2026-12-01T10:05:00')",
-        (DOC, clave_derivado, GRUPO_M, VERSION),
-    )
-    conexion.commit()
+    _r1(conexion, DOC, clave_deuda, "corregir", "1747", '{"valor": "1747", "escala": "millones"}',
+        motivo="candidato_en_calibracion")
+    _r1(conexion, DOC, clave_derivado, "confirmar")
     _r1(conexion, DOC, clave_cfo, "confirmar")
 
     gate_antes = router.gate_desde_base(conexion)
@@ -308,13 +306,7 @@ def test_criterio_3_seleccion_reproducible_y_solo_etiquetas_decididas_en_ronda_1
     # Etiquetas elegibles en ronda 1 (candidato_en_calibracion y auditoria_azar), más excluidos.
     for i, clave in enumerate(claves_doc[:8]):
         motivo = "auditoria_azar" if i % 2 == 0 else "candidato_en_calibracion"
-        conexion.execute(
-            "INSERT INTO decision (doc_id, clave, decision, valor_corregido, campos_corregidos, "
-            "valor_extraido, snapshot_extraido, senales_vistas, motivo, grupo, version, revisor, "
-            "revisado_en) VALUES (?, ?, 'corregir', '200', '{\"valor\": \"200\"}', '100', '{}', '[]', "
-            "?, ?, ?, 'ana', '2026-12-01T10:00:00')",
-            (DOC, clave, motivo, GRUPO_M, VERSION),
-        )
+        _r1(conexion, DOC, clave, "corregir", "200", '{"valor": "200"}', motivo=motivo)
     # Motivo excluido (`duda_router`), decisión solo de calculadora, sin decisión y holdout.
     conexion.execute(
         "INSERT INTO decision (doc_id, clave, decision, motivo, revisor, revisado_en) "
@@ -450,3 +442,42 @@ def test_criterio_5_acuerdo_revisores_simple_kappa_y_exacto(conexion, repo):
     assert res["por_motivo"]["candidato_en_calibracion"]["n"] == 3
     assert res["por_motivo"]["candidato_en_calibracion"]["coinciden_accion"] == 3
     assert res["por_motivo"]["candidato_en_calibracion"]["coinciden_exacto"] == 2
+
+
+def test_acuerdo_compara_con_la_ronda_1_anterior_a_la_ronda_2(conexion):
+    """Una decisión de ronda 1 posterior a la ronda 2 (p. ej. tras un conflicto) no es la que se auditó."""
+    clave = "metrica|ventas|2023-12|12|fiscal_year|ARS|"
+    filas = [
+        ("confirmar", "auditoria_azar", "ana", "2026-12-01T10:00:00", 1),
+        ("confirmar", "auditoria_azar", "bruno", "2026-12-02T10:00:00", 2),
+        ("no_esta", "duda_router", "carla", "2026-12-03T10:00:00", 1),
+    ]
+    for accion, mot, revisor, cuando, ronda in filas:
+        conexion.execute(
+            "INSERT INTO decision (doc_id, clave, decision, motivo, revisor, revisado_en, ronda) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)", (DOC, clave, accion, mot, revisor, cuando, ronda),
+        )
+    conexion.commit()
+
+    res = acuerdo_revisores(conexion)
+    assert res["total"]["n"] == 1
+    assert res["total"]["coinciden_accion"] == 1
+    assert set(res["por_motivo"]) == {"auditoria_azar"}
+
+
+def test_dato_reextraido_con_otro_valor_sale_de_la_reauditoria(conexion, repo):
+    """Si se reextrajo y el dato ya no es el que vio la ronda 1 (conflicto), no se re-audita."""
+    _reauditar_todo(repo)
+    _guardar(conexion, DOC, (_metrica("ventas", "100"),))
+    clave = conexion.execute("SELECT clave FROM hecho WHERE concepto = 'ventas'").fetchone()[0]
+    _r1(conexion, DOC, clave, "corregir", "120", '{"valor": "120"}')
+    cfg_100 = router.ConfigAutonomia(tasa_reauditoria=1.0)
+    assert [i["clave"] for i in listar_reauditoria(conexion, config=cfg_100)] == [clave]
+
+    _guardar(conexion, DOC, (_metrica("ventas", "120"),))  # la reextracción ahora lee 120
+
+    assert listar_reauditoria(conexion, config=cfg_100) == []
+    with pytest.raises(LookupError, match="no está en la re-auditoría"):
+        registrar_revision(conexion, SolicitudRevision(
+            doc_id=DOC, clave=clave, tipo_dato="metrica", accion="confirmar", revisor="bruno", ronda=2,
+        ))

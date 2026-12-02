@@ -139,7 +139,7 @@ _SUMA_DURACION = """SELECT COALESCE(SUM(duracion_seg), 0) FROM decision
 # Re-auditables: la última decisión humana de ronda 1, con motivo del gate, sin segunda ronda, con el dato
 # todavía en `pendiente` o en su tabla final y sin una decisión humana justo antes (esa ronda 1 vio la
 # corrección anterior precargada, que la ronda 2 no puede ver a ciegas; la de la `calculadora` sí se muestra
-# a las dos).
+# a las dos) ni con conflicto (se reextrajo y el dato ya no es el que vio la ronda 1).
 _REAUDITORIA_CANDS = """SELECT d.doc_id, d.clave, d.revisor AS revisor_r1, d.motivo, d.grupo, d.version,
            i.cuit_efectivo AS cuit, i.nombre_efectivo AS emisor, i.calificadora,
            i.fecha_efectiva AS fecha_publicacion, i.estado_efectivo AS estado_informe,
@@ -170,6 +170,14 @@ _REAUDITORIA_CANDS = """SELECT d.doc_id, d.clave, d.revisor AS revisor_r1, d.mot
            OR EXISTS (SELECT 1 FROM hecho h WHERE h.doc_id = d.doc_id AND h.clave = d.clave)
            OR EXISTS (SELECT 1 FROM nota n WHERE n.doc_id = d.doc_id AND n.clave = d.clave)
            OR EXISTS (SELECT 1 FROM factor f WHERE f.doc_id = d.doc_id AND f.clave = d.clave))
+      AND NOT EXISTS (SELECT 1 FROM v_pendiente_estado v
+                      WHERE v.doc_id = d.doc_id AND v.clave = d.clave AND v.conflicto = 1)
+      AND NOT EXISTS (SELECT 1 FROM v_hecho_vigente v
+                      WHERE v.doc_id = d.doc_id AND v.clave = d.clave AND v.conflicto = 1)
+      AND NOT EXISTS (SELECT 1 FROM v_nota_vigente v
+                      WHERE v.doc_id = d.doc_id AND v.clave = d.clave AND v.conflicto = 1)
+      AND NOT EXISTS (SELECT 1 FROM v_factor_vigente v
+                      WHERE v.doc_id = d.doc_id AND v.clave = d.clave AND v.conflicto = 1)
       AND (:doc_id IS NULL OR d.doc_id = :doc_id)
       AND (:clave IS NULL OR d.clave = :clave)
       AND (:calificadora IS NULL OR i.calificadora = :calificadora)
@@ -184,6 +192,8 @@ _SUGERENCIA_CALCULADORA = """SELECT decision, valor_corregido, campos_corregidos
                                 AND h.ronda = 1 AND h.revisor != 'calculadora'))
       AND revisor = 'calculadora'"""
 
+# Cada ronda 2 contra la ronda 1 que auditó: la última humana de ronda 1 anterior a ella (una decisión de
+# ronda 1 posterior, p. ej. tras un conflicto, la ronda 2 no la vio).
 _PARES_REAUDITORIA = """SELECT d1.doc_id, d1.clave, d1.motivo,
            d1.decision AS accion_1, d1.valor_corregido AS vc_1, d1.campos_corregidos AS cc_1,
            d1.revisor AS revisor_1,
@@ -194,7 +204,7 @@ _PARES_REAUDITORIA = """SELECT d1.doc_id, d1.clave, d1.motivo,
     WHERE d1.ronda = 1 AND d1.revisor != 'calculadora'
       AND d1.id = (SELECT MAX(x.id) FROM decision x
                    WHERE x.doc_id = d1.doc_id AND x.clave = d1.clave
-                     AND x.ronda = 1 AND x.revisor != 'calculadora')
+                     AND x.ronda = 1 AND x.revisor != 'calculadora' AND x.id < d2.id)
       AND d2.ronda = 2 AND d2.revisor != 'calculadora'
       AND d2.id = (SELECT MAX(y.id) FROM decision y
                    WHERE y.doc_id = d2.doc_id AND y.clave = d2.clave
