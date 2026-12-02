@@ -195,6 +195,16 @@ oversaight ingestar --doc <doc_id> | --all [--force]
 
 ## Sistema: reglas de extracción
 
+`extraer` y la carga de `runs/<run_id>/predictions/` con `cargar --run` aceptan `--procesos N` y `OVERSAIGHT_PROCESOS`.
+Cada proceso prepara un informe con una conexión de lectura. El principal escribe los resultados a medida
+que llegan, en una transacción por informe, y conserva el último nombre impreso por CUIT según el orden
+de entrada. También escribe los eventos, el resumen y el CSV de observaciones. En el CSV se conserva el orden
+de las métricas de cada informe y los informes aparecen por orden de entrega. El evento de documento identifica
+su posición de entrada. Un error registra el traceback y el lote sigue con los
+demás. En `extraer`, `runs/<run_id>/meta.json` registra la cantidad de procesos usada y el reloj de la corrida.
+Con Ctrl+C se cancelan los trabajos que lo admiten y se terminan de escribir los ya iniciados. Toda corrida termina con un evento `cierre` (`completa` o `cortada`, con el
+motivo), que la barra lateral de la web muestra.
+
 ```
 oversaight extraer --doc <doc_id> | --all [--force]
     → saltea el informe que ya está en la base, salvo --force (hace falta tras cambiar reglas, perfiles o escalas)
@@ -534,7 +544,8 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
   - Un informe anotado sin predicción cuenta todo como faltante.
   - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de
     `eventos.jsonl`, solo de los informes evaluados (nunca del `holdout`). La duración suma solo las etapas (una
-    llamada `llm` ya está dentro de la etapa de su informe). Un campo que ningún evento trae es `null`. Con datos y
+    llamada `llm` ya está dentro de la etapa de su informe). Las etapas simultáneas pueden sumar más que el reloj.
+    Un campo que ningún evento trae es `null`. Con datos y
     ningún acierto, F1 es 0.
   - Por método (`regla` o `llm`; una incidencia confirmada por el LLM sigue siendo `regla`; de los datos del
     informe, solo el campo que completó el LLM, por ejemplo `report.issuer_name`, cuenta como suyo) y, de lo del LLM,
@@ -900,6 +911,10 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   las cuatro particiones en ambos entornos. Las lecturas requieren una base migrada con catálogo cargado.
 - **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
   título, «desplegado hace X») y la versión del esquema de la base, que lee de la base misma.
+  Debajo, las últimas cinco corridas de `runs/`: comando, inicio, informes procesados sobre el total y cómo
+  terminaron. `completa` (con los errores, si hubo), `cortada` con el motivo (Ctrl+C u otra excepción, del evento
+  `cierre` que `registro.Corrida` escribe al salir) o `sin cerrar`: en curso o detenida a la fuerza (OOM,
+  `docker stop`), con la hora de su último evento.
   Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
   `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
   hacer clic, con la API de backup de SQLite.

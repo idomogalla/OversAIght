@@ -51,6 +51,7 @@ services:
     command: ["sh", "-c", "f=0; oversaight descargar || f=1; oversaight ingestar --all || f=1; oversaight extraer --all || f=1; oversaight completar --all || f=1; exit $$f"]
     environment:
       OVERSAIGHT_ENTORNO: produccion
+      OVERSAIGHT_PROCESOS: ${OVERSAIGHT_PROCESOS:-2}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` falla y lo anterior queda hecho
     volumes:
       - ${OVERSAIGHT_DATOS}/data:/app/data

@@ -1,5 +1,5 @@
-"""El deploy del servidor: el servicio `catalogo` migra la base antes de la web (D0l) y, desde D0n, el deploy
-actualiza el código y nunca los datos (criterio 4 de D0n)."""
+"""El deploy del servidor: el servicio `catalogo` migra la base antes de la web (D0l) y, desde D0o, el deploy
+actualiza el código y nunca los datos (criterio 4 de D0o)."""
 import runpy
 from contextlib import closing
 
@@ -15,7 +15,7 @@ DEPLOY = ROOT / "deploy"
 def test_el_deploy_no_reextrae_ni_tiene_las_listas_de_rutas():
     script = (DEPLOY / "desplegar.sh").read_text(encoding="utf-8")
     assert "extraer" not in script, "desplegar.sh no reextrae: reextraer es manual (deploy/README.md)"
-    assert not list(DEPLOY.glob("rutas-*.txt")), "las listas de rutas de deploy/ se borraron en D0n"
+    assert not list(DEPLOY.glob("rutas-*.txt")), "las listas de rutas de deploy/ se borraron en D0o"
 
 
 def test_deploy_prepara_catalogo_antes_de_arrancar_ui(repo):

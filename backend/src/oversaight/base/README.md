@@ -16,6 +16,13 @@ pendiente va a abortar (sin catálogo, o con decisiones o propuestas antes de la
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
+En extracción y recarga de predicciones, los procesos de trabajo abren una conexión de lectura por informe
+y devuelven filas serializables. Solo el principal abre `base.escritura()`. Con WAL y `synchronous=FULL`,
+toma el bloqueo con `BEGIN IMMEDIATE`, compara el informe con lo guardado, le agrega las versiones nuevas y
+confirma. La espera por el bloqueo es de 5 s. Otra conexión puede guardar una revisión
+entre transacciones. Al terminar, el principal ejecuta `PRAGMA optimize` y `wal_checkpoint(TRUNCATE)`.
+Un lector con una transacción activa puede impedir el truncado. [SQLite WAL](https://sqlite.org/wal.html).
+
 La migración 15 crea `catalogo` (`doc_id`, `archivo`, `sha256`, `razon_social`, `cuit`, `calificadora`,
 `fecha`, `split`, `fuentes` como JSON) y `cnv_salteada` (`url`, `motivo`, `fecha`). `archivo` y `sha256` son
 únicos. `split` admite `dev`, `test`, `holdout` y `produccion`. El índice `catalogo_emisor_fecha` agrupa las
@@ -120,8 +127,9 @@ erDiagram
 
 ## Cómo se escribe un informe
 
-`base.escribir.guardar` (con un `Paquete`: extracción, documento, confianza, contexto del LLM y `comando`) escribe
-las versiones nuevas de los datos de un informe en una transacción. Si algo falla, `ROLLBACK`: no quedan filas
+`base.escribir.preparar` (con un `Paquete`: extracción, documento, confianza, contexto del LLM y `comando`) arma el
+informe sin tocar la base (en `extraer` y `cargar --run` en paralelo, en un proceso hijo), y `guardar_filas`
+escribe sus versiones nuevas en una transacción, en el proceso principal; `guardar` hace las dos. Si algo falla, `ROLLBACK`: no quedan filas
 a medias. Ninguna fila se modifica ni se borra (triggers de solo alta).
 
 - **`extraer`** registra su ejecución en `ejecucion`, reemplaza los fragmentos y deja `catalogo.extraccion_id`

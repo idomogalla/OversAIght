@@ -1,4 +1,4 @@
-# D0n · Deploy sin reextracción y con respaldo de la base
+# D0o · Deploy sin reextracción y con respaldo de la base
 
 - **Archivos:**
   - `backend/src/oversaight/base/__init__.py` (respaldo en `migrar`);

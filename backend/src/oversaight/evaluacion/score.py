@@ -9,8 +9,8 @@ errores por tipo, precisión por estado de revisión, costos y el reporte Markdo
 - La lista de errores es solo de `dev`, aunque se pida `test` o `all`: del benchmark se mira solo el número.
 - Costos de `eventos.jsonl`: `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd`, sumados por
   informe y por corrida, solo de los informes evaluados (nunca del `holdout`). La duración suma solo las
-  etapas: una llamada al LLM (evento `llm`) ya está dentro de la etapa del informe. En una corrida de
-  `completar` con concurrencia los informes se solapan, y la suma pasa el tiempo de reloj. Un campo que ningún
+  etapas: una llamada al LLM (evento `llm`) ya está dentro de la etapa del informe. Con informes
+  en paralelo, la suma de sus etapas puede superar el tiempo de reloj de la corrida. Un campo que ningún
   evento trae es `null`, nunca cero.
 """
 import json

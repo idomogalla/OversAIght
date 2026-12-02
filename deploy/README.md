@@ -112,6 +112,7 @@ grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como a
 ```bash
 OVERSAIGHT_DATOS=/srv/oversaight-datos
 TUNNEL_TOKEN=<token del túnel>
+OVERSAIGHT_PROCESOS=2   # tareas tiene 3 CPU disponibles y el principal escribe en SQLite
 OPENROUTER_API_KEY=<clave de OpenRouter>   # solo para `completar` en `tareas`; tiene costo
 ```
 

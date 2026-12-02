@@ -6,9 +6,9 @@
     `backend/src/oversaight/completado/` (cada etapa escribe su versión);
   - tests unitarios y de funcionamiento;
   - `AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md` y `DISTANCIA.md`.
-- **Depende de:** D07a (base SQLite), D0l (catálogo en la base), D0n (deploy sin reextracción y con respaldo),
+- **Depende de:** D07a (base SQLite), D0l (catálogo en la base), D0o (deploy sin reextracción y con respaldo),
   D01b (completado), D02 (confianza), D03 (router) y D05 (staging).
-- **Va después de:** 08e-D0n. **Se mergea junto con 09b-D07e:** entre las dos, la revisión humana no funciona.
+- **Va después de:** 08f-D0o. **Se mergea junto con 09b-D07e:** entre las dos, la revisión humana no funciona.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -39,7 +39,7 @@ Esta spec da a cada dato una **identidad propia** y guarda su **recorrido comple
   `informe_pendiente`. La bandeja es una vista. La decisión de la persona es la columna `decision` (`confirmar`,
   `corregir`, `no_esta`), que no choca con `accion`, la acción de la calificadora.
 - **Sin vínculo entre ejecuciones.** Reextraer es manual y de testing: crea UUID nuevos, y sus revisiones se hacen
-  de nuevo. Lo vigente de un informe es lo de su última ejecución de `extraer`. El deploy ya no reextrae (08e-D0n).
+  de nuevo. Lo vigente de un informe es lo de su última ejecución de `extraer`. El deploy ya no reextrae (08f-D0o).
 - **Duplicados por columnas.** Dos métricas de la misma ejecución con igual concepto, período, meses, tipo y
   moneda son la misma cifra leída dos veces: si el valor coincide se aprueba una; si no, las dos van a revisión.
 - **Router corto, sin autonomía por grupo.** Lo que toca el LLM lo ve una persona. El código de grupos, autonomía
@@ -58,7 +58,7 @@ Qué consultar: `backend/src/oversaight/base/README.md`, `escribir.guardar`, las
 Decisiones respondidas (2026-12-02):
 1. **Identidad:** un UUID por dato al insertarlo, más `ejecucion_id`. Sin vínculo con ejecuciones anteriores.
 2. **Una tabla por tipo de dato, versionada.** No hay tabla aparte de cambios ni de decisiones.
-3. **El deploy no reextrae y respalda la base antes de migrar:** lo hace 08e-D0n, desplegada antes que esta.
+3. **El deploy no reextrae y respalda la base antes de migrar:** lo hace 08f-D0o, desplegada antes que esta.
 4. **Autonomía desactivada:** `autonomia.yaml` lleva `activa: false`, el router no consulta grupos y la CLI no
    llama a la vigilancia. `vigilancia.py`, el gate y el comando `autonomia` quedan sin cambios, y sus tests se
    saltean con el motivo «autonomía desactivada (D07)». Para reactivarla hay que adaptarlos al esquema nuevo.
@@ -122,7 +122,7 @@ uv run ruff check
 uv run pytest -q
 ```
 La persona aplica el cambio al servidor en este orden:
-1. **Antes:** comprueba que el servidor tenga desplegada 08e-D0n, la base en la versión anterior a esta migración
+1. **Antes:** comprueba que el servidor tenga desplegada 08f-D0o, la base en la versión anterior a esta migración
    y `decision` y `propuesta_llm` vacías.
 2. **Ensayo:** baja la base con «Descargar base» de la web, la migra y la reextrae en local con la rama de D07 y
    D07e (`extraer` migra antes de escribir), y abre la web sobre ella:

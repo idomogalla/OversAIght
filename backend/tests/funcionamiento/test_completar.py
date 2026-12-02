@@ -219,7 +219,7 @@ def test_16_reextraer_no_llama_al_llm_y_completar_vuelve_a_aplicar_lo_guardado(e
     assert del_llm > 0
     monkeypatch.setattr(cli.completado, "contexto", lambda: pytest.fail("extraer no llama al LLM"))
 
-    assert CliRunner().invoke(cli.app, ["extraer", "--all", "--force"]).exit_code == 0
+    assert CliRunner().invoke(cli.app, ["extraer", "--all", "--force", "--procesos", "2"]).exit_code == 0
 
     with closing(base.lectura()) as conexion:
         despues, sin_llm = _ejecuciones_y_lo_del_llm(conexion)

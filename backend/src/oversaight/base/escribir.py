@@ -1,5 +1,8 @@
 """Escritura de un informe en la base: cada dato versionado con su UUID, en una sola transacción.
 
+`preparar` arma el informe sin tocar la base (en `extraer` en paralelo corre en un proceso hijo) y
+`guardar_filas` lo escribe con el bloqueo tomado (solo el proceso principal escribe); `guardar` hace las dos.
+
 `guardar` sirve a `extraer` y a `completar`, y compara lo nuevo con lo vigente:
 - `extraer` (`comando="extraer"`, también `cargar --run`) abre una ejecución: cada dato recibe un UUID y sus
   versiones `reglas` (`calculo` si es un derivado; `llm` si viene del LLM, en `cargar` de una corrida de
@@ -434,9 +437,9 @@ def _abrir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, comando: C
     return run_id
 
 
-def _escribir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, items: list[dict],
-              comando: Comando) -> int:
-    """La transacción de `guardar`; devuelve cuántas versiones escribió."""
+def _escribir(conexion: sqlite3.Connection, informe: "FilasInforme", actualizar_nombre: bool) -> int:
+    """La transacción de `guardar_filas`; devuelve cuántas versiones escribió."""
+    cabecera, items, comando, run_id = informe.cabecera, informe.items, informe.comando, informe.run_id
     doc_id = cabecera["doc_id"]
     conexion.execute("BEGIN IMMEDIATE")
     try:
@@ -448,7 +451,8 @@ def _escribir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, items: 
         ejecucion(conexion, run_id, comando, cabecera["config_hash"])
         extraccion_id = _abrir(conexion, run_id, cabecera, comando)
         if cabecera["cuit"]:
-            conexion.execute(_EMISOR, (cabecera["cuit"], cabecera["nombre_impreso"]))
+            nombre = cabecera["nombre_impreso"] if actualizar_nombre else None
+            conexion.execute(_EMISOR, (cabecera["cuit"], nombre))
         guardados = {tipo: _guardados(conexion, tabla, doc_id, extraccion_id)
                      for tipo, (_, tabla, _, _, _) in _TIPOS.items()}
         if comando == "completar":
@@ -468,12 +472,26 @@ def _escribir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, items: 
     return len(nuevas)
 
 
-def guardar(
-    conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
-    salida_router: Path | None = None,
-) -> dict:
-    """Escribe las versiones nuevas del informe en una transacción (ver el módulo) y devuelve conteos de lo
-    escrito y del router. `run_id` es la ejecución que escribe."""
+@dataclass
+class FilasInforme:
+    """Un informe preparado fuera de la transacción (lo arma un proceso hijo en `extraer` en paralelo): su
+    cabecera, cada dato con su `ruta` y lo que decidió el router, y los fragmentos. `guardar_filas` lo compara
+    con lo guardado y escribe sus versiones con el bloqueo tomado."""
+
+    run_id: str
+    comando: Comando
+    cabecera: dict
+    items: list[dict]
+
+    def publicar_router(self, ruta: Path) -> None:
+        """Escribe las decisiones del router en la corrida, después de confirmar las versiones."""
+        _escribir_router(ruta, self.cabecera["doc_id"], self.cabecera["estado"], _conteos_router(self.items),
+                         self.items)
+
+
+def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete) -> FilasInforme:
+    """Arma el informe (catálogo, datos, router y fragmentos) sin modificar la base. `run_id` es la
+    ejecución que va a escribir."""
     # El estado del informe sale de lo que leyeron las reglas: lo que el LLM completó no lo aprueba.
     reglas = paquete.reglas or paquete.extraccion
     resuelto = paquete.comando == "completar" and informe_resuelto(conexion, doc_id)
@@ -481,18 +499,35 @@ def guardar(
     cabecera["posiciones"] = _posiciones_reglas(reglas)
     items = _items(cabecera, paquete) if paquete.extraccion else []
     cabecera["config_hash"] = paquete.documento.config_hash
-    cabecera["trozos"] = trozos = (
-        fragmentos.armar(paquete.documento, secciones.cargar(), cabecera["calificadora"])
-        if paquete.comando == "extraer" else [])
-    versiones = _escribir(conexion, run_id, cabecera, items, paquete.comando)
-    conteos = _conteos_router(items)
-    if salida_router is not None:
-        _escribir_router(salida_router, doc_id, cabecera["estado"], conteos, items)
-    return {"estado": cabecera["estado"], "versiones": versiones,
+    cabecera["trozos"] = (fragmentos.armar(paquete.documento, secciones.cargar(), cabecera["calificadora"])
+                          if paquete.comando == "extraer" else [])
+    return FilasInforme(run_id, paquete.comando, cabecera, items)
+
+
+def guardar_filas(conexion: sqlite3.Connection, informe: FilasInforme, *,
+                  actualizar_nombre: bool = True) -> dict:
+    """Escribe las versiones nuevas del informe preparado en una transacción (ver el módulo) y devuelve
+    conteos de lo escrito y del router. Sin `actualizar_nombre`, no pisa el nombre del emisor (lo escribió un
+    informe posterior de la misma corrida)."""
+    versiones = _escribir(conexion, informe, actualizar_nombre)
+    items, conteos = informe.items, _conteos_router(informe.items)
+    return {"estado": informe.cabecera["estado"], "versiones": versiones,
             "registro": sum(item["router"].decision == "aprobar" for item in items),
             "pendientes": sum(item["router"].decision != "aprobar" for item in items),
-            "fragmentos": len(trozos),
+            "fragmentos": len(informe.cabecera["trozos"]),
             "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}
+
+
+def guardar(
+    conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
+    salida_router: Path | None = None,
+) -> dict:
+    """Prepara y escribe un informe en el mismo proceso (`preparar` y `guardar_filas`)."""
+    informe = preparar(conexion, run_id, doc_id, paquete)
+    conteos = guardar_filas(conexion, informe)
+    if salida_router is not None:
+        informe.publicar_router(salida_router)
+    return conteos
 
 
 def alta_catalogo(conexion: sqlite3.Connection, fila: dict) -> None:

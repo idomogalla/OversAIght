@@ -18,7 +18,6 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from oversaight import ratios
 from oversaight.extraccion.crudos import Resultado
 from oversaight.registro import Corrida
 from oversaight.schema import SCHEMA_VERSION, ReportExtraction
@@ -48,33 +47,34 @@ def _fila(doc_id: str, metrica: dict) -> dict:
     ), strict=True))
 
 
-def _observaciones(corrida: Corrida, doc_id: str, extraccion: dict | None) -> None:
+def observaciones(corrida: Corrida, filas: list[dict]) -> None:
+    """Agrega las observaciones del informe desde el único escritor del CSV."""
     ruta = corrida.carpeta / "observaciones.csv"
     nueva = not ruta.exists()
     with ruta.open("a", encoding="utf-8", newline="") as archivo:
         escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS)
         if nueva:
             escritor.writeheader()
-        escritor.writerows(_fila(doc_id, m) for m in (extraccion or {}).get("metrics", []))
+        escritor.writerows(filas)
 
 
-def documento(corrida: Corrida, doc_id: str, resultado: Resultado, config_hash: str) -> None:
-    """Escribe la predicción, los registros y las filas de `observaciones.csv` de un informe."""
-    con_derivados = ratios.agregar_derivados(resultado.extraccion) if resultado.extraccion else None
+def documento(carpeta: Path, doc_id: str, resultado: Resultado, config_hash: str,
+              con_derivados: ReportExtraction | None) -> list[dict]:
+    """Escribe los dos JSON del informe y devuelve sus filas para el CSV común."""
     extraccion = con_derivados.model_dump(mode="json") if con_derivados else None
     prediccion = {"doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": config_hash,
                   "extraction": extraccion}
     if extraccion is None:
         prediccion["error"] = "informe pendiente de revisión: sin perfil, variante o datos del informe"
-    _escribir(corrida.carpeta / "predictions" / f"{doc_id}.json", prediccion)
-    _observaciones(corrida, doc_id, extraccion)
+    _escribir(carpeta / "predictions" / f"{doc_id}.json", prediccion)
     registros = resultado.model_dump(mode="json", exclude={"extraccion"})
-    _escribir(corrida.carpeta / "reglas" / f"{doc_id}.json", {"doc_id": doc_id, **registros})
+    _escribir(carpeta / "reglas" / f"{doc_id}.json", {"doc_id": doc_id, **registros})
+    return [_fila(doc_id, m) for m in (extraccion or {}).get("metrics", [])]
 
 
-def escribir_confianza(corrida: Corrida, doc_id: str, datos: dict) -> None:
+def escribir_confianza(carpeta: Path, doc_id: str, datos: dict) -> None:
     """Escribe `runs/<run_id>/confianza/<doc_id>.json` fuera del contrato."""
-    _escribir(corrida.carpeta / "confianza" / f"{doc_id}.json", {"doc_id": doc_id, "datos": datos})
+    _escribir(carpeta / "confianza" / f"{doc_id}.json", {"doc_id": doc_id, "datos": datos})
 
 
 def ruta_router(corrida: Corrida, doc_id: str) -> Path:
@@ -82,12 +82,12 @@ def ruta_router(corrida: Corrida, doc_id: str) -> Path:
     return corrida.carpeta / "router" / f"{doc_id}.json"
 
 
-def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime) -> None:
+def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime, procesos: int) -> None:
     """Escribe `meta.json` al cerrar la corrida."""
     _escribir(corrida.carpeta / "meta.json", {
         "system": SISTEMA, "parser": "docling", "schema_version": SCHEMA_VERSION, "run_id": corrida.run_id,
         "config_hash": config_hash, "documents": documentos, "started_at": inicio.isoformat(),
-        "finished_at": datetime.now().isoformat()})
+        "finished_at": datetime.now().isoformat(), "procesos": procesos})
 
 
 def conteos(resultado: Resultado) -> dict:

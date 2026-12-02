@@ -1,4 +1,4 @@
-"""Criterios 1 a 3 de D0n: `base.migrar` copia la base antes de aplicar migraciones pendientes, deja solo la
+"""Criterios 1 a 3 de D0o: `base.migrar` copia la base antes de aplicar migraciones pendientes, deja solo la
 copia previa y, si la copia falla, no migra."""
 from contextlib import closing
 
