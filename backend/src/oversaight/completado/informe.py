@@ -235,7 +235,7 @@ def cerrar(entorno: Entorno, informe: Informe) -> dict:
     escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
         "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
         "extraction": extraccion and extraccion.model_dump(mode="json")})
-    salida.escribir_confianza(entorno.corrida, doc_id, reporte_conf)
+    salida.escribir_confianza(entorno.corrida.carpeta, doc_id, reporte_conf)
     _completado(entorno, informe, extraccion, origenes)
     nulos = nulos_llm(entorno.conexion, doc_id, resultado, informe.leido)
     guardado = escribir.guardar(

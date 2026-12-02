@@ -381,17 +381,25 @@ def _conteos_router(datos: list[dict], nulos: list[dict]) -> dict[str, dict[str,
     return {"por_decision": dict(por_decision), "por_motivo": dict(por_motivo)}
 
 
-def _escribir_router(ruta: Path, doc_id: str, estado: str, cuerpo: dict) -> None:
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    contenido = {"doc_id": doc_id, "estado_informe": estado, **cuerpo}
-    ruta.write_text(json.dumps(contenido, ensure_ascii=False, indent=2), encoding="utf-8")
+@dataclass
+class FilasInforme:
+    """Filas preparadas antes de tomar el bloqueo y detalle del router para la corrida."""
+
+    cabecera: dict
+    filas: list[tuple[str, dict]]
+    fragmentos: list[tuple]
+    router: dict
+
+    def publicar_router(self, ruta: Path) -> None:
+        """Publica las decisiones del router después de confirmar las filas."""
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        contenido = {"doc_id": self.cabecera["doc_id"], "estado_informe": self.cabecera["estado"],
+                     **self.router}
+        ruta.write_text(json.dumps(contenido, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def guardar(
-    conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
-    salida_router: Path | None = None,
-) -> dict:
-    """Reemplaza el informe en la base, en una transacción, y devuelve conteos por tabla y del router."""
+def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete) -> FilasInforme:
+    """Arma el informe, con lecturas de catálogo y autonomía, sin modificar la base."""
     extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
     config, bajas = router.cargar_config(), router.fechas_baja(conexion)
     cabecera = _cabecera(doc_id, catalogo.fila(conexion, doc_id)["cuit"], extraccion, documento)
@@ -402,30 +410,48 @@ def guardar(
     detalle_nulos = _rutear_nulos(doc_id, paquete.nulos_llm, config)
     conteos = _conteos_router(detalle_datos, detalle_nulos)
     trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
+    fragmentos_sql = [(doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas,
+                       t.texto, json.dumps(t.bloque_refs)) for orden, t in enumerate(trozos)]
+    detalle = {"conteos": conteos, "datos": detalle_datos, "nulos": detalle_nulos}
+    return FilasInforme(cabecera, filas, fragmentos_sql, detalle)
+
+
+def guardar_filas(conexion: sqlite3.Connection, informe: FilasInforme, *,
+                  actualizar_nombre: bool = True) -> dict:
+    """Reemplaza las filas y recupera las correcciones humanas con el bloqueo ya tomado."""
+    cabecera, detalle = informe.cabecera, informe.router
+    doc_id = cabecera["doc_id"]
     conexion.execute("BEGIN IMMEDIATE")
     try:
-        filas += _filas_null(conexion, cabecera, detalle_nulos)
+        filas = informe.filas + _filas_null(conexion, cabecera, detalle["nulos"])
         conexion.execute("DELETE FROM informe WHERE doc_id = ?", (doc_id,))
         if cabecera["cuit"]:
-            conexion.execute(_EMISOR, (cabecera["cuit"], cabecera["nombre_impreso"]))
+            nombre = cabecera["nombre_impreso"] if actualizar_nombre else None
+            conexion.execute(_EMISOR, (cabecera["cuit"], nombre))
         conexion.execute(_INFORME, cabecera)
         for insert, fila in filas:
             conexion.execute(insert, fila)
-        conexion.executemany(_FRAGMENTO, [
-            (doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas, t.texto,
-             json.dumps(t.bloque_refs))
-            for orden, t in enumerate(trozos)])
+        conexion.executemany(_FRAGMENTO, informe.fragmentos)
         conexion.execute("COMMIT")
     except BaseException:
         if conexion.in_transaction:
             conexion.execute("ROLLBACK")
         raise
+    pendientes = sum(insert == _PENDIENTE for insert, _ in filas)
+    return {"estado": cabecera["estado"], "registro": len(filas) - pendientes,
+            "pendientes": pendientes, "fragmentos": len(informe.fragmentos),
+            "router_decisiones": detalle["conteos"]["por_decision"],
+            "router_motivos": detalle["conteos"]["por_motivo"]}
+
+
+def guardar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
+            salida_router: Path | None = None) -> dict:
+    """Prepara y escribe un informe en el proceso principal."""
+    informe = preparar(conexion, run_id, doc_id, paquete)
+    conteos = guardar_filas(conexion, informe)
     if salida_router is not None:
-        _escribir_router(salida_router, doc_id, cabecera["estado"],
-                         {"conteos": conteos, "datos": detalle_datos, "nulos": detalle_nulos})
-    return {"estado": cabecera["estado"], "registro": sum(insert is not _PENDIENTE for insert, _ in filas),
-            "pendientes": sum(insert is _PENDIENTE for insert, _ in filas), "fragmentos": len(trozos),
-            "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}
+        informe.publicar_router(salida_router)
+    return conteos
 
 
 def alta_catalogo(conexion: sqlite3.Connection, fila: dict) -> None:

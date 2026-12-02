@@ -7,6 +7,7 @@ SQL lleva parámetros; los decimales van en `TEXT` y se leen como `Decimal`.
 """
 import sqlite3
 from contextlib import closing, contextmanager
+from multiprocessing import parent_process
 from pathlib import Path
 
 from oversaight import rutas
@@ -24,14 +25,23 @@ VERSION_CATALOGO = 16  # la migración que ata `informe` al catálogo: se aplica
 
 def escritura(ruta: Path | None = None) -> sqlite3.Connection:
     """Conexión de escritura (crea la carpeta si falta), en modo de transacciones explícitas."""
+    if parent_process() is not None:
+        raise RuntimeError("Solo el proceso principal puede abrir la base para escritura")
     ruta = ruta or rutas.base()
     ruta.parent.mkdir(parents=True, exist_ok=True)
     conexion = sqlite3.connect(ruta, autocommit=True)
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA journal_mode = WAL")
+    conexion.execute("PRAGMA synchronous = FULL")
     conexion.execute("PRAGMA foreign_keys = ON")
     conexion.execute("PRAGMA busy_timeout = 5000")
     return conexion
+
+
+def finalizar(conexion: sqlite3.Connection) -> None:
+    """Actualiza estadísticas antes de truncar el WAL, ya sin trabajos ni transacciones en curso."""
+    conexion.execute("PRAGMA optimize")
+    conexion.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
 
 def lectura(ruta: Path | None = None) -> sqlite3.Connection:

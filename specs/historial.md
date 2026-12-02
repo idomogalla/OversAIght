@@ -298,6 +298,61 @@ Cerrada el 2026-12-02 por pedido de la persona tras la verificación independien
   `deploy/README.md`. Se quitaron `leer.particiones`, los alias de `revision.particion` y las conexiones
   opcionales.
 
+## 08e · D0n · Comandos en paralelo con un solo escritor en la base
+
+Cerrada el 2026-12-02. La persona descartó correr la verificación en Linux y macOS: se reemplazó por una
+revisión contra la documentación de cada sistema y por el CI en `ubuntu-latest`, que corre los tests de
+D0n con procesos `spawn` reales.
+
+- **Alcance acordado.** `extraer` y la carga de predicciones con `cargar --run` reparten la preparación por
+  informe. `completar` conserva las lecturas en hilos, el tope de gasto y su recorrido de CPU. El nombre de
+  cada emisor conserva el orden lógico de entrada. En la muestra había 17 CUIT con nombres impresos distintos.
+- **Perfil previo.** Veinte `dev` del mismo lote. La etapa reglas sumó 31,929 s y la etapa base 36,284 s.
+  Dentro de base, la reaplicación sumó 2,685 s, los nulos del LLM 1,918 s, la confianza 31,199 s, el ruteo
+  y armado de filas de datos/nulos 0,051 s, los fragmentos 0,436 s y las transacciones 0,213 s (0,59 %).
+  El resto corresponde a configuración, armado adicional y salida. El pico del proceso fue 226,4 MiB.
+  Las alarmas C y B tardaron 0,008 s y 0,001 s con la configuración y el historial de esta copia.
+- **Decisiones de rendimiento.** Se conserva `synchronous=FULL` y la espera de 5 s. Las reglas ya habían
+  calculado la confianza sobre la extracción con derivados (29,663 s de los 20 informes). Se reutiliza ese
+  resultado cuando reaplicar las propuestas deja una extracción igual y no aporta contexto LLM.
+- **Medición de 200 dev.** Los 200 ya estaban extraídos en la base inicial. El CLI tardó 643,73 s en la versión
+  previa, 410,71 s con el cambio y un proceso, 82,17 s con seis y 72,98 / 70,14 s con once. Con once se pasó
+  de 18,64 a 164,43–171,08 informes/min (8,82–9,18×). Se conservaron las tablas, las 800 salidas JSON por
+  informe y las filas del CSV. Detalle y selección reproducible en la
+  [ficha de rendimiento](../reports/experimentos/rendimiento-extraccion-paralela/README.md).
+- **Recarga.** `cargar --run` con once procesos escribió las mismas 200 predicciones en 68,67 s, sin
+  errores. Se verificó el identificador de corrida de origen y la igualdad de las tablas con la extracción.
+- **Documentación de referencia.** En WAL se permite un solo escritor a la vez y un lector activo puede
+  impedir completar un checkpoint. El pool usa explícitamente `spawn` para los tres sistemas y limita
+  a 61 el valor automático en Windows. [SQLite WAL](https://sqlite.org/wal.html),
+  [pragmas de SQLite](https://sqlite.org/pragma.html) y
+  [ProcessPoolExecutor en Python 3.13](https://docs.python.org/3.13/library/concurrent.futures.html#processpoolexecutor).
+- **Revisión independiente.** Un corte durante la entrega podía dejar predicciones sin su escritura.
+  Se difiere Ctrl+C hasta terminar la entrega y se drenan los trabajos iniciados. Se comprueba la revisión
+  humana desde otra conexión durante la espera y el caso de corregir un dato nulo que ya había sido preparado.
+  El inicializador quita las variables de clave del proveedor del entorno heredado por los trabajos.
+- **Verificación en Windows.** `uv run ruff check` pasó. `uv run pytest -q` dio 577 aprobados y un aviso de
+  deprecación de SQLAlchemy en MLflow. La CLI de uv con dos informes dev y `--procesos 2` terminó con cero
+  errores. La pasada de simplificación fue manual porque la sesión no disponía del comando `/simplify`.
+  Tres revisores independientes comprobaron código, pruebas y documentación.
+- **Documentación y continuidad.** Se actualizó el punto de escritura del reproceso en D07. D0m, D08 y D09
+  se revisaron sin cambios. Sigue abierta la pregunta sobre el reloj de `completar`. En Compose, `tareas`
+  recibe la variable de procesos del entorno, con dos procesos por defecto para su límite de tres CPU.
+- **Linux y macOS, según la documentación.** `spawn` explícito: no cambia con `forkserver`, el valor por defecto
+  de Linux desde 3.14. El proceso de trabajo relee el ejecutable de uv como `__mp_main__`, protegido por su
+  `if __name__`. Ctrl+C llega a todo el grupo de procesos: los de trabajo lo ignoran y el principal lo difiere.
+  `os.process_cpu_count()` respeta la afinidad en Linux, pero no el `cpus:` de Compose (por eso `tareas` fija
+  `OVERSAIGHT_PROCESOS`), y en macOS cuenta los núcleos de eficiencia: los dos casos quedaron en `README.md`.
+  El tope de 61 procesos es solo de Windows.
+- **Proceso de trabajo caído (revisión de cierre).** Si el sistema mata un proceso de trabajo (OOM), el pool
+  queda roto: los informes en curso registran su error y la corrida se corta con `BrokenProcessPool`, sin
+  procesar el resto. No es una regresión (antes el OOM mataba el comando) y `extraer --all` sin `--force`
+  retoma. Por pedido de la persona, toda corrida deja al salir un evento `cierre` (`completa` o `cortada`, con
+  el motivo) y la barra lateral de la web muestra las últimas cinco: estado, informes procesados sobre el total
+  y errores. Una corrida matada a la fuerza (OOM del principal, `docker stop`) queda `sin cerrar`, con la hora
+  de su último evento. Lo comprueban `test_d0n_fallo_del_proceso`, `test_d0n_interrupcion_…` y
+  `test_d0n_barra_lateral_muestra_como_termino_la_corrida`. Specs pendientes revisadas sin cambios: D07, D08.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

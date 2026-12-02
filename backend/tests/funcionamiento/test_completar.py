@@ -205,7 +205,8 @@ def test_15_la_misma_huella_y_version_no_vuelve_a_preguntar(extraido, monkeypatc
     assert len(otra_version.llamadas) == len(primero.llamadas)
 
 
-def test_16_reextraer_reaplica_sin_llm_y_conserva_la_correccion_humana(extraido, monkeypatch):
+@pytest.mark.parametrize("comando", ["extraer", "cargar"])
+def test_16_reaplica_sin_llm_y_conserva_la_correccion_humana(extraido, monkeypatch, comando):
     _completar(monkeypatch)
     with closing(base.escritura()) as conexion:
         clave = conexion.execute("SELECT clave FROM pendiente WHERE doc_id = 'MOODYS' "
@@ -215,7 +216,8 @@ def test_16_reextraer_reaplica_sin_llm_y_conserva_la_correccion_humana(extraido,
             correccion=CorreccionMetrica(valor=Decimal("0.9"), valor_literal="0,9x")))
     monkeypatch.setattr(cli.completado, "contexto", lambda: pytest.fail("extraer no llama al LLM"))
 
-    assert CliRunner().invoke(cli.app, ["extraer", "--all", "--force"]).exit_code == 0
+    argumentos = ["--all", "--force"] if comando == "extraer" else ["--run", _ultima("extraccion").name]
+    assert CliRunner().invoke(cli.app, [comando, *argumentos, "--procesos", "2"]).exit_code == 0
 
     with closing(base.lectura()) as conexion:
         vigente = conexion.execute("SELECT valor, metodo_extraccion FROM v_hecho_vigente "

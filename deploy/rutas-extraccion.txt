@@ -21,6 +21,7 @@ backend/src/oversaight/numbers.py
 backend/src/oversaight/documento.py
 backend/src/oversaight/schema.py
 backend/src/oversaight/catalog.py
+backend/src/oversaight/lotes.py
 backend/src/oversaight/cli.py
 config/sistema/perfiles/
 config/sistema/escalas.yaml

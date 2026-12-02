@@ -12,6 +12,13 @@ migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falte
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
+En extracción y recarga de predicciones, los procesos de trabajo abren una conexión de lectura por informe
+y devuelven filas serializables. Solo el principal abre `base.escritura()`. Con WAL y `synchronous=FULL`,
+toma el bloqueo con `BEGIN IMMEDIATE`, recupera las correcciones humanas más recientes a datos `null`,
+reemplaza un informe y confirma. La espera por el bloqueo es de 5 s. Otra conexión puede guardar una revisión
+entre transacciones. Al terminar, el principal ejecuta `PRAGMA optimize` y `wal_checkpoint(TRUNCATE)`.
+Un lector con una transacción activa puede impedir el truncado. [SQLite WAL](https://sqlite.org/wal.html).
+
 La migración 15 crea `catalogo` (`doc_id`, `archivo`, `sha256`, `razon_social`, `cuit`, `calificadora`,
 `fecha`, `split`, `fuentes` como JSON) y `cnv_salteada` (`url`, `motivo`, `fecha`). `archivo` y `sha256` son
 únicos. `split` admite `dev`, `test`, `holdout` y `produccion`. El índice `catalogo_emisor_fecha` agrupa las
@@ -145,8 +152,10 @@ erDiagram
 
 ## Cómo se escribe un informe
 
-`base.escribir.guardar` (con un `Paquete`: extracción, documento y confianza) reemplaza el informe entero en una transacción: borra la fila de `informe` (sus hechos,
-notas, factores, pendientes y fragmentos caen por cascada) y vuelve a escribir todo. Si algo falla, `ROLLBACK`.
+Con la extracción, el documento y la confianza del `Paquete`, `base.escribir.preparar` arma las filas del
+informe. `guardar_filas` las escribe en una transacción que borra la fila de `informe` y vuelve a insertar
+sus hechos, notas, factores, pendientes y fragmentos después del borrado en cascada. Si falla, hace `ROLLBACK`.
+`base.escribir.guardar` reúne ambos pasos para quienes ya trabajan en el principal.
 `decision` nunca se toca: las vistas la vuelven a aplicar por la clave natural.
 
 1. **Estado del informe.** Queda `aprobado` si no tiene ninguna de estas señales; si no, `pendiente`:

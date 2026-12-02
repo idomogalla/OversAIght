@@ -1,4 +1,5 @@
 """Tests unitarios del staging de lo pendiente: criterios 1 a 3, 5 y 6 de D05 y su segunda revisión."""
+from contextlib import closing
 from decimal import Decimal
 
 import pytest
@@ -6,7 +7,7 @@ from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 
-from oversaight import ratios, router, vigilancia
+from oversaight import base, ratios, router, vigilancia
 from oversaight.base import escribir
 from oversaight.documento import Documento
 from oversaight.revision import (
@@ -37,12 +38,16 @@ def _nulo(clave: str, marca: str = "null_confirmado", tipo: str = "metricas") ->
     return router.EntradaNull(clave, tipo, tipo_dato, campo, marca, "FIX SCR", VERSION)
 
 
-def _guardar(conexion, metricas=(), nulos=(), confianza=None):
+def _paquete(metricas=(), nulos=(), confianza=None):
     info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
                       evidence=_evidencia(1, "Portada", "#/texts/0"))
     ext = ratios.agregar_derivados(ReportExtraction(report=info, metrics=list(metricas)))
     doc = Documento(DOC.ljust(64, "0"), "c0nf1g", (), (_item(0, "Portada"),), ())
-    escribir.guardar(conexion, "run-1", DOC, escribir.Paquete(ext, doc, confianza, nulos_llm=tuple(nulos)))
+    return escribir.Paquete(ext, doc, confianza, nulos_llm=tuple(nulos))
+
+
+def _guardar(conexion, metricas=(), nulos=(), confianza=None):
+    escribir.guardar(conexion, "run-1", DOC, _paquete(metricas, nulos, confianza))
 
 
 def _revisar(conexion, clave: str, accion: str, correccion=None, revisor: str = "ana"):
@@ -180,12 +185,15 @@ def test_criterio_5_la_calculadora_no_aprueba_lo_pendiente_ni_pisa_un_no_esta(co
 def test_corregir_un_null_a_cero_y_la_correccion_sobrevive_aunque_no_salga_sorteado(conexion):
     clave = _clave_null("metricas", False)
     _guardar(conexion, nulos=[_nulo(clave, "llm_agotado")])
-    _revisar(conexion, clave, "corregir", CorreccionMetrica(
-        valor=Decimal("0"), fecha_cierre="2023-12", meses=12, pagina=4, cita="EBITDA 0"))
+    with closing(base.lectura()) as lectura:
+        filas = escribir.preparar(lectura, "run-2", DOC, _paquete(nulos=[_nulo(clave)]))
+    with closing(base.escritura()) as web:
+        _revisar(web, clave, "corregir", CorreccionMetrica(
+            valor=Decimal("0"), fecha_cierre="2023-12", meses=12, pagina=4, cita="EBITDA 0"))
     assert _valor_vigente(conexion, clave) == Decimal("0")
 
-    # Al reprocesar ya no es `llm_agotado` ni sale sorteado: la fila vuelve, con el motivo de la decisión.
-    _guardar(conexion, nulos=[_nulo(clave)])
+    # La web corrigió el dato después de preparar las filas. Debe recuperarse bajo el bloqueo de escritura.
+    escribir.guardar_filas(conexion, filas)
     assert _valor_vigente(conexion, clave) == Decimal("0")
     motivo = conexion.execute("SELECT motivo FROM pendiente WHERE clave = ?", (clave,)).fetchone()[0]
     assert motivo == "llm_agotado"

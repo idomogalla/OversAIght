@@ -159,7 +159,7 @@ ficha de `reports/experimentos/`.
     después. Perfiles: «Anexo I: Principales indicadores» (Moody's) y «Anexo I. Datos Financieros» (FIX); alias «Flujo de fondos libres», «Deuda financiera total» y, en Moody's, «CFO / Deuda ajustada».
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
-- **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
+- **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): la extracción y la recarga de predicciones admiten `--procesos` y `OVERSAIGHT_PROCESOS`. Los procesos preparan filas por informe y el principal escribe en un archivo,
   migraciones `migraciones/0001_registro.sql` a `0014_reauditoria.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
@@ -344,7 +344,8 @@ ficha de `reports/experimentos/`.
   por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los
   eventos observables; con una base sin el monitoreo, avisa y muestra los eventos). Aplica sola las migraciones
   que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma
-  opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo) y el estado de la base, y
+  opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo), el estado de la base, cómo
+  terminaron las últimas corridas (completa, cortada con su motivo o sin cerrar, y cuántos informes procesaron), y
   tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
   `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
 

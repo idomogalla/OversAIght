@@ -13,6 +13,7 @@ from componentes.estado import (  # noqa: E402
     copia_de_la_base,
     hace,
     inicializar_base,
+    leer_corridas,
     leer_despliegue_cache,
     leer_resumen,
     mostrar_aviso_sin_base,
@@ -68,6 +69,25 @@ def _despliegue() -> None:
         st.caption(AVISO_HOLDOUT)
 
 
+def _corridas() -> None:
+    st.subheader("Corridas")
+    filas = leer_corridas()
+    if not filas:
+        st.caption("Sin corridas en runs/")
+    for corrida in filas:
+        texto = (f"{corrida['comando']} {corrida['inicio']:%d/%m %H:%M} · "
+                 f"{corrida['procesados']}/{corrida['total']} informe(s)")
+        if corrida["estado"] == "cortada":
+            st.error(f"{texto} · cortada ({corrida['motivo']})")
+        elif corrida["estado"] == "sin_cerrar":
+            st.warning(f"{texto} · sin cerrar, último evento {_hora(corrida['ultimo_evento'])}: "
+                       "en curso o detenida a la fuerza")
+        elif corrida["errores"]:
+            st.warning(f"{texto} · completa, {corrida['errores']} con error")
+        else:
+            st.success(f"{texto} · completa")
+
+
 def _barra_lateral() -> tuple[str, bool]:
     with st.sidebar:
         st.title("OversAIght")
@@ -102,6 +122,7 @@ def _barra_lateral() -> tuple[str, bool]:
         else:
             st.error("Base SQLite no encontrada")
         _despliegue()
+        _corridas()
         return ruta_str, ok
 
 

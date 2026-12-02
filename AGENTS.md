@@ -1,12 +1,12 @@
 # OversAIght
 
-Extrae de informes de calificación crediticia (PDF) notas, indicadores y factores con la página y la cita de cada
-dato, y emite alertas cuando algo cambia entre dos informes del mismo emisor. Este archivo es un índice.
+Extrae notas, indicadores y factores de informes de calificación (PDF), con página y cita. Alerta sobre cambios
+entre informes de un emisor.
 
 - **Sistema** (`backend/src/oversaight/`, CLI `oversaight`): lo nuevo va acá. Interfaz web en `frontend/`.
 - **Experimentos** (`backend/experimentos/`, CLI `oversaight-exp`): congelado.
 
-Cada carpeta puede tener su `AGENTS.md` con reglas propias. Para trabajar una spec: [`specs/README.md`](specs/README.md).
+Reglas locales en cada `AGENTS.md`. Para una spec: [`specs/README.md`](specs/README.md).
 Hacé solo lo que pide; lo que falte o te haga dudar va a `docs/abierto.md`. Commits, tags y push
 los pide la persona. Idioma: español en código, comentarios y documentación.
 
@@ -35,7 +35,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
   medición final que pida la persona; tampoco con `OVERSAIGHT_ENTORNO=produccion` (es del servidor). Ajustá solo
   con `dev`; del benchmark mirá solo el número de `evaluar`.
 - Fuera de git: `data/`, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` (salvo el `README.md` de
-  cada ficha). Carpetas: `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR`, `OVERSAIGHT_BASE` ([`README.md`](README.md)).
+  cada ficha). Rutas y procesos: `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR`, `OVERSAIGHT_BASE`, `OVERSAIGHT_PROCESOS` ([`README.md`](README.md)).
 - Capas, imports y documentación los controlan tests de `backend/tests/` y ruff: su mensaje dice cómo corregir.
 
 ## Cómo se escribe código

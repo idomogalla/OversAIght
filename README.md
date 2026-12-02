@@ -72,6 +72,13 @@ desde `data/corpus/manifest.csv` y `data/corpus/cnv_salteadas.csv`. `uv run over
 regenera ambos respaldos. Sus tablas, columnas y
 relaciones están en [`backend/src/oversaight/base/README.md`](backend/src/oversaight/base/README.md).
 
+Para `extraer` y la recarga de predicciones con `cargar --run`, `--procesos N` tiene prioridad sobre
+`OVERSAIGHT_PROCESOS`. Sin configurar se usa una CPU lógica menos que las disponibles (mínimo 1, máximo 61 en
+Windows), hasta la cantidad de informes a procesar. Con `--procesos 1` todo corre en el principal. Para leer
+la variable de un archivo local usá `uv run --env-file .env oversaight extraer …`. En Linux, la cuenta respeta la
+afinidad de CPU, pero no el límite de un contenedor (`cpus:` de Compose): ahí fijá `OVERSAIGHT_PROCESOS`. En macOS
+cuenta también los núcleos de eficiencia.
+
 La ingesta del sistema deja sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`, separados de
 los de experimentos; se comparten igual, copiando `artifacts/ingesta/` entera.
 

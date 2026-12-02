@@ -64,7 +64,7 @@
 
 *Aviso de D02 (2026-12-01):* las columnas de confianza de `pendiente` van en la migración `0010` (no en la `0004`
 de arriba). **Decisión nueva de la persona, para la decisión 6 (reproceso):** hoy reextraer borra el informe y lo
-escribe de nuevo (`base/escribir.informe`), y solo sobreviven `decision` y `propuesta_llm`. Si el EBITDA pasa de
+escribe de nuevo (`base.escribir.guardar_filas`, en la transacción del principal), y solo sobreviven `decision` y `propuesta_llm`. Si el EBITDA pasa de
 67.363 a 67.363.141, no queda en la base que antes era otro valor ni qué corrida lo cambió (solo en `runs/`, que
 no llega al servidor). Se pide:
 - reemplazar solo lo que cambió;

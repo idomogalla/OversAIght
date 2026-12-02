@@ -203,6 +203,30 @@ def test_barra_lateral_muestra_el_deploy_y_el_estado_de_la_base(repo, monkeypatc
     assert any(valor.startswith(texto) for valor in barra[tipo]), barra[tipo]
 
 
+@pytest.mark.parametrize(("cierre", "tipo", "texto"), [
+    ({"estado": "completa"}, "warning", "· completa, 1 con error"),
+    ({"estado": "cortada", "motivo": "Ctrl+C"}, "error", "· cortada (Ctrl+C)"),
+    (None, "warning", "· sin cerrar, último evento 10:15"),
+])
+def test_d0n_barra_lateral_muestra_como_termino_la_corrida(repo, monkeypatch, cierre, tipo, texto):
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+    carpeta = rutas.carpeta_corridas() / "20261202-101400-extraccion-abc123"
+    carpeta.mkdir(parents=True)
+    eventos = [{"doc_id": doc, "etapa": "documento", "evento": "inicio", "total": 2} for doc in "AB"]
+    eventos += [{"doc_id": "A", "etapa": "base", "evento": "fin"},
+                {"doc_id": "B", "etapa": "base", "evento": "error"}]
+    if cierre:
+        eventos.append({"doc_id": "_corrida", "etapa": "corrida", "evento": "cierre", **cierre})
+    lineas = [json.dumps({"ts": "2026-12-02T10:15:00", **e}) + "\n" for e in eventos]
+    (carpeta / "eventos.jsonl").write_text("".join(lineas) + '{"ts": "2026-12-02T10', encoding="utf-8")
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=15)
+    at.run()
+    assert not at.exception
+    esperado = "extraccion 02/12 10:14 · 2/2 informe(s) " + texto
+    assert any(valor.startswith(esperado) for valor in _barra(at)[tipo]), _barra(at)[tipo]
+
+
 def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, monkeypatch):
     db = _crear_base_demo(repo)
     con = base.escritura(db)

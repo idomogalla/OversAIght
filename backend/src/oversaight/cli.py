@@ -14,24 +14,19 @@ from typer.core import TyperGroup
 
 from oversaight import (
     base,
-    confianza,
     descarga,
-    documento,
     escalas,
     evaluacion,
-    ingesta,
     llm,
+    lotes,
     perfiles,
-    ratios,
     revision,
     rutas,
     vigilancia,
 )
-from oversaight.base import catalogo, ejecuciones, escribir, leer, respaldo
+from oversaight.base import catalogo, ejecuciones, leer, respaldo
 from oversaight.completado import corrida as completado
-from oversaight.completado.aplicar import nulos_llm, reaplicar, reaplicar_corrida
 from oversaight.extraccion import salida
-from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
 from oversaight.ingesta.conversion import convertir
 from oversaight.monitoreo import recorrido
@@ -125,32 +120,14 @@ def ingestar(
         raise typer.Exit(1)
 
 
-def _confianza_doc(extraccion, leido, ctx: confianza.ContextoConfianza) -> dict:
-    return confianza.serializar(confianza.evaluar_informe(extraccion, leido, ctx)) if extraccion else {}
+ProcesosOpcion = Annotated[int | None, typer.Option(min=1, help="Procesos para preparar informes")]
 
 
-def _extraer_uno(corrida, conexion, doc_id: str, contexto: tuple) -> None:
-    config_hash, leidos, tabla_escalas = contexto
-    with corrida.etapa(doc_id, "reglas") as fin:
-        carpeta = ingesta.carpeta(doc_id, config_hash)
-        if not (carpeta / "manifest.json").is_file():
-            raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
-        leido = documento.leer(carpeta)
-        resultado = extraer_reglas(leido, leidos, tabla_escalas)
-        salida.documento(corrida, doc_id, resultado, config_hash)
-        variante = perfiles.variante_de(leidos, resultado.perfil, resultado.variante)
-        ext_reglas = ratios.agregar_derivados(resultado.extraccion) if resultado.extraccion else None
-        ctx_r = confianza.ContextoConfianza(resultado, variante, tabla_escalas)
-        salida.escribir_confianza(corrida, doc_id, _confianza_doc(ext_reglas, leido, ctx_r))
-        fin.update(salida.conteos(resultado))
-    with corrida.etapa(doc_id, "base") as fin:
-        extraccion, _, contextos = reaplicar(conexion, doc_id, resultado, leido)
-        ctx_b = confianza.ContextoConfianza(resultado, variante, tabla_escalas, contextos)
-        nulos = nulos_llm(conexion, doc_id, resultado, leido)
-        paquete = escribir.Paquete(extraccion, leido, _confianza_doc(extraccion, leido, ctx_b),
-                                   contextos, nulos)
-        fin.update(escribir.guardar(conexion, corrida.run_id, doc_id, paquete,
-                                    salida_router=salida.ruta_router(corrida, doc_id)))
+def _procesos(opcion: int | None, cantidad: int) -> int:
+    try:
+        return min(rutas.procesos(opcion), cantidad)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
 
 
 @app.command()
@@ -158,58 +135,62 @@ def extraer(
     doc: DocOpcion = None,
     todos: TodosOpcion = False,
     force: Annotated[bool, typer.Option(help="Reextrae los informes que ya están en la base")] = False,
+    procesos: ProcesosOpcion = None,
 ) -> None:
     """Extrae con las reglas lo ya ingerido y escribe en la base cada informe que no está (todos con
     `--force`, que hace falta tras cambiar reglas, perfiles o escalas); log en runs/<run_id>/."""
     doc_ids, inicio = _documentos(doc, todos, catalogo.pdfs()), datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
-    fallidos, salteados = [], []
     with Corrida("extraccion") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        vigilancia.evaluar_alarma_c(conexion, corrida)
-        try:  # la alarma B mira lo ya escrito aunque la corrida se corte
-            for posicion, doc_id in enumerate(doc_ids, 1):
+        trabajos = []
+        for posicion, doc_id in enumerate(doc_ids, 1):
+            if force or not leer.escrito(conexion, doc_id):
+                trabajos.append((posicion, doc_id))
+            else:
                 corrida.documento(doc_id, posicion, len(doc_ids))
-                if not force and leer.escrito(conexion, doc_id):
-                    corrida.evento(doc_id, "reglas", "saltado")
-                    salteados.append(doc_id)
-                    continue
-                try:
-                    _extraer_uno(corrida, conexion, doc_id, (config_hash, leidos, tabla_escalas))
-                except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
-                    fallidos.append(doc_id)
+                corrida.evento(doc_id, "reglas", "saltado")
+        cantidad = _procesos(procesos, len(trabajos))
+        reglas = (config_hash, leidos, tabla_escalas)
+        lote = lotes.Lote(corrida.carpeta.resolve(), rutas.base().resolve(), None, reglas)
+        documentos = _anunciar(corrida, trabajos, len(doc_ids), "reglas")
+        try:
+            fallidos = lotes.ejecutar(lote, corrida, conexion, documentos, cantidad)
         finally:
-            vigilancia.evaluar_alarma_b(conexion, corrida)
-        salida.meta(corrida, config_hash, len(doc_ids) - len(salteados), inicio)
-    typer.echo(f"{len(doc_ids)} documento(s), {len(salteados)} ya en la base, {len(fallidos)} con error. "
+            procesados = sum(corrida.ultima.get(doc, {}).get("evento") in {"fin", "error"}
+                             for _, doc in trabajos)
+            salida.meta(corrida, config_hash, procesados, inicio, cantidad)
+    salteados = len(doc_ids) - len(trabajos)
+    typer.echo(f"{len(doc_ids)} documento(s), {salteados} ya en la base, {len(fallidos)} con error. "
                f"Salida y log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
 
 
-def _cargar_lote(
-    conexion, corrida: Corrida, origen: str, archivos: list, es_prediccion: bool,
-) -> tuple[list[str], int]:
+def _anunciar(corrida, trabajos, total, etapa, **datos):
+    for posicion, doc_id in trabajos:
+        corrida.documento(doc_id, posicion, total)
+        corrida.evento(doc_id, etapa, "inicio", **datos)
+        yield posicion, doc_id
+
+
+def _cargar_lote(conexion, corrida: Corrida, carpeta, archivos, procesos) -> tuple[list[str], int]:
+    if archivos[0].parent.name == "predictions":
+        cantidad = _procesos(procesos, len(archivos))
+        lote = lotes.Lote(corrida.carpeta.resolve(), rutas.base().resolve(), carpeta.resolve(), ())
+        trabajos = enumerate((ruta.stem for ruta in archivos), 1)
+        documentos = _anunciar(corrida, trabajos, len(archivos), "base", origen=carpeta.name)
+        return lotes.ejecutar(lote, corrida, conexion, documentos, cantidad), 0
     fallidos, salteados = [], 0
-    if es_prediccion:
-        vigilancia.evaluar_alarma_c(conexion, corrida)
-    try:  # la alarma B mira lo ya escrito aunque la corrida se corte
-        for posicion, ruta in enumerate(archivos, 1):
-            corrida.documento(ruta.stem, posicion, len(archivos))
-            try:
-                with corrida.etapa(ruta.stem, "base", origen=origen) as fin:
-                    res = (
-                        _cargar_prediccion(conexion, origen, ruta, corrida)
-                        if es_prediccion else _cargar_ejecucion(conexion, origen, ruta)
-                    )
-                    fin.update(res)
-                salteados += fin.get("escrito") is False
-            except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
-                fallidos.append(ruta.stem)
-    finally:
-        if es_prediccion:
-            vigilancia.evaluar_alarma_b(conexion, corrida)
+    for posicion, ruta in enumerate(archivos, 1):
+        corrida.documento(ruta.stem, posicion, len(archivos))
+        try:
+            with corrida.etapa(ruta.stem, "base", origen=carpeta.name) as fin:
+                fin.update(_cargar_ejecucion(conexion, carpeta.name, ruta))
+            salteados += fin.get("escrito") is False
+        except Exception:  # la etapa ya registró el error
+            fallidos.append(ruta.stem)
     return fallidos, salteados
 
 
@@ -231,6 +212,7 @@ def exportar(catalogo: Annotated[bool, typer.Option("--catalogo")] = False) -> N
 def cargar(
     run: Annotated[str | None, typer.Option(help="run_id de extracción o monitoreo")] = None,
     catalogo: Annotated[bool, typer.Option("--catalogo", help="Restaurar el catálogo vacío")] = False,
+    procesos: ProcesosOpcion = None,
 ) -> None:
     """Con `--run`, recarga en la base los informes de una corrida de `extraer`, sin reextraer, o las
     ejecuciones de una de `monitorear` (saltea las que ya están), sin llamar al LLM; log en runs/<run_id>/.
@@ -242,41 +224,17 @@ def cargar(
         return
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     archivos = sorted((carpeta / "predictions").glob("*.json"))
-    es_prediccion = bool(archivos)
     if not archivos:
         archivos = sorted((carpeta / "alertas").glob("*.json"))
     if not archivos:
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/ ni alertas/")
     with Corrida("carga") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        fallidos, salteados = _cargar_lote(conexion, corrida, carpeta.name, archivos, es_prediccion)
+        fallidos, salteados = _cargar_lote(conexion, corrida, carpeta, archivos, procesos)
     typer.echo(f"{len(archivos)} documento(s), {salteados} ya en la base, {len(fallidos)} con error. "
                f"Log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
-
-
-def _cargar_prediccion(conexion, run: str, ruta, corrida: Corrida) -> dict:
-    """Un informe de `predictions/`, con su ingesta; si es de `extraer`, con lo del LLM vigente."""
-    prediccion = json.loads(ruta.read_text(encoding="utf-8"))
-    leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
-    validada = salida.validar(prediccion["extraction"])
-    extraccion, aviso, res_reglas, contextos = reaplicar_corrida(conexion, ruta, validada, leido)
-    if res_reglas is not None:
-        variante = perfiles.variante_de(perfiles.cargar(), res_reglas.perfil, res_reglas.variante)
-        ctx = confianza.ContextoConfianza(res_reglas, variante, escalas.cargar(), contextos)
-        conf_mapa = _confianza_doc(extraccion, leido, ctx)
-        nulos = nulos_llm(conexion, ruta.stem, res_reglas, leido)
-    else:
-        ruta_conf = ruta.parent.parent / "confianza" / ruta.name
-        conf_mapa = (
-            json.loads(ruta_conf.read_text(encoding="utf-8")).get("datos", {})
-            if ruta_conf.is_file() else {}
-        )
-        nulos = ()
-    paquete = escribir.Paquete(extraccion, leido, conf_mapa, contextos, nulos)
-    return {**escribir.guardar(conexion, run, ruta.stem, paquete,
-                               salida_router=salida.ruta_router(corrida, ruta.stem)), **aviso}
 
 
 def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`

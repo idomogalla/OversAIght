@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from oversaight import base, rutas
+from oversaight import base, registro, rutas
 from oversaight.revision import (
     ConsultaTextoInforme,
     FiltroAlertas,
@@ -48,6 +48,12 @@ def inicializar_base(ruta_str: str) -> bool:
         with closing(base.escritura(ruta)) as escritora:
             base.migrar(escritora)
     return True
+
+
+@st.cache_data(ttl=30)
+def leer_corridas() -> list[dict]:
+    """Las últimas corridas de `runs/` y cómo terminaron, con caché corta: cambian mientras corren."""
+    return registro.corridas()
 
 
 @st.cache_data(ttl=30)

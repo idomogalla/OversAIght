@@ -9,6 +9,21 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[3]
 
 
+def procesos(opcion: int | None) -> int:
+    """Procesos solicitados por CLI, entorno o CPU lógicas disponibles, reservando una para el principal."""
+    if opcion is None and (valor := os.getenv("OVERSAIGHT_PROCESOS")) is not None:
+        try:
+            opcion = int(valor)
+        except ValueError as exc:
+            raise ValueError("OVERSAIGHT_PROCESOS debe ser un entero positivo") from exc
+    if opcion is None:
+        cantidad = max(1, (os.process_cpu_count() or 1) - 1)
+        return min(cantidad, 61) if os.name == "nt" else cantidad
+    if opcion < 1 or (os.name == "nt" and opcion > 61):
+        raise ValueError("La cantidad de procesos debe ser positiva (máximo 61 en Windows)")
+    return opcion
+
+
 def carpeta_pdf() -> Path:
     """Carpeta de los PDF: `OVERSAIGHT_DATA_DIR` o `data/corpus/pdf/`."""
     return Path(os.getenv("OVERSAIGHT_DATA_DIR") or RAIZ / "data/corpus/pdf")

@@ -4,13 +4,20 @@ la portada de Moody's con su jerarquía y un PDF que PyMuPDF no abre; criterio 9
 emisor vigente por informe, tipo y alcance."""
 import csv
 import json
+import os
 import shutil
+import signal
 import sqlite3
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import closing
 from decimal import Decimal
+from multiprocessing import get_context
+from pathlib import Path
+from threading import Event
 
 import pytest
-from base_falsa import fila_catalogo, sembrar
+from base_falsa import CUIT, fila_catalogo, sembrar
 from documentos_falsos import (
     con_tipografia,
     fix_integral,
@@ -25,7 +32,7 @@ from documentos_falsos import (
 )
 from typer.testing import CliRunner
 
-from oversaight import cli, ratios, rutas
+from oversaight import base, cli, ratios, registro, revision, rutas
 from oversaight.ingesta.conversion import Conversion
 from oversaight.schema import ReportExtraction
 
@@ -188,6 +195,136 @@ def test_un_pdf_que_pymupdf_no_abre_se_ingiere_sin_tipografia_en_un_solo_nivel(r
     assert CliRunner().invoke(cli.app, ["extraer", "--doc", "ROTO"]).exit_code == 0
     filas = _fragmentos("seccion_padre", "rotulo")
     assert filas and set(filas) == {(None, None)}
+
+
+def _estado_base():
+    tablas = {}
+    with closing(base.lectura()) as con:
+        nombres = ("informe", "emisor", "hecho", "nota", "factor", "pendiente", "fragmento", "propuesta_llm")
+        for tabla in nombres:
+            campos = [c[1] for c in con.execute(f"PRAGMA table_info({tabla})")
+                      if c[1] not in {"id", "run_id", "incorporado_en", "creado_en"}]
+            tablas[tabla] = Counter(map(tuple, con.execute(f"SELECT {', '.join(campos)} FROM {tabla}")))
+    return tablas
+
+
+@pytest.mark.parametrize("comando", ["extraer", "cargar"])
+def test_d0n_equivalencia(repo, monkeypatch, comando):
+    docs = {f"{CUIT}-EMISOR-FIX-20240315": fix_integral, f"{CUIT}-EMISOR-ML-20240410": moodys_portada,
+            f"{CUIT}-EMISOR-UNTREF-20240315": untref_sin_tabla}
+    _ingerir(repo, monkeypatch, docs, {doc: pdf_vacio(doc) for doc in docs})
+    _, origen = _extraer(repo, "--all", "--procesos", "1")
+    inicial = rutas.base()
+    resultados = []
+    for n in (1, 3):
+        copia = repo / f"copia-{n}.sqlite"
+        base.copiar(copia, inicial)
+        monkeypatch.setenv("OVERSAIGHT_BASE", str(copia))
+        argumentos = ["--all", "--force"] if comando == "extraer" else ["--run", origen.name]
+        antes = set((repo / "runs").iterdir())
+        res = CliRunner().invoke(cli.app, [comando, *argumentos, "--procesos", str(n)])
+        assert res.exit_code == 0, (res.output, res.exception)
+        corrida, = set((repo / "runs").iterdir()) - antes
+        archivos = {p.relative_to(corrida): _leer(p) for p in corrida.glob("*/*.json")}
+        assert len(list((corrida / "router").glob("*.json"))) == len(DOCS)
+        if comando == "extraer":
+            with (corrida / "observaciones.csv").open(encoding="utf-8", newline="") as archivo:
+                archivos["observaciones"] = Counter(map(tuple, csv.reader(archivo)))
+        tablas = _estado_base()
+        assert tablas["nota"] and tablas["hecho"] and tablas["pendiente"] and tablas["fragmento"]
+        resultados.append((tablas, archivos))
+    assert resultados[0] == resultados[1]
+
+
+def test_d0n_fallo_del_proceso(ingerido):
+    next((ingerido / "artifacts/ingesta/FIX").glob("*/manifest.json")).unlink()
+    res = CliRunner().invoke(cli.app, ["extraer", "--all", "--procesos", "3"])
+    assert res.exit_code == 1
+    corrida, = ingerido.glob("runs/*-extraccion-*")
+    eventos = list(map(json.loads, (corrida / "eventos.jsonl").read_text(encoding="utf-8").splitlines()))
+    error, = [e for e in eventos if e["evento"] == "error"]
+    assert error["doc_id"] == "FIX" and "FileNotFoundError" in error["traceback"]
+    with closing(base.lectura()) as con:
+        assert {r[0] for r in con.execute("SELECT doc_id FROM informe")} == DOCS.keys() - {"FIX"}
+    estado, = [c for c in registro.corridas() if c["run_id"] == corrida.name]
+    assert (estado["estado"], estado["errores"], estado["procesados"]) == ("completa", 1, len(DOCS))
+
+
+def test_d0n_interrupcion_confirma_el_informe_recibido(ingerido, monkeypatch):
+    evento = cli.Corrida.evento
+    recibido = []
+
+    def interrumpir(corrida, doc_id, etapa, tipo, *args, **kwargs):
+        evento(corrida, doc_id, etapa, tipo, *args, **kwargs)
+        if etapa == "base" and tipo == "inicio" and not recibido:
+            recibido.append(doc_id)
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(cli.Corrida, "evento", interrumpir)
+    res = CliRunner().invoke(cli.app, ["extraer", "--all", "--procesos", "2"])
+    assert res.exit_code != 0 and recibido
+    with closing(base.lectura()) as con:
+        escritos = {fila[0] for fila in con.execute("SELECT doc_id FROM informe")}
+    corrida, = ingerido.glob("runs/*-extraccion-*")
+    assert recibido[0] in escritos
+    assert escritos == {p.stem for p in (corrida / "predictions").glob("*.json")}
+    assert escritos == {p.stem for p in (corrida / "router").glob("*.json")}
+    assert _leer(corrida / "meta.json")["documents"] == len(escritos)
+    estado, = [c for c in registro.corridas() if c["run_id"] == corrida.name]
+    assert (estado["estado"], estado["motivo"], estado["procesados"]) == ("cortada", "Ctrl+C", len(escritos))
+
+
+def test_d0n_escritura_solo_principal(ingerido):
+    with closing(base.escritura()) as con:
+        assert con.execute("SELECT 1").fetchone()[0] == 1
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as procesos:
+        with pytest.raises(RuntimeError, match="principal"):
+            procesos.submit(base.escritura, rutas.base()).result()
+
+
+def test_d0n_checkpoint_al_cerrar(ingerido):
+    with closing(base.escritura()) as otra_conexion:
+        _extraer(ingerido, "--all", "--procesos", "2")
+        assert not otra_conexion.in_transaction
+        assert Path(str(rutas.base()) + "-wal").stat().st_size == 0
+
+
+@pytest.mark.parametrize(("opcion", "entorno", "esperado"), [(1, "2", 1), (None, "2", 2), (None, None, 3)])
+def test_d0n_precedencia_y_meta(ingerido, monkeypatch, opcion, entorno, esperado):
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 4)
+    if entorno:
+        monkeypatch.setenv("OVERSAIGHT_PROCESOS", entorno)
+    else:
+        monkeypatch.delenv("OVERSAIGHT_PROCESOS", raising=False)
+    argumentos = ["--procesos", str(opcion)] if opcion else []
+    _, corrida = _extraer(ingerido, "--all", *argumentos)
+    assert _leer(corrida / "meta.json")["procesos"] == esperado
+
+
+def test_d0n_revision_durante_reextraccion(ingerido, monkeypatch):
+    _extraer(ingerido, "--all", "--procesos", "1")
+    trabajos_en_vuelo = Event()
+    esperar = cli.lotes.wait
+
+    def revisar():
+        assert trabajos_en_vuelo.wait(timeout=20)
+        with closing(base.escritura()) as web:
+            return revision.registrar_revision(web, revision.SolicitudRevision(
+                doc_id="FIX", clave="informe", tipo_dato="informe", accion="no_esta", revisor="prueba"))
+
+    with ThreadPoolExecutor(1) as hilo:
+        guardada = hilo.submit(revisar)
+
+        def esperar_con_web(*args, **kwargs):
+            trabajos_en_vuelo.set()
+            guardada.result(timeout=10)
+            return esperar(*args, **kwargs)
+
+        monkeypatch.setattr(cli.lotes, "wait", esperar_con_web)
+        _extraer(ingerido, "--all", "--force", "--procesos", "3")
+    with closing(base.lectura()) as con:
+        accion = con.execute("SELECT accion_humana FROM v_informe_estado WHERE doc_id='FIX'").fetchone()[0]
+        assert accion == "no_esta"
 
 
 CON_TABLA, SIN_TABLA = "30500000003-EMISOR-FIX-20240315", "30500000003-OTRO-FIX-20240315"
