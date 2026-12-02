@@ -39,6 +39,7 @@ FROM prod AS ui
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package oversaight --extra cpu --extra ui
 COPY frontend ./frontend
+COPY .streamlit ./.streamlit
 EXPOSE 8501
 CMD ["streamlit", "run", "frontend/app.py", "--server.address=0.0.0.0", "--server.port=8501", \
      "--server.headless=true", "--browser.gatherUsageStats=false"]

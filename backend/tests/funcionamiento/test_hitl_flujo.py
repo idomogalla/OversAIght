@@ -11,13 +11,11 @@ from oversaight import base, cli, revision, rutas
 from oversaight.base import catalogo
 from oversaight.ingesta.conversion import Conversion
 from oversaight.revision import (
-    ConsultaTextoInforme,
     CorreccionMetrica,
     FiltroInformes,
     FiltroPendientes,
     ResolucionInforme,
     SolicitudRevision,
-    buscar_en_informe,
     ficha_emisor,
     listar_informes,
     listar_pendientes,
@@ -79,7 +77,6 @@ def test_flujo_hitl_revisar_y_reextraer(repo, monkeypatch):
         assert {f["doc_id"] for f in listar_informes(lectora)} == {DOC_FIX, DOC_ML, DOC_SIN_ESCALA}
         pendientes = {i["doc_id"] for i in listar_informes(lectora, FiltroInformes(estado="pendiente"))}
         assert DOC_FIX in pendientes
-        assert buscar_en_informe(lectora, ConsultaTextoInforme(doc_id=DOC_FIX, texto="mercado"))
         [ventas] = [p for p in listar_pendientes(lectora, FiltroPendientes(doc_id=DOC_SIN_ESCALA))
                     if p["dato"]["metric"] == "ventas"]
 

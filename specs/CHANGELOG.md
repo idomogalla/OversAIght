@@ -43,7 +43,7 @@ Estados:
 | 08f | D0o · Deploy sin reextracción y con respaldo de la base | cerrada | 2026-12-02 | Deploy sin reextraer y copia `antes-v<N>`; pasos en el servidor pendientes (timer pausado, `docs/abierto.md`). |
 | 09 | D07 · Base de datos: métricas versionadas con identidad propia | cerrada | 2026-12-02 | Migración 17; autonomía y re-auditoría desactivadas; con el PR #38; ensayo local, servidor pendiente. |
 | 09b | D07e · Revisión humana sobre las métricas versionadas | cerrada | 2026-12-02 | Revisión como versión nueva; bandeja en informes y datos; `completar` respeta lo revisado. |
-| 09c | D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador | pendiente | | |
+| 09c | D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador | cerrada | 2026-12-02 | Web en 5 páginas con ingreso, tema Índigo y tarjetas propias; recorte del PDF, duplicados como opciones, motivos en barras; prototipos elegidos. |
 | 09d | D08a · Flujo en vivo de un informe desde la web | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |

@@ -3,7 +3,8 @@
 - **Archivos:**
   - `backend/src/oversaight/cli.py` (comando `flujo`) y `backend/src/oversaight/descarga.py` (presentaciones
     nuevas y la descarga de una sola);
-  - `frontend/paginas/` (página «En vivo») y `frontend/componentes/estado.py` (lanzar y leer el flujo);
+  - `frontend/paginas/en_vivo.py` (hoy un lugar vacío; las tarjetas de la web están en
+    `frontend/componentes/tarjetas.py`) y `frontend/componentes/estado.py` (lanzar y leer el flujo);
   - `compose.yaml` (la web escribe en `data/` y recibe la clave del LLM);
   - tests unitarios y de funcionamiento con CNV, convertidor y LLM falsos;
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `README.md` y `deploy/README.md`.

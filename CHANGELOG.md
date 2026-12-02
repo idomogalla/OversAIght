@@ -354,18 +354,19 @@ ficha de `reports/experimentos/`.
   falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
-- **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
-  corpus, bandeja HITL con las pestañas «Informes pendientes» y «Datos en revisión», verificador FTS5 en vivo,
-  parsing de valores en convención argentina y envíos diff-only, ficha de emisor sin comparar montos en ARS entre
-  informes distintos y con la historia de un dato, y alertas del monitoreo de `v_alerta`, una
-  por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los
-  eventos observables; con una base sin el monitoreo, avisa y muestra los eventos). Aplica sola las migraciones
-  que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma
-  opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo), el estado de la base, cómo
-  terminaron las últimas corridas (completa, cortada con su motivo, sin cerrar o, si es anterior al evento de
-  cierre, terminada sin registro, y cuántos informes procesaron), y
-  tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
-  `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
+- **Interfaz web HITL** (`frontend/`): aplicación en Streamlit sobre `oversaight.revision`, con ingreso del
+  revisor (sin contraseña) y cinco páginas: En vivo (vacía), Bandeja, Emisores, Alertas y Estado. Tema «Índigo»
+  (`.streamlit/config.toml`), un CSS de espacios y tarjetas (`frontend/estilo.css`) y tarjetas en HTML propio
+  (`frontend/componentes/tarjetas.py`). La bandeja es una lista de tareas: una fila por dato con sus motivos en
+  badges, filtrable por emisor o informe y por motivo (barras con cuántos esperan); desplegada, los campos con
+  convención argentina y envíos diff-only, ✓ (confirmar o corregir) y ✗ (no está), y el recorte del PDF con la
+  cita resaltada (`revision/recorte.py`); una cifra leída más de una vez es una fila con sus lecturas como
+  opciones; los informes pendientes muestran su PDF página por página. Emisores: los últimos informes, la ficha
+  (sin comparar montos en ARS entre informes) y la historia de un dato. Alertas: las del monitoreo (`v_alerta`,
+  con causas, página y cita) y los últimos cambios de nota. Estado: la base, el último deploy (`rutas.despliegue()`,
+  `revision/despliegue.py`) y un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado;
+  `base.copiar`, API de backup de SQLite). La barra lateral tiene el perfil del revisor, las novedades (cómo
+  terminaron las corridas) y su actividad. Aplica sola las migraciones que falten.
 
 - **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
   - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.

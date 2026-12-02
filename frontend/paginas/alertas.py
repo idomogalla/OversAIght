@@ -1,67 +1,52 @@
-"""Alertas del monitoreo (la última ejecución de cada informe, si alertó) y eventos observables."""
-import pandas as pd
+"""Alertas: las que lanzó el monitoreo (una baja de la nota del emisor, con sus causas y citas) y los últimos
+cambios de nota de los informes (subas, bajas, retiros y Rating Watch), de los más nuevos a los más viejos."""
 import streamlit as st
-from componentes.estado import leer_alertas, leer_opciones
+from componentes import tarjetas
+from componentes.estado import leer_alertas, leer_emisores
 
-_ALCANCE = {"local": "local", "foreign": "extranjera", "unspecified": "sin alcance"}
-
-
-def _etiqueta_emisor(e: dict) -> str:
-    nombre = (e.get("nombre") or "").strip()
-    cuit = e["cuit"]
-    return f"{cuit} · {nombre}" if nombre and nombre != cuit else cuit
+_SENTIDO = {"upgraded": "sube", "downgraded": "baja"}
+_FILTROS = {"Todos": None, "Bajas": ("downgraded",), "Subas": ("upgraded",), "Retiros": ("withdrawn",)}
 
 
-def _bajas(alerta: dict) -> str:
-    """Todas las notas que bajaron: «local A-.ar → BB.ar (5) · extranjera B.ar → CCC.ar (2)»."""
-    return " · ".join(f"{_ALCANCE.get(b['alcance_moneda'], b['alcance_moneda'])} {b['anterior']['nota']} → "
-                      f"{b['nueva']['nota']} ({b['notches']})" for b in alerta["bajas"])
+def _monitoreo(alertas: list[dict]) -> None:
+    st.markdown("**Alertas del monitoreo**")
+    if not alertas:
+        st.caption("El monitoreo todavía no lanzó alertas en esta base.")
+        return
+    for a in alertas:
+        bajas = " · ".join(f"{b['anterior']['nota']} → {b['nueva']['nota']}" for b in a["bajas"])
+        titulo = f"{a['nombre'] or a['cuit']} · bajó {a['notches_max']} escalón(es) · {bajas}"
+        tarjetas.mostrar(tarjetas.avisos([("error", titulo, f"{a['fecha_publicacion']} · {a['resumen']}")]))
+        if a["causas"]:
+            with st.expander(f"Causas ({len(a['causas'])})"):
+                for c in a["causas"]:
+                    st.markdown(f"{c['orden']}. {c['enunciado']}  \n"
+                                f":gray[{c['doc_id']}, página {c['pagina']}: «{c['cita']}»]")
 
 
-def _detalle(alerta: dict) -> None:
-    """El resumen y las causas aceptadas de una alerta, con página y cita."""
-    st.markdown(f"**Resumen** ({alerta['resumen_origen']}): {alerta['resumen']}")
-    if not alerta["causas"]:
-        st.caption("Sin causas aceptadas.")
-    for causa in alerta["causas"]:
-        st.markdown(f"{causa['orden']}. {causa['enunciado']}  \n"
-                    f"`{causa['doc_id']}`, página {causa['pagina']}: «{causa['cita']}»")
+def _cambios(eventos: list[dict], emisores: dict[str, str | None]) -> None:
+    st.markdown("**Últimos cambios de nota**")
+    elegido = st.pills("Tipo", list(_FILTROS), default="Todos", key="al_tipo", label_visibility="collapsed")
+    tipos = _FILTROS.get(elegido or "Todos")
+    filas = [e for e in eventos if tipos is None or e["tipo"] in tipos][:60]
+    if not filas:
+        st.caption("Sin cambios de nota.")
+        return
+    tarjetas.mostrar(tarjetas.cambios([
+        (e["fecha_publicacion"] or "—", emisores.get(e["cuit"]) or e["cuit"] or e["doc_id"],
+         e["titulo"].split(" · ", 1)[-1], _SENTIDO.get(e["tipo"], ""),
+         f"{e['detalle'].split(':', 1)[0]} · {e['calificadora']}")  # el instrumento, sin repetir la nota
+        for e in filas]))
 
 
 def render(ruta_str: str) -> None:
-    """Dibuja la tabla de alertas del monitoreo, su detalle y los eventos observables."""
-    st.title("Alertas y monitoreo")
-    ops = leer_opciones(ruta_str)
-
-    f1, f2 = st.columns([2, 1.2])
-    emisor_opts = ["Todos", *(_etiqueta_emisor(e) for e in ops["emisores"])]
-    em_sel = f1.selectbox("Emisor", emisor_opts, key="al_em")
-    cal_sel = f2.selectbox("Calificadora", ["Todas", *ops["calificadoras"]], key="al_cal")
-
-    cuit_f = None if em_sel == "Todos" else em_sel.split(" · ", 1)[0]
-    cal_f = None if cal_sel == "Todas" else cal_sel
-    res = leer_alertas(ruta_str, cuit_f, cal_f)
-
-    alertas = res["alertas"]
-    if not res["monitoreo"]:
-        st.warning("La base no está migrada al monitoreo: «Recargar base / limpiar caché» la migra.")
-    elif not alertas:
-        st.info("Sin alertas del monitoreo para este filtro.")
-    else:
-        tabla = [{"Emisor": a["nombre"] or a["cuit"], "Calificadora": a["calificadora"],
-                  "Fecha": a["fecha_publicacion"], "Anterior": a["fecha_anterior"], "Notas": _bajas(a),
-                  "Notches": a["notches_max"], "Informe": a["doc_id"]} for a in alertas]
-        st.dataframe(pd.DataFrame(tabla), width='stretch', hide_index=True)
-        elegida = st.selectbox("Alerta", [a["doc_id"] for a in alertas], key="al_doc")
-        _detalle(next(a for a in alertas if a["doc_id"] == elegida))
-
-    st.subheader("Eventos ya observables en la base vigente")
-    sev_sel = st.selectbox("Severidad", ["Todas", "alta", "media", "baja"], key="al_sev")
-    eventos = [
-        e for e in res["eventos_observables"]
-        if sev_sel == "Todas" or e["severidad"] == sev_sel
-    ]
-    if not eventos:
-        st.caption("Sin cambios de nota declarados ni Rating Watch.")
-        return
-    st.dataframe(pd.DataFrame(eventos), width='stretch', hide_index=True)
+    """Dibuja las alertas del monitoreo y los últimos cambios de nota."""
+    res = leer_alertas(ruta_str, None)
+    eventos = res["eventos_observables"]
+    cuenta = {t: sum(e["tipo"] == t for e in eventos) for t in ("downgraded", "upgraded", "withdrawn")}
+    tarjetas.mostrar(tarjetas.pastillas([
+        (f"{len(res['alertas'])} alertas del monitoreo", "error" if res["alertas"] else "gris"),
+        (f"{cuenta['downgraded']} bajas", "aviso"), (f"{cuenta['upgraded']} subas", "ok"),
+        (f"{cuenta['withdrawn']} retiros", "gris")]))
+    _monitoreo(res["alertas"])
+    _cambios(eventos, leer_emisores(ruta_str))

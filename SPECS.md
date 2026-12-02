@@ -859,8 +859,24 @@ oversaight monitorear --doc <doc_id>
 
 ## Sistema: revisión humana (HITL) e interfaz web
 
-Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web multipágina en Streamlit
-(`frontend/app.py`, extra opcional `ui`).
+Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web en Streamlit
+(`frontend/app.py`, extra opcional `ui`; tema «Índigo» en `.streamlit/config.toml`: fondo lavanda claro, acento
+índigo, Inter; la barra superior azul noche, los espacios más compactos y las tarjetas propias en
+`frontend/estilo.css`). Las tarjetas que Streamlit no dibuja como el diseño (el perfil, las novedades, la lista
+de Estado, el encabezado del emisor, las pastillas, las notas y la historia de un dato) son HTML propio
+(`frontend/componentes/tarjetas.py`), con el texto de la base escapado.
+
+- **Ingreso y páginas:** al entrar, la web pide quién revisa (sin contraseña); ese nombre firma cada revisión.
+  Después, cinco páginas en la barra superior: «En vivo» (por ahora vacía), «Bandeja (N)» (la de inicio, con
+  su total), «Emisores», «Alertas» y «Estado». La barra lateral tiene la tarjeta del revisor («Salir», desde qué hora
+  revisa) y dos pestañas: «Novedades», las últimas corridas como avisos del color de cómo terminaron, y «Mi
+  actividad», cuántas revisó en la sesión y las últimas (`revision.actividad`). La base es la de
+  `OVERSAIGHT_BASE`. Las lecturas quedan en caché hasta 10 minutos; guardar una revisión vacía solo las que
+  cambian con ella, y «Recargar la base» (en Estado) las vacía todas.
+- **Buscador:** un campo con sugerencias debajo (al apretar Enter), en la bandeja (filtra) y en Emisores (abre
+  la ficha). Solo dígitos y guiones es un CUIT, con o sin guiones; si no, parte del nombre del emisor sin
+  tildes ni mayúsculas, o del `doc_id` de un informe (`revision.buscar`). Primero los emisores; sin holdout
+  fuera de producción.
 
 - **Acciones y persistencia:** cada revisión es una versión nueva del dato, nunca un `UPDATE` (las tablas son
   de solo alta). `confirmar`, `corregir` y `no_esta` le agregan una versión `revision` que copia la vigente,
@@ -870,11 +886,43 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   La historia de un dato (`revision.historial`, sobre `leer.historia`) muestra cada versión con su etapa,
   autor, decisión, ruteo y valor; la bandeja y la ficha del emisor la muestran. No se contempla que dos
   personas revisen el mismo dato a la vez.
-- **Bandeja:** `v_bandeja`, lo que el router mandó a revisión sin decisión de una persona, de menor a mayor
-  `puntaje` con lo que no tiene puntaje primero, filtrable por tipo, motivo, señal, calificadora y `doc_id`, y
-  contada por motivo en el resumen. Muestra el motivo, las señales, «Señales de confianza» (✔/✘ en palabras) y
-  «No se cierra solo» cuando corresponde, sin el `puntaje`. Un duplicado (la misma cifra leída dos veces con
-  valores distintos) son dos datos: se confirma el correcto y se marca `no_esta` el otro.
+- **Bandeja:** una lista de tareas en dos pestañas, filtrables por emisor o informe con el buscador. «Informes
+  por revisar»: los pendientes, de a diez; desplegado, sus señales, CUIT, fecha y emisor con «✓ Está bien» y
+  «Corregir», y al lado su PDF página por página desde la portada (`revision.pagina_pdf`). «Datos por revisar»: `v_bandeja` (lo que el router mandó a revisión sin decisión de
+  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25, con cuántos datos
+  esperan por motivo (cada motivo del router; los de `duda_router`, por señal, `revision.por_motivo`) como
+  barras proporcionales, las seis mayores a la vista y el resto en «N motivos más»; tocar una filtra la lista
+  (y otra vez, la suelta). Cada dato es una fila plegada: emisor · dato · valor ·
+  período · motivo en un badge de color («Valor ilegible» si el literal de un monto o ratio no se lee como
+  número, «Falta el cierre», «Falta la escala», «Leída dos veces»,
+  «Completada por IA», «Espera al informe»…). Desplegada (solo se dibuja la fila abierta, y escribir en ella
+  no vuelve a dibujar la página): a la izquierda, los campos editables de su tipo, las señales de confianza que
+  juegan en contra («A revisar: margen inconsistente…», sin el `puntaje`) y dos botones; a la derecha, el
+  recorte del PDF con su página y su cita, y el PDF entero para bajar. **✓** dice «Confirmar» y guarda
+  `confirmar`; al cambiar un campo pasa a «Guardar corrección» y guarda `corregir` solo con lo cambiado (en una
+  fila `null`, sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No está** guarda
+  `no_esta`. Al guardar, un
+  aviso y el dato sale de la lista. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
+  clave natural) es una sola fila con los valores de cada lectura; desplegada, las lecturas son opciones («38,5%
+  · pág. 3») más «Otro valor…», que abre los campos, y el recorte de cada lectura va en su pestaña. «✓ Guardar» confirma la
+  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas.
+- **Alertas:** pastillas con cuántas alertas lanzó el monitoreo y cuántas subas, bajas y retiros hay; las
+  alertas del monitoreo como avisos rojos con sus causas y citas, y los últimos cambios de nota de los informes
+  vigentes (emisor, nota y flecha), filtrables por tipo (`revision.listar_alertas`).
+- **Recorte del PDF (`revision.recorte`):** PNG del bloque de la cita en su página, con PyMuPDF: la tabla entera
+  (su caja sale del documento de Docling que dejó la ingesta) con una franja resaltada a la altura de la celda de
+  la evidencia y un borde en la celda, o el párrafo, resaltado entero. Sin caja (un dato del LLM), la página
+  entera reducida. Sin el PDF en `OVERSAIGHT_DATA_DIR` (o `data/corpus/pdf/`), lo avisa. No lee un informe del
+  holdout fuera de producción.
+- **Emisores:** los totales del corpus como pastillas, el buscador (escribir otra búsqueda suelta la elegida) y,
+  sin emisor elegido, los últimos informes procesados como una lista: las iniciales del emisor en el color de la
+  calificadora, cuándo se publicó y hace cuánto se procesó, y «›» para su ficha (`revision.ultimos_informes`).
+  La ficha del emisor elegido: un encabezado
+  azul noche con el nombre, el CUIT, las calificadoras y la nota vigente con su perspectiva; debajo, tarjetas con
+  un ratio por ejercicio en barras (el de la publicación más reciente de cada cierre anual), notas por informe,
+  montos de a un informe (los pesos no se comparan entre informes); la historia de un
+  dato como fila de pasos; sus alertas del monitoreo y cambios de nota, y la búsqueda FTS5 en el texto de sus
+  informes.
 - **Re-auditoría a ciegas:** desactivada para el MVP (sin pestaña, sin segunda ronda ni acuerdo entre
   revisores). La etapa `reauditoria` queda en la base, sin uso; nunca es la vigente.
 - **Filas `null`:** un `null` de un dato entero (métrica, notas o factores) que dejó el LLM es una fila con
@@ -904,7 +952,7 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
     texto); la de un dato de tabla, o de un informe sin fragmentos, se guarda sin validar.
 - **Informe pendiente resuelto:** sus datos esperan con `informe_pendiente`. Al escribirlo, `escribir.guardar`
   guarda en `confianza.ruteo_sin_informe` lo que el router decide con el informe bien. Corregir el catálogo o
-  confirmarlo (la pestaña «Informes pendientes») le agrega a cada uno de esos datos una versión `ruteo` con esa
+  confirmarlo (los informes pendientes de la bandeja) le agrega a cada uno de esos datos una versión `ruteo` con esa
   decisión y el autor de la resolución: los limpios se aprueban y `base.leer` (y con él `monitorear`) los ve;
   los dudosos quedan en la bandeja con su motivo real. Un `completar` posterior respeta la resolución. Reextraer
   es otra extracción: lo corregido en el catálogo queda, pero una fecha impresa que sigue sin coincidir vuelve a
@@ -914,9 +962,9 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   para excluirlos de esas lecturas y de las decisiones humanas; `monitorear` rechaza además los `test` (del
   benchmark se mira solo el número). `ingestar --all` y `extraer --all` procesan
   las cuatro particiones en ambos entornos. Las lecturas requieren una base migrada con catálogo cargado.
-- **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
-  título, «desplegado hace X») y la versión del esquema de la base, que lee de la base misma.
-  Debajo, las últimas cinco corridas de `runs/`: comando, inicio, informes procesados sobre el total y cómo
+- **Estado, despliegue y descarga de la base:** la página Estado es una lista de ajustes: la base (ruta, versión
+  del esquema, que lee de la base misma, y sus totales), el último deploy del servidor (rama, commit corto, título, «desplegado
+  hace X»). Las novedades de la barra lateral son las últimas cinco corridas de `runs/`: comando, inicio, informes procesados sobre el total y cómo
   terminaron. `completa` (con los errores, si hubo), `cortada` con el motivo (Ctrl+C u otra excepción, del evento
   `cierre` que `registro.Corrida` escribe al salir) o `sin cerrar`: en curso o detenida a la fuerza (OOM,
   `docker stop`), con la hora de su último evento. Una corrida anterior al evento de cierre que dejó su resumen

@@ -2,24 +2,25 @@
 
 from oversaight.revision.acciones import registrar_revision
 from oversaight.revision.consultas import (
+    actividad,
+    buscar,
     contar_pendientes,
     historial,
     listar_alertas,
+    listar_emisores,
     listar_informes,
     listar_pendientes,
+    por_motivo,
     resumen_corpus,
+    ultimos_informes,
 )
 from oversaight.revision.despliegue import leer_despliegue
 from oversaight.revision.lecturas_ficha import (
     buscar_en_emisor,
-    buscar_en_informe,
     ficha_emisor,
-    opciones_filtros,
-    tablas_ingesta_locales,
 )
 from oversaight.revision.modelos import (
     AlertaResumen,
-    ConsultaTextoInforme,
     CorreccionFactor,
     CorreccionMetrica,
     CorreccionNota,
@@ -30,10 +31,10 @@ from oversaight.revision.modelos import (
     ResultadoRevision,
     SolicitudRevision,
 )
+from oversaight.revision.recorte import pagina_pdf, recorte, ruta_pdf
 
 __all__ = [
     "AlertaResumen",
-    "ConsultaTextoInforme",
     "CorreccionFactor",
     "CorreccionMetrica",
     "CorreccionNota",
@@ -43,17 +44,22 @@ __all__ = [
     "ResolucionInforme",
     "ResultadoRevision",
     "SolicitudRevision",
+    "actividad",
+    "buscar",
     "buscar_en_emisor",
-    "buscar_en_informe",
     "contar_pendientes",
     "ficha_emisor",
     "historial",
     "leer_despliegue",
     "listar_alertas",
+    "listar_emisores",
     "listar_informes",
     "listar_pendientes",
-    "opciones_filtros",
+    "pagina_pdf",
+    "por_motivo",
+    "recorte",
     "registrar_revision",
     "resumen_corpus",
-    "tablas_ingesta_locales",
+    "ruta_pdf",
+    "ultimos_informes",
 ]

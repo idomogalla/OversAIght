@@ -394,6 +394,31 @@ Cerrada el 2026-12-02 (PR #40, con el PR #38 de extracción en paralelo integrad
 - **CI.** El PR #40 no disparó el CI (sin suite de checks); la persona decidió mergear y el CI de `main` pasó.
 - Specs pendientes revisadas: D11, D0m, D12, D13, D08 y D09 tienen el aviso de D07; sin más cambios.
 
+## 09c · D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador
+
+Cerrada el 2026-12-02.
+
+- **Revisión previa.** Recorte con PyMuPDF (`pypdfium2` solo viene con los extras de Docling); la caja de la
+  tabla sale del artefacto de la ingesta (`documento.leer`, vía `ingesta.carpeta`); el PDF entero se baja en vez
+  de abrirse en otra pestaña; el buscador es un campo con sugerencias (el filtro del desplegable no ignora tildes
+  ni guiones).
+- **Iteración con la persona (decisiones 10 a 12).** Ingreso del revisor sin contraseña, barra lateral con perfil,
+  novedades y su actividad, páginas Emisores, Alertas y Estado; tema «Índigo» con un CSS chico y tarjetas en HTML
+  propio (`componentes/tarjetas.py`), elegidas sobre prototipos; un duplicado es una fila con las lecturas como
+  opciones y un recorte por lectura; la bandeja cuenta y filtra por motivo en barras, con hasta tres badges por
+  fila; el informe pendiente muestra su PDF página por página. Sin reexpresiones en la ficha (ruido).
+- **Desvíos.** «Sin CSS a mano» (decisión 1) quedó en un CSS de espacios, tamaños y tarjetas; `Dockerfile` copia
+  `.streamlit/`. Se borraron lecturas que la web dejó sin uso (`buscar_en_informe`, `tablas_ingesta_locales`,
+  `opciones_filtros`, las páginas de resumen y alertas viejas) y la señal «No se cierra solo».
+- **Lentitud.** Guardar vaciaba todas las cachés (unos 6 s, 3,3 de los totales del corpus) y las cachés vencían
+  cada 2 minutos: ahora guardar vacía solo lo que cambia, las cachés duran 10 minutos y la fila abierta es un
+  fragmento. Después de guardar, la bandeja tarda unos 2 s.
+- **Revisión independiente.** Un cambio ilegible dejaba «✓ Confirmar» habilitado y confirmaba el valor viejo:
+  corregido con un test. Lo que quedó afuera (nota vigente de la ficha, caja de la tabla desde la base, búsqueda
+  de `doc_id` por dígitos, montos con texto en el literal) está en `docs/abierto.md`.
+- **Verificación de la persona.** Revisó la web sobre la copia del servidor en cada iteración.
+- Specs pendientes revisadas: 09d-D08a (aviso sobre la página «En vivo» y las tarjetas); 10b-D13, sin cambios.
+
 ## 09b · D07e · Revisión humana sobre las métricas versionadas
 
 Cerrada el 2026-12-02 (PR #40).

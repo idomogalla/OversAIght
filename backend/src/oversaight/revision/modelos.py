@@ -212,16 +212,6 @@ class FiltroPendientes(_Estricto):
     offset: int = Field(default=0, ge=0)
 
 
-class ConsultaTextoInforme(_Estricto):
-    """Parámetros de lectura o búsqueda FTS5 acotada a un informe."""
-    doc_id: str = Field(min_length=1)
-    texto: str = ""
-    pagina: int | None = Field(default=None, ge=1)
-    categoria: str | None = None
-    incluir_texto_fijo: bool = True
-    limite: int = Field(default=30, ge=1, le=200)
-
-
 class FiltroAlertas(_Estricto):
     """Filtros de emisor y calificadora para las alertas del monitoreo y los eventos observables."""
     cuit: str | None = None
