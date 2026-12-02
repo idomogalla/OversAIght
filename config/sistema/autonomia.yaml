@@ -1,12 +1,17 @@
-# Configuración de autonomía del router (D03).
+# Configuración de autonomía del router (D03) y vigilancia en producción (D03b).
 # Un grupo ausente queda siempre en `calibration`. El pase a `autonomous` lo escribe una persona
 # después de comprobar con `oversaight autonomia` que el grupo habilita
-# (cota <= tope_error con n >= minimo_etiquetas).
+# (cota <= tope_error con n >= minimo_etiquetas), copiando la línea de base que muestra el comando: sin sus
+# cinco indicadores el grupo sigue en `calibration`. Después de una bajada automática (D03b), vuelve a
+# `autonomous` con una `fecha` posterior a la bajada; una fecha sin hora cuenta como sus 00:00.
 semilla: "oversaight-router-v1"
 tasa_auditoria: 0.05
 tasa_muestra_null: 0.10
 tope_error: 0.02
 minimo_etiquetas: 150
+factor_banda: 2.0
+minimo_datos_corrida: 30
+ventana_auditoria: 150
 
 grupos: {}
 # Ejemplo cuando la persona habilita un grupo:
@@ -18,3 +23,9 @@ grupos: {}
 #     n: 150
 #     errores: 0
 #     cota: 0.0198
+#     linea_base:
+#       pedidos_grupo: 0.160
+#       cerrados_candidatos: 0.250
+#       difiere_reglas_llm: 0.200
+#       lecturas_no_unanimes: 0.000
+#       llm_agotado: 0.020

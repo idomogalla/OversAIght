@@ -8,7 +8,7 @@ base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo ún
 `oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 11). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 12). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -17,7 +17,7 @@ que usa `base.leer`. Todas las tablas son `STRICT`.
 | Grupo | Tablas | Qué guarda |
 |---|---|---|
 | Registro final | `emisor`, `informe`, `hecho`, `nota`, `factor` | Los datos aprobados: lo que no está `pendiente`, de un informe aprobado |
-| Staging | `pendiente`, `decision` | Lo que espera a un agente o a una persona, y lo que la persona decidió |
+| Staging | `pendiente`, `decision`, `autonomia_baja` | Lo que espera a un agente o a una persona, lo que la persona decidió y las bajadas automáticas de autonomía |
 | Texto | `fragmento`, `fragmento_fts` | El texto narrativo por sección, con búsqueda FTS5 |
 | Monitoreo | `monitoreo`, `monitoreo_causa` | Cada ejecución de `oversaight monitorear`, con o sin alerta, y sus causas |
 | Completado | `propuesta_llm` | Cada propuesta de `oversaight completar`, de solo alta, que sobrevive al reproceso |
@@ -102,6 +102,14 @@ erDiagram
         INTEGER monitoreo_id FK
         INTEGER aceptada "UNIQUE con monitoreo_id y orden"
         INTEGER orden
+    }
+    autonomia_baja {
+        INTEGER id PK
+        TEXT grupo
+        TEXT version
+        TEXT alarma "B | C"
+        TEXT fecha
+        TEXT run_id
     }
 ```
 
@@ -294,6 +302,23 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 | `revisado_en` | TEXT NOT NULL | Cuándo (ISO) |
 | `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
 | `notas` | TEXT | Comentario libre |
+
+### `autonomia_baja` (solo de alta)
+
+Bajadas automáticas de `autonomous` a `calibration` disparadas por vigilancia (`vigilancia.py`, migración
+`0012_vigilancia.sql`). Sin clave foránea a `informe`: sobrevive al reproceso. Dos triggers rechazan `UPDATE` y
+`DELETE`. Índice `autonomia_baja_grupo_version (grupo, version, fecha, id)`. Manda sobre `config/sistema/autonomia.yaml`
+hasta que el yaml declare una `fecha` estrictamente posterior.
+
+| Columna | Tipo | Qué guarda |
+|---|---|---|
+| `id` | INTEGER PK | Orden de registro |
+| `grupo` | TEXT NOT NULL | Grupo `calificadora · tipo_dato · origen` |
+| `version` | TEXT NOT NULL | Versión compuesta del grupo |
+| `alarma` | TEXT NOT NULL | `'B'` (bandas sin etiquetas) o `'C'` (ventana de auditoría) |
+| `motivo` | TEXT NOT NULL | Descripción legible del desvío o error que disparó la bajada |
+| `fecha` | TEXT NOT NULL | Marca de tiempo ISO de la bajada |
+| `run_id` | TEXT NOT NULL | Corrida que registró la bajada |
 
 ### `propuesta_llm` (solo de alta)
 

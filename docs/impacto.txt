@@ -18,6 +18,7 @@ backend/src/oversaight/ratios/ -> SPECS.md
 backend/src/oversaight/validacion.py -> SPECS.md
 backend/src/oversaight/confianza.py -> SPECS.md
 backend/src/oversaight/router.py -> SPECS.md
+backend/src/oversaight/vigilancia.py -> SPECS.md
 backend/src/oversaight/completado/ -> SPECS.md
 backend/src/oversaight/evaluacion/ -> SPECS.md
 backend/src/oversaight/monitoreo/ -> SPECS.md

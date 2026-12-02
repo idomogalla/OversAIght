@@ -3,7 +3,9 @@ import hashlib
 import json
 import math
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 import yaml
@@ -53,6 +55,20 @@ WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout))
 GROUP BY grupo, version
 """
 
+_SQL_BAJAS = "SELECT grupo, version, fecha FROM autonomia_baja ORDER BY fecha, id"
+
+
+class LineaBase(BaseModel):
+    """Indicadores sin etiquetas medidos al soltar un grupo a `autonomous` (D03b)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pedidos_grupo: float | None = Field(default=None, ge=0.0, le=1.0)
+    cerrados_candidatos: float | None = Field(default=None, ge=0.0, le=1.0)
+    difiere_reglas_llm: float | None = Field(default=None, ge=0.0, le=1.0)
+    lecturas_no_unanimes: float | None = Field(default=None, ge=0.0, le=1.0)
+    llm_agotado: float | None = Field(default=None, ge=0.0, le=1.0)
+
 
 class ConfigGrupo(BaseModel):
     """Estado de autonomía declarado en `autonomia.yaml` para un grupo."""
@@ -66,6 +82,7 @@ class ConfigGrupo(BaseModel):
     errores: int | None = Field(default=None, ge=0)
     cota: float | None = Field(default=None, ge=0.0, le=1.0)
     cobertura: float | None = Field(default=None, ge=0.0, le=1.0)
+    linea_base: LineaBase | None = None
 
 
 class ConfigAutonomia(BaseModel):
@@ -78,6 +95,9 @@ class ConfigAutonomia(BaseModel):
     tasa_muestra_null: float = Field(default=0.10, ge=0.0, le=1.0)
     tope_error: float = Field(default=0.02, ge=0.0, le=1.0)
     minimo_etiquetas: int = Field(default=150, ge=1)
+    factor_banda: float = Field(default=2.0, gt=1.0)
+    minimo_datos_corrida: int = Field(default=30, ge=1)
+    ventana_auditoria: int = Field(default=150, ge=1)
     grupos: dict[str, ConfigGrupo] = Field(default_factory=dict)
 
 
@@ -181,18 +201,60 @@ def _es_regla_limpia(entrada: EntradaDato) -> bool:
     )
 
 
-def _es_autonomo_vigente(grupo: str, version: str | None, config: ConfigAutonomia) -> bool:
+def instante(texto: str) -> datetime:
+    """Fecha ISO como hora local sin zona, la de `autonomia_baja.fecha` y `decision.revisado_en`; una fecha
+    sin hora es su 00:00."""
+    dt = datetime.fromisoformat(texto)
+    return dt.astimezone().replace(tzinfo=None) if dt.tzinfo else dt
+
+
+def baja_vigente(fecha_yaml: str | None, fecha_baja: str | None) -> bool:
+    """Verdadero si hay una bajada registrada y la fecha del yaml no es posterior a ella."""
+    if not fecha_baja:
+        return False
+    if not fecha_yaml:
+        return True
+    return instante(fecha_yaml) <= instante(fecha_baja)
+
+
+def faltantes_linea_base(cfg: ConfigGrupo) -> list[str]:
+    """Indicadores de `linea_base` que faltan en el yaml: sin los cinco, la alarma B no puede vigilar el
+    grupo y no queda suelto (D03b)."""
+    return [campo for campo in LineaBase.model_fields
+            if cfg.linea_base is None or getattr(cfg.linea_base, campo) is None]
+
+
+def fechas_baja(conexion: sqlite3.Connection) -> dict[tuple[str, str], str]:
+    """`(grupo, version) -> fecha` de la última bajada de `autonomia_baja` (D03b), para `decidir`; `{}` en
+    una base anterior a la versión 12."""
+    if conexion.execute("PRAGMA user_version").fetchone()[0] < 12:
+        return {}
+    return {(grupo, version): fecha for grupo, version, fecha in conexion.execute(_SQL_BAJAS)}
+
+
+def _es_autonomo_vigente(
+    grupo: str, version: str | None, config: ConfigAutonomia,
+    bajas: Mapping[tuple[str, str], str] | None = None,
+) -> bool:
     cfg = config.grupos.get(grupo)
-    return (
-        cfg is not None
-        and cfg.modo == "autonomous"
-        and bool(version)
-        and not version.endswith("|respondio -")
-        and cfg.version == version
-    )
+    if (
+        cfg is None
+        or cfg.modo != "autonomous"
+        or not version
+        or version.endswith("|respondio -")
+        or cfg.version != version
+        or faltantes_linea_base(cfg)
+    ):
+        return False
+    return not baja_vigente(cfg.fecha, (bajas or {}).get((grupo, version)))
 
 
-def decidir(entrada: EntradaDato, estado_informe: str, config: ConfigAutonomia) -> ResultadoRouter:
+def decidir(
+    entrada: EntradaDato,
+    estado_informe: str,
+    config: ConfigAutonomia,
+    bajas: Mapping[tuple[str, str], str] | None = None,
+) -> ResultadoRouter:
     """Aplica la tabla de decisión de D03 en orden estricto; ninguna rama aprueba por defecto."""
     grupo = nombre_grupo(entrada.calificadora, entrada.tipo_dato, entrada.origen_llm)
     ver = entrada.version
@@ -206,7 +268,7 @@ def decidir(entrada: EntradaDato, estado_informe: str, config: ConfigAutonomia) 
         return ResultadoRouter("aprobar", None, grupo, ver)
     if entrada.incompleto or not entrada.cerrado_candidato:
         return ResultadoRouter("revisar", "duda_router", grupo, ver)
-    if not _es_autonomo_vigente(grupo, ver, config):
+    if not _es_autonomo_vigente(grupo, ver, config, bajas):
         return ResultadoRouter("revisar", "candidato_en_calibracion", grupo, ver)
     if sorteado(config.semilla, entrada.doc_id, entrada.clave, config.tasa_auditoria):
         return ResultadoRouter("revisar", "auditoria_azar", grupo, ver)

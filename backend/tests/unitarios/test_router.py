@@ -20,6 +20,9 @@ VERSION = (
     "|perfil abc|respondio openai/gpt-6-luna"
 )
 GRUPO_LLM = "FIX SCR · metrica · null"
+# Un grupo suelto necesita los cinco indicadores de su línea de base (D03b).
+LINEA_BASE = {"pedidos_grupo": 0.2, "cerrados_candidatos": 0.5, "difiere_reglas_llm": 0.1,
+              "lecturas_no_unanimes": 0.0, "llm_agotado": 0.0}
 
 
 def _entrada(**cambios) -> router.EntradaDato:
@@ -48,7 +51,7 @@ def _config_autonoma(clave: str = "k-no-sorteada", version: str = VERSION) -> ro
         semilla += "x"
     return router.ConfigAutonomia(
         semilla=semilla,
-        grupos={GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=version)},
+        grupos={GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=version, linea_base=LINEA_BASE)},
     )
 
 
@@ -74,7 +77,7 @@ def test_criterio_1_orden_de_la_tabla_y_bloquea_en_autonomous(caso, estado_infor
     doc_id = _doc_id("2024-03-15")
     cfg_auto = router.ConfigAutonomia(
         semilla="semilla-orden",
-        grupos={GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=VERSION)},
+        grupos={GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=VERSION, linea_base=LINEA_BASE)},
     )
     k_sort = _clave_sorteada("semilla-orden", doc_id, 0.05, True)
     k_no_sort = _clave_sorteada("semilla-orden", doc_id, 0.05, False)
@@ -139,7 +142,7 @@ def test_criterio_4_autonomous_y_version(repo):
     (repo / "config/sistema").mkdir(parents=True)
     rutas.config_autonomia().write_text(yaml.safe_dump({
         "semilla": "semilla-v",
-        "grupos": {GRUPO_LLM: {"modo": "autonomous", "version": v_exacta}},
+        "grupos": {GRUPO_LLM: {"modo": "autonomous", "version": v_exacta, "linea_base": LINEA_BASE}},
     }), encoding="utf-8")
     cfg = router.cargar_config()
 
@@ -167,8 +170,9 @@ def test_criterio_4_autonomous_y_version(repo):
     cfg_incompleto = router.ConfigAutonomia(
         semilla="semilla-v",
         grupos={
-            GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=v_incompleta),
-            "Moody's Local AR · metrica · null": router.ConfigGrupo(modo="autonomous", version=None),
+            GRUPO_LLM: router.ConfigGrupo(modo="autonomous", version=v_incompleta, linea_base=LINEA_BASE),
+            "Moody's Local AR · metrica · null": router.ConfigGrupo(
+                modo="autonomous", version=None, linea_base=LINEA_BASE),
         },
     )
     assert (router.decidir(_entrada(clave=k_no_sort, version=v_incompleta), "aprobado", cfg_incompleto).motivo

@@ -15,7 +15,7 @@ from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 
-from oversaight import base, escalas, ingesta, llm, perfiles
+from oversaight import base, escalas, ingesta, llm, perfiles, vigilancia
 from oversaight.completado import informe
 from oversaight.completado.informe import SISTEMA, Entorno, Informe, perfil_hash
 from oversaight.completado.lecturas import PROMPT_FACTORES, Contexto, cargar_prompt, leer
@@ -150,11 +150,13 @@ def ejecutar(doc_ids: list[str], contexto: Contexto) -> tuple[Corrida, list[str]
     inicio = datetime.now()
     with Corrida("completado") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
+        vigilancia.evaluar_alarma_c(conexion, corrida)
         entorno = Entorno(corrida, conexion, contexto, reglas)
         hilos = ThreadPoolExecutor(contexto.config.concurrencia, thread_name_prefix="lectura")
         try:
             fallidos = _recorrer(entorno, doc_ids, hilos)
-        finally:
+        finally:  # los hilos solo leen al LLM: lo escrito en la base y en router/ ya está, aunque se corte
             hilos.shutdown(wait=False, cancel_futures=True)
+            vigilancia.evaluar_alarma_b(conexion, corrida)
         _meta(entorno, inicio, len(doc_ids))
     return corrida, fallidos, entorno

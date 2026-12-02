@@ -259,8 +259,21 @@ def _entrada_router(
     )
 
 
+def _senales_router(paquete: Paquete, ruta: str, dato: Dato, duplicada: bool) -> dict[str, bool]:
+    conf = (paquete.confianza or {}).get(ruta) or {}
+    senales = set(conf.get("senales") or ())
+    rev = set(dato.revision.senales) if dato.revision else set()
+    return {
+        "cerrado_candidato": bool(conf.get("cerrado_candidato")) and not duplicada,
+        "difiere_reglas_llm": "difiere_reglas_llm" in senales or "difiere_reglas_llm" in rev,
+        "lecturas_unanimes": "lecturas_unanimes" in senales,
+        "llm_agotado": "llm_agotado" in rev,
+    }
+
+
 def _filas(
-    cabecera: dict, extraccion: ReportExtraction, paquete: Paquete, config: router.ConfigAutonomia,
+    cabecera: dict, extraccion: ReportExtraction, paquete: Paquete,
+    config: router.ConfigAutonomia, bajas: Mapping[tuple[str, str], str] | None = None,
 ) -> tuple[list[tuple[str, dict]], list[dict]]:
     """Reparte cada dato con el router: registro final si aprueba, si no staging con su motivo."""
     filas, detalle = [], []
@@ -275,9 +288,10 @@ def _filas(
             ruta = f"{lista}[{posicion}]"
             duplicada = clave in repetidas
             res = router.decidir(_entrada_router(cabecera, (clave, tipo, ruta, dato), paquete, duplicada),
-                                 cabecera["estado"], config)
+                                 cabecera["estado"], config, bajas)
             detalle.append({"clave": clave, "tipo_dato": tipo, "ruta": ruta, "decision": res.decision,
-                            "motivo": res.motivo, "grupo": res.grupo, "version": res.version})
+                            "motivo": res.motivo, "grupo": res.grupo, "version": res.version,
+                            **_senales_router(paquete, ruta, dato, duplicada)})
             if res.decision == "aprobar":
                 filas.append((insert, _comun(cabecera["doc_id"], clave, dato) | propias(dato)))
                 continue
@@ -340,9 +354,9 @@ def guardar(
 ) -> dict:
     """Reemplaza el informe en la base, en una transacción, y devuelve conteos por tabla y del router."""
     extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
-    config = router.cargar_config()
+    config, bajas = router.cargar_config(), router.fechas_baja(conexion)
     cabecera = _cabecera(doc_id, extraccion, documento) | {"run_id": run_id}
-    filas, detalle_datos = _filas(cabecera, extraccion, paquete, config) if extraccion else ([], [])
+    filas, detalle_datos = _filas(cabecera, extraccion, paquete, config, bajas) if extraccion else ([], [])
     if cabecera["estado"] == "pendiente":
         filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion, confianza)))
     detalle_nulos = _rutear_nulos(doc_id, paquete.nulos_llm, config)

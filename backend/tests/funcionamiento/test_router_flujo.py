@@ -103,7 +103,11 @@ def test_criterio_8_funcionamiento_router_punta_a_punta(repo, monkeypatch):
     rutas.config_autonomia().write_text(yaml.safe_dump({
         "semilla": semilla,
         "grupos": {
-            pend_fac["grupo"]: {"modo": "autonomous", "version": pend_fac["version"]},
+            pend_fac["grupo"]: {
+                "modo": "autonomous", "version": pend_fac["version"],
+                "linea_base": {"pedidos_grupo": 1.0, "cerrados_candidatos": 1.0, "difiere_reglas_llm": 0.0,
+                               "lecturas_no_unanimes": 0.0, "llm_agotado": 0.0},
+            },
         },
     }, sort_keys=False), encoding="utf-8")
 

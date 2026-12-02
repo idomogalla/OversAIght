@@ -285,7 +285,6 @@ Incongruencias a revisar:
 ```powershell
 uv run ruff check
 uv run pytest -q
-uv run pytest -q backend/experimentos/tests
 git grep -n -E '`evaluar`|oversaight evaluar([^-]|$)|\["evaluar"' -- . ':!specs/CHANGELOG.md' ':!specs/12b-D0m-evaluacion-monitoreo.md' ':!backend/experimentos'
 ```
 

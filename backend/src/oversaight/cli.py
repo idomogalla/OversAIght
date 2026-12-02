@@ -23,6 +23,7 @@ from oversaight import (
     ratios,
     router,
     rutas,
+    vigilancia,
 )
 from oversaight.base import ejecuciones, escribir, leer
 from oversaight.completado import corrida as completado
@@ -146,21 +147,50 @@ def extraer(
     fallidos, salteados = [], []
     with Corrida("extraccion") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        for posicion, doc_id in enumerate(doc_ids, 1):
-            corrida.documento(doc_id, posicion, len(doc_ids))
-            if not force and leer.escrito(conexion, doc_id):
-                corrida.evento(doc_id, "reglas", "saltado")
-                salteados.append(doc_id)
-                continue
-            try:
-                _extraer_uno(corrida, conexion, doc_id, (config_hash, leidos, tabla_escalas))
-            except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
-                fallidos.append(doc_id)
+        vigilancia.evaluar_alarma_c(conexion, corrida)
+        try:  # la alarma B mira lo ya escrito aunque la corrida se corte
+            for posicion, doc_id in enumerate(doc_ids, 1):
+                corrida.documento(doc_id, posicion, len(doc_ids))
+                if not force and leer.escrito(conexion, doc_id):
+                    corrida.evento(doc_id, "reglas", "saltado")
+                    salteados.append(doc_id)
+                    continue
+                try:
+                    _extraer_uno(corrida, conexion, doc_id, (config_hash, leidos, tabla_escalas))
+                except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
+                    fallidos.append(doc_id)
+        finally:
+            vigilancia.evaluar_alarma_b(conexion, corrida)
         salida.meta(corrida, config_hash, len(doc_ids) - len(salteados), inicio)
     typer.echo(f"{len(doc_ids)} documento(s), {len(salteados)} ya en la base, {len(fallidos)} con error. "
                f"Salida y log: {corrida.carpeta}")
     if fallidos:
         raise typer.Exit(1)
+
+
+def _cargar_lote(
+    conexion, corrida: Corrida, origen: str, archivos: list, es_prediccion: bool,
+) -> tuple[list[str], int]:
+    fallidos, salteados = [], 0
+    if es_prediccion:
+        vigilancia.evaluar_alarma_c(conexion, corrida)
+    try:  # la alarma B mira lo ya escrito aunque la corrida se corte
+        for posicion, ruta in enumerate(archivos, 1):
+            corrida.documento(ruta.stem, posicion, len(archivos))
+            try:
+                with corrida.etapa(ruta.stem, "base", origen=origen) as fin:
+                    res = (
+                        _cargar_prediccion(conexion, origen, ruta, corrida)
+                        if es_prediccion else _cargar_ejecucion(conexion, origen, ruta)
+                    )
+                    fin.update(res)
+                salteados += fin.get("escrito") is False
+            except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
+                fallidos.append(ruta.stem)
+    finally:
+        if es_prediccion:
+            vigilancia.evaluar_alarma_b(conexion, corrida)
+    return fallidos, salteados
 
 
 @app.command()
@@ -176,21 +206,9 @@ def cargar(
         archivos = sorted((carpeta / "alertas").glob("*.json"))
     if not archivos:
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/ ni alertas/")
-    fallidos, salteados = [], 0
     with Corrida("carga") as corrida, closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        for posicion, ruta in enumerate(archivos, 1):
-            corrida.documento(ruta.stem, posicion, len(archivos))
-            try:
-                with corrida.etapa(ruta.stem, "base", origen=carpeta.name) as fin:
-                    res = (
-                        _cargar_prediccion(conexion, carpeta.name, ruta, corrida)
-                        if es_prediccion else _cargar_ejecucion(conexion, carpeta.name, ruta)
-                    )
-                    fin.update(res)
-                salteados += fin.get("escrito") is False
-            except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
-                fallidos.append(ruta.stem)
+        fallidos, salteados = _cargar_lote(conexion, corrida, carpeta.name, archivos, es_prediccion)
     typer.echo(f"{len(archivos)} documento(s), {salteados} ya en la base, {len(fallidos)} con error. "
                f"Log: {corrida.carpeta}")
     if fallidos:
@@ -297,14 +315,14 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de de
 
 @app.command()
 def autonomia() -> None:
-    """Muestra el gate de autonomía por grupo y versión desde la base (sin holdout)."""
+    """Muestra el gate, indicadores, ventana y bajadas de autonomía por grupo y versión (sin holdout)."""
     config = router.cargar_config()
     if not rutas.base().exists():
         typer.echo("Sin base SQLite todavía (corré `oversaight extraer`).", err=True)
         raise typer.Exit(1)
     try:
         with closing(base.lectura()) as conexion:
-            estados = router.gate_desde_base(conexion, config)
+            estados = vigilancia.resumen_autonomia(conexion, config)
     except (FileNotFoundError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from None
@@ -312,13 +330,8 @@ def autonomia() -> None:
         typer.echo("Sin etiquetas ni grupos registrados todavía (todos en calibration).")
         return
     for e in estados:
-        cob = "—" if e.cobertura is None else f"{e.cobertura:.1%}"
-        cota = "—" if e.cota is None else f"{e.cota:.1%}"
-        hab = "sí" if e.habilitado else "no"
-        typer.echo(
-            f"{e.grupo} | {e.modo} | n={e.n} | errores={e.errores} | cobertura={cob} | "
-            f"cota={cota} | habilitado={hab} | {e.version}"
-        )
+        for linea in vigilancia.formatear_estado(e):
+            typer.echo(linea)
 
 
 def main() -> None:
