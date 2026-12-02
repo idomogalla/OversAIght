@@ -4,6 +4,7 @@ import shutil
 from contextlib import closing
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from documentos_falsos import CONFIG, ConvertidorFalso, fix_con_tabla, fix_notas, moodys_notas
 
 from oversaight import base, documento, escalas, perfiles, rutas
@@ -28,9 +29,7 @@ def sistema(repo):
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     for nombre in ("escalas.yaml", "secciones.yaml"):
         shutil.copy(CONFIG_REAL / nombre, repo / "config/sistema" / nombre)
-    (repo / "data/corpus").mkdir(parents=True, exist_ok=True)
-    (repo / "data/corpus/manifest.csv").write_text(f"doc_id,file_name,cuit\n{DOC_ID},x.pdf,{CUIT}\n",
-                                                   encoding="utf-8")
+    sembrar(fila_catalogo(DOC_ID, cuit=CUIT))
     return repo
 
 

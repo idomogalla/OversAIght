@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import replace
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from completado_falso import LLMSegunPedido, config
 from documentos_falsos import fix_integral, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
@@ -70,11 +71,8 @@ def corpus(repo, monkeypatch):
     (repo / "data/corpus/pdf").mkdir(parents=True)
     for doc_id, contenido in pdfs.items():
         (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(contenido)
-    _csv(repo / "data/corpus/manifest.csv", [
-        {"doc_id": doc_id, "file_name": f"{doc_id}.pdf", "cuit": doc_id.split("-")[0],
-         "sha256": hashes[doc_id], "split": split}
-        for doc_id, split in ((FIX, "dev"), (MOODYS, "test"))
-    ], ["doc_id", "file_name", "cuit", "sha256", "split"])
+    sembrar(*(fila_catalogo(d, cuit=d.split("-")[0], sha256=hashes[d], split=split)
+              for d, split in ((FIX, "dev"), (MOODYS, "test"))))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")

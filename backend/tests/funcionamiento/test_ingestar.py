@@ -3,6 +3,7 @@ import hashlib
 import json
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from documentos_falsos import ConvertidorFalso, con_tipografia, moodys_portada, pdf_con_tipografia, pdf_vacio
 from typer.testing import CliRunner
 
@@ -19,8 +20,7 @@ def corpus(repo):
     carpeta.mkdir(parents=True)
     for nombre in DOCS.values():
         (carpeta / nombre).write_bytes(pdf_vacio(nombre))
-    filas = ["doc_id,file_name"] + [f"{doc_id},{nombre}" for doc_id, nombre in DOCS.items()]
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    sembrar(*(fila_catalogo(d, archivo=nombre) for d, nombre in DOCS.items()))
     (repo / "config/sistema").mkdir(parents=True)
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")
     (repo / "config/experimentos").mkdir()

@@ -1,17 +1,18 @@
 """Tests unitarios de `vigilancia` y bajadas de `router`: criterios 1 a 6 de D03b."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 import yaml
-from base_falsa import CUIT, HOLDOUT_CUIT
+from base_falsa import CUIT, HOLDOUT_CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 from typer.testing import CliRunner
 
-from oversaight import cli, router, vigilancia
+from oversaight import base, cli, router, vigilancia
 from oversaight.base import escribir
 from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
@@ -77,14 +78,11 @@ def _clave_no_sorteada(semilla: str, doc_id: str) -> str:
     return f"k-{idx}"
 
 
-def test_criterio_1_indicadores_por_grupo(repo):
+def test_criterio_1_indicadores_por_grupo(repo, monkeypatch):
     doc_dev = _doc_id("2024-03-15", CUIT)
     doc_hold = _doc_id("2024-06-15", HOLDOUT_CUIT)
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit,split\n{doc_dev},a.pdf,{CUIT},dev\n{doc_hold},h.pdf,{HOLDOUT_CUIT},holdout\n",
-        encoding="utf-8",
-    )
+    sembrar(fila_catalogo(doc_dev, cuit=CUIT, split="produccion"),
+            fila_catalogo(doc_hold, cuit=HOLDOUT_CUIT, split="holdout"))
     corrida = repo / "runs/run-c1"
     datos_dev = [
         *([_item_dato("FIX SCR · metrica · regla", None)] * 10),
@@ -103,7 +101,8 @@ def test_criterio_1_indicadores_por_grupo(repo):
     # El holdout no debe entrar en ninguna cuenta (ni en n ni en total_tipo).
     _escribir_router_doc(corrida, doc_hold, [_item_dato(GRUPO_INC, VERSION, cand=True, agotado=True)] * 20)
 
-    inds = vigilancia.indicadores_corrida(corrida)
+    with closing(base.lectura()) as conexion:
+        inds = vigilancia.indicadores_corrida(corrida, conexion)
     assert set(inds) == {(GRUPO_INC, VERSION), (GRUPO_NULL, VERSION)}
 
     # FIX SCR · metrica: 10 regla + 4 incidencia + 2 null datos + 2 null nulos = 18 total_tipo
@@ -122,6 +121,10 @@ def test_criterio_1_indicadores_por_grupo(repo):
     assert nul.difiere_reglas_llm == pytest.approx(0.0)
     assert nul.lecturas_no_unanimes == pytest.approx(1 / 4)
     assert nul.llm_agotado == pytest.approx(1 / 4)
+    monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
+    with closing(base.lectura()) as conexion:
+        inc_prod = vigilancia.indicadores_corrida(corrida, conexion)[(GRUPO_INC, VERSION)]
+    assert (inc_prod.n, inc_prod.total_tipo) == (24, 38)
 
 
 @pytest.mark.parametrize(("n_datos", "pedidos", "agotado", "base_ped", "espera_baja", "texto_motivo"), [
@@ -175,11 +178,9 @@ def test_criterio_2_banda_y_minimo_30(
 
 
 def test_criterio_3_ventana_auditoria_150(conexion, repo):
-    cat = repo / "data/corpus/manifest.csv"
     doc_dev = _doc_id("2023-03-15", CUIT)
     doc_hold = _doc_id("2024-03-15", HOLDOUT_CUIT)
-    cat.write_text(cat.read_text(encoding="utf-8") + f"{doc_hold},h.pdf,{HOLDOUT_CUIT},holdout\n",
-                   encoding="utf-8")
+    sembrar(fila_catalogo(doc_hold, cuit=HOLDOUT_CUIT, split="holdout"))
     (repo / "config/sistema/autonomia.yaml").write_text(yaml.safe_dump({
         "grupos": {GRUPO_INC: {"modo": "autonomous", "version": VERSION, "fecha": "2026-12-01",
                                 "linea_base": LINEA_BASE}},

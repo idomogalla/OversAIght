@@ -4,13 +4,12 @@ import hashlib
 import json
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
 from typer.testing import CliRunner
 
 from oversaight import cli, descarga
 
-ENCABEZADO = ("doc_id,file_name,sha256,issuer,cuit,agency,report_date,report_type,split,source,lote,paginas,"
-              "capa_texto")
 VIEJO = f"{CUIT_A}_2024-1-10_UNO_SA.pdf"
 
 
@@ -21,9 +20,8 @@ def corpus(repo, monkeypatch):
     carpeta.mkdir(parents=True)
     (carpeta / VIEJO).write_bytes(b"%PDF viejo")
     sha256 = hashlib.sha256(b"%PDF viejo").hexdigest()
-    fila = (f"{CUIT_A}-UNO-FIX-20240110,{VIEJO},{sha256},Uno,{CUIT_A},FIX_SCR,2024-01-10,,dev,{url(9)},"
-            "LOTE_3,8,SI")
-    (repo / "data/corpus/manifest.csv").write_text(f"{ENCABEZADO}\n{fila}\n", encoding="utf-8")
+    sembrar(fila_catalogo(f"{CUIT_A}-UNO-FIX-20240110", archivo=VIEJO, sha256=sha256, razon_social="Uno",
+                          cuit=CUIT_A, calificadora="FIX_SCR", fecha="2024-01-10", fuentes=[url(9)]))
     monkeypatch.setattr(descarga, "PAUSA_S", 0)
     return repo
 
@@ -56,15 +54,15 @@ def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
     nueva = _filas(corpus)[-1]
     assert nueva == {"doc_id": f"{CUIT_B}-DOS-FIX-20260521", "file_name": f"{CUIT_B}_2026-5-21_DOS_SA.pdf",
                      "sha256": hashlib.sha256(PDF).hexdigest(), "issuer": "Dos S.A.", "cuit": CUIT_B,
-                     "agency": "FIX_SCR", "report_date": "2026-05-21", "report_type": "", "split": "holdout",
-                     "source": url(1), "lote": "", "paginas": "", "capa_texto": ""}
+                     "agency": "FIX_SCR", "report_date": "2026-05-21", "split": "produccion",
+                     "source": url(1)}
     assert (corpus / "data/corpus/pdf" / nueva["file_name"]).read_bytes() == PDF
     assert _descargar().exit_code == 0
     assert len(_filas(corpus)) == 2
     assert (sitio.cuenta("/DownloadBlob/"), sitio.cuenta("/publicview/")) == (1, 1)
 
 
-def test_particion_del_emisor_antes_del_corte_y_holdout_desde_el_corte(corpus, monkeypatch):
+def test_particion_del_emisor_antes_del_corte_y_produccion_desde_el_corte(corpus, monkeypatch):
     filas = [("1/5/2026", "FIX", url(1), CUIT_A, "Uno SA"), ("30/4/2026", "FIX", url(2), CUIT_A, "Uno SA"),
              ("20/3/2026", "FIX", url(3), CUIT_B, "Dos S.A."),
              ("19/3/2026", "FIX", url(4), CUIT_B, "Dos S.A.")]
@@ -72,8 +70,8 @@ def test_particion_del_emisor_antes_del_corte_y_holdout_desde_el_corte(corpus, m
     _sitio(monkeypatch, filas, pdfs)
     assert _descargar().exit_code == 0
     assert [(fila["cuit"], fila["report_date"], fila["split"]) for fila in _filas(corpus)[1:]] == [
-        (CUIT_A, "2026-05-01", "holdout"), (CUIT_A, "2026-04-30", "dev"),
-        (CUIT_B, "2026-03-20", "holdout"), (CUIT_B, "2026-03-19", "holdout")]
+        (CUIT_A, "2026-05-01", "produccion"), (CUIT_A, "2026-04-30", "dev"),
+        (CUIT_B, "2026-03-20", "produccion"), (CUIT_B, "2026-03-19", "produccion")]
 
 
 def test_desde_deja_afuera_lo_anterior(corpus, monkeypatch):
@@ -106,6 +104,14 @@ def test_otra_calificadora_el_mismo_dia_lleva_sufijo(corpus, monkeypatch):
     assert [(fila["doc_id"], fila["file_name"]) for fila in _filas(corpus)[1:]] == [
         (f"{CUIT_B}-DOS-FIX-20260521", f"{CUIT_B}_2026-5-21_DOS_SA.pdf"),
         (f"{CUIT_B}-DOS-ML-20260521", f"{CUIT_B}_2026-5-21_DOS_SA_ML.pdf")]
+
+
+def test_un_pdf_repetido_no_fija_el_nombre_de_un_emisor_nuevo(corpus, monkeypatch):
+    filas = [("21/5/2026", "FIX", url(1), CUIT_B, "Anterior SA"),
+             ("20/5/2026", "FIX", url(2), CUIT_B, "Actual SA")]
+    _sitio(monkeypatch, filas, {guid(1): b"%PDF viejo", guid(2): PDF})
+    assert _descargar().exit_code == 0
+    assert _filas(corpus)[-1]["doc_id"] == f"{CUIT_B}-ACTUAL-FIX-20260520"
 
 
 def test_saltea_un_doc_id_repetido_aunque_cambie_la_razon_social(corpus, monkeypatch):

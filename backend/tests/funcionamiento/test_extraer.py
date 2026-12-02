@@ -10,6 +10,7 @@ from contextlib import closing
 from decimal import Decimal
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from documentos_falsos import (
     con_tipografia,
     fix_integral,
@@ -37,8 +38,7 @@ def _ingerir(repo, monkeypatch, docs: dict, pdfs: dict) -> None:
     (repo / "data/corpus/pdf").mkdir(parents=True)
     for doc_id in docs:
         (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdfs[doc_id])
-    filas = ["doc_id,file_name", *(f"{doc_id},{doc_id}.pdf" for doc_id in docs)]
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    sembrar(*(fila_catalogo(d, cuit=d.split("-")[0] if "-" in d else None) for d in docs))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
@@ -205,8 +205,6 @@ VIGENTES = """SELECT n.doc_id, n.tipo_instrumento, n.alcance_moneda, n.nota FROM
 
 def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_alcance(repo, monkeypatch):
     _ingerir(repo, monkeypatch, NOTAS_DOBLES, {doc_id: pdf_vacio(doc_id) for doc_id in NOTAS_DOBLES})
-    filas = ["doc_id,file_name,cuit", *(f"{d},{d}.pdf,30500000003" for d in NOTAS_DOBLES)]
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
@@ -228,8 +226,6 @@ def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(
     con_m = "30500000003-CONMARGEN-ML-20240410"
     docs = {sin_m: fix_sin_margen, con_m: moodys_portada}
     _ingerir(repo, monkeypatch, docs, {d: pdf_vacio(d) for d in docs})
-    filas = ["doc_id,file_name,cuit", *(f"{d},{d}.pdf,{d.split('-')[0]}" for d in docs)]
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
     corrida = max(repo.glob("runs/*-extraccion-*"))

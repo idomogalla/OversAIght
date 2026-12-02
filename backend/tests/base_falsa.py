@@ -1,7 +1,9 @@
 """Datos de prueba de la base: CUIT, `doc_id`, evidencia, ítems de Docling y una base migrada con catálogo."""
 import shutil
+from contextlib import closing
 
 from oversaight import base, rutas
+from oversaight.base import escribir
 from oversaight.documento import Item
 from oversaight.schema import Evidence
 
@@ -28,15 +30,24 @@ def item(orden: int, texto: str, etiqueta: str = "text", *, capa: str = "body", 
     return Item(texto, etiqueta, pagina, f"#/texts/{orden}", bbox, capa, orden)
 
 
+def fila_catalogo(doc: str, **campos) -> dict:
+    """Una fila de prueba; archivo y hash son únicos por documento."""
+    return {"doc_id": doc, "archivo": f"{doc}.pdf", "sha256": f"hash-{doc}", "split": "dev", **campos}
+
+
+def sembrar(*filas: dict, ruta=None) -> None:
+    """Crea la base de prueba, da de alta las filas y completa la migración del catálogo."""
+    with closing(base.escritura(ruta)) as conexion:
+        base.migrar(conexion, hasta=15)
+        for fila in filas:
+            escribir.alta_catalogo(conexion, fila)
+        base.migrar(conexion)
+
+
 def base_migrada(repo):
-    """Base vacía y migrada, con las secciones reales y un catálogo `dev` de dos fechas para dos emisores."""
-    filas = ["doc_id,file_name,cuit,split"] + [
-        f"{doc_id(fecha, cuit)},{fecha}.pdf,{cuit},dev"
-        for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)]
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    """Base migrada con las secciones reales y un catálogo dev de dos fechas para dos emisores."""
+    sembrar(*(fila_catalogo(doc_id(fecha, cuit), cuit=cuit)
+              for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)))
     (repo / "config/sistema").mkdir(parents=True)
     shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
-    conexion = base.escritura()
-    base.migrar(conexion)
-    return conexion
+    return base.escritura()

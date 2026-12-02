@@ -20,11 +20,12 @@ from componentes.estado import (  # noqa: E402
 )
 from paginas import alertas, bandeja_hitl, ficha_emisor, resumen  # noqa: E402
 
-from oversaight import rutas  # noqa: E402
+from oversaight import base, rutas  # noqa: E402
 
 st.set_page_config(page_title="OversAIght · Revisión HITL", layout="wide")
 
-AVISO_HOLDOUT = "Trae la base entera, holdout incluido: no abras sus informes (`docs/particion.md`)."
+AVISO_HOLDOUT = ("La copia incluye los 39 informes del holdout. Al abrirla en desarrollo, "
+                 "la interfaz los oculta. En producción son visibles.")
 
 
 def _hora(fecha_iso: str | None) -> str:
@@ -79,15 +80,19 @@ def _barra_lateral() -> tuple[str, bool]:
             key="revisor",
             placeholder="Ej: f.sanmartino",
         )
-        if st.button("Recargar base / limpiar caché", use_container_width=True):
+        if st.button("Recargar base / limpiar caché", width="stretch"):
             st.cache_resource.clear()
             st.cache_data.clear()
             st.rerun()
 
         ruta_str = st.session_state["base_ruta"]
-        ok = inicializar_base(ruta_str)
+        try:
+            ok = inicializar_base(ruta_str)
+            res = leer_resumen(ruta_str) if ok else None
+        except base.CatalogoError as error:
+            st.error(str(error))
+            st.stop()
         if ok:
-            res = leer_resumen(ruta_str)
             inf = res["informes"]
             st.success("Base conectada (lecturas RO)")
             st.caption(

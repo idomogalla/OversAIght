@@ -53,8 +53,10 @@ def test_la_calificadora_sin_perfil_no_entra_y_se_cuenta_solo_en_la_particion_el
     assert resultado["por_grupo"]["todos"]["montos"]["recall"] == 1.0
 
 
-def test_un_informe_del_holdout_no_se_lee(repo):
-    particion = {DEV: "dev", TEST: "test", HOLDOUT: "holdout"}
+@pytest.mark.parametrize("entorno", ["desarrollo", "produccion"])
+def test_evaluar_solo_mide_dev_y_test(repo, monkeypatch, entorno):
+    monkeypatch.setenv("OVERSAIGHT_ENTORNO", entorno)
+    particion = {DEV: "dev", TEST: "test", HOLDOUT: "holdout", UNTREF: "produccion"}
 
     resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, particion=particion,
                         informes={HOLDOUT: {"alcance_metricas": "ebitda;ventas"}},

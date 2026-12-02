@@ -20,6 +20,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 | Lint | `uv run ruff check` |
 | Interfaz web | `uv run --no-sync streamlit run frontend/app.py` |
 | CLI | `uv run oversaight --help` / `uv run oversaight-exp --help` |
+| Catálogo SQLite y respaldo | `uv run oversaight cargar --catalogo` / `uv run oversaight exportar --catalogo` |
 | Dependencia nueva | `uv add <paquete>` (`--dev` si es de desarrollo) |
 
 **Los corre la persona** (largos, pagos o con red): todo lo que llama a un LLM (`oversaight completar`,
@@ -30,8 +31,8 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 - La clave va solo en el entorno: nunca en código, commits ni chat, y no la imprimas.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
 - No cambies el pedido de extracción para mejorar un número de evaluación.
-- **El holdout no se usa** ([`docs/particion.md`](docs/particion.md)): ni sus PDF, artefactos ni filas, salvo la
-  medición final que pida la persona. Del benchmark (`test`) mirá solo el número de `evaluar`.
+- Producción ve todo. Fuera de ella se ocultan los 39 holdout ([partición](docs/particion.md)). Ajustá solo con `dev`.
+  Del benchmark mirá solo el número de `evaluar`; el holdout se mide al final por pedido de la persona.
 - Fuera de git: `data/`, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` (salvo el `README.md` de
   cada ficha). Carpetas: `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR`, `OVERSAIGHT_BASE` ([`README.md`](README.md)).
 - Capas, imports y documentación los controlan tests de `backend/tests/` y ruff: su mensaje dice cómo corregir.
@@ -54,7 +55,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 | `specs/` | Specs pendientes, su proceso y su estado |
 | `docs/memoria.md` | Fallos que no hay que repetir (se lee en cada sesión) |
 | `docs/abierto.md` | Dudas abiertas: se consulta, no se lee en cada sesión |
-| `docs/metricas.md` | Qué mide el sistema y qué cambia; se actualiza al cerrar specs de métricas, no se lee |
+| `docs/metricas.md`, `docs/router.md` | Guías humanas de métricas y router; no se leen en cada sesión |
 | `docs/impacto.txt` | Qué documento describe cada parte del código |
 | `backend/src/oversaight/base/README.md` | La base SQLite |
 | `deploy/` | Servidor ([guía](deploy/README.md)) |

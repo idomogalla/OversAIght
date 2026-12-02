@@ -30,6 +30,17 @@ def _dos_informes(repo, nota_anterior="AA(arg)", nota_nueva="A+(arg)", **nuevo):
     cargar(repo, NUEVO, nota_nueva, TEXTO_NUEVO, **nuevo)
 
 
+def test_el_anterior_del_holdout_cuenta_para_la_alerta_en_produccion(repo, monkeypatch):
+    preparar(repo, [ANTERIOR], split="holdout")
+    preparar(repo, [NUEVO], split="produccion")
+    cargar(repo, ANTERIOR, "AA(arg)", TEXTO_ANTERIOR)
+    cargar(repo, NUEVO, "A+(arg)", TEXTO_NUEVO)
+    assert _detectar(NUEVO).motivo == "sin_anterior"
+    monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
+    deteccion = _detectar(NUEVO)
+    assert deteccion.alerta and [p["doc_id"] for p in deteccion.previos] == [ANTERIOR]
+
+
 @pytest.mark.parametrize(("anterior", "nueva", "motivo", "notches"), [
     ("AA(arg)", "A+(arg)", "downgrade", 2),
     ("A+(arg)", "AA(arg)", "upgrade", -2),
@@ -119,7 +130,7 @@ def test_cada_informe_lleva_sus_notas_vigentes_y_solo_las_del_nuevo_sus_notches(
 def test_con_dos_alcances_cada_nota_lleva_sus_notches_y_sin_par_o_fuera_de_escala_null(repo):
     """Los notches van por alcance: una nota extranjera sin par en el anterior queda `null`, y una fuera de
     escala también; con `openai`, el endpoint es `null` (el de OpenAI por defecto)."""
-    preparar(repo, [ANTERIOR, NUEVO])
+    _dos_informes(repo, "AA(arg)", "ZZ(arg)")
     nota = {"tipo_instrumento": "issuer_long_term", "instrumento": "Emisor", "perspectiva": None}
     informe = {"cuit": None, "calificadora": "FIX SCR", "fecha_publicacion": "2024-03-15",
                "estado": "aprobado"}
@@ -134,7 +145,6 @@ def test_con_dos_alcances_cada_nota_lleva_sus_notches_y_sin_par_o_fuera_de_escal
     assert notches == [("local", 2), ("foreign", None)]
     assert datos["modelo"]["endpoint"] is None
 
-    _dos_informes(repo, "AA(arg)", "ZZ(arg)")
     datos = salida.armar(_detectar(NUEVO), None, config, {}, EJECUCION)
     assert (datos["motivo"], datos["nuevo"]["notas"][0]["notches"]) == ("nota_fuera_de_escala", None)
 
@@ -186,7 +196,7 @@ def test_leer_informe_con_un_doc_id_ajeno_devuelve_error_sin_leer_el_archivo(rep
     """Criterio 6: el posterior existe en disco, pero no es uno de los permitidos."""
     posterior = doc_id("2025-03-15")
     _dos_informes(repo)
-    preparar(repo, [ANTERIOR, NUEVO, posterior])
+    preparar(repo, [posterior])
     cargar(repo, posterior, "B(arg)", paginas("Texto del futuro"))
     deteccion = _detectar(NUEVO)
     contexto = herramientas.Contexto([deteccion.nuevo, *deteccion.previos], [], skills.cargar())

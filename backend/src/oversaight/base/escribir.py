@@ -20,8 +20,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from oversaight import router, rutas, secciones
-from oversaight.base import claves, fragmentos
+from oversaight import router, secciones
+from oversaight.base import catalogo, claves, fragmentos
 from oversaight.catalog import POR_ID
 from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
@@ -125,11 +125,11 @@ def cuit_valido(cuit: str) -> bool:
     return {11: 0, 10: 9}.get(resto, resto) == int(cuit[10])
 
 
-def _cabecera(doc_id: str, extraccion: ReportExtraction | None, documento: Documento) -> dict:
+def _cabecera(doc_id: str, cuit: str | None, extraccion: ReportExtraction | None,
+              documento: Documento) -> dict:
     """La fila del informe, con su estado y sus señales."""
     reporte = extraccion.report if extraccion else None
     fecha, senales = fecha_publicacion(doc_id, reporte.report_date if reporte else None)
-    cuit = rutas.cuit(doc_id)
     senales += ["sin_cuit"] if not cuit else [] if cuit_valido(cuit) else ["cuit_invalido"]
     senales += [] if extraccion else ["sin_extraccion"]
     senales += reporte.revision.senales if reporte and reporte.revision else []
@@ -394,7 +394,8 @@ def guardar(
     """Reemplaza el informe en la base, en una transacción, y devuelve conteos por tabla y del router."""
     extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
     config, bajas = router.cargar_config(), router.fechas_baja(conexion)
-    cabecera = _cabecera(doc_id, extraccion, documento) | {"run_id": run_id}
+    cabecera = _cabecera(doc_id, catalogo.fila(conexion, doc_id)["cuit"], extraccion, documento)
+    cabecera["run_id"] = run_id
     filas, detalle_datos = _filas(cabecera, extraccion, paquete, config, bajas) if extraccion else ([], [])
     if cabecera["estado"] == "pendiente":
         filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion, confianza)))
@@ -425,3 +426,29 @@ def guardar(
     return {"estado": cabecera["estado"], "registro": sum(insert is not _PENDIENTE for insert, _ in filas),
             "pendientes": sum(insert is _PENDIENTE for insert, _ in filas), "fragmentos": len(trozos),
             "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}
+
+
+def alta_catalogo(conexion: sqlite3.Connection, fila: dict) -> None:
+    """Incorpora un informe descargado y sus fuentes."""
+    conexion.execute(
+        """INSERT INTO catalogo
+           (doc_id, archivo, sha256, razon_social, cuit, calificadora, fecha, split, fuentes)
+           VALUES (:doc_id, :archivo, :sha256, :razon_social, :cuit,
+                   :calificadora, :fecha, :split, :fuentes)""",
+        {campo: None for campo in ("razon_social", "cuit", "calificadora", "fecha")} | fila
+        | {"fuentes": json.dumps(fila.get("fuentes", []), ensure_ascii=False)})
+
+
+def sumar_fuente(conexion: sqlite3.Connection, doc_id: str, url: str) -> None:
+    """Si la URL es nueva para este informe, la agrega sin perder las demás."""
+    conexion.execute(
+        """UPDATE catalogo SET fuentes = json_insert(fuentes, '$[#]', ?)
+           WHERE doc_id = ? AND NOT EXISTS (SELECT 1 FROM json_each(fuentes) WHERE value = ?)""",
+        (url, doc_id, url))
+
+
+def salteada(conexion: sqlite3.Connection, url: str, motivo: str, fecha: str) -> None:
+    """Registra una presentación de la CNV que no produjo un informe; si otra descarga ya la registró, no
+    hace nada."""
+    conexion.execute("""INSERT INTO cnv_salteada (url, motivo, fecha) VALUES (?, ?, ?)
+                        ON CONFLICT (url) DO NOTHING""", (url, motivo, fecha))

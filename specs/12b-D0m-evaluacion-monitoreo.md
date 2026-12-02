@@ -16,12 +16,12 @@
   - tests unitarios y de funcionamiento, y los que hoy nombran `evaluar` (`backend/tests/funcionamiento/test_evaluar.py`,
     `backend/tests/gt_falso.py`, `backend/tests/unitarios/test_evaluacion.py`);
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`, `README.md`, `docs/particion.md`,
-    `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes que nombran `evaluar` (08d-D0l y 04; decisión 13).
+    `docs/abierto.md`, `CHANGELOG.md` y las specs pendientes que nombren el comando `evaluar` (decisión 13).
 - **Depende de:** D0h y D0i (monitoreo y su JSON), D0e (`evaluacion/dataset.py`: cruce del ground truth con el
   catálogo por `sha256`), D0g (partición).
 - **Va después de:** 12-D11. Escrita el 2026-11-29 como 03o; reordenada el 2026-12-01 antes de D12, que la
   extiende a los tipos de alerta nuevos. Las métricas salen de los JSON de `runs/`; la detección y la clave de reutilización
-  leen la base (decisión 11). Si 08d-D0l ya está en `main`, el catálogo se lee de la tabla `catalogo` y no del CSV.
+  leen la base (decisión 11). Los casos se cruzan con la tabla `catalogo` de D0l.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -69,8 +69,8 @@ Decisiones de la persona (2026-11-29, antes de escribir la spec):
    que falte anotar no se puntúa: el reporte lo lista como `sin_anotar` (Cambios 6).
 4. **Un solo comando: `oversaight evaluar-monitoreo [--split dev|test]`, por defecto `test`.** Reutiliza la corrida
    de monitoreo de esa población si ya existe con la misma configuración. Si no, la corre (Cambios 3) y después la
-   mide. `monitorear --doc` no cambia: sigue aceptando solo `dev`, y `test` entra solo por `evaluar-monitoreo`. El
-   holdout se rechaza siempre.
+   mide. `evaluar-monitoreo` admite únicamente `dev` y `test`. El comando operativo `monitorear --doc`
+   conserva la visibilidad de D0l según el entorno.
 5. **`evaluar` pasa a `evaluar-extractor`.** Es el mismo comando con otro nombre, sin alias del viejo, y la
    documentación y las specs pendientes se actualizan.
 6. **Estimar y confirmar antes de gastar:** antes del análisis del monitoreo y antes del juez (Cambios 4 y 5).
@@ -125,7 +125,7 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
     `oversaight <sub>`: no ve un `` `evaluar` `` suelto ni `DISTANCIA.md`, `docs/particion.md`, `CHANGELOG.md` o
     `specs/`. Las menciones del comando en `main` el 2026-11-30: `AGENTS.md` (Estado y Reglas), `ARCHITECTURE.md`,
     `SPECS.md` (evaluación y monitoreo), `DISTANCIA.md`, `docs/particion.md`, `docs/abierto.md`, `CHANGELOG.md`,
-    `reports/experimentos/exp-004b_completado-llm/README.md`, la 08d-D0l, el docstring y el comando de `cli.py`, y en
+    `reports/experimentos/exp-004b_completado-llm/README.md`, el docstring y el comando de `cli.py`, y en
     los tests `gt_falso.py`, `test_evaluar.py` y `test_evaluacion.py`. Quedan como están la función
     `evaluacion.evaluar` del paquete, el verbo «evaluar» y `oversaight-exp`. La Verificación suma un `git grep`
     (03l y 04 · D01b están cerradas y sus specs ya no existen).
@@ -154,16 +154,12 @@ Incongruencias a revisar:
 6. **Renombrar `evaluar`.** La lista de archivos es la de la decisión 13. El `CHANGELOG.md` de la raíz edita la
    entrada del tema, y las filas cerradas de `specs/CHANGELOG.md` son historia y no se tocan. `test_docs.py` no
    alcanza para comprobarlo: lo comprueba el `git grep` de la Verificación.
-7. **Revisar antes del plan: el holdout en los previos.** `leer.informes_previos`, las tools del analista
-   (`leer_informe`, `consultar_historial`) y la detección no filtran por partición, y `monitorear` solo controla el
-   `split` del informe nuevo. La base tiene el holdout extraído (`extraer --all` lo recorre hasta 08d-D0l). Hoy, con los
-   datos del catálogo, ningún informe del holdout queda antes de uno `dev` o `test` del mismo emisor: el holdout es
-   lo de 2026-05-01 en adelante o de un emisor que es todo holdout. Pero eso lo garantizan los datos, no el código, y
-   una fecha o un CUIT corregidos lo pueden romper. Hay que decidir en la revisión previa: filtrar `split = holdout`
-   en `leer.informes_previos` (y con eso en las tools), o marcar el caso como `previo_holdout` y no puntuarlo. En
-   los dos casos, un criterio con un previo del holdout de fixture. Se decide junto con la entrada «Revisión del
-   PR #14» de `docs/abierto.md` (`leer.informe` y `leer.informes_previos` leen `informe` sin las
-   decisiones), porque es la misma función: si pasa a leer de `v_informe_vigente`, el filtro va ahí.
+7. **Revisar antes del plan: el holdout en los previos.** Desde D0l, `extraer --all` recorre las cuatro
+   particiones. Fuera de producción, `leer.informes_previos` excluye el holdout antes de elegir los previos
+   de la detección y las herramientas del analista. En producción se usa el historial completo. La evaluación
+   debe decidir cómo puntuar una ejecución de producción que ya usó un previo del holdout. Comprobarlo con
+   un previo de fixture y revisar la entrada «Revisión del PR #14» de `docs/abierto.md` sobre decisiones
+   humanas y vigencia del informe.
 8. **Revisar antes del plan: cómo llegan las ejecuciones del monitoreo a la base del servidor.** Esta spec mide
    desde los JSON de `runs/` locales y no lo necesita. Pero la web del servidor no muestra ninguna ejecución:
    `tareas` no corre `monitorear` (llama al LLM) y los `runs/` locales no llegan al servidor (`cargar --run` los
@@ -269,8 +265,8 @@ Incongruencias a revisar:
    llamadas y que el costo no se puede estimar. Con N = 0 no se pregunta.
 8. Antes del juez se muestran la estimación y la confirmación, y con un «no» se mide solo la detección. Con 0
    llamadas no se pregunta.
-9. `evaluar-monitoreo` corre por defecto sobre `test` y acepta `--split dev`. `monitorear --doc` con un `doc_id` de
-   `test` sigue rechazado, y el holdout se rechaza siempre.
+9. `evaluar-monitoreo` corre por defecto sobre `test`, acepta `--split dev` y excluye los grupos
+   `holdout` y `produccion` en ambos entornos.
 10. Sobre `test`, `reporte.md` y `resultado.json` traen todas las métricas agregadas y ningún `doc_id`, causa ni
     cita. Sobre `dev`, traen la lista de casos.
 11. `oversaight evaluar-extractor --run <run_id>` hace lo que hacía `evaluar`, y `evaluar` ya no existe.

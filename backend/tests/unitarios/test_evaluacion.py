@@ -1,6 +1,7 @@
 """Criterios 1, 2, 4 a 6, 8 a 10 de D0e: `oversaight evaluar` contra un ground truth armado a mano
 (`gt_falso.py`)."""
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from gt_falso import ANUAL, CELDAS, DEV, IDENTICA, TEST, evaluar, extraccion, metrica, nota
 from gt_falso import variable as _variable
 
@@ -199,8 +200,7 @@ def test_un_informe_sin_prediccion_tiene_todo_faltante(repo):
 
 
 def test_sin_el_ground_truth_dice_que_falta_y_de_donde_copiarlo(repo):
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text("doc_id,file_name,sha256,split\n", encoding="utf-8")
+    sembrar(fila_catalogo("DOC"))
 
     with pytest.raises(FileNotFoundError, match="gt_informes.csv.*Drive"):
         dataset.cargar({"FIX"})

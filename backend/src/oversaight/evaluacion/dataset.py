@@ -7,7 +7,7 @@ Se leen `gt_informes.csv` (datos del informe y alcance), `gt_observaciones.csv` 
 `backend/experimentos/GUIA_GROUND_TRUTH.md`.
 
 - **Cruce con el sistema:** el ground truth se cruza con el catálogo por `sha256`, y el informe toma el
-  `doc_id` y el `split` del catálogo (`data/corpus/manifest.csv`). Una fila cuyo `sha256` no está en el
+  `doc_id` y el `split` del catálogo en SQLite. Una fila cuyo `sha256` no está en el
   catálogo, con perfil o sin él, es un error que nombra el informe. Solo entran `dev` y `test`: las filas del
   `holdout` no se leen.
 - **Lo pedido es estándar:** el alcance es `*` o vacío y no recorta nada (vacío = el informe no publica ese
@@ -28,6 +28,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from oversaight import rutas
+from oversaight.base import catalogo
 from oversaight.catalog import FACTOR_CATEGORIES
 from oversaight.numbers import parse_value
 
@@ -120,8 +121,7 @@ def _filas(nombre: str) -> list[dict]:
 
 def _particion() -> dict[str, tuple[str, str]]:
     """`sha256` → (`doc_id`, `split`) del catálogo del sistema."""
-    with (rutas.RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
-        return {fila["sha256"]: (fila["doc_id"], fila["split"]) for fila in csv.DictReader(archivo)}
+    return {fila["sha256"]: (fila["doc_id"], fila["split"]) for fila in catalogo.filas()}
 
 
 def _vacio(texto: str) -> str | None:

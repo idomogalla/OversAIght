@@ -259,6 +259,45 @@ Specs pendientes:
 - **Con aviso:** `08d-D0l`, `09-D07` y `10b-D13`.
 - **Revisadas, sin cambios:** `12-D11`, `12b-D0m`, `13-D12`, `14-D08` y `15-D09`.
 
+## 08d · D0l · El catálogo de informes en la base
+
+Cerrada el 2026-12-02 por pedido de la persona tras la verificación independiente del código.
+
+- **Catálogo y respaldo.** La migración 15 crea las tablas. La carga de ambos CSV y la migración 16 que
+  enlaza los informes al catálogo se confirman juntas. El respaldo local quedó con 2102 informes de desarrollo,
+  156 de benchmark, 39 del holdout y 375 de producción. Se restauraron también las 77 presentaciones salteadas.
+- **Entorno.** En producción la revisión, la vigilancia, el router y el monitoreo ven los cuatro grupos.
+  En desarrollo se ocultan los 39, también al buscar texto y elegir el informe previo. La ingesta y la
+  extracción recorren el catálogo entero. La evaluación usa desarrollo y benchmark.
+- **Verificación independiente.** En una copia real migrada de v14 a v16 se compararon las 12 tablas
+  y las 10 vistas preexistentes. Se conservaron los conteos y el contenido; `foreign_key_check` quedó
+  vacío. El ensayo de `desplegar.sh` usó un informe sintético y dobles de Git, GitHub y Docker.
+  La carga, la ingesta y la extracción ejecutaron la CLI y el registro terminó en `ok`.
+- **Correcciones de la revisión.** Dos descargas simultáneas conservan ambas URL. Un duplicado por hash
+  respeta el nombre del emisor registrado en la base. Revisión comprueba el catálogo seleccionado antes
+  de abrir un artefacto local y `autonomia` muestra cómo cargar el catálogo si falta.
+- **Simplificación.** Un revisor dedicado verificó la selección por identificador, la serialización común
+  de los informes ocultos y la limpieza de un PDF parcial al revertir la transacción. Tras los cambios
+  repitió 38 pruebas focalizadas y confirmó el resultado. Ruff pasó. En la suite final pasaron 547
+  pruebas del sistema y las 12 de interfaz en una corrida aislada. En experimentos pasaron 244;
+  las cuatro pruebas lentas quedaron fuera por el filtro del repositorio.
+- **Alcance del cierre.** La persona aceptó la verificación de código y los ensayos locales para el cierre.
+  La descarga contra la CNV real y el primer despliegue en producción quedan como comprobaciones operativas.
+  Cada CSV se publica por reemplazo atómico. Si dos exportaciones se solapan con nuevas altas, la última
+  en escribir puede publicar una instantánea anterior. Una exportación posterior regenera ambos respaldos.
+- **Specs pendientes revisadas.** D07, D13 y D0m actualizadas por el requisito de carga inicial y las
+  diferencias entre operación y evaluación. D11, D12, D08 y D09 revisadas sin cambios.
+- **Desvío del criterio 13.** La carga inicial no quedó en `desplegar.sh`, sino en el servicio `catalogo` de
+  Compose (`deploy/preparar_catalogo.py`), del que depende `ui`. Así funciona aunque el primer deploy corra el
+  script del commit anterior. El test ejecuta `preparar_catalogo.py`; `desplegar.sh` se ensayó con dobles.
+- **Revisión posterior al cierre (2026-12-02).** En desarrollo, `monitorear` vuelve a rechazar el benchmark
+  (`test`); en producción corre sobre todo. Las lecturas del catálogo pasan a `base/catalogo.py`, que reemplaza
+  a `base/leer.py` en `deploy/rutas-extraccion.txt`: un cambio en las consultas de la interfaz no reextrae.
+  Una salteada repetida por dos descargas simultáneas ya no falla. El error de la migración 16 nombra los
+  informes sin su fila y mira solo `informe`. La reclasificación del servidor quedó como comando en
+  `deploy/README.md`. Se quitaron `leer.particiones`, los alias de `revision.particion` y las conexiones
+  opcionales.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

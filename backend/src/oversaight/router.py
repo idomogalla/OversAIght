@@ -1,6 +1,5 @@
 """Router determinístico y gate de autonomía ganada por grupo y versión (D03)."""
 import hashlib
-import json
 import math
 import sqlite3
 from collections.abc import Mapping
@@ -12,6 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from oversaight import rutas
+from oversaight.base import catalogo
 
 DecisionRouter = Literal["aprobar", "revisar", "bloquear"]
 MotivoRouter = Literal[
@@ -325,10 +325,6 @@ def habilita(n: int, errores: int, tope: float = 0.02, minimo: int = 150) -> boo
     return n >= minimo and cota is not None and cota <= tope
 
 
-def _holdout_json() -> str:
-    splits = rutas.particiones()
-    return json.dumps(sorted(doc for doc, sp in splits.items() if sp == "holdout"))
-
 
 def _armar_estado(
     clave: tuple[str, str],
@@ -367,7 +363,7 @@ def gate_desde_base(
     if conexion.execute("PRAGMA user_version").fetchone()[0] < 14:
         raise ValueError("la base es anterior a la versión 14: corré `oversaight extraer` o `cargar`")
     cfg = config or cargar_config()
-    params = {"holdout": _holdout_json()}
+    params = {"holdout": catalogo.ocultos_json(conexion)}
     etiquetas = {
         (r["grupo"], r["version"]): (r["n"], r["errores"] or 0)
         for r in conexion.execute(_SQL_GATE, params)

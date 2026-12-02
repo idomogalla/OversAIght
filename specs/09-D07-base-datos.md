@@ -106,11 +106,11 @@ Qué consultar en experimentos: `store.py`. Tiene SQLite con `report`, `extracti
 
 Sección del diseño: 6.2. Decisiones de la persona:
 1. **Identidad y tiempo.** Las usan D11, D12 y D09, pero se fijan acá porque definen el esquema:
-   - de dónde sale la fecha de publicación de un informe: la validada por el sistema, el manifiesto o el nombre de
+   - de dónde sale la fecha de publicación de un informe: la validada por el sistema, el catálogo o el nombre de
      archivo, nunca el LLM sin validar. Un informe sin fecha no entra a las series;
    - la clave del emisor: el CUIT del nombre de archivo o el nombre normalizado, y qué pasa si los dos no coinciden.
      *Aviso de D01 (2026-11-26):* el `doc_id` del catálogo ya es `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT del
-     nombre del PDF (`cuit_fecha_nombre.pdf`), y el manifiesto tiene la columna `cuit`.
+     nombre del PDF (`cuit_fecha_nombre.pdf`), y la tabla `catalogo` tiene la columna `cuit`.
 2. **Migraciones:** SQL versionado propio o una herramienta. Se elige la más simple que deje la historia del
    esquema.
 3. **Tests sin servidor.** El CI hoy no tiene base. Opciones:
@@ -157,7 +157,8 @@ Riesgos a tener en cuenta:
 
 1. El esquema declara `NUMERIC` para los valores, y el módulo devuelve el `Decimal` exacto que recibió (por
    ejemplo, `101978.5`).
-2. El comando de migraciones lleva una base vacía al esquema vigente, y correrlo dos veces no cambia nada.
+2. Desde una base vacía, la carga inicial del catálogo y las migraciones llevan al esquema vigente.
+   Volver a ejecutar las migraciones sobre esa base conserva los datos.
 3. La búsqueda híbrida (`tsvector` + pgvector con el embedder falso) devuelve primero el fragmento que coincide
    por texto y por vector, filtrado por emisor y fecha.
 4. Toda consulta usa parámetros. Un test con un emisor que contiene comillas no altera la consulta.

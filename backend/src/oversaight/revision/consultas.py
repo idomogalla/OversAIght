@@ -5,9 +5,8 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 
 from oversaight import router
-from oversaight.base import leer
+from oversaight.base import catalogo, leer
 from oversaight.base.escribir import RUTA_NULL
-from oversaight.revision import particion
 from oversaight.revision.modelos import (
     AlertaResumen,
     FiltroAlertas,
@@ -231,14 +230,14 @@ def contar_pendientes(
     conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None,
 ) -> int:
     """Cuenta ítems lógicos pendientes (agrupando `clave_repetida` por `(doc_id, clave)`)."""
-    holdout = particion.holdout_json()
+    holdout = catalogo.ocultos_json(conexion)
     sql_p = _params_pend(filtro or FiltroPendientes(), holdout)
     return conexion.execute(_PENDIENTES_CONTAR, sql_p).fetchone()[0]
 
 
 def resumen_corpus(conexion: sqlite3.Connection) -> dict:
     """Totales del corpus (sin `holdout`), señales pendientes, duración y conflictos."""
-    param = {"holdout": particion.holdout_json()}
+    param = {"holdout": catalogo.ocultos_json(conexion)}
     totales = dict(conexion.execute(_CONTEOS_INF, param).fetchone())
     pend_total = contar_pendientes(conexion, FiltroPendientes(solo_sin_resolver=True))
     return {
@@ -262,7 +261,7 @@ def listar_informes(
     f = filtro or FiltroInformes()
     params = {"estado": f.estado_efectivo, "calificadora": f.calificadora, "cuit": f.cuit,
               "senal": f.senal, "solo_conflictos": int(f.solo_conflictos),
-              "limite": f.limite, "offset": f.offset, "holdout": particion.holdout_json()}
+              "limite": f.limite, "offset": f.offset, "holdout": catalogo.ocultos_json(conexion)}
     return [dict(fila) | {"senales": json.loads(fila["senales"])}
             for fila in conexion.execute(_INFORME_FILTRO, params)]
 
@@ -286,7 +285,7 @@ def listar_pendientes(
 ) -> list[dict]:
     """Devuelve los ítems de staging paginados (sin `holdout`) agrupando `clave_repetida`."""
     agrupados: dict[tuple[str, str], dict] = {}
-    params = _params_pend(filtro or FiltroPendientes(), particion.holdout_json())
+    params = _params_pend(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
     for fila in conexion.execute(_PENDIENTES_PAG, params):
         clave_g = (fila["doc_id"], fila["clave"])
         senales = json.loads(fila["senales"])
@@ -311,7 +310,7 @@ def historial_decisiones(
 ) -> list[dict]:
     """Devuelve el historial append-only en `decision` para `(doc_id, clave)` (sin `holdout`), a ciegas: sin
     motivo, grupo ni versión."""
-    params = {"doc_id": doc_id, "clave": clave, "holdout": particion.holdout_json()}
+    params = {"doc_id": doc_id, "clave": clave, "holdout": catalogo.ocultos_json(conexion)}
     return [
         dict(r) | {
             "campos_corregidos": json.loads(r["campos_corregidos"]) if r["campos_corregidos"] else None,
@@ -329,13 +328,17 @@ def listar_alertas(
     eventos observables vigentes, sin `holdout`. En una base sin migrar al monitoreo (sin `v_alerta`), sin
     alertas y `monitoreo` en `False`."""
     f = filtro or FiltroAlertas()
-    holdout_set = particion.holdout_ids()
+    holdout_set = catalogo.ocultos(conexion)
     holdout = json.dumps(sorted(holdout_set))
     monitoreo = conexion.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'v_alerta'").fetchone() is not None
-    alertas = [a | {"causas": leer.causas(conexion, a["id"])}
-               for a in (leer.alertas(conexion, f.cuit, f.calificadora) if monitoreo else [])
-               if a["doc_id"] not in holdout_set]
+    alertas = []
+    for alerta in leer.alertas(conexion, f.cuit, f.calificadora) if monitoreo else ():
+        if alerta["doc_id"] in holdout_set or alerta["doc_id_anterior"] in holdout_set:
+            continue
+        causas = leer.causas(conexion, alerta["id"])
+        if all(c["doc_id"] not in holdout_set for c in causas):
+            alertas.append(alerta | {"causas": causas})
     eventos = []
     q_ev = {"cuit": f.cuit, "calificadora": f.calificadora, "holdout": holdout}
     for r in conexion.execute(_EVENTOS_NOTAS, q_ev):
@@ -452,7 +455,7 @@ def _filas_reauditoria(
 ) -> list[sqlite3.Row]:
     cfg = config or router.cargar_config()
     params = {"doc_id": f.doc_id, "clave": clave, "calificadora": f.calificadora,
-              "holdout": particion.holdout_json()}
+              "holdout": catalogo.ocultos_json(conexion)}
     return [
         fila for fila in conexion.execute(_REAUDITORIA_CANDS, params)
         if (tipo := _tipo_dato_clave(fila["clave"])) not in (None, "informe")
@@ -535,7 +538,7 @@ def _resumen_pares(pares: list[tuple[str, str, bool, bool]]) -> dict:
 def acuerdo_revisores(conexion: sqlite3.Connection) -> dict:
     """Mide el acuerdo entre primera y segunda ronda (acción, kappa de Cohen y exacto), sin `holdout`."""
     total, por_tipo, por_motivo = [], defaultdict(list), defaultdict(list)
-    for r in conexion.execute(_PARES_REAUDITORIA, {"holdout": particion.holdout_json()}):
+    for r in conexion.execute(_PARES_REAUDITORIA, {"holdout": catalogo.ocultos_json(conexion)}):
         tipo = _tipo_dato_clave(r["clave"]) or "desconocido"
         c1 = _campos_comparables(r["accion_1"], r["vc_1"], r["cc_1"], tipo)
         c2 = _campos_comparables(r["accion_2"], r["vc_2"], r["cc_2"], tipo)

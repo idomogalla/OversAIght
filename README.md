@@ -50,16 +50,15 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
 y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
-El sistema (`oversaight`) usa su propio catálogo: `data/corpus/manifest.csv` y los PDF en `data/corpus/pdf/`
-(otra carpeta de PDF con `OVERSAIGHT_DATA_DIR`). Del catálogo lee `doc_id` (`CUIT-EMISOR-CAL-AAAAMMDD`),
-`file_name` y `cuit`, que es el CUIT del emisor en la base.
+El catálogo del sistema vive en la base SQLite del servidor. Una copia local contiene las mismas particiones.
+Con `OVERSAIGHT_ENTORNO=produccion` se ven todos los informes. Con cualquier otro valor se ocultan los 39 del
+holdout en revisión, monitoreo y vigilancia. Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.
 `oversaight evaluar` mide contra el ground truth del sistema, los CSV de `data/sistema/ground_truth/`: no están en
 git (traen texto de los informes) y se copian desde el Drive del grupo; si falta uno, `evaluar` dice cuál.
 `uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
-fila al catálogo, con el `split` de su emisor
-(`holdout` si el emisor es nuevo). Lee la búsqueda global de calificaciones
-(unos 13 pedidos) y solo abre las presentaciones que no están en `source` ni en `data/corpus/cnv_salteadas.csv`
-(las salteadas sin fila: fideicomisos sin CUIT, adjunto vacío); una corrida sin nada nuevo tarda alrededor de un minuto (recorre el histórico entero). `--desde AAAA-MM-DD` corta la búsqueda en esa fecha. Para correrlo solo, una línea de crontab
+fila al catálogo. Desde el 2026-05-01 asigna `produccion`; antes, conserva la partición de desarrollo o benchmark
+del emisor si la tiene y asigna `produccion` a los emisores nuevos. Consulta las fuentes y presentaciones
+salteadas ya registradas en SQLite y regenera los CSV al terminar; una corrida sin nada nuevo tarda alrededor de un minuto (recorre el histórico entero). `--desde AAAA-MM-DD` corta la búsqueda en esa fecha. Para correrlo solo, una línea de crontab
 (macOS o Linux):
 `0 7 * * * cd /ruta/al/repo; uv run oversaight descargar >> runs/descarga.log 2>&1`; después van `ingestar` y
 `extraer` sobre los informes nuevos (su `doc_id` está como `informe` en `runs/<run_id>/eventos.jsonl`).
@@ -68,7 +67,9 @@ El formato editable está en [la guía de ground truth](backend/experimentos/GUI
 esa carpeta con `OVERSAIGHT_RUNS_DIR`. Los ejemplos de abajo suponen el valor predeterminado.
 La base SQLite del sistema es un solo archivo, `artifacts/base/oversaight.sqlite` (o el que diga `OVERSAIGHT_BASE`),
 también fuera de git. No hay servidor que levantar: `oversaight extraer` escribe cada informe al terminarlo, y
-`uv run oversaight cargar --run <run_id>` la reconstruye desde una corrida sin reextraer. Sus tablas, columnas y
+`uv run oversaight cargar --run <run_id>` restaura las extracciones de una corrida. `uv run oversaight cargar --catalogo` restaura el catálogo vacío
+desde `data/corpus/manifest.csv` y `data/corpus/cnv_salteadas.csv`. `uv run oversaight exportar --catalogo`
+regenera ambos respaldos. Sus tablas, columnas y
 relaciones están en [`backend/src/oversaight/base/README.md`](backend/src/oversaight/base/README.md).
 
 La ingesta del sistema deja sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`, separados de

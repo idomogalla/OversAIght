@@ -4,14 +4,14 @@ import sqlite3
 from decimal import Decimal
 
 import pytest
-from base_falsa import CUIT, HOLDOUT_CUIT, OTRO_CUIT
+from base_falsa import CUIT, HOLDOUT_CUIT, OTRO_CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 from pydantic import ValidationError
 
 from oversaight import base, rutas
-from oversaight.base import ejecuciones, escribir, leer
+from oversaight.base import catalogo, ejecuciones, escribir, leer
 from oversaight.documento import Documento
 from oversaight.revision import (
     ConsultaTextoInforme,
@@ -28,7 +28,6 @@ from oversaight.revision import (
     contar_pendientes,
     ficha_emisor,
     historial_decisiones,
-    holdout_ids,
     leer_despliegue,
     listar_alertas,
     listar_informes,
@@ -252,8 +251,7 @@ def test_factor_con_empate_no_se_confirma_sin_completar_categoria(conexion):
 
 
 def test_resolver_informe_pendiente_por_cuit_fecha_tipo_y_no_esta(conexion, repo):
-    catalogo = repo / "data/corpus/manifest.csv"
-    catalogo.write_text("doc_id,file_name,cuit,split\nDOC-SIN-CUIT-FIX,sin.pdf,,dev\n", encoding="utf-8")
+    sembrar(fila_catalogo("DOC-SIN-CUIT-FIX"))
 
     limpia = _metrica("500", metric="ventas")
     pend_dato = _metrica(
@@ -325,16 +323,10 @@ def test_resolver_clave_repetida_en_decision(conexion):
     assert conexion.execute("SELECT conflicto FROM v_hecho_vigente").fetchone()["conflicto"] == 1
 
 
-def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, conexion):
+def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, conexion, monkeypatch):
     doc_dev = _doc_id("2023-03-15", CUIT)
     doc_hold = _doc_id("2024-03-15", HOLDOUT_CUIT)
-    catalogo = repo / "data/corpus/manifest.csv"
-    catalogo.write_text(
-        "doc_id,file_name,cuit,split\n"
-        f"{doc_dev},dev.pdf,{CUIT},dev\n"
-        f"{doc_hold},hold.pdf,{HOLDOUT_CUIT},holdout\n",
-        encoding="utf-8",
-    )
+    sembrar(fila_catalogo(doc_hold, cuit=HOLDOUT_CUIT, split="holdout"))
     items_h = [_item(0, "Factores clave", "section_header"),
                _item(1, "Texto confidencial de holdout sobre liquidez.")]
     _cargar(conexion, doc_dev, "2023-03-15", _metrica("100"), _nota("AA(arg)", accion="upgraded"))
@@ -365,15 +357,22 @@ def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, co
     assert [e["cuit"] for e in opciones_filtros(conexion)["emisores"]] == [CUIT]
     assert [e["doc_id"] for e in listar_alertas(conexion)["eventos_observables"]] == [doc_dev]
     assert historial_decisiones(conexion, doc_hold, "informe") == []
-    assert tablas_ingesta_locales(doc_hold, "c0nf1g") == []
+    assert tablas_ingesta_locales(doc_hold, "c0nf1g", conexion) == []
+    carpeta_ajena = repo / "artifacts/ingesta/otro/c0nf1g/tablas"
+    carpeta_ajena.mkdir(parents=True)
+    (carpeta_ajena / "t1.csv").write_text("dato\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no está en el catálogo"):
+        tablas_ingesta_locales("otro", "c0nf1g", conexion)
 
-    assert holdout_ids() == frozenset({doc_hold})
+    assert catalogo.ocultos(conexion) == {doc_hold}
+    monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
+    assert {i["doc_id"] for i in listar_informes(conexion)} == {doc_dev, doc_hold}
+    assert contar_pendientes(conexion) > 0
 
 
 def test_sin_catalogo_la_revision_no_lee_ni_escribe(repo, conexion):
     doc_id = _doc_id("2023-03-15")
-    _cargar(conexion, doc_id, "2023-03-15", _metrica("100"))
-    (repo / "data/corpus/manifest.csv").unlink()
+    conexion.execute("DELETE FROM catalogo")
 
     for leer_algo in (
         lambda: listar_informes(conexion),
@@ -381,9 +380,9 @@ def test_sin_catalogo_la_revision_no_lee_ni_escribe(repo, conexion):
         lambda: resumen_corpus(conexion),
         lambda: buscar_en_informe(conexion, ConsultaTextoInforme(doc_id=doc_id, pagina=1)),
     ):
-        with pytest.raises(FileNotFoundError, match="holdout"):
+        with pytest.raises(ValueError, match="cargar --catalogo"):
             leer_algo()
-    with pytest.raises(FileNotFoundError, match="holdout"):
+    with pytest.raises(ValueError, match="cargar --catalogo"):
         registrar_revision(conexion, SolicitudRevision(
             doc_id=doc_id, clave="informe", tipo_dato="informe", accion="confirmar", revisor="ana",
         ))
@@ -393,9 +392,7 @@ def test_sin_catalogo_la_revision_no_lee_ni_escribe(repo, conexion):
 def test_resolver_un_informe_pendiente_vuelve_vigentes_sus_datos_automaticos(conexion, repo):
     """Corregir o confirmar el informe pasa a vigentes sus datos de staging que no están `pendiente`."""
     doc_id = _doc_id("2023-03-15")
-    (repo / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit,split\n{doc_id},a.pdf,,dev\n", encoding="utf-8",
-    )
+    conexion.execute("UPDATE catalogo SET cuit = NULL WHERE doc_id = ?", (doc_id,))
     automatica = _metrica("500", metric="ventas")
     con_senal = _metrica(
         "200", metric="ebitda", escala=None, estado="pendiente", senales=("monto_sin_escala",),
@@ -493,11 +490,7 @@ def test_listar_alertas_da_una_por_informe_con_filtros_sin_holdout_y_causas_en_o
     """Criterio 9 de D0j."""
     fix, moodys = _doc_id("2024-03-15"), _doc_id("2024-03-15", OTRO_CUIT).replace("FIX", "ML")
     sin_cambio, holdout = _doc_id("2023-03-15"), _doc_id("2024-03-15", HOLDOUT_CUIT)
-    catalogo = [(fix, CUIT, "dev"), (moodys, OTRO_CUIT, "dev"), (sin_cambio, CUIT, "dev"),
-                (holdout, HOLDOUT_CUIT, "holdout")]
-    (repo / "data/corpus/manifest.csv").write_text(
-        "doc_id,file_name,cuit,split\n" + "".join(f"{d},{d}.pdf,{c},{s}\n" for d, c, s in catalogo),
-        encoding="utf-8")
+    sembrar(fila_catalogo(moodys, cuit=OTRO_CUIT), fila_catalogo(holdout, cuit=HOLDOUT_CUIT, split="holdout"))
     for datos in [_ejecucion(fix, CUIT, "FIX SCR", {"local": 2, "foreign": 3, "unspecified": 0},
                              ["Segunda en ningún orden alfabético", "Además, la liquidez"]),
                   _ejecucion(moodys, OTRO_CUIT, "Moody's Local AR", {"local": 1}, ["Deuda"]),

@@ -4,25 +4,23 @@ Recorrido: búsqueda global de calificaciones (de la más nueva a la más vieja,
 que el catálogo no tiene en `source` → XML embebido en la presentación, con el CUIT y la razón social del
 emisor y el GUID del adjunto → clave pública del blob → PDF. El PDF se llama como en el scraper de TT1
 (`{cuit}_{AAAA-M-D}_{RAZON_SOCIAL}.pdf`, con la razón social del XML), que es como están los del corpus.
-Cada informe nuevo suma una fila a `data/corpus/manifest.csv`; una presentación salteada suma su URL al
-`source` de la fila que ya tiene ese PDF; si no hay fila (sin CUIT, sin adjunto), la URL va a
-`data/corpus/cnv_salteadas.csv`. Así ninguna se vuelve a revisar.
+Cada informe y sus fuentes quedan en el catálogo SQLite. Las presentaciones sin informe quedan en
+`cnv_salteada` para que la búsqueda siguiente las saltee.
 """
-import csv
 import hashlib
 import html
-import os
 import re
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
 
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from oversaight import rutas
+from oversaight import base, rutas
+from oversaight.base import catalogo, escribir
 
 SITIO = "https://www.cnv.gov.ar/SitioWeb/Calificaciones"
 AIF = "https://aif2.cnv.gov.ar"
@@ -38,7 +36,7 @@ SIN_DETECTAR = ("SIN_DETECTAR", "SD")
 PRESENTACION = re.compile(r"var presentation\s*=\s*'(.*?)';", re.DOTALL)
 ADJUNTO = re.compile(r'clave="Adjunto".*?"guid":"([0-9a-f-]{36})"', re.DOTALL)
 DOC_ID = re.compile(r"[0-9]{11}-[A-Z0-9]+-[A-Z]+-[0-9]{8}")  # los `_AAAA-MM-DD` no dan EMISOR
-# Desde esta fecha, todo informe es `holdout`, sea de un emisor conocido o nuevo (docs/particion.md).
+# Las descargas desde el corte van a producción. El holdout quedó fijado en docs/particion.md.
 HOLDOUT_DESDE = date(2026, 5, 1)
 CUIT = re.compile(r'<propiedad id="cuit"[^>]*>([0-9-]{11,13})<')
 DENOMINACION = re.compile(r'<propiedad id="denominacion"[^>]*>\s*([^<\s][^<]*)<')
@@ -130,30 +128,20 @@ def nombre_archivo(cuit: str, razon_social: str, fecha: date) -> str:
 
 
 class Catalogo:
-    """El catálogo `data/corpus/manifest.csv`: presentaciones vistas, PDF y el EMISOR de cada CUIT."""
+    """Presentaciones vistas y particiones de los emisores registrados en la base."""
 
     def __init__(self) -> None:
-        self.ruta = rutas.RAIZ / "data/corpus/manifest.csv"
-        with self.ruta.open(encoding="utf-8", newline="") as archivo:
-            lector = csv.DictReader(archivo)
-            self.filas, self.columnas = list(lector), lector.fieldnames
-        self.fuentes = {url for fila in self.filas for url in (fila.get("source") or "").split()}
-        self.salteadas = self.ruta.with_name("cnv_salteadas.csv")
-        if self.salteadas.is_file():
-            with self.salteadas.open(encoding="utf-8", newline="") as archivo:
-                self.fuentes |= {fila["url"] for fila in csv.DictReader(archivo)}
-        self.emisores = {fila.get("cuit"): fila["doc_id"].split("-")[1] for fila in self.filas
+        filas = catalogo.filas()
+        self.fuentes = catalogo.fuentes_vistas()
+        self.emisores = {fila["cuit"]: fila["doc_id"].split("-")[1] for fila in filas
                          if DOC_ID.fullmatch(fila["doc_id"])}
-        # Antes del corte, la partición es por emisor (la de sus informes anteriores al corte): un emisor
-        # que no estaba en el catálogo va entero a `holdout`. Desde el corte, todo es `holdout`.
-        self.particiones = {fila.get("cuit"): fila["split"] for fila in self.filas
-                            if fila.get("split") and fila.get("report_date", "") < HOLDOUT_DESDE.isoformat()}
+        self.particiones = {fila["cuit"]: fila["split"] for fila in filas
+                            if fila["split"] in ("dev", "test") and fila["fecha"]
+                            and fila["fecha"] < HOLDOUT_DESDE.isoformat()}
 
     def particion(self, cuit: str, fecha: date) -> str:
-        """`holdout` desde `HOLDOUT_DESDE`; antes, la del emisor (`holdout` si el emisor es nuevo)."""
-        if fecha >= HOLDOUT_DESDE:
-            return "holdout"
-        return self.particiones.setdefault(cuit, "holdout")
+        """Antes del corte conserva el grupo del emisor. Los demás informes van a producción."""
+        return self.particiones.get(cuit, "produccion") if fecha < HOLDOUT_DESDE else "produccion"
 
     def doc_id(self, cuit: str, razon_social: str, p: Presentacion) -> str:
         """`CUIT-EMISOR-CAL-AAAAMMDD`: el EMISOR que el CUIT ya usa o, si es nuevo, la primera palabra."""
@@ -163,66 +151,76 @@ class Catalogo:
     def guardar(self, s, p: Presentacion) -> dict:
         """Baja el PDF y suma su fila; lo que devuelve va al evento de fin (con `saltado` si no se guardó)."""
         cuit, razon, guid = leer_presentacion(s, p.url)
-        if cuit is None:
-            return {"saltado": self._salteada(p.url, "la presentación no trae el CUIT del emisor")}
-        if guid is None:
-            return {"saltado": self._salteada(p.url, "la presentación no trae el PDF adjunto")}
-        doc_id = self.doc_id(cuit, razon, p)
-        destino = self._destino(cuit, razon, p)
-        if any(fila["doc_id"] == doc_id for fila in self.filas):  # mismo emisor, calificadora y día
-            return {"informe": doc_id, "saltado": self._vista(p.url, "doc_id", doc_id)}
+        with closing(base.escritura()) as conexion:
+            if cuit is None or guid is None:
+                motivo = ("la presentación no trae el CUIT del emisor" if cuit is None
+                          else "la presentación no trae el PDF adjunto")
+                escribir.salteada(conexion, p.url, motivo, date.today().isoformat())
+                return {"saltado": motivo}
+            doc_id = self.doc_id(cuit, razon, p)
+            archivo = nombre_archivo(cuit, razon, p.fecha)
+            agencia, sigla = calificadora(p.calificadora)
+            fila = {"doc_id": doc_id, "razon_social": razon, "cuit": cuit, "calificadora": agencia,
+                    "fecha": p.fecha.isoformat(), "fuentes": [p.url], "split": self.particion(cuit, p.fecha)}
+            # Otra descarga puede estar publicando el PDF y su fila en este momento.
+            conexion.execute("BEGIN IMMEDIATE")
+            fila["archivo"] = self._archivo(conexion, archivo, agencia, sigla)
+            resultado = self._existente(conexion, fila, p.url)
+            conexion.execute("COMMIT")
+            if resultado:
+                return resultado
+            contenido = pdf(s, guid)
+            fila["sha256"] = hashlib.sha256(contenido).hexdigest()
+            resultado = self._registrar(conexion, fila, (archivo, sigla), p.url, contenido)
+            if "archivo" in resultado:
+                self.emisores.setdefault(cuit, doc_id.split("-")[1])
+            return resultado
+
+    def _registrar(self, conexion, fila: dict, nombre: tuple[str, str], url: str, contenido: bytes) -> dict:
+        """Recomprueba nombre y duplicados bajo el bloqueo de escritura antes de guardar el PDF y su fila;
+        `nombre` es `(archivo sin sigla, sigla de la calificadora)`."""
+        conexion.execute("BEGIN IMMEDIATE")
+        creado = None
+        try:
+            fila["archivo"] = self._archivo(conexion, nombre[0], fila["calificadora"], nombre[1])
+            resultado = self._existente(conexion, fila, url)
+            if resultado is None:
+                escribir.alta_catalogo(conexion, fila)
+                destino = rutas.carpeta_pdf() / fila["archivo"]
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                with destino.open("xb") as archivo:
+                    creado = destino
+                    archivo.write(contenido)
+            conexion.execute("COMMIT")
+        except BaseException:
+            if conexion.in_transaction:
+                conexion.execute("ROLLBACK")
+            if creado is not None:
+                creado.unlink()
+            raise
+        return resultado or {"informe": fila["doc_id"], "archivo": fila["archivo"]}
+
+    @staticmethod
+    def _archivo(conexion, archivo: str, agencia: str, sigla: str) -> str:
+        """El nombre del PDF; si ya es de otra calificadora (mismo emisor y día), con `_{CAL}` al final."""
+        duena = conexion.execute("SELECT calificadora FROM catalogo WHERE archivo = ?", (archivo,)).fetchone()
+        return archivo.removesuffix(".pdf") + f"_{sigla}.pdf" if duena and duena[0] != agencia else archivo
+
+    @staticmethod
+    def _existente(conexion, fila: dict, url: str) -> dict | None:
+        """Si el informe ya está (por `doc_id`, archivo o hash), suma la URL a sus fuentes y da el motivo del
+        salteo; si el PDF existe sin fila, saltea la presentación."""
+        destino = rutas.carpeta_pdf() / fila["archivo"]
+        consultas = (("doc_id", "SELECT doc_id FROM catalogo WHERE doc_id = ?"),
+                     ("archivo", "SELECT doc_id FROM catalogo WHERE archivo = ?"),
+                     ("sha256", "SELECT doc_id FROM catalogo WHERE sha256 = ?"))
+        for columna, sql in consultas:
+            coincidencia = conexion.execute(sql, (fila.get(columna),)).fetchone()
+            if coincidencia:
+                escribir.sumar_fuente(conexion, coincidencia[0], url)
+                return {"informe": fila["doc_id"], "saltado": f"mismo {columna} que {coincidencia[0]}"}
         if destino.exists():
-            return {"informe": doc_id, "saltado": self._vista(p.url, "file_name", destino.name)}
-        contenido = pdf(s, guid)
-        sha256 = hashlib.sha256(contenido).hexdigest()
-        if any(fila.get("sha256") == sha256 for fila in self.filas):
-            return {"informe": doc_id, "saltado": self._vista(p.url, "sha256", sha256)}
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_bytes(contenido)
-        self.filas.append({"doc_id": doc_id, "file_name": destino.name, "sha256": sha256,
-                           "issuer": razon, "cuit": cuit, "agency": calificadora(p.calificadora)[0],
-                           "report_date": p.fecha.isoformat(), "source": p.url,
-                           "split": self.particion(cuit, p.fecha)})
-        self.emisores.setdefault(cuit, doc_id.split("-")[1])
-        self._escribir(p.url)
-        return {"informe": doc_id, "archivo": destino.name}
-
-    def _destino(self, cuit: str, razon: str, p: Presentacion) -> Path:
-        """Ruta del PDF; si el nombre es de otra calificadora (mismo emisor y día), con `_{CAL}` al final."""
-        destino = rutas.carpeta_pdf() / nombre_archivo(cuit, razon, p.fecha)
-        agency, sigla = calificadora(p.calificadora)
-        duena = next((fila for fila in self.filas if fila["file_name"] == destino.name), None)
-        if duena and duena.get("agency") != agency:
-            return destino.with_name(f"{destino.stem}_{sigla}.pdf")
-        return destino
-
-    def _vista(self, url: str, columna: str, valor: str) -> str:
-        """Suma `url` al `source` de la fila con ese `columna`; devuelve el motivo del salteo."""
-        fila = next((fila for fila in self.filas if fila.get(columna) == valor), None)
-        if fila is None:
-            return self._salteada(url, f"ya hay un PDF con ese nombre fuera del catálogo: {valor}")
-        fila["source"] = " ".join(filter(None, [fila.get("source"), url]))
-        self._escribir(url)
-        return f"mismo {columna} que {fila['doc_id']}"
-
-    def _salteada(self, url: str, motivo: str) -> str:
-        """Anota en `cnv_salteadas.csv` una presentación salteada sin fila en el catálogo; da el motivo."""
-        nuevo = not self.salteadas.is_file()
-        with self.salteadas.open("a", encoding="utf-8", newline="") as archivo:
-            escritor = csv.writer(archivo, lineterminator="\n")
-            if nuevo:
-                escritor.writerow(["url", "motivo", "fecha"])
-            escritor.writerow([url, motivo, date.today().isoformat()])
-        self.fuentes.add(url)
-        return motivo
-
-    def _escribir(self, url: str) -> None:
-        """Reescribe el catálogo entero (archivo temporal y reemplazo: un corte no lo deja a medias)."""
-        temporal = self.ruta.with_suffix(".csv.tmp")
-        with temporal.open("w", encoding="utf-8", newline="") as archivo:
-            escritor = csv.DictWriter(archivo, self.columnas, restval="", extrasaction="ignore",
-                                      lineterminator="\n")
-            escritor.writeheader()
-            escritor.writerows(self.filas)
-        os.replace(temporal, self.ruta)
-        self.fuentes.add(url)
+            motivo = f"ya hay un PDF con ese nombre fuera del catálogo: {destino.name}"
+            escribir.salteada(conexion, url, motivo, date.today().isoformat())
+            return {"informe": fila["doc_id"], "saltado": motivo}
+        return None

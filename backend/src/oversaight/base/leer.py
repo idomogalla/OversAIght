@@ -14,6 +14,7 @@ import json
 import sqlite3
 from decimal import Decimal
 
+from oversaight.base import catalogo
 from oversaight.secciones import TEXTO_FIJO
 
 LIMITE = 10
@@ -28,6 +29,7 @@ _BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_h
     FROM fragmento_fts JOIN fragmento f ON f.id = fragmento_fts.rowid
     JOIN v_informe_vigente i USING (doc_id)
     WHERE fragmento_fts MATCH :consulta AND i.cuit = :cuit AND i.fecha_publicacion < :corte
+      AND f.doc_id NOT IN (SELECT value FROM json_each(:ocultos))
       AND (f.categoria = :categoria
            OR :categoria IS NULL AND f.categoria NOT IN (SELECT value FROM json_each(:fijo)))
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
@@ -38,6 +40,7 @@ _INFORME = """SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, conf
 _PREVIOS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, config_hash
     FROM informe
     WHERE cuit = :cuit AND calificadora = :calificadora AND fecha_publicacion < :corte
+      AND doc_id NOT IN (SELECT value FROM json_each(:ocultos))
     ORDER BY fecha_publicacion DESC, doc_id DESC LIMIT :n"""
 _NOTAS = """SELECT n.* FROM v_nota_vigente n JOIN v_informe_vigente i USING (doc_id)
     WHERE n.doc_id = :doc_id ORDER BY n.clave"""
@@ -76,6 +79,7 @@ def informes_previos(conexion: sqlite3.Connection, cuit: str, calificadora: str,
     """Los `n` últimos informes del emisor y la calificadora publicados antes del corte, del más nuevo al más
     viejo, de cualquier estado: su texto parseado vale aunque sus datos estén pendientes."""
     parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n}
+    parametros["ocultos"] = catalogo.ocultos_json(conexion)
     return [dict(fila) for fila in conexion.execute(_PREVIOS, parametros)]
 
 
@@ -132,6 +136,7 @@ def buscar(conexion: sqlite3.Connection, texto: str, cuit: str, fecha_corte: str
     if not texto.split():
         return []
     parametros = {"consulta": _consulta(texto), "cuit": cuit, "corte": fecha_corte, "limite": LIMITE,
-                  "categoria": categoria, "fijo": json.dumps(TEXTO_FIJO)}
+                  "categoria": categoria, "fijo": json.dumps(TEXTO_FIJO),
+                  "ocultos": catalogo.ocultos_json(conexion)}
     return [dict(fila) | {"bloque_refs": json.loads(fila["bloque_refs"])}
             for fila in conexion.execute(_BUSCAR, parametros)]

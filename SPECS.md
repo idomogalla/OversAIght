@@ -123,10 +123,10 @@ escribe su reporte y sus tablas en `reports/`.
 ```
 oversaight descargar [--desde AAAA-MM-DD]
     → ResultadosBusquedaGlobal?busqueda=Empresas, de a 1000 filas, de la más nueva a la más vieja, hasta --desde
-    → filas con descripObjeto = Empresas: una presentación por URL, salvo las que ya están en `source` del catálogo
+    → filas con descripObjeto = Empresas: una presentación por URL, salvo las con URL registrada en la base
     → publicview: CUIT y razón social (`denominacion`) del emisor y GUID del adjunto en el XML embebido
     → GetPublicValetKey → POST DownloadBlob → PDF
-    → data/corpus/pdf/{cuit}_{AAAA-M-D}_{RAZON_SOCIAL}.pdf y su fila en data/corpus/manifest.csv
+    → data/corpus/pdf/{cuit}_{AAAA-M-D}_{RAZON_SOCIAL}.pdf y su fila en catalogo (SQLite)
 ```
 
 - **Nombre y `doc_id`:** el PDF se nombra como el scraper de TT1, con la razón social del XML (mayúsculas, solo
@@ -135,18 +135,19 @@ oversaight descargar [--desde AAAA-MM-DD]
   (`…_VMOS_S_A_FIX.pdf`); el resto de los nombres no cambia. El `doc_id` es `CUIT-EMISOR-CAL-AAAAMMDD`: EMISOR es el que ese CUIT ya usa en el catálogo
   o, si es nuevo, la primera palabra del nombre limpio; CAL y `agency` salen del nombre de la calificadora en la
   CNV (`SIN_DETECTAR`/`SD` si no está en la tabla de `descarga.py`).
-- **Fila nueva:** `sha256`, `issuer` (razón social de la CNV), `cuit`, `agency`, `report_date`, `split`
-  (`holdout` desde el 2026-05-01, `HOLDOUT_DESDE`; antes, el de su emisor, y `holdout` si el emisor no estaba en el
-  catálogo; `docs/particion.md`) y `source` (URL de la presentación); el resto,
-  vacío. El catálogo se reescribe entero (archivo temporal y reemplazo) después de escribir el PDF.
-- **`source`:** las URLs de las presentaciones de ese PDF, separadas por espacio. Una presentación salteada porque
+- **Fila nueva:** `catalogo` guarda `doc_id`, `archivo`, `sha256`, `razon_social`, `cuit`, `calificadora`,
+  `fecha`, `split` y `fuentes`. Desde el 2026-05-01 (`HOLDOUT_DESDE`) la descarga asigna `produccion`.
+  Para fechas anteriores usa `dev` o `test` si el emisor pertenece a ese grupo, o `produccion` para uno nuevo.
+- **Fuentes:** una lista JSON de URL por PDF. Una presentación salteada porque
   su `doc_id` ya está (mismo emisor, calificadora y día, aunque la razón social venga escrita distinto), porque
   ya hay un PDF con ese nombre o porque su `sha256` ya está, suma su URL a la fila de ese PDF: no se vuelve a revisar. Sin `--desde` se recorre todo el
-  histórico de la búsqueda (unos 13 pedidos) y solo se lee lo que no está en `source` ni en las salteadas.
+  histórico de la búsqueda (unos 13 pedidos) y solo se lee lo que no está en `fuentes` ni en las salteadas.
 - **Salteadas sin fila:** una presentación sin CUIT del emisor (algunos fideicomisos financieros), con el adjunto
   vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo se saltea con aviso y su
-  URL va a `data/corpus/cnv_salteadas.csv` (`url`, `motivo`, `fecha`), que también cuenta como vista. Para
-  reintentar una (la CNV cargó el adjunto), se borra su línea.
+  URL va a la tabla `cnv_salteada` (`url`, `motivo`, `fecha`), que también cuenta como vista.
+- **Respaldo:** al terminar la descarga o con `oversaight exportar --catalogo`, se regeneran `data/corpus/manifest.csv` y
+  `data/corpus/cnv_salteadas.csv` con reemplazo atómico por archivo. `oversaight cargar --catalogo`
+  restaura ambas tablas en una transacción y exige que `catalogo` esté vacía.
 - **Errores:** sin razón social, un blob que no es PDF o un error HTTP tras 3 reintentos (429 y 5xx, con `Retry-After`) van a `eventos.jsonl` y la corrida sigue; termina con código 1.
   Pausa de 1 s entre pedidos. En los eventos, `doc_id` es el id de la presentación; el `doc_id` del catálogo va
   como `informe` en el evento de fin.
@@ -273,8 +274,8 @@ oversaight cargar --run <run_id>
     el calendario), `fecha_no_coincide` (la fecha impresa vale solo si coincide con la del `doc_id`, `-AAAAMMDD` o
     `_AAAA-MM-DD`; si no, se guarda la del `doc_id`) y las del contrato.
   - Registro final (`hecho`, `nota`, `factor`): los datos que aprueba el router (`router.decidir`): datos de regla/derivados sin señales de revisión ni incidencias de `validacion.py`, y candidatos del LLM cuyo grupo (`calificadora · tipo_dato · origen`) está en `autonomous` con la misma versión (`propuesta_llm.version|perfil ...|respondio ...`) en `config/sistema/autonomia.yaml` y no salieron en el 5 % de auditoría al azar, siempre de un informe aprobado y sin clave repetida. Los valores van en `TEXT` y se leen como `Decimal`.
-  - Staging (`pendiente`): lo demás (informe pendiente `informe_pendiente`, incidencia `bloquea` → `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`), con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` (`0011_router.sql`). `oversaight autonomia` mide el gate por grupo y versión sobre `decision` (`ronda = 1`, motivos `candidato_en_calibracion` y `auditoria_azar`, sin `holdout` ni `resolver_duplicado`): habilita con `n ≥ 150` y cota superior Clopper-Pearson al 95 % ≤ 2 %, y muestra modo del yaml, modo efectivo, los cinco indicadores sin etiquetas contra su línea de base, la ventana de auditoría, las bajadas activas y, cuando hay pares re-auditados (`ronda = 2`), el acuerdo entre revisores. El comando deja los conteos del router en `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json` (incluidos `llm_agotado`, el 10 % `muestra_null` sobre `null_confirmado` y las señales de cada ítem para vigilancia); los `null` en revisión de un dato entero también entran a `pendiente`.
-  - Vigilancia de la autonomía (`vigilancia.py`, D03b): un grupo en `autonomous` vuelve solo a `calibration` (bajada persistida en `autonomia_baja`, `0012_vigilancia.sql`, sin escribir `config/sistema/autonomia.yaml`, vigente hasta que el yaml declare una `fecha` posterior) si dispara la **alarma B** (al cierre de cada corrida que rutea, si el grupo tiene al menos 30 datos en la corrida y alguno de sus cinco indicadores sin etiquetas —% de pedidos del grupo, % de cerrados candidatos, % de `difiere_reglas_llm`, % de lecturas no unánimes y % de `llm_agotado`— se duplica o cae a la mitad respecto de su `linea_base` en `config/sistema/autonomia.yaml`, usando piso 1 % y solo la subida cuando la base es < 1 %; cada versión se mide sumando su variante `|respondio -`, igual que la línea de base que muestra `oversaight autonomia`; corre también si la corrida se corta) o la **alarma C** (al inicio de cada corrida que rutea, sobre la ventana de las últimas 150 decisiones `auditoria_azar` del grupo y versión sin `holdout`, si la cota superior Clopper-Pearson al 95 % supera `tope_error` = 2 %; con la ventana incompleta no se evalúa). Cada bajada queda además en `runs/<run_id>/eventos.jsonl` (`etapa = "vigilancia"`, `evento = "baja"`). Un grupo `autonomous` sin los cinco indicadores de `linea_base` no queda suelto (sigue en `calibration` y `autonomia` dice cuáles faltan). Las fechas del yaml se comparan en hora local (una fecha sin hora es su 00:00, así que para volver a soltar el mismo día hace falta la hora; `autonomia` muestra la fecha que hay que superar).
+  - Staging (`pendiente`): lo demás (informe pendiente `informe_pendiente`, incidencia `bloquea` → `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`), con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` (`0011_router.sql`). `oversaight autonomia` mide el gate por grupo y versión sobre `decision` (`ronda = 1`, motivos `candidato_en_calibracion` y `auditoria_azar`, con filtro por entorno y sin `resolver_duplicado`): habilita con `n ≥ 150` y cota superior Clopper-Pearson al 95 % ≤ 2 %, y muestra modo del yaml, modo efectivo, los cinco indicadores sin etiquetas contra su línea de base, la ventana de auditoría, las bajadas activas y, cuando hay pares re-auditados (`ronda = 2`), el acuerdo entre revisores. El comando deja los conteos del router en `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json` (incluidos `llm_agotado`, el 10 % `muestra_null` sobre `null_confirmado` y las señales de cada ítem para vigilancia); los `null` en revisión de un dato entero también entran a `pendiente`.
+  - Vigilancia de la autonomía (`vigilancia.py`, D03b): un grupo en `autonomous` vuelve solo a `calibration` (bajada persistida en `autonomia_baja`, `0012_vigilancia.sql`, sin escribir `config/sistema/autonomia.yaml`, vigente hasta que el yaml declare una `fecha` posterior) si dispara la **alarma B** (al cierre de cada corrida que rutea, si el grupo tiene al menos 30 datos en la corrida y alguno de sus cinco indicadores sin etiquetas —% de pedidos del grupo, % de cerrados candidatos, % de `difiere_reglas_llm`, % de lecturas no unánimes y % de `llm_agotado`— se duplica o cae a la mitad respecto de su `linea_base` en `config/sistema/autonomia.yaml`, usando piso 1 % y solo la subida cuando la base es < 1 %; cada versión se mide sumando su variante `|respondio -`, igual que la línea de base que muestra `oversaight autonomia`; corre también si la corrida se corta) o la **alarma C** (al inicio de cada corrida que rutea, sobre la ventana de las últimas 150 decisiones `auditoria_azar` del grupo y versión visibles en el entorno, si la cota superior Clopper-Pearson al 95 % supera `tope_error` = 2 %; con la ventana incompleta no se evalúa). Cada bajada queda además en `runs/<run_id>/eventos.jsonl` (`etapa = "vigilancia"`, `evento = "baja"`). Un grupo `autonomous` sin los cinco indicadores de `linea_base` no queda suelto (sigue en `calibration` y `autonomia` dice cuáles faltan). Las fechas del yaml se comparan en hora local (una fecha sin hora es su 00:00, así que para volver a soltar el mismo día hace falta la hora; `autonomia` muestra la fecha que hay que superar).
   - `decision`: solo de alta, no se borra al reprocesar (`ronda` `1` o `2`). Las vistas `v_hecho_vigente`, `v_nota_vigente` y `v_factor_vigente`
     aplican la última decisión de `ronda = 1` y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
     repetida sin resolver no aplica. La escribe `oversaight.revision` (bandeja HITL).
@@ -385,8 +386,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   `completado/<doc_id>.json` con ambas versiones, los pedidos, la marca vigente de cada uno, las propuestas nuevas con
   sus lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no corresponde
   a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por qué un pedido se
-  agotó). Lo corre el servidor al final de `tareas`, después de `extraer`, sobre todas las particiones (el holdout se
-  procesa y nadie lo mira).
+  agotó). Lo corre el servidor al final de `tareas`, después de `extraer`, sobre todas las particiones.
 - **Factores cualitativos** (`completado/factores.py`, `completado/prompt_factores.md`):
   - un pedido por informe con extracción (`origen = "null"`, `tipo = "factores"`, `campo = "factores"`, clave
     `null|factores|factores||`), leído `lecturas` veces (3, semilla `seed + i`), con prompt y versión propios
@@ -433,7 +433,7 @@ oversaight evaluar --run <run_id> [--split dev|test|all]
     → ground truth del sistema (data/sistema/ground_truth/, fuera de git, del Drive del grupo: gt_informes, gt_observaciones, gt_ratings,
       gt_factores): los 250 de `dev` del piloto de D01b más los de FIX y Moody's de los 126 que no estaban
       (9 de `dev` y los 46 de `test`)
-    → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split (una fila
+    → cruce por sha256 con la tabla catalogo en SQLite: doc_id del sistema y split (una fila
       fuera del catálogo hace fallar a evaluar)
     → runs/<run_id>/predictions/, confianza/, eventos.jsonl y, de `completar`, completado/
     → runs/<run_id>/evaluacion/reporte.md, resultado.json y (solo `dev`) etiquetas.jsonl
@@ -498,7 +498,7 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
   - Por variable y por grupo (montos, ratios en %, ratios en veces, atributo de celda, notas, atributos de nota,
     datos del informe, factores, atributos de factor): encontrados bien (aciertos / anotados), correctos
     (aciertos / extraídos), F1 y errores por tipo. Sin datos, `null`.
-  - Totales de `dev`, `test` y todos, con el `split` del catálogo, que es por emisor. El `holdout` no cuenta en
+  - Totales de `dev`, `test` y todos, con el `split` del catálogo, que es por emisor. Los grupos `holdout` y `produccion` no cuentan en
     ningún número. Los totales por grupo no dependen de `--split`; `--split` elige los informes de todo lo
     demás: tabla por variable, informes, sin predicción, USD sin puntuar, `pendiente` puntuados, correctos por
     estado, ámbito de notas, calificadoras sin perfil y costos. La lista de errores es siempre solo de `dev`: del
@@ -720,7 +720,7 @@ nota de emisor de largo plazo.
 
 ```
 oversaight monitorear --doc <doc_id>
-    → acepta solo un doc_id con split = dev (rechaza holdout, test y un split vacío), antes de abrir la base
+    → busca el doc_id en el catálogo y, fuera de producción, rechaza los 39 holdout y los test
     → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
       (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
     → sin downgrade: JSON con alerta: false y su motivo, sin llamar al LLM
@@ -802,8 +802,7 @@ oversaight monitorear --doc <doc_id>
   resumen y su origen, rondas, costo, tokens y tiempos; el resto queda en el JSON. `v_ultimo_monitoreo` da la
   última ejecución de cada informe y calcula `alerta`; `v_alerta`, las que alertaron, una por informe. `cargar
   --run` rearma las filas desde los JSON de una corrida de `monitorear` y saltea lo que ya está; un JSON con el
-  formato anterior a D0i no se carga. La página «Alertas y monitoreo» de la web las lee (`listar_alertas`, sin
-  holdout). Detalle: `backend/src/oversaight/base/README.md`.
+  formato anterior a D0i no se carga. La página «Alertas y monitoreo» de la web las lee (`listar_alertas`, con el filtro del entorno). Detalle: `backend/src/oversaight/base/README.md`.
 - **Por qué LangGraph:** el análisis es un bucle ReAct, que no tiene un orden fijo de tools, con un reintento
   condicionado por el control, y van a sumarse otros disparadores. La detección y el control quedan en código.
 - **Fuera del MVP:**
@@ -827,7 +826,7 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   `motivo`, `grupo` o `version`.
 - **Re-auditoría a ciegas (segunda ronda, D05b):** la pestaña «Re-auditoría a ciegas» sortea el **20 %**
   reproducible (`semilla_reauditoria` y `tasa_reauditoria` en `config/sistema/autonomia.yaml`) de las decisiones
-  humanas de primera ronda con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')` (sin `holdout` ni
+  humanas de primera ronda con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')` (visibles en el entorno y ajenas a la
   `calculadora`), cuyo dato sigue en `pendiente` o en su tabla final y cuya ronda 1 no vio precargada otra
   decisión humana. Se muestra sin filtro «Solo sin resolver», sin precarga de la corrección anterior, sin nombre
   del revisor previo y sin historial; la sugerencia de la `calculadora` que vio la ronda 1 sí se muestra, y
@@ -879,16 +878,17 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   datos de staging que no están `pendiente` (`revision.estado` `automatico`) pasan a `v_hecho_vigente`,
   `v_nota_vigente` y `v_factor_vigente` sin decidirlos uno por uno, y `base.leer` (y con él `monitorear`) los ve.
   Los que están `pendiente`, tienen `clave_repetida`, tienen motivo distinto de `informe_pendiente` (p. ej. `bloqueado`) o incidencia `bloquea` siguen fuera hasta que una persona los decida.
-- **Exclusión estricta de `holdout`:** todos los `doc_id` marcados con `split = holdout` en
-  `data/corpus/manifest.csv` quedan excluidos de todas las lecturas de `oversaight.revision` (resumen, bandeja,
-  búsqueda FTS5, ficha de emisor, tablas CSV y alertas) y rechazados en `registrar_revision`. El `split` sale de
-  `rutas.particiones()`; sin catálogo, las lecturas y la escritura fallan en vez de mostrar todo.
+- **Visibilidad del holdout:** producción (`OVERSAIGHT_ENTORNO=produccion`) usa el catálogo entero en revisión,
+  monitoreo, vigilancia y router. Fuera de producción, `base.catalogo` entrega los 39 `doc_id` con `split = holdout`
+  para excluirlos de esas lecturas y de las decisiones humanas; `monitorear` rechaza además los `test` (del
+  benchmark se mira solo el número). `ingestar --all` y `extraer --all` procesan
+  las cuatro particiones en ambos entornos. Las lecturas requieren una base migrada con catálogo cargado.
 - **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
   título, «desplegado hace X») y el estado de la base: al día, reextrayendo, reextracción fallida o falta ingestar.
   Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
-  `OVERSAIGHT_BASE`, holdout incluido: la regla del holdout queda a cargo de quien la baja. La copia se arma al
+  `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
   hacer clic, con la API de backup de SQLite.
-- **Deploy que reextrae (`deploy/desplegar.sh`):** si el diff desde el último commit con la base al día toca
+- **Deploy que reextrae (`deploy/desplegar.sh`):** antes de arrancar la interfaz, Compose carga el catálogo si está vacío y migra la base. Si el diff desde el último commit con la base al día toca
   `deploy/rutas-extraccion.txt`, corre `extraer --all --force` después de levantar la imagen; si toca
   `deploy/rutas-ingesta.txt`, no reextrae y marca `falta_ingestar` (la ingesta la corre la persona, y después
   `deploy/desplegar.sh reextraer`). El estado queda en `runs/despliegue.json`.

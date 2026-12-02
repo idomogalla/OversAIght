@@ -11,6 +11,7 @@ from contextlib import closing
 from decimal import Decimal
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from completado_falso import MODELO_RESPONDIO, LLMSegunPedido, config
 from documentos_falsos import fix_notas, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
@@ -47,8 +48,7 @@ def extraido(repo, monkeypatch):
     (repo / "data/corpus/pdf").mkdir(parents=True)
     for doc_id in DOCS:
         (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdf_vacio(doc_id))
-    filas = ["doc_id,file_name", *(f"{doc_id},{doc_id}.pdf" for doc_id in DOCS)]
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    sembrar(*(fila_catalogo(d) for d in DOCS))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")

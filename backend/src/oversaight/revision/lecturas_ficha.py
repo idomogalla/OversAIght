@@ -7,8 +7,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from oversaight import rutas
-from oversaight.base import leer
-from oversaight.revision import particion
+from oversaight.base import catalogo, leer
 from oversaight.revision.modelos import ConsultaTextoInforme
 from oversaight.secciones import TEXTO_FIJO
 
@@ -81,7 +80,7 @@ def buscar_en_informe(
     params = {
         "doc_id": consulta.doc_id, "categoria": consulta.categoria, "pagina": consulta.pagina,
         "incluir_fijo": int(consulta.incluir_texto_fijo), "fijo": json.dumps(TEXTO_FIJO),
-        "limite": consulta.limite, "holdout": particion.holdout_json(),
+        "limite": consulta.limite, "holdout": catalogo.ocultos_json(conexion),
     }
     if consulta.texto.split():
         sql = _BUSCAR_DOC
@@ -95,11 +94,7 @@ def buscar_en_emisor(
     conexion: sqlite3.Connection, texto: str, cuit: str, fecha_corte: str, categoria: str | None = None,
 ) -> list[dict]:
     """Búsqueda FTS5 en informes vigentes del emisor hasta `fecha_corte`, excluyendo `holdout`."""
-    excluir = particion.holdout_ids()
-    return [
-        fila for fila in leer.buscar(conexion, texto, cuit, fecha_corte, categoria)
-        if fila["doc_id"] not in excluir
-    ]
+    return leer.buscar(conexion, texto, cuit, fecha_corte, categoria)
 
 
 def _decimal(texto: str | None) -> Decimal | None:
@@ -139,7 +134,7 @@ def ficha_emisor(
     conexion: sqlite3.Connection, cuit: str, calificadora: str | None = None,
 ) -> dict:
     """Devuelve calificaciones, ratios, montos intra-informe y reexpresiones del emisor (sin `holdout`)."""
-    params = {"cuit": cuit, "calificadora": calificadora, "holdout": particion.holdout_json()}
+    params = {"cuit": cuit, "calificadora": calificadora, "holdout": catalogo.ocultos_json(conexion)}
     informes = [dict(r) | {"senales": json.loads(r["senales"])}
                 for r in conexion.execute(_EMISOR_DOCS, params)]
     notas = [dict(r) for r in conexion.execute(_NOTAS_EMISOR, params)]
@@ -157,9 +152,12 @@ def ficha_emisor(
     }
 
 
-def tablas_ingesta_locales(doc_id: str, config_hash: str) -> list[dict]:
+def tablas_ingesta_locales(
+    doc_id: str, config_hash: str, conexion: sqlite3.Connection,
+) -> list[dict]:
     """Lee tablas CSV locales de `artifacts/ingesta/<doc_id>/<config_hash[:12]>/tablas/` (sin `holdout`)."""
-    if doc_id in particion.holdout_ids():
+    catalogo.fila(conexion, doc_id)
+    if doc_id in catalogo.ocultos(conexion):
         return []
     carpeta = rutas.carpeta_ingesta() / doc_id / config_hash[:12] / "tablas"
     if not carpeta.is_dir():
@@ -175,7 +173,7 @@ def tablas_ingesta_locales(doc_id: str, config_hash: str) -> list[dict]:
 
 def opciones_filtros(conexion: sqlite3.Connection) -> dict:
     """Devuelve listas acotadas de calificadoras, emisores y señales (excluyendo `holdout`)."""
-    param = {"holdout": particion.holdout_json()}
+    param = {"holdout": catalogo.ocultos_json(conexion)}
     return {
         "calificadoras": [r["calificadora"] for r in conexion.execute(_CALS_OPC, param)],
         "emisores": [

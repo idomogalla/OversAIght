@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from oversaight import router, rutas
+from oversaight.base import catalogo
 
 VERSION_MINIMA = 14
 PISO_LINEA_BASE = 0.01
@@ -239,10 +240,6 @@ def _armar_indicadores(
     return salida
 
 
-def _holdout_set() -> set[str]:
-    return {doc for doc, sp in rutas.particiones().items() if sp == "holdout"}
-
-
 def _agregar_archivos(
     archivos: list[tuple[Path, Path]], holdout: set[str],
 ) -> dict[tuple[str, str], IndicadoresGrupo]:
@@ -255,13 +252,15 @@ def _agregar_archivos(
     return _armar_indicadores(conteos, totales)
 
 
-def indicadores_corrida(carpeta: Path) -> dict[tuple[str, str], IndicadoresGrupo]:
+def indicadores_corrida(
+    carpeta: Path, conexion: sqlite3.Connection,
+) -> dict[tuple[str, str], IndicadoresGrupo]:
     """Calcula los cinco indicadores por `(grupo, version)` desde `runs/<run_id>/router/` (sin holdout)."""
     router_dir = carpeta / "router"
     if not router_dir.is_dir():
         return {}
     archivos = [(p, carpeta) for p in sorted(router_dir.glob("*.json"))]
-    return _agregar_archivos(archivos, _holdout_set())
+    return _agregar_archivos(archivos, catalogo.ocultos(conexion))
 
 
 def fuera_de_banda(valor: float, base: float, factor: float = 2.0) -> bool:
@@ -299,7 +298,7 @@ def ventana_auditoria(
 ) -> VentanaAuditoria:
     """Últimas `ventana` decisiones `auditoria_azar` de `(grupo, version)` sin holdout."""
     params = {
-        "holdout": json.dumps(sorted(_holdout_set())),
+        "holdout": catalogo.ocultos_json(conexion),
         "grupo": grupo,
         "version": version,
         "ventana": ventana,
@@ -380,7 +379,7 @@ def evaluar_alarma_b(
     activos = _activos_autonomos(conexion, cfg)
     if not activos:
         return []
-    inds = indicadores_corrida(corrida.carpeta)
+    inds = indicadores_corrida(corrida.carpeta, conexion)
     nuevas: list[Baja] = []
     for grupo, cfg_g, _ in activos:
         ind = _con_variante(inds, (grupo, cfg_g.version))
@@ -438,11 +437,12 @@ def _indicadores_calibracion(
 
 
 def _indicadores_autonomo(
+    conexion: sqlite3.Connection,
     clave: tuple[str, str], corridas: list[Path], cache: dict[Path, dict[tuple[str, str], IndicadoresGrupo]],
 ) -> IndicadoresGrupo | None:
     for corrida in reversed(corridas):
         if corrida not in cache:
-            cache[corrida] = indicadores_corrida(corrida)
+            cache[corrida] = indicadores_corrida(corrida, conexion)
         if ind := _con_variante(cache[corrida], clave):
             return ind
     return None
@@ -462,7 +462,8 @@ def _armar_estado(
     vent = ventana_auditoria(conexion, gate.grupo, gate.version, cfg.ventana_auditoria,
                              _desde(cfg_g, baja) if autonomo_yaml else None)
     clave = (gate.grupo, gate.version)
-    ind = _indicadores_autonomo(clave, corridas, cache) if autonomo_yaml else _con_variante(ind_cal, clave)
+    ind = (_indicadores_autonomo(conexion, clave, corridas, cache) if autonomo_yaml
+           else _con_variante(ind_cal, clave))
     return EstadoAutonomia(
         gate=gate, modo_yaml="autonomous" if autonomo_yaml else "calibration",
         modo_efectivo="autonomous" if suelto else "calibration", indicadores=ind,
@@ -481,7 +482,7 @@ def resumen_autonomia(
     cfg = config or router.cargar_config()
     bajas = ultimas_bajas(conexion)
     corridas = _corridas_con_router(carpeta_corridas or rutas.carpeta_corridas())
-    ind_cal = _indicadores_calibracion(corridas, _holdout_set())
+    ind_cal = _indicadores_calibracion(corridas, catalogo.ocultos(conexion))
     cache: dict[Path, dict[tuple[str, str], IndicadoresGrupo]] = {}
     estados = router.gate_desde_base(conexion, cfg)
     return [_armar_estado(g, cfg, bajas, (conexion, ind_cal, corridas, cache)) for g in estados]

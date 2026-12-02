@@ -1,7 +1,6 @@
 """Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
 de D07d (portada), y 5 de D0k (copia de la base)."""
 import json
-import shutil
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -9,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 import yaml
-from base_falsa import CONFIG_SECCIONES, CUIT, OTRO_CUIT
+from base_falsa import CONFIG_SECCIONES, CUIT, OTRO_CUIT, fila_catalogo
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
@@ -26,11 +25,6 @@ from oversaight.schema import (
     ReportInfo,
     Revision,
 )
-
-_PENDIENTE_ANTES_DE_0010 = """INSERT INTO pendiente
-    (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id)
-    VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
-     :run_id)"""
 
 
 def _metrica(valor="101.978,5", estado="automatico", metrica="ventas") -> MetricObservation:
@@ -76,9 +70,11 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 14
+    base.migrar(conexion, hasta=15)
+    escribir.alta_catalogo(conexion, fila_catalogo("DOC"))
+    assert base.migrar(conexion) == 16
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 14
+    assert base.migrar(conexion) == 16
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente", "autonomia_baja"} <= {n for _, n, _ in antes}
@@ -96,7 +92,9 @@ def test_migrar_de_v8_a_v9_conserva_propuesta_llm_triggers_e_indice_y_acepta_fac
             "(7, 'DOC', 'k1', 'h1', 'v1', 'null', 'metricas', 'metrics.ebitda', 'null_confirmado', "
             "'[]', '[]', 'r1', '2026-11-30T10:00:00')"
         )
-        assert base.migrar(con) == 14
+        base.migrar(con, hasta=15)
+        escribir.alta_catalogo(con, fila_catalogo("DOC"))
+        assert base.migrar(con) == 16
         assert _filas(con, "SELECT id, doc_id, clave, tipo FROM propuesta_llm") == [
             (7, "DOC", "k1", "metricas")]
         assert _filas(con, "SELECT name FROM sqlite_master WHERE type = 'index' "
@@ -120,6 +118,8 @@ def test_migrar_a_la_vez_que_otro_proceso_no_repite_la_migracion_y_un_error_sale
     antes del lock; con el lock tomado se relee y no se repite nada: ni la 0006, que repetida no falla y
     pierde columnas de `decision`, ni las que fallan. Un error al migrar se deshace y sale."""
     conexion = base.escritura(repo / "base.sqlite")
+    base.migrar(conexion, hasta=15)
+    escribir.alta_catalogo(conexion, fila_catalogo("DOC"))
     ultima = base.migrar(conexion)
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
     antes, real = _filas(conexion, esquema), base.version
@@ -178,9 +178,7 @@ def test_la_fecha_de_publicacion_se_valida_contra_el_doc_id_y_el_calendario(doc_
 
 def test_un_cuit_con_el_digito_verificador_mal_deja_el_informe_pendiente(conexion, repo):
     assert escribir.cuit_valido(CUIT) and not escribir.cuit_valido("30500000001")
-    catalogo = repo / "data/corpus/manifest.csv"
-    texto = catalogo.read_text(encoding="utf-8")
-    catalogo.write_text(texto.replace(f".pdf,{CUIT}", ".pdf,30500000001"), encoding="utf-8")  # columna cuit
+    conexion.execute("UPDATE catalogo SET cuit = '30500000001' WHERE cuit = ?", (CUIT,))
 
     _cargar(conexion, "2023-03-15", _metrica())
 
@@ -473,24 +471,21 @@ def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calif
     assert categorias(moodys, None) == [(None, "otra")]
 
 
-def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo, monkeypatch):
-    (repo / "data/corpus").mkdir(parents=True)
+def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo):
     doc_v5, doc_cuit = _doc_id("2023-03-15"), _doc_id("2024-03-15")
-    (repo / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit\n{doc_v5},2023.pdf,{CUIT}\n{doc_cuit},2024.pdf,\n", encoding="utf-8",
-    )
-    (repo / "config/sistema").mkdir(parents=True)
-    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
-    con = base.escritura(repo / "v5.sqlite")
+    con = base.escritura()
     try:
-        for archivo in sorted(base.MIGRACIONES.glob("000[1-5]_*.sql")):
-            con.executescript(f"BEGIN IMMEDIATE;\n{archivo.read_text(encoding='utf-8')}\nCOMMIT;")
-        assert base.version(con) == 5
-        # el programa de entonces escribía `pendiente` sin las columnas de confianza (0010)
-        monkeypatch.setattr(escribir, "_PENDIENTE", _PENDIENTE_ANTES_DE_0010)
-
-        v5 = escribir.Paquete(_extraccion("2023-03-15", _metrica("101.978,5")), _documento(doc_v5))
-        escribir.guardar(con, "r1", doc_v5, v5)
+        assert base.migrar(con, hasta=5) == 5
+        con.execute("INSERT INTO emisor (cuit, nombre) VALUES (?, 'Emisor SA')", (CUIT,))
+        con.executemany("""INSERT INTO informe (doc_id, sha256, cuit, calificadora, fecha_publicacion,
+            incorporado_en, estado, run_id, config_hash) VALUES (?, ?, ?, 'FIX SCR', ?, '2024-04-01',
+            ?, 'r1', 'c0nf1g')""", [
+            (doc_v5, "hash-1", CUIT, "2023-03-15", "aprobado"),
+            (doc_cuit, "hash-2", None, "2024-03-15", "pendiente")])
+        con.execute("""INSERT INTO hecho (doc_id, clave, concepto, etiqueta_original, valor_literal,
+            valor, tipo, origen, estado_revision, pagina, cita, evidencia) VALUES (?, 'h1', 'ventas',
+            'Ventas', '101.978,5', '101978.5', 'currency', 'extracted', 'automatico', 3, 'Ventas', '[]')""",
+                    (doc_v5,))
         _decidir(con, "corregir", "102000", "101978.5")
         previa = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
@@ -501,10 +496,14 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
             period_type=None, revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
             metodo_extraccion="regla", evidence=_evidencia(),
         )
-        escribir.guardar(con, "r1", doc_cuit, escribir.Paquete(_extraccion("2024-03-15", sin_esc),
-                                                               _documento(doc_cuit)))
-
-        assert base.migrar(con) == 14
+        con.executemany("""INSERT INTO pendiente (doc_id, clave, tipo_dato, ruta, dato, senales, run_id)
+            VALUES (?, ?, ?, ?, ?, ?, 'r1')""", [
+            (doc_cuit, "informe", "informe", "report", "{}", '["sin_cuit"]'),
+            (doc_cuit, "ebitda", "metrica", "metrics[0]", sin_esc.model_dump_json(), '["monto_sin_escala"]')])
+        base.migrar(con, hasta=15)
+        escribir.alta_catalogo(con, fila_catalogo(doc_v5, cuit=CUIT))
+        escribir.alta_catalogo(con, fila_catalogo(doc_cuit))
+        assert base.migrar(con) == 16
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )
@@ -608,6 +607,7 @@ def test_criterio_9_base_guarda_confianza_y_resuelve_dos_tablas_consistentes(con
 def test_clave_repetida_bloquea_cerrado_candidato_en_sqlite(conexion):
     """Un duplicado real (`clave_repetida`) nunca conserva `cerrado_candidato = 1` en `pendiente`."""
     doc_id = _doc_id("2023-03-16")
+    escribir.alta_catalogo(conexion, fila_catalogo(doc_id, cuit=CUIT))
     m1 = MetricObservation(
         metric="ebitda", label_original="EBITDA", value_raw="100", kind="currency",
         currency="ARS", scale="millones", period_end="2023-12", period_months=12,

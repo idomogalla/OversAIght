@@ -410,7 +410,7 @@ def registrar_revision(
     conexion: sqlite3.Connection, solicitud: SolicitudRevision,
 ) -> ResultadoRevision:
     """Valida, captura snapshot y persiste la decisión humana en `decision` atómicamente."""
-    particion.exigir_no_holdout(solicitud.doc_id)
+    particion.exigir_no_holdout(solicitud.doc_id, conexion)
     base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")

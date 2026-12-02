@@ -3,6 +3,7 @@ import json
 import shutil
 from contextlib import closing
 
+from base_falsa import fila_catalogo, sembrar
 from completado_falso import LLMSegunPedido, config
 from documentos_falsos import moodys_portada, pdf_vacio
 from typer.testing import CliRunner
@@ -34,10 +35,7 @@ def test_criterio_8_funcionamiento_confianza_punta_a_punta(repo, monkeypatch):
     doc_id = "30500000003-EMISOR-ML-20240410"
     (repo / "data/corpus/pdf").mkdir(parents=True)
     (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdf_vacio(doc_id))
-    (repo / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit,split\n{doc_id},{doc_id}.pdf,30500000003,dev\n",
-        encoding="utf-8",
-    )
+    sembrar(fila_catalogo(doc_id, cuit="30500000003"))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml", "confianza.yaml"):
