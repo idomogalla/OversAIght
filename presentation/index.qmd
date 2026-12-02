@@ -201,7 +201,7 @@ De la propuesta al sistema
 ::: {.junta .fragment}
 [Y sumamos lo que la propuesta no tenía]{.cabeza}
 
-[Un control en código que aprueba, manda a revisar o bloquea cada dato]{.pieza} [Revisión humana con autonomía ganada]{.pieza} [Benchmark propio de 305 informes anotados]{.pieza}
+[Un control en código que aprueba, manda a revisar o bloquea cada dato]{.pieza} [Revisión humana con autonomía ganada]{.pieza} [`{python} int(de_sis("completar", "informes"))` informes anotados para evaluar el sistema]{.pieza}
 :::
 
 ::: notes
@@ -210,8 +210,8 @@ un pipeline fijo porque así cada paso se mide y se repite, y el agente quedó d
 un ReAct con herramientas y skills. Que el LLM extraiga todo se volvió reglas primero, porque en EXP-003 las reglas
 aciertan 96 % de lo que leen, y el LLM entra para lo que falta. La base es SQLite con la cita de cada dato, y la capa
 de consulta (SQL y búsqueda en el texto) está escrita como spec. Las alertas se detectan en código y el LLM solo
-explica. (Clic) Y la propuesta no tenía cómo decidir qué se publica: eso es el router, la bandeja humana y el
-benchmark de 305 informes anotados a mano. EXP-001 (9 informes): reglas escritas para esos informes llegaban al
+explica. (Clic) Sumamos el router y la bandeja humana para decidir qué se publica. Para evaluar el sistema usamos
+305 informes anotados. EXP-001 (9 informes): reglas escritas para esos informes llegaban al
 100 %, pero no generalizan. EXP-002 (126 informes): Docling deja el 90,5 % de los datos en la celda esperada.
 :::
 
@@ -292,7 +292,7 @@ de informes recientes reservado para la medición final.
 ::: {.area .principal}
 [Evaluación]{.cabeza}
 
-Benchmark propio: 305 informes anotados a mano, desarrollo y test separados por emisor
+`{python} int(de_sis("completar", "informes"))` informes anotados · `{python} int(de_sis("desarrollo", "informes"))` de desarrollo y `{python} int(de_sis("prueba", "informes"))` de prueba, separados por emisor
 :::
 
 ::: {.area .principal}
@@ -310,7 +310,7 @@ Bandeja para lo dudoso; la autonomía se gana con revisiones y se pierde sola
 ::: area
 [Guardrails y observabilidad]{.cabeza}
 
-Esquema estricto, cita literal, tope de USD 5 por corrida, costo de cada llamada y trazas en MLflow
+Esquema estricto, cita literal, límite de gasto por corrida, costo de cada llamada y trazas en MLflow
 :::
 
 ::: area
@@ -334,12 +334,23 @@ recibe lo dudoso, ordenado por un puntaje que no se muestra. De apoyo: el esquem
 y el registro de tokens, costo y latencia de cada llamada en eventos.jsonl y meta.json; las trazas del agente quedan
 en MLflow local. Las skills son SKILL.md con divulgación progresiva: el prompt lista nombre y descripción y el agente
 lee el cuerpo con la tool cargar_skill. Las rondas de control exigen citas de al menos 4 palabras literales.
+
+Resultados del sistema en los 305 informes (desarrollo y prueba juntos). La precisión indica cuánto de lo extraído
+es correcto. El recall indica cuánto de lo anotado se encontró.
+
+| Qué extrajo el sistema | Precisión | Recall |
+|---|---:|---:|
+| Montos financieros | `{python} coma(de_sis("montos_todos", "precision"))` % | `{python} coma(de_sis("montos_todos", "recall"))` % |
+| Ratios en porcentaje | `{python} coma(de_sis("ratios_porcentaje_todos", "precision"))` % | `{python} coma(de_sis("ratios_porcentaje_todos", "recall"))` % |
+| Ratios en veces | `{python} coma(de_sis("ratios_veces_todos", "precision"))` % | `{python} coma(de_sis("ratios_veces_todos", "recall"))` % |
+| Notas de calificación | `{python} coma(de_sis("notas_todos", "precision"))` % | `{python} coma(de_sis("notas_todos", "recall"))` % |
+| Factores cualitativos | `{python} coma(de_sis("factores_todos", "precision"))` % | `{python} coma(de_sis("factores_todos", "recall"))` % |
 :::
 
 ## Las reglas aciertan; el LLM encuentra casi todo
 
 ::: eyebrow
-Hipótesis contra baselines · EXP-003, 126 informes
+Cómo elegimos el método · comparación inicial sobre 126 informes
 :::
 
 ::: {.chico style="margin-bottom: 10px"}
@@ -433,7 +444,9 @@ Métricas de las tablas financieras; los sistemas con LLM usan GPT-6 Luna. IC 95
 :::
 
 ::: notes
-EXP-003 corrió cuatro sistemas, cada uno solo, sobre los mismos 126 informes. Reglas: tablas y expresiones
+Empezamos con 9 informes en EXP-001. En EXP-003 comparamos cuatro métodos sobre los mismos 126 informes,
+119 de ellos con métricas financieras anotadas. Con lo aprendido, ampliamos la evaluación del sistema a 305:
+conservamos los 120 de FIX y Moody's y sumamos 185. Reglas: tablas y expresiones
 regulares, sin LLM. Un pedido: le damos al LLM el texto que sacó Docling y devuelve todo en una sola llamada. PDF al
 LLM: lo mismo, pero con el PDF adjunto. Agente: el LLM trabaja en unas 7 llamadas con herramientas (buscar en el
 texto, releer páginas, ver el historial del emisor) y el programa valida cada cita y le devuelve los errores.
