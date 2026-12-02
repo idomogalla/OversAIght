@@ -91,7 +91,7 @@ def render_visor_informe(
     with tab_txt:
         _render_fragmentos(ruta_str, doc_id, pag_ev, key_pref)
     with tab_csv:
-        tablas = leer_tablas_locales(doc_id, config_hash)
+        tablas = leer_tablas_locales(ruta_str, doc_id, config_hash)
         if not tablas:
             st.info(
                 "No hay tablas CSV locales en `artifacts/ingesta/` para este documento. "
@@ -99,4 +99,4 @@ def render_visor_informe(
             )
         for t in tablas:
             st.caption(t["archivo"])
-            st.dataframe(t["filas"], use_container_width=True)
+            st.dataframe(t["filas"], width='stretch')

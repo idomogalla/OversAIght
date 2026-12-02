@@ -25,7 +25,7 @@ ficha de `reports/experimentos/`.
 - **`source` del catálogo:** las URLs de las presentaciones de cada PDF, separadas por espacio. Un script temporal
   las copió de `calificaciones.csv` del scraper de TT1 (por nombre de archivo y, para los PDF fuera del catálogo,
   por `sha256`); las filas que ya tenían texto lo conservan delante de las URLs.
-- **Catálogo del sistema** (`data/corpus/manifest.csv`): 2672 informes de 2022 a 2026 de 190 emisores (1630 FIX,
+- **Catálogo del sistema** (tablas SQLite `catalogo` y `cnv_salteada`, con respaldo en los dos CSV de `data/corpus/`): 2672 informes de 2022 a 2026 de 190 emisores (1630 FIX,
   874 Moody's, 82 UNTREF, 58 S&P, 11 Professional Rating Services, 9 Evaluadora Latinoamericana y 8 sin detectar).
   Los primeros 2115 salieron de un script temporal sobre 2141 PDF: los 126 de experimentos conservan su fila, y los
   nuevos van con `lote=LOTE_3` y `report_date` y `cuit` del nombre del archivo. El resto, de `oversaight descargar`
@@ -33,11 +33,10 @@ ficha de `reports/experimentos/`.
   - `doc_id` = `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT de la columna `cuit` (el primer campo del nombre del PDF).
     Otro script temporal lo pasó desde `EMISOR-CAL-AAAAMMDD` (calificadora detectada con poppler) y renombró las
     carpetas de `artifacts/ingesta/` y el `doc_id` de su `manifest.json`, sin reconvertir.
-  - `split` (`docs/particion.md`): `dev` = desarrollo, `test` = benchmark (10 emisores del ground truth, enteros) y
-    `holdout` = todo informe desde el 2026-05-01 y los emisores que no estaban en el catálogo. Un script temporal
-    lo reasignó desde la partición anterior (por emisor, al azar) y no tocó otra columna. `oversaight descargar`
-    manda a `holdout` lo que tiene fecha desde el corte; lo anterior hereda el `split` de su emisor
-    (`descarga.py`, `HOLDOUT_DESDE`).
+  - Un script temporal reclasificó 375 filas del respaldo local. Quedaron 2102 `dev`, 156 `test`, 39
+    `holdout` y 375 `produccion`. La base del servidor contiene los cuatro grupos. En desarrollo se ocultan
+    los 39 de `docs/particion.md`. `cargar --catalogo` restaura el catálogo vacío y `exportar --catalogo`
+    regenera los dos CSV.
   - Holdout a anotar: 39 informes sorteados con semilla fija entre los de FIX y Moody's desde el corte, solo con
     metadatos del catálogo; la lista y las reglas, en `docs/particion.md`.
   - Informes bajados de la CNV con `oversaight descargar`: desde mayo de 2026 y el histórico que el scraper de TT1
@@ -94,11 +93,12 @@ ficha de `reports/experimentos/`.
   nueva a la más vieja; de cada presentación que no está en `source`, el CUIT, la razón social y el GUID del XML;
   baja el PDF con la clave pública del blob (`GetPublicValetKey` y POST a `DownloadBlob`). El PDF conserva el
   nombre del scraper (con la razón social del XML, y `_{CAL}` al final si el nombre es de otra calificadora del
-  mismo día); la fila nueva lleva `doc_id` `CUIT-EMISOR-CAL-AAAAMMDD`, el `split` de su emisor (`holdout` si el
-  emisor es nuevo) y la URL de la presentación en `source`. Un `doc_id`, un nombre o un `sha256` ya presentes se
+  mismo día); la fila nueva lleva `doc_id` `CUIT-EMISOR-CAL-AAAAMMDD`, el grupo previo del emisor si es anterior al corte y se conoce, o
+  `produccion`, y la URL de la presentación en `fuentes`. Un `doc_id`, un nombre o un `sha256` ya presentes se
   saltean con aviso y suman la URL al `source` de esa fila; una presentación sin CUIT (fideicomisos), con el
   adjunto vacío o con el nombre de un PDF fuera del catálogo se saltea con aviso y su URL va a
-  `data/corpus/cnv_salteadas.csv`, que también cuenta como vista.
+  `cnv_salteada`. Dos descargas simultáneas del mismo informe conservan ambas fuentes.
+  Al terminar se exportan ambos CSV.
 - **Ingesta** (`ingesta/`, `oversaight ingestar --doc <doc_id> | --all [--force]`): Docling en CPU, CUDA o MPS, con
   OCR de zonas si una página queda sin texto, y unión de tablas partidas (los grupos van al manifest, no a
   `docling.json`). Artefacto en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/` (antes
@@ -202,8 +202,8 @@ ficha de `reports/experimentos/`.
     sigue en el texto.
 - **Revisión humana** (`revision/`): capa HITL en Capa 6 (`particion.py`, `modelos.py`, `acciones.py`,
   `consultas.py`, `lecturas_ficha.py`), sobre `decision` y las vistas unificadas de SQLite (`base.migrar`).
-  - `particion.py` lee el `split` del catálogo `data/corpus/manifest.csv` con `rutas.particiones()`: excluye
-    todos los `doc_id` de `holdout` de cada lectura de `revision/` y rechaza su escritura; sin catálogo, falla.
+  - La revisión usa el catálogo de la base seleccionada. En producción accede a todos los informes y en
+    desarrollo excluye el holdout de las consultas y decisiones.
   - Un informe pendiente que una persona confirma o corrige vuelve vigentes sus datos de staging automáticos.
   - `registrar_revision` valida correcciones con Pydantic (`cuit` módulo 11, fechas ISO, `valor_literal` en
     convención argentina mediante `numbers.parse_value`, escalas, períodos, categoría y polaridad obligatorias al

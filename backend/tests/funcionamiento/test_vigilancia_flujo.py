@@ -4,7 +4,7 @@ import shutil
 from contextlib import closing
 
 import yaml
-from base_falsa import CUIT
+from base_falsa import CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _ev
 from base_falsa import item as _item
@@ -50,11 +50,9 @@ def _tabla_doc(buenas: list[str], nulas: list[str]):
 
 def _preparar_repo(repo, docs: dict) -> None:
     (repo / "data/corpus/pdf").mkdir(parents=True)
-    filas_cat = ["doc_id,file_name,cuit,split"]
     for doc_id in docs:
         (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdf_vacio(doc_id))
-        filas_cat.append(f"{doc_id},{doc_id}.pdf,{CUIT},dev")
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas_cat) + "\n", encoding="utf-8")
+    sembrar(*(fila_catalogo(d, cuit=CUIT) for d in docs))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml", "confianza.yaml"):

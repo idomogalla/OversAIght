@@ -77,13 +77,13 @@ def _form_informe(ruta_str: str, inf: dict) -> None:
         ("tipo_informe", _texto(tipo_v) or None, _texto(tipo_i) or None),
     ) if v is not None and v != o}
     b1, b2, b3 = st.columns(3)
-    if b1.button("Confirmar informe", disabled=not revisor, key=f"inf_ok_{doc_id}", use_container_width=True):
+    if b1.button("Confirmar informe", disabled=not revisor, key=f"inf_ok_{doc_id}", width='stretch'):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave="informe", tipo_dato="informe", accion="confirmar",
             revisor=revisor, duracion_seg=_duracion(key_t), notas=notas,
         ), key_t)
     if b2.button("Guardar corrección", disabled=not revisor or not cambios, key=f"inf_fix_{doc_id}",
-                 use_container_width=True):
+                 width='stretch'):
         try:
             _guardar(ruta_str, SolicitudRevision(
                 doc_id=doc_id, clave="informe", tipo_dato="informe", accion="corregir", revisor=revisor,
@@ -91,7 +91,7 @@ def _form_informe(ruta_str: str, inf: dict) -> None:
             ), key_t)
         except Exception as error:
             st.error(str(error))
-    if b3.button("Marcar no aplica", disabled=not revisor, key=f"inf_no_{doc_id}", use_container_width=True):
+    if b3.button("Marcar no aplica", disabled=not revisor, key=f"inf_no_{doc_id}", width='stretch'):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave="informe", tipo_dato="informe", accion="no_esta",
             revisor=revisor, duracion_seg=_duracion(key_t), notas=notas,
@@ -141,7 +141,7 @@ def _tab_informes(ruta_str: str, ops: dict) -> None:
         hist = leer_historial(ruta_str, inf["doc_id"], "informe")
         if hist:
             with st.expander("Historial de decisiones sobre el informe"):
-                st.dataframe(hist, use_container_width=True, hide_index=True)
+                st.dataframe(hist, width='stretch', hide_index=True)
     with col_der:
         render_visor_informe(ruta_str, inf["doc_id"], inf["config_hash"], {"page": 1}, key_pref="vis_inf")
 
@@ -159,13 +159,13 @@ def _botones_dato(
     if item["es_repetida"]:
         b1, b2 = st.columns(2)
         if b1.button("Resolver duplicado", disabled=not revisor or corr is None, key=f"{key_base}_dup",
-                     use_container_width=True):
+                     width='stretch'):
             _guardar(ruta_str, SolicitudRevision(
                 doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="resolver_duplicado",
                 revisor=revisor, ronda=ronda, correccion=corr, duracion_seg=dur, notas=notas,
             ), key_t)
         if b2.button("No está en el informe", disabled=not revisor, key=f"{key_base}_no",
-                     use_container_width=True):
+                     width='stretch'):
             _guardar(ruta_str, SolicitudRevision(
                 doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="no_esta",
                 revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
@@ -174,18 +174,18 @@ def _botones_dato(
     b1, b2, b3 = st.columns(3)
     # Un `null` no tiene valor que confirmar: se corrige con página y cita o se marca «No está».
     if b1.button("Confirmar", disabled=not revisor or item["es_null"], key=f"{key_base}_ok",
-                 use_container_width=True):
+                 width='stretch'):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="confirmar",
             revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
         ), key_t)
     if b2.button("Guardar corrección", disabled=not revisor or corr is None, key=f"{key_base}_fix",
-                 use_container_width=True):
+                 width='stretch'):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="corregir",
             revisor=revisor, ronda=ronda, correccion=corr, duracion_seg=dur, notas=notas,
         ), key_t)
-    if b3.button("No está", disabled=not revisor, key=f"{key_base}_no", use_container_width=True):
+    if b3.button("No está", disabled=not revisor, key=f"{key_base}_no", width='stretch'):
         _guardar(ruta_str, SolicitudRevision(
             doc_id=doc_id, clave=clave, tipo_dato=tipo_dato, accion="no_esta",
             revisor=revisor, ronda=ronda, duracion_seg=dur, notas=notas,
@@ -268,7 +268,7 @@ def _tab_datos(ruta_str: str, ops: dict) -> None:
         hist = leer_historial(ruta_str, item["doc_id"], item["clave"])
         if hist:
             with st.expander("Historial de decisiones sobre este dato"):
-                st.dataframe(hist, use_container_width=True, hide_index=True)
+                st.dataframe(hist, width='stretch', hide_index=True)
     with col_der:
         render_visor_informe(ruta_str, item["doc_id"], item.get("config_hash"), ev0, key_pref="vis_dat")
 

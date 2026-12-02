@@ -18,29 +18,15 @@ CITA = "La baja refleja el aumento del endeudamiento y la menor liquidez del emi
 TEXTO_PRIVADO = "Párrafo del informe que no debe salir en los eventos"
 
 
-def test_monitorear_rechaza_el_holdout_antes_de_abrir_la_base(repo):
-    """Criterio 5."""
-    preparar(repo, [NUEVO], split="holdout")
-    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
-    assert resultado.exit_code != 0 and "holdout" in resultado.output
-    assert not rutas.base().exists() and not (repo / "runs").exists()
-
-
-@pytest.mark.parametrize(("split", "mensaje"), [("test", "benchmark"), ("", "partición")])
-def test_monitorear_corre_solo_sobre_dev_y_rechaza_antes_de_abrir_la_base(repo, split, mensaje):
-    """Solo `dev`: el benchmark (`test`) y un `split` vacío en el catálogo no pasan."""
+@pytest.mark.parametrize(("split", "entorno", "mensaje"), [
+    ("holdout", "desarrollo", "holdout"), ("holdout", "produccion", "oversaight extraer"),
+    ("dev", "desarrollo", "oversaight extraer"), ("test", "desarrollo", "benchmark"),
+    ("test", "produccion", "oversaight extraer"), ("produccion", "desarrollo", "oversaight extraer")])
+def test_monitorear_filtra_segun_el_entorno(repo, monkeypatch, split, entorno, mensaje):
     preparar(repo, [NUEVO], split=split)
+    monkeypatch.setenv("OVERSAIGHT_ENTORNO", entorno)
     resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
     assert resultado.exit_code != 0 and mensaje in resultado.output
-    assert not rutas.base().exists() and not (repo / "runs").exists()
-
-
-def test_monitorear_sin_base_pide_extraer_y_no_crea_la_corrida(repo):
-    """Sin base todavía, el mismo mensaje que con un informe sin extraer, y sin carpeta en runs/."""
-    preparar(repo, [NUEVO])
-    resultado = CliRunner().invoke(app, ["monitorear", "--doc", NUEVO])
-    assert resultado.exit_code != 0 and "oversaight extraer" in resultado.output
-    assert not (repo / "runs").exists()
 
 
 def _respuestas() -> list:

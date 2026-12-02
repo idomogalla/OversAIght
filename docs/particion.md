@@ -1,20 +1,21 @@
-# Partición del corpus: desarrollo, benchmark y holdout
+# Particiones del catálogo de informes
 
-La columna `split` de `data/corpus/manifest.csv` reparte cada informe en un grupo. Se decidió el 2026-11-28 para
+La columna `catalogo.split` de la base SQLite asigna cada informe a un grupo. Se decidió el 2026-11-28 para
 iterar el extractor sin medirlo contra lo mismo que se ajusta.
 
 | `split` | Grupo | Qué tiene | Para qué |
 |---|---|---|---|
-| `dev` | Desarrollo | Todos los emisores salvo los del benchmark, en sus informes anteriores al 2026-05-01 | Ajustar reglas y prompts. Sus PDF, artefactos y extracciones se miran libremente |
+| `dev` | Desarrollo | Informes anteriores al corte de los emisores asignados a desarrollo | Ajustar reglas y prompts. Sus PDF, artefactos y extracciones se miran libremente |
 | `test` | Benchmark | 10 emisores del ground truth, en todos sus informes anteriores al 2026-05-01 | `oversaight evaluar` en cada spec |
-| `holdout` | Holdout | Todo informe publicado desde el 2026-05-01, de cualquier emisor, y todos los informes de los emisores que no estaban en el catálogo antes de la descarga | Una sola medición, al cerrar el proyecto |
+| `holdout` | Holdout | Los 39 informes sorteados de la lista de abajo | Una sola medición, al cerrar el proyecto |
+| `produccion` | Operación | Los demás informes desde el corte y los de emisores nuevos sin partición previa | Revisión y monitoreo |
 
 - **Desarrollo y benchmark se separan por emisor:** los informes de un emisor se parecen mucho entre sí (la misma
   tabla, los mismos rótulos), así que un emisor está entero de un solo lado.
 - **El holdout se separa por tiempo:** mide si el sistema aguanta lo que viene después (formatos nuevos) y, en los
   emisores nuevos, si generaliza a emisores que no vio.
-- `oversaight descargar` aplica la regla: un informe desde el 2026-05-01 va a `holdout`; uno anterior toma el
-  `split` de su emisor, y `holdout` si el emisor es nuevo.
+- `oversaight descargar` aplica la regla: desde el 2026-05-01 asigna `produccion`. Antes del corte conserva el grupo de
+  desarrollo o benchmark del emisor y asigna `produccion` a un emisor nuevo.
 
 **Benchmark (10 emisores):** Asociación de Cooperativas Argentinas, Cresud, Energías Renovables Las Lomas, Fiplasto,
 Holcim, IRSA, Molinos Agro, MSU Energy, San Miguel y SPI Energy. Tienen 46 de los informes anotados (31 FIX y
@@ -25,9 +26,13 @@ con Camuzzi, Mercado Pago y Aluar. Sus filas están también en el ground truth 
 
 ## Reglas de uso
 
-- **El holdout no se usa.** No se abren sus PDF, artefactos, extracciones ni filas de la base; no se ajusta nada
-  mirándolo y no se mide. `extraer` y `completar` pueden procesarlo (nadie mira el resultado ni las propuestas de
-  `propuesta_llm`). Se mide una sola vez, al cerrar el proyecto, cuando lo pida la persona.
+- La base de producción contiene todos los informes. Con `OVERSAIGHT_ENTORNO=produccion`, la revisión y el
+  monitoreo acceden al historial completo. En desarrollo, la interfaz, la revisión, el monitoreo, el router y
+  la vigilancia ocultan los 39, y `monitorear` tampoco corre sobre el benchmark (`test`): solo sobre `dev` y
+  `produccion`. Ingesta y extracción recorren las cuatro particiones en ambos entornos.
+- El agente ajusta reglas y prompts solo con `dev`. El holdout se mide una sola vez al cierre, a pedido de
+  la persona. Quien anota los 39 evita sus revisiones y alertas en producción hasta terminar la anotación
+  de cero desde el PDF.
 - **El prompt del completado con LLM se ajusta solo con `dev`.** El piloto son unos 250 informes de `dev`: los
   anotados más los sorteados con semilla fija entre los de FIX y Moody's, solo con los metadatos del catálogo. Se
   mide con `evaluar --split dev`; del benchmark, solo el número.

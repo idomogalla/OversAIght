@@ -90,10 +90,10 @@ def exigir_revisor() -> str | None:
 
 def mostrar_aviso_sin_base(ruta: Path) -> None:
     """Informa de forma clara cómo generar o conectar la base SQLite si aún no existe."""
-    st.warning(f"No se encontró la base SQLite en `{ruta}`.")
+    st.warning(f"Falta la base SQLite en `{ruta}`. Para crearla, corré `oversaight cargar --catalogo`.")
     st.markdown(
         "Para generar o conectar la base:\n"
-        "- Corré `uv run oversaight extraer --all` (o `uv run oversaight cargar --run <run_id>`), **o**\n"
+        "- Corré `uv run oversaight cargar --catalogo`, **o**\n"
         "- Definí la variable `OVERSAIGHT_BASE` apuntando a un archivo `.sqlite` existente, **o**\n"
         "- Ingresá la ruta del `.sqlite` en la barra lateral izquierda."
     )
@@ -290,8 +290,9 @@ def leer_buscar_emisor(
 
 
 @st.cache_data(ttl=120)
-def leer_tablas_locales(doc_id: str, config_hash: str | None) -> list[dict]:
+def leer_tablas_locales(ruta_str: str, doc_id: str, config_hash: str | None) -> list[dict]:
     """Tablas CSV locales de `artifacts/ingesta/` si existen en disco."""
     if not config_hash:
         return []
-    return tablas_ingesta_locales(doc_id, config_hash)
+    with closing(base.lectura(Path(ruta_str))) as conexion:
+        return tablas_ingesta_locales(doc_id, config_hash, conexion)

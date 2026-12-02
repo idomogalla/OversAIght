@@ -1,9 +1,8 @@
-"""Carpetas del repo que usa el sistema, el catálogo de informes y la verificación de rutas de entrada.
+"""Carpetas del repo que usa el sistema, el entorno y la verificación de rutas de entrada.
 
 Las carpetas se calculan en cada llamada desde `RAIZ` y el entorno: un test puede mover `RAIZ` a una
 carpeta temporal.
 """
-import csv
 import os
 from pathlib import Path
 
@@ -90,29 +89,6 @@ def ruta_de_entrada(ruta: Path | str) -> Path:
     return resuelta
 
 
-def catalogo() -> dict[str, Path]:
-    """PDF de cada `doc_id` del catálogo `data/corpus/manifest.csv` (sin verificar: lo hace quien lo abre)."""
-    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
-        return {fila["doc_id"]: carpeta_pdf() / fila["file_name"] for fila in csv.DictReader(archivo)}
-
-
-def _fila(doc_id: str) -> dict:
-    """La fila del `doc_id` en el catálogo, o `{}` si no figura."""
-    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
-        return next((fila for fila in csv.DictReader(archivo) if fila["doc_id"] == doc_id), {})
-
-
-def cuit(doc_id: str) -> str | None:
-    """CUIT del `doc_id` en el catálogo; `None` si no figura o si el catálogo no trae la columna `cuit`."""
-    return _fila(doc_id).get("cuit") or None
-
-
-def particion(doc_id: str) -> str | None:
-    """`split` del `doc_id` en el catálogo (`dev`, `test` o `holdout`); `None` si no figura."""
-    return _fila(doc_id).get("split") or None
-
-
-def particiones() -> dict[str, str | None]:
-    """`split` de cada `doc_id` del catálogo; sin catálogo, `FileNotFoundError`."""
-    with (RAIZ / "data/corpus/manifest.csv").open(encoding="utf-8", newline="") as archivo:
-        return {fila["doc_id"]: fila.get("split") or None for fila in csv.DictReader(archivo)}
+def produccion() -> bool:
+    """La operación del servidor incluye los informes del holdout."""
+    return os.getenv("OVERSAIGHT_ENTORNO") == "produccion"

@@ -51,7 +51,7 @@ def render(ruta_str: str) -> None:
         tabla = [{"Emisor": a["nombre"] or a["cuit"], "Calificadora": a["calificadora"],
                   "Fecha": a["fecha_publicacion"], "Anterior": a["fecha_anterior"], "Notas": _bajas(a),
                   "Notches": a["notches_max"], "Informe": a["doc_id"]} for a in alertas]
-        st.dataframe(pd.DataFrame(tabla), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(tabla), width='stretch', hide_index=True)
         elegida = st.selectbox("Alerta", [a["doc_id"] for a in alertas], key="al_doc")
         _detalle(next(a for a in alertas if a["doc_id"] == elegida))
 
@@ -64,4 +64,4 @@ def render(ruta_str: str) -> None:
     if not eventos:
         st.caption("Sin cambios de nota declarados, Rating Watch ni conflictos de reproceso.")
         return
-    st.dataframe(pd.DataFrame(eventos), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(eventos), width='stretch', hide_index=True)

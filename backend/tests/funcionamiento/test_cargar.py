@@ -1,8 +1,10 @@
 """Criterio 11 de D07a y 8 de D07b: `extraer` escribe cada informe en la base, con la categoría de cada
 fragmento, y `cargar --run` la reconstruye igual."""
 import shutil
+from contextlib import closing
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from documentos_falsos import fix_integral, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
 
@@ -12,6 +14,25 @@ from oversaight.ingesta.conversion import Conversion
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
 MOODYS, FIX = "30500000003-EMISORA-ML-20240410", "30600000000-EMISORA-FIX-20240315"
 DOCS = {MOODYS: ("MOODYS", moodys_portada), FIX: ("FIX", fix_integral)}
+
+
+@pytest.mark.parametrize("estado", ["ausente", "v14", "sin filas"])
+def test_los_comandos_indican_como_cargar_el_catalogo(repo, estado):
+    if estado == "v14":
+        with closing(base.escritura()) as conexion:
+            base.migrar(conexion, hasta=14)
+    elif estado == "sin filas":
+        sembrar(fila_catalogo("DOC"))
+        with closing(base.escritura()) as conexion:
+            conexion.execute("DELETE FROM catalogo")
+    (repo / "runs/corrida/predictions").mkdir(parents=True)
+    shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    for comando in (["ingestar", "--all"], ["extraer", "--all"], ["monitorear", "--doc", "DOC"],
+                    ["evaluar", "--run", "corrida"], ["descargar"], ["autonomia"]):
+        resultado = CliRunner().invoke(cli.app, comando)
+        assert resultado.exit_code != 0, comando
+        mensaje = resultado.output
+        assert "cargar --catalogo" in mensaje, mensaje
 
 # Lo que tiene que ser igual después de recargar (sin ids ni fecha de incorporación).
 TABLAS = {
@@ -32,11 +53,11 @@ def _convertir(pdf, config):
 def ingerido(repo, monkeypatch):
     """Catálogo con CUIT y fecha en el `doc_id`, la configuración del sistema y la ingesta ya hecha."""
     (repo / "data/corpus/pdf").mkdir(parents=True)
-    filas = ["doc_id,file_name,cuit"]
+    filas = []
     for doc_id, (nombre, _) in DOCS.items():
         (repo / f"data/corpus/pdf/{nombre}.pdf").write_bytes(pdf_vacio(nombre))
-        filas.append(f"{doc_id},{nombre}.pdf,{doc_id.split('-')[0]}")
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+        filas.append(fila_catalogo(doc_id, archivo=f"{nombre}.pdf", cuit=doc_id.split("-")[0]))
+    sembrar(*filas)
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")

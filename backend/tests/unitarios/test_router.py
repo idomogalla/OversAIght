@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 import yaml
-from base_falsa import CUIT, HOLDOUT_CUIT
+from base_falsa import CUIT, HOLDOUT_CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
@@ -237,18 +237,16 @@ def _insertar_decision(
     )
 
 
-def test_criterio_6_gate_clopper_pearson_y_reglas(conexion, repo):
+def test_criterio_6_gate_clopper_pearson_y_reglas(conexion, monkeypatch):
     assert router.habilita(150, 0)
     assert not router.habilita(149, 0)
     assert router.habilita(300, 1)
     assert not router.habilita(300, 5)
     assert router.cota_error(300, 5) > 0.03
 
-    cat = repo / "data/corpus/manifest.csv"
     doc_dev = _doc_id("2023-03-15", CUIT)
     doc_hold = _doc_id("2024-03-15", HOLDOUT_CUIT)
-    cat.write_text(cat.read_text(encoding="utf-8") + f"{doc_hold},hold.pdf,{HOLDOUT_CUIT},holdout\n",
-                   encoding="utf-8")
+    sembrar(fila_catalogo(doc_hold, cuit=HOLDOUT_CUIT, split="holdout"))
 
     # 149 confirmadas válidas + 1 en holdout (no cuenta) + 5 errores con motivo duda_router (no cuentan)
     # + 2 resolver_duplicado (no cuentan) -> n = 149 (no habilita)
@@ -264,6 +262,10 @@ def test_criterio_6_gate_clopper_pearson_y_reglas(conexion, repo):
     [estado] = router.gate_desde_base(conexion, cfg)
     assert (estado.grupo, estado.version, estado.modo) == (GRUPO_LLM, VERSION, "calibration")
     assert (estado.n, estado.errores, estado.habilitado) == (149, 0, False)
+    with monkeypatch.context() as entorno:
+        entorno.setenv("OVERSAIGHT_ENTORNO", "produccion")
+        [produccion] = router.gate_desde_base(conexion, cfg)
+        assert (produccion.n, produccion.errores, produccion.habilitado) == (150, 0, True)
 
     # La etiqueta 150 (auditoria_azar) habilita, pero el modo sigue `calibration` hasta editar el yaml.
     # Reemplazar una decisión existente (corregir -> confirmar) deja n en 150 y no duplica.

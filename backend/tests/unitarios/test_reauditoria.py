@@ -3,7 +3,7 @@ import json
 from decimal import Decimal
 
 import pytest
-from base_falsa import HOLDOUT_CUIT, OTRO_CUIT
+from base_falsa import HOLDOUT_CUIT, OTRO_CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
@@ -39,10 +39,8 @@ VERSION = "openrouter:x|perfil abc|respondio x"
 GRUPO_M = "FIX SCR · metrica · null"
 
 
-def _agregar_holdout(repo) -> None:
-    manifest = repo / "data/corpus/manifest.csv"
-    texto = manifest.read_text(encoding="utf-8")
-    manifest.write_text(texto + f"{HOLDOUT_DOC},hold.pdf,{HOLDOUT_CUIT},holdout\n", encoding="utf-8")
+def _agregar_holdout() -> None:
+    sembrar(fila_catalogo(HOLDOUT_DOC, cuit=HOLDOUT_CUIT, split="holdout"))
 
 
 def _metrica(metric: str = "ventas", literal: str = "100", *, pendiente: bool = False,
@@ -284,7 +282,7 @@ def test_ronda_2_parte_de_la_misma_sugerencia_de_la_calculadora_que_vio_la_ronda
 
 
 def test_criterio_3_seleccion_reproducible_y_solo_etiquetas_decididas_en_ronda_1(conexion, repo):
-    _agregar_holdout(repo)
+    _agregar_holdout()
     _reauditar_todo(repo)
     # 10 métricas válidas con clave distinta en DOC y 1 en HOLDOUT_DOC.
     nombres = ("ventas", "ebitda", "deuda_total", "resultado_neto", "caja_inversiones", "patrimonio",
@@ -370,7 +368,7 @@ def test_criterio_3_seleccion_reproducible_y_solo_etiquetas_decididas_en_ronda_1
 
 
 def test_criterio_5_acuerdo_revisores_simple_kappa_y_exacto(conexion, repo):
-    _agregar_holdout(repo)
+    _agregar_holdout()
     pares = [
         # 1: metrica, auditoria_azar -> coinciden en confirmar (acción y exacto), distinto revisor.
         (DOC, "metrica|ventas|2023-12|12|fiscal_year|ARS|", "auditoria_azar",

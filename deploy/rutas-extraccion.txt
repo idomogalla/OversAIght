@@ -6,6 +6,7 @@ backend/src/oversaight/router.py
 backend/src/oversaight/base/__init__.py
 backend/src/oversaight/base/migraciones/
 backend/src/oversaight/base/escribir.py
+backend/src/oversaight/base/catalogo.py
 backend/src/oversaight/base/fragmentos.py
 backend/src/oversaight/base/claves.py
 backend/src/oversaight/base/propuestas.py

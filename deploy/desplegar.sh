@@ -95,7 +95,9 @@ fi
 base=$(campo .commit_base)
 base=${base:-$(git rev-parse HEAD)}
 git reset --hard --quiet "$nuevo"
-docker compose up -d --build --remove-orphans
+# Antes de arrancar la interfaz, Compose espera al servicio catalogo: carga los CSV si es la primera
+# vez y termina las migraciones. Un fallo deja el commit sin registrar para que el timer lo reintente.
+docker compose up -d --build --remove-orphans ui cloudflared
 docker image prune -f
 desplegado_en=$(ahora)
 echo "Desplegado ${nuevo:0:7}"

@@ -35,7 +35,6 @@ from oversaight.revision.modelos import (
     ResultadoRevision,
     SolicitudRevision,
 )
-from oversaight.revision.particion import holdout_ids
 
 __all__ = [
     "AlertaResumen",
@@ -58,7 +57,6 @@ __all__ = [
     "ficha_emisor",
     "formatear_acuerdo",
     "historial_decisiones",
-    "holdout_ids",
     "leer_despliegue",
     "listar_alertas",
     "listar_informes",

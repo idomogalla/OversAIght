@@ -8,6 +8,8 @@ abiertas van a [`abierto.md`](abierto.md), que no se lee en cada sesión.
 
 Fallos reales que ya tienen solución: no los vuelvas a implementar ni a proponer. Una línea por entrada: `**qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide, la entrada se borra: el test es la memoria.
 
+- **Dos descargas vieron el mismo PDF antes de confirmarse su fila y perdieron una URL** → comprobar archivo y fila bajo el mismo bloqueo de escritura, liberándolo antes de pedir el PDF a la CNV (2026-12-02, `descarga.Catalogo`).
+
 - **410 tests que probaban a pydantic y a los propios tests** → un test por criterio de aceptación (2026-11-17, `specs/README.md`, «Tests»).
 - **ruff desde la raíz marcó `I001` en 10 tests: tomaba el paquete como de terceros** → `src` con las carpetas de los dos paquetes en `[tool.ruff]` (2026-11-18, `pyproject.toml`).
 - **Leer el año con punto («2.018») como período hizo que filas de montos («2.045») pasaran por filas de períodos y cambiaran el encabezado de ~4900 celdas** → no se lee; comparar cada ajuste contra la corrida anterior, celda por celda (2026-11-25, `config/sistema/perfiles/FIX_SCR.yaml`).

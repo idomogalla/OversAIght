@@ -8,6 +8,7 @@ plazo, y deja su `documento.md` en la carpeta del artefacto. `llamada` arma una 
 import shutil
 from contextlib import closing
 
+from base_falsa import fila_catalogo, sembrar
 from langchain_core.messages import AIMessage
 
 from oversaight import base, rutas
@@ -34,9 +35,7 @@ def doc_id(fecha: str, cal: str = "FIX", emisor: str = "EMISOR") -> str:
 
 def preparar(repo, doc_ids: list[str], split: str = "dev") -> None:
     """Catálogo con esos `doc_id` y la configuración real del sistema dentro del repo de prueba."""
-    filas = ["doc_id,file_name,cuit,split"] + [f"{d},{d}.pdf,{CUIT},{split}" for d in doc_ids]
-    (repo / "data/corpus").mkdir(parents=True, exist_ok=True)
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
+    sembrar(*(fila_catalogo(d, cuit=CUIT, split=split) for d in doc_ids))
     shutil.copytree(CONFIG, repo / "config/sistema", dirs_exist_ok=True)
 
 

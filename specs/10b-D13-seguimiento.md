@@ -61,8 +61,9 @@ Incongruencias de partida:
 1. **El historial de `evaluar` hoy está en `runs/`,** que es local y no llega al servidor. ¿El historial vive en
    la base (tabla nueva) o en archivos que se copian?
 2. **Holdout y `test`:** `evaluar` sobre `test` solo puede mostrar «el número» (`AGENTS.md`), y el holdout no se
-   mide. La página no puede mostrar `test` dato por dato ni nada del holdout.
-3. **Producción sin datos legítimos:** todo lo que baja `descargar` desde el 2026-05-01 es holdout (`docs/abierto.md`). Hasta que haya un modo de operación separado, «quién cerró cada dato» se calcula sobre `dev`.
+   mide. El historial de evaluación muestra `test` en agregado y excluye el holdout.
+3. **Datos de operación:** desde D0l, producción ve todos los informes. «Quién cerró cada dato» y la auditoría
+   usan las decisiones de esa base. En una copia de desarrollo, las consultas ocultan los 39 informes reservados.
 
 Decisiones de la persona:
 1. Dónde vive el historial de `evaluar` (incongruencia 1).
@@ -80,7 +81,8 @@ Se escriben en la revisión previa de esta spec. Como mínimo:
 1. Dos `evaluar` sobre corridas distintas quedan guardados, y la comparación marca la variable que bajó.
 2. La métrica estrella reparte cada dato cerrado entre reglas, LLM y persona, con las correcciones de cada uno.
 3. La tabla desde `decision` separa por motivo y no mezcla la duda del router con la auditoría al azar.
-4. Ni la página ni el historial muestran `test` dato por dato ni nada del holdout.
+4. El historial de evaluación muestra `test` en agregado y excluye el holdout. Los indicadores operativos
+   respetan la visibilidad del entorno.
 
 ## Verificación
 

@@ -6,10 +6,12 @@ Las predicciones se arman con el contrato del sistema; el ground truth, como CSV
 import csv
 import json
 import shutil
+from contextlib import closing
 
+from base_falsa import fila_catalogo, sembrar
 from typer.testing import CliRunner
 
-from oversaight import cli, rutas
+from oversaight import base, cli, rutas
 from oversaight.catalog import POR_ID
 from oversaight.schema import (
     Evidence,
@@ -123,8 +125,10 @@ def ground_truth(repo, informes=None, celdas=None, notas=None, factores=None, pa
         {"doc_id": gt_id(d), "clase": c, "categoria": cat, "polaridad": p,
          "pagina": extra[0] if extra else "1", "cita": cita, "region": region}
         for d in particion for c, cat, p, cita, region, *extra in factores.get(d, FACTORES)])
-    _csv(repo / "data/corpus/manifest.csv", ["doc_id", "sha256", "split"],
-         [{"doc_id": d, "sha256": f"hash-{d}", "split": s} for d, s in particion.items()])
+    with closing(base.escritura()) as conexion:
+        base.migrar(conexion, hasta=15)
+        conexion.executemany("DELETE FROM catalogo WHERE doc_id = ?", [(d,) for d in particion])
+    sembrar(*(fila_catalogo(d, split=s) for d, s in particion.items()))
     if not (repo / "config/sistema/perfiles").exists():
         shutil.copytree(PERFILES, repo / "config/sistema/perfiles")
 

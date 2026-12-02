@@ -8,6 +8,7 @@ import hashlib
 import json
 import shutil
 
+from base_falsa import fila_catalogo, sembrar
 from documentos_falsos import fix_integral, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
 
@@ -59,9 +60,8 @@ def _corpus_y_ground_truth(repo, monkeypatch) -> None:
     for doc_id, contenido in pdfs.items():
         (repo / f"data/corpus/pdf/{doc_id}.pdf").parent.mkdir(parents=True, exist_ok=True)
         (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(contenido)
-    _csv(repo / "data/corpus/manifest.csv", [
-        {"doc_id": doc_id, "file_name": f"{doc_id}.pdf", "sha256": hashes[doc_id], "split": split}
-        for doc_id, split in ((FIX, "dev"), (MOODYS, "test"))])
+    sembrar(*(fila_catalogo(d, cuit=d.split("-")[0], sha256=hashes[d], split=split)
+              for d, split in ((FIX, "dev"), (MOODYS, "test"))))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     for nombre in ("escalas.yaml", "secciones.yaml"):

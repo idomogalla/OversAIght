@@ -5,10 +5,12 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 AppTest = streamlit_testing.AppTest
 st = pytest.importorskip("streamlit")
+
 
 from oversaight import base, rutas  # noqa: E402
 from oversaight.base import escribir  # noqa: E402
@@ -32,10 +34,7 @@ CUIT = "30500000003"
 def _crear_base_demo(carpeta: Path) -> Path:
     db = carpeta / "demo.sqlite"
     doc_id = f"{CUIT}-EMISOR-FIX-20240315"
-    (carpeta / "data/corpus").mkdir(parents=True)
-    (carpeta / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit\n{doc_id},doc.pdf,{CUIT}\n", encoding="utf-8",
-    )
+    sembrar(fila_catalogo(doc_id, cuit=CUIT), ruta=db)
     (carpeta / "config/sistema").mkdir(parents=True)
     shutil.copy(CONFIG_SECCIONES, carpeta / "config/sistema/secciones.yaml")
     con = base.escritura(db)
@@ -84,7 +83,7 @@ def test_app_muestra_aviso_limpio_si_falta_sqlite(repo, monkeypatch):
     at = AppTest.from_file(str(APP), default_timeout=15)
     at.run()
     assert not at.exception
-    assert at.warning
+    assert "cargar --catalogo" in " ".join(aviso.value for aviso in at.warning)
     assert not (repo / "no_existe.sqlite").exists()
 
 

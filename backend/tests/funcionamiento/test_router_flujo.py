@@ -4,6 +4,7 @@ import shutil
 from contextlib import closing
 
 import yaml
+from base_falsa import fila_catalogo, sembrar
 from completado_falso import MODELO_RESPONDIO, LLMSegunPedido, config
 from documentos_falsos import moodys_portada, pdf_vacio
 from gt_falso import DEV, IDENTICA, evaluar
@@ -36,10 +37,7 @@ RESPUESTAS = {
 def _preparar_repo(repo, doc_id: str) -> None:
     (repo / "data/corpus/pdf").mkdir(parents=True)
     (repo / f"data/corpus/pdf/{doc_id}.pdf").write_bytes(pdf_vacio(doc_id))
-    (repo / "data/corpus/manifest.csv").write_text(
-        f"doc_id,file_name,cuit,split\n{doc_id},{doc_id}.pdf,30500000003,dev\n",
-        encoding="utf-8",
-    )
+    sembrar(fila_catalogo(doc_id, cuit="30500000003"))
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml", "confianza.yaml"):
@@ -130,9 +128,7 @@ def test_criterio_8_funcionamiento_router_punta_a_punta(repo, monkeypatch):
         from oversaight.schema import MetricObservation, ReportExtraction, ReportInfo
 
         doc_bloq = _doc_id("2023-03-15")
-        cat = repo / "data/corpus/manifest.csv"
-        cat.write_text(cat.read_text(encoding="utf-8") + f"{doc_bloq},{doc_bloq}.pdf,30500000003,dev\n",
-                       encoding="utf-8")
+        sembrar(fila_catalogo(doc_bloq, cuit="30500000003"))
         ext_bloq = ReportExtraction(
             report=ReportInfo(issuer_name="Emisor", agency="FIX SCR", report_date="2023-03-15",
                               evidence=_ev(1, "Portada")),

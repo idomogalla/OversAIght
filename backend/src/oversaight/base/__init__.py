@@ -6,12 +6,20 @@ escritura (WAL y claves foráneas) y la de lectura, que no puede escribir (`mode
 SQL lleva parámetros; los decimales van en `TEXT` y se leen como `Decimal`.
 """
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from oversaight import rutas
 
 MIGRACIONES = Path(__file__).parent / "migraciones"
+
+
+class CatalogoError(ValueError):
+    """El catálogo no está disponible o el respaldo no se puede restaurar."""
+
+
+FALTA_CATALOGO = "falta el catálogo: ejecutá oversaight cargar --catalogo"
+VERSION_CATALOGO = 16  # la migración que ata `informe` al catálogo: se aplica solo con el catálogo cargado
 
 
 def escritura(ruta: Path | None = None) -> sqlite3.Connection:
@@ -28,7 +36,10 @@ def escritura(ruta: Path | None = None) -> sqlite3.Connection:
 
 def lectura(ruta: Path | None = None) -> sqlite3.Connection:
     """Conexión de solo lectura: un `INSERT`, `UPDATE` o `DELETE` por acá falla."""
-    uri = f"{(ruta or rutas.base()).resolve().as_uri()}?mode=ro"
+    archivo = ruta or rutas.base()
+    if not archivo.is_file():
+        raise CatalogoError(FALTA_CATALOGO)
+    uri = f"{archivo.resolve().as_uri()}?mode=ro"
     conexion = sqlite3.connect(uri, uri=True, autocommit=True)
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA query_only = ON")
@@ -47,23 +58,42 @@ def version(conexion: sqlite3.Connection) -> int:
     return conexion.execute("PRAGMA user_version").fetchone()[0]
 
 
-def migrar(conexion: sqlite3.Connection) -> int:
+@contextmanager
+def migracion(conexion: sqlite3.Connection, archivo: Path):
+    """Aplica el SQL y los datos que necesita en una transacción, con el lock desde antes de la carga."""
+    catalogo = int(archivo.name[:4]) == VERSION_CATALOGO
+    if catalogo:
+        conexion.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conexion.execute("BEGIN IMMEDIATE")
+        yield
+        if version(conexion) < int(archivo.name[:4]):
+            if catalogo and not conexion.execute("SELECT 1 FROM catalogo LIMIT 1").fetchone():
+                raise CatalogoError(FALTA_CATALOGO)
+            conexion.executescript(archivo.read_text(encoding="utf-8"))
+        if catalogo and (huerfanas := conexion.execute(
+                """SELECT i.doc_id, c.parent FROM pragma_foreign_key_check('informe') c
+                   JOIN informe i ON i.rowid = c.rowid ORDER BY i.doc_id LIMIT 5""").fetchall()):
+            detalle = ", ".join(f"{doc} → {tabla}" for doc, tabla in huerfanas)
+            raise CatalogoError(f"hay referencias huérfanas al migrar informe al catálogo: {detalle}")
+        conexion.execute("COMMIT")
+    except BaseException:
+        if conexion.in_transaction:
+            conexion.execute("ROLLBACK")
+        raise
+    finally:
+        if catalogo:
+            conexion.execute("PRAGMA foreign_keys = ON")
+
+
+def migrar(conexion: sqlite3.Connection, hasta: int | None = None) -> int:
     """Aplica las migraciones pendientes, cada una en su transacción, y devuelve la versión final. La versión
     se vuelve a leer con el lock tomado: si otro proceso aplicó la migración en el medio (la web y `extraer`
     en el deploy), no se repite. Pide la conexión de `escritura` (`autocommit=True`: `executescript` no
     confirma antes de correr)."""
     for archivo in sorted(MIGRACIONES.glob("[0-9][0-9][0-9][0-9]_*.sql")):
         numero = int(archivo.name[:4])
-        if numero > version(conexion):
-            script = archivo.read_text(encoding="utf-8")
-            conexion.execute("BEGIN IMMEDIATE")
-            try:
-                if version(conexion) >= numero:
-                    conexion.execute("ROLLBACK")
-                    continue
-                conexion.executescript(f"{script}\nCOMMIT;")
-            except sqlite3.Error:
-                if conexion.in_transaction:
-                    conexion.execute("ROLLBACK")
-                raise
+        if numero > version(conexion) and (hasta is None or numero <= hasta):
+            with migracion(conexion, archivo):
+                pass
     return version(conexion)

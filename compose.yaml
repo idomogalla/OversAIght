@@ -3,12 +3,29 @@
 name: oversaight
 
 services:
+  # El primer deploy arranca con el script del commit anterior. Compose garantiza que la imagen nueva
+  # cargue y migre la base antes de levantar la web, también con un «up» manual.
+  catalogo:
+    image: oversaight-ui
+    pull_policy: never
+    command: ["uv", "run", "--no-sync", "python", "/app/deploy/preparar_catalogo.py"]
+    volumes:
+      - ./deploy/preparar_catalogo.py:/app/deploy/preparar_catalogo.py:ro
+      - ${OVERSAIGHT_DATOS}/data:/app/data:ro
+      - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
+      - ${OVERSAIGHT_DATOS}/runs:/app/runs
+
   ui:
     build:
       context: .
       target: ui
     image: oversaight-ui
     restart: unless-stopped
+    depends_on:
+      catalogo:
+        condition: service_completed_successfully
+    environment:
+      OVERSAIGHT_ENTORNO: produccion
     volumes:
       - ${OVERSAIGHT_DATOS:?definí OVERSAIGHT_DATOS en .env}/data:/app/data:ro
       - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
@@ -33,6 +50,7 @@ services:
     cpus: 3
     command: ["sh", "-c", "f=0; oversaight descargar || f=1; oversaight ingestar --all || f=1; oversaight extraer --all || f=1; oversaight completar --all || f=1; exit $$f"]
     environment:
+      OVERSAIGHT_ENTORNO: produccion
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` falla y lo anterior queda hecho
     volumes:
       - ${OVERSAIGHT_DATOS}/data:/app/data

@@ -183,7 +183,7 @@ def elegir_candidato(item: dict, key_base: str | None = None) -> dict | None:
          "Escala/Inst.": c["dato"].get("scale") or c["dato"].get("instrument")}
         for i, c in enumerate(cands)
     ]
-    st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(filas), width='stretch', hide_index=True)
     idx = st.radio("Elegir candidato base", range(len(cands)),
                    format_func=lambda i: f"Candidato {i + 1} ({cands[i]['ruta']}, p. {cands[i]['pagina']})",
                    horizontal=True, key=f"cand_{key_base or f'{doc_id}_{clave}'}")

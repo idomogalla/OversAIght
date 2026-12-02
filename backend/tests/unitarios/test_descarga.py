@@ -2,6 +2,7 @@
 from datetime import date
 
 import pytest
+from base_falsa import fila_catalogo, sembrar
 from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
 
 from oversaight import descarga
@@ -64,11 +65,8 @@ def test_nombre_de_archivo_como_el_scraper_de_tt1():
 
 
 def test_doc_id_reutiliza_el_emisor_del_cuit(repo):
-    manifest = repo / "data/corpus/manifest.csv"
-    manifest.parent.mkdir(parents=True)
-    filas = [f"{CUIT_A}-YPFEE-FIX-20240101,a.pdf,{CUIT_A},{url(8)} {url(9)}",
-             f"{CUIT_B}-red_fix_2024-01-01,b.pdf,{CUIT_B},"]  # formato viejo: no da EMISOR
-    manifest.write_text("doc_id,file_name,cuit,source\n" + "\n".join(filas) + "\n", encoding="utf-8")
+    sembrar(fila_catalogo(f"{CUIT_A}-YPFEE-FIX-20240101", cuit=CUIT_A, fuentes=[url(8), url(9)]),
+            fila_catalogo(f"{CUIT_B}-red_fix_2024-01-01", cuit=CUIT_B))
     catalogo = descarga.Catalogo()
     p = descarga.Presentacion(date(2025, 3, 4), "Moody's", url(1))
     assert catalogo.doc_id(CUIT_A, "YPF Energía Eléctrica SA", p) == f"{CUIT_A}-YPFEE-ML-20250304"

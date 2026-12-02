@@ -7,7 +7,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 ```
 /srv/oversaight/          clon del repo: lo actualiza desplegar.sh, no se edita a mano
 /srv/oversaight-datos/    fuera del clon y de git
-  data/corpus/            manifest.csv y pdf/
+  data/corpus/            manifest.csv, cnv_salteadas.csv y pdf/
   data/sistema/ground_truth/  CSV del ground truth del sistema, del Drive del grupo (solo para `evaluar`)
   artifacts/              ingesta/ (artefactos de Docling) y base/oversaight.sqlite
   runs/                   logs de cada corrida
@@ -16,6 +16,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 | Archivo | Qué hace |
 |---|---|
 | `compose.yaml` (raíz) | `ui` (Streamlit), `cloudflared` (túnel) y `tareas` (perfil aparte: no arranca con `up`) |
+| `preparar_catalogo.py` | El servicio `catalogo` termina la carga inicial y la migración antes de que Compose arranque la web |
 | `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` y, si hace falta, reextrae la base (§6) |
 | `rutas-extraccion.txt`, `rutas-ingesta.txt` | Prefijos de archivo que hacen reextraer o marcar «falta ingestar» |
 | `oversaight-deploy.*` | Corre `desplegar.sh` cada 5 minutos |
@@ -48,14 +49,51 @@ gh repo clone idomogalla/OversAIght /srv/oversaight
 
 ## 3. Los datos
 
-Desde la PC con los datos, en PowerShell (el `scp` de Windows), solo lo que usa el sistema:
+Para instalar el servidor por primera vez, desde la PC con los datos, en PowerShell (el `scp` de Windows), solo lo que usa el sistema:
 
 ```powershell
 scp -r data/corpus oversaight@<ip-vm>:/srv/oversaight-datos/data/
 scp -r artifacts/ingesta artifacts/base oversaight@<ip-vm>:/srv/oversaight-datos/artifacts/
 ```
 
-Sin `data/corpus/manifest.csv` la interfaz no arranca: lo necesita para excluir el holdout.
+La base del servidor manda. «Descargar base» crea una copia local para consultar o probar. La descarga de la CNV
+y las correcciones de catálogo se hacen contra la base del servidor. Los cambios de esquema llegan por migración.
+
+Antes del primer despliegue con catálogo en SQLite, reclasificá el `manifest.csv` del servidor según
+[`docs/particion.md`](../docs/particion.md). Deben quedar los 39 sorteados en `holdout` y los demás que antes
+estaban en `holdout` pasan a `produccion`. Conservá ambos CSV en `/srv/oversaight-datos/data/corpus/`.
+Se hace una sola vez, antes del merge (después, el timer despliega solo), con el `python3` del servidor:
+
+```bash
+cp /srv/oversaight-datos/data/corpus/manifest.csv ~/manifest.antes.csv
+python3 - <<'EOF'
+import csv, re
+lista = open("/srv/oversaight/docs/particion.md", encoding="utf-8").read()
+holdout = set(re.findall(r"^\| \d+ \| `([^`]+)`", lista, re.M))
+assert len(holdout) == 39, len(holdout)
+ruta = "/srv/oversaight-datos/data/corpus/manifest.csv"
+with open(ruta, encoding="utf-8", newline="") as f:
+    lector = csv.DictReader(f)
+    columnas, filas = lector.fieldnames, list(lector)
+for fila in filas:
+    if fila["split"] == "holdout" and fila["doc_id"] not in holdout:
+        fila["split"] = "produccion"
+with open(ruta, "w", encoding="utf-8", newline="") as f:
+    escritor = csv.DictWriter(f, columnas, lineterminator="\n")
+    escritor.writeheader()
+    escritor.writerows(filas)
+print({s: sum(f["split"] == s for f in filas) for s in ("dev", "test", "holdout", "produccion")})
+EOF
+```
+
+Tienen que quedar 39 en `holdout`; si no, restaurá la copia `~/manifest.antes.csv` y revisá el CSV.
+
+Compose arranca el servicio `catalogo` con la imagen nueva. Si la tabla falta o está vacía, ejecuta
+`oversaight cargar --catalogo`; con filas existentes aplica solo las migraciones pendientes. La interfaz arranca
+cuando ese paso termina bien. Un despliegue posterior usa el catálogo que ya contiene la base. Si `catalogo`
+falla (un CSV inválido o un informe de la base sin su fila en el CSV), la interfaz nueva no arranca y el
+timer reintenta sin éxito: el motivo está en `docker compose logs catalogo`. Corregí el CSV y el intento
+siguiente termina el deploy.
 
 El ground truth del sistema no está en git: para correr `evaluar` en el servidor, copiá los CSV del Drive del
 grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como arriba).
@@ -104,12 +142,15 @@ journalctl -u oversaight-deploy -f
 
 Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toca `/etc/systemd/system/`.
 
+`ui` y `tareas` usan `OVERSAIGHT_ENTORNO=produccion`: revisión, router, vigilancia y monitoreo ven las cuatro
+particiones. `ingestar --all` y `extraer --all` procesan el catálogo entero en cualquier entorno.
+
 Qué hace solo el deploy, después de levantar la imagen nueva, según el diff entre el último commit con la base al
 día y `origin/main`:
 - si toca `deploy/rutas-ingesta.txt`: no reextrae (fallaría: `extraer` pide la ingesta con la configuración vigente)
   y marca `falta_ingestar` (§7);
 - si toca `deploy/rutas-extraccion.txt`: corre `docker compose run --rm tareas oversaight extraer --all --force`
-  (unos 10 minutos de CPU), que reaplica las propuestas del LLM guardadas sin llamarlo. La interfaz nueva queda
+  (puede tardar varias horas), que reaplica las propuestas del LLM guardadas sin llamarlo. La interfaz nueva queda
   arriba mientras tanto;
 - si no: `no_hace_falta`.
 
@@ -125,8 +166,8 @@ cat /srv/oversaight-datos/runs/despliegue.json
 
 ## 7. Informes nuevos (apagado)
 
-No lo actives todavía: todo informe que baja `descargar` hoy es del holdout, que la interfaz no muestra. Está
-anotado en `docs/abierto.md`, junto con las alertas.
+El timer queda apagado hasta que la persona lo active. Los informes nuevos desde el corte se incorporan a
+`produccion` y aparecen en la interfaz del servidor.
 
 Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
 `sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la

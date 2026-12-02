@@ -3,12 +3,14 @@
 """
 import json
 import logging
+import os
 from contextlib import closing
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
 import typer
+from typer.core import TyperGroup
 
 from oversaight import (
     base,
@@ -22,11 +24,10 @@ from oversaight import (
     perfiles,
     ratios,
     revision,
-    router,
     rutas,
     vigilancia,
 )
-from oversaight.base import ejecuciones, escribir, leer
+from oversaight.base import catalogo, ejecuciones, escribir, leer, respaldo
 from oversaight.completado import corrida as completado
 from oversaight.completado.aplicar import nulos_llm, reaplicar, reaplicar_corrida
 from oversaight.extraccion import salida
@@ -36,8 +37,21 @@ from oversaight.ingesta.conversion import convertir
 from oversaight.monitoreo import recorrido
 from oversaight.registro import Corrida
 
-app = typer.Typer(help="Sistema de extracción, historial y alertas para informes de calificación crediticia.",
-                  no_args_is_help=True)
+
+class Comandos(TyperGroup):
+    """Presenta los errores de catálogo con la indicación de recuperación en la consola."""
+
+    def invoke(self, ctx):
+        """Ejecuta el comando y presenta el error de catálogo, si ocurre."""
+        try:
+            return super().invoke(ctx)
+        except base.CatalogoError as error:
+            typer.echo(str(error), err=True)
+            raise typer.Exit(1) from None
+
+
+app = typer.Typer(cls=Comandos, no_args_is_help=True,
+                  help="Sistema de extracción, historial y alertas para informes de calificación crediticia.")
 log = logging.getLogger(__name__)
 
 
@@ -50,14 +64,13 @@ DocOpcion = Annotated[list[str] | None, typer.Option(help="doc_id del catálogo 
 TodosOpcion = Annotated[bool, typer.Option("--all", help="Todos los documentos del catálogo")]
 
 
-def _documentos(docs: list[str] | None, todos: bool) -> list[str]:
+def _documentos(docs: list[str] | None, todos: bool, disponibles: dict) -> list[str]:
     """Los `doc_id` pedidos: los del catálogo que se nombran o todos."""
     if todos == bool(docs):
         raise typer.BadParameter("indicá --doc <doc_id> (una o más veces) o --all")
-    catalogo = rutas.catalogo()
-    if faltan := [doc for doc in docs or [] if doc not in catalogo]:
+    if faltan := [doc for doc in docs or [] if doc not in disponibles]:
         raise typer.BadParameter(f"no están en el catálogo: {', '.join(faltan)}")
-    return list(catalogo) if todos else list(dict.fromkeys(docs))
+    return list(disponibles) if todos else list(dict.fromkeys(docs))
 
 
 @app.command()
@@ -65,7 +78,7 @@ def descargar(
     desde: Annotated[datetime | None, typer.Option(formats=["%Y-%m-%d"], help="Desde esta fecha")] = None,
 ) -> None:
     """Baja de la CNV los informes de Empresas que faltan: PDF en data/corpus/pdf/ y fila en el catálogo."""
-    s, catalogo = descarga.sesion(), descarga.Catalogo()
+    catalogo, s = descarga.Catalogo(), descarga.sesion()
     nuevas = [p for p in descarga.presentaciones(s, desde and desde.date()) if p.url not in catalogo.fuentes]
     fallidos, guardados = [], 0
     with Corrida("descarga") as corrida:
@@ -78,8 +91,13 @@ def descargar(
                 guardados += "archivo" in fin
             except Exception:  # el error ya quedó en eventos.jsonl; sigue la presentación siguiente
                 fallidos.append(presentacion)
+        if not os.getenv("OVERSAIGHT_BASE"):  # una base aparte no pisa el respaldo del repo
+            with corrida.etapa("catalogo", "exportar") as fin:
+                fin.update(respaldo.exportar())
     typer.echo(f"{len(nuevas)} presentación(es) sin ver, {guardados} guardada(s), {len(fallidos)} con error. "
                f"Log: {corrida.carpeta}")
+    if os.getenv("OVERSAIGHT_BASE"):
+        typer.echo("OVERSAIGHT_BASE apunta a otra base: no se regeneraron los CSV de data/corpus/.")
     if fallidos:
         raise typer.Exit(1)
 
@@ -91,14 +109,15 @@ def ingestar(
     force: Annotated[bool, typer.Option(help="Reconvierte y relee la tipografía aunque esté al día")] = False,
 ) -> None:
     """Convierte PDF del catálogo con Docling y lee su tipografía (artifacts/ingesta/<doc_id>/)."""
-    catalogo, doc_ids = rutas.catalogo(), _documentos(doc, todos)
+    pdfs = catalogo.pdfs()
+    doc_ids = _documentos(doc, todos, pdfs)
     fallidos = []
     with Corrida("ingesta") as corrida:
         ingesta = Ingesta(cargar_config(), corrida, convertir)
         for posicion, doc_id in enumerate(doc_ids, 1):
             corrida.documento(doc_id, posicion, len(doc_ids))
             try:
-                ingesta.documento(doc_id, catalogo[doc_id], force)
+                ingesta.documento(doc_id, pdfs[doc_id], force)
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(doc_id)
     typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error. Log: {corrida.carpeta}")
@@ -142,7 +161,7 @@ def extraer(
 ) -> None:
     """Extrae con las reglas lo ya ingerido y escribe en la base cada informe que no está (todos con
     `--force`, que hace falta tras cambiar reglas, perfiles o escalas); log en runs/<run_id>/."""
-    doc_ids, inicio = _documentos(doc, todos), datetime.now()
+    doc_ids, inicio = _documentos(doc, todos, catalogo.pdfs()), datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
     fallidos, salteados = [], []
@@ -194,12 +213,33 @@ def _cargar_lote(
     return fallidos, salteados
 
 
+def _respaldo(operacion) -> None:
+    with Corrida("catalogo") as corrida, corrida.etapa("catalogo", operacion.__name__) as fin:
+        fin.update(operacion())
+        typer.echo(f"{fin['informes']} informes ({fin['holdout']} holdout), {fin['salteadas']} salteadas.")
+
+
+@app.command()
+def exportar(catalogo: Annotated[bool, typer.Option("--catalogo")] = False) -> None:
+    """Regenera los dos CSV de respaldo desde el catálogo SQLite."""
+    if not catalogo:
+        raise typer.BadParameter("indicá --catalogo")
+    _respaldo(respaldo.exportar)
+
+
 @app.command()
 def cargar(
-    run: Annotated[str, typer.Option(help="run_id de una corrida de `extraer` o de `monitorear`")],
+    run: Annotated[str | None, typer.Option(help="run_id de extracción o monitoreo")] = None,
+    catalogo: Annotated[bool, typer.Option("--catalogo", help="Restaurar el catálogo vacío")] = False,
 ) -> None:
-    """Recarga en la base los informes de una corrida de `extraer`, sin reextraer, o las ejecuciones de una de
-    `monitorear` (saltea las que ya están), sin llamar al LLM; log en runs/<run_id>/."""
+    """Con `--run`, recarga en la base los informes de una corrida de `extraer`, sin reextraer, o las
+    ejecuciones de una de `monitorear` (saltea las que ya están), sin llamar al LLM; log en runs/<run_id>/.
+    Con `--catalogo`, restaura el catálogo vacío desde los CSV de data/corpus/."""
+    if catalogo == bool(run):
+        raise typer.BadParameter("indicá --run <run_id> o --catalogo")
+    if catalogo:
+        _respaldo(respaldo.importar)
+        return
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
     archivos = sorted((carpeta / "predictions").glob("*.json"))
     es_prediccion = bool(archivos)
@@ -247,7 +287,7 @@ def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del m
 def completar(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
     """Completa con un LLM (tiene costo) lo `null` o con incidencia de las reglas, sin aprobar nada; pide solo
     lo nuevo. Log en runs/<run_id>/; modelo, lecturas y tope en config/sistema/agentes/completado.yaml."""
-    doc_ids = _documentos(doc, todos)
+    doc_ids = _documentos(doc, todos, catalogo.pdfs())
     corrida, fallidos, entorno = completado.ejecutar(doc_ids, completado.contexto())
     tope = f", tope alcanzado en {len(entorno.sin_tope)} informe(s)" if entorno.sin_tope else ""
     typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error, USD {entorno.gastado:.4f}{tope}. "
@@ -278,34 +318,31 @@ def evaluar(
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
     try:
         salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
-    except (FileNotFoundError, ValueError) as error:  # sin ground truth, catálogo o fila inválida
+    except base.CatalogoError:  # lo presenta `Comandos`, con la indicación de recuperación
+        raise
+    except (FileNotFoundError, ValueError) as error:  # sin ground truth o fila inválida
         raise typer.BadParameter(str(error)) from None
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 
 
 @app.command()
-def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de dev")]) -> None:
+def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, visible en este entorno")]) -> None:
     """Detecta un downgrade del informe contra el anterior y, si lo hay, explica sus causas con un LLM (tiene
     costo); JSON en runs/<run_id>/alertas/, la ejecución en la base y traza en artifacts/mlflow/."""
-    if doc not in rutas.catalogo():
-        raise typer.BadParameter(f"{doc} no está en el catálogo")
-    particion = rutas.particion(doc)
-    if particion == "holdout":
-        raise typer.BadParameter(f"{doc} es del holdout, que no se usa (docs/particion.md)")
-    if particion == "test":
-        raise typer.BadParameter(f"{doc} es del benchmark (test): el monitoreo corre solo sobre dev")
-    if particion != "dev":
-        raise typer.BadParameter(f"{doc} no tiene partición dev en el catálogo (docs/particion.md)")
-    sin_extraer = f"{doc} no está en la base: corré antes `oversaight extraer`"
-    if not rutas.base().exists():
-        raise typer.BadParameter(sin_extraer)
-    config = llm.cargar_config("monitoreo")
-    with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
-        corrida.documento(doc, 1, 1)
+    with closing(base.lectura()) as conexion:
+        fila = catalogo.fila(conexion, doc)
+        if doc in catalogo.ocultos(conexion):
+            raise typer.BadParameter(f"{doc} es del holdout, oculto en este entorno (docs/particion.md)")
+        if fila["split"] == "test" and not rutas.produccion():  # del benchmark se mira solo el número
+            raise typer.BadParameter(f"{doc} es del benchmark (test): en desarrollo el monitoreo no corre "
+                                     "sobre él (docs/particion.md)")
         if not leer.escrito(conexion, doc):
-            raise typer.BadParameter(sin_extraer)
-        datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
-        escrito = recorrido.guardar(corrida, datos)  # dentro de la corrida: su evento entra en resumen.json
+            raise typer.BadParameter(f"{doc} no está en la base: corré antes `oversaight extraer`")
+        config = llm.cargar_config("monitoreo")
+        with Corrida("monitoreo") as corrida:
+            corrida.documento(doc, 1, 1)
+            datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
+            escrito = recorrido.guardar(corrida, datos)
     if not escrito:
         typer.echo(f"{doc}: JSON en {corrida.carpeta}, pero falló la base; sin volver a llamar al LLM: "
                    f"oversaight cargar --run {corrida.run_id}", err=True)
@@ -316,14 +353,10 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de de
 
 @app.command()
 def autonomia() -> None:
-    """Muestra el gate, indicadores, ventana y bajadas de autonomía por grupo y versión (sin holdout)."""
-    config = router.cargar_config()
-    if not rutas.base().exists():
-        typer.echo("Sin base SQLite todavía (corré `oversaight extraer`).", err=True)
-        raise typer.Exit(1)
+    """Muestra el gate, indicadores, ventana y bajadas de autonomía para los informes visibles."""
     try:
         with closing(base.lectura()) as conexion:
-            estados = vigilancia.resumen_autonomia(conexion, config)
+            estados = vigilancia.resumen_autonomia(conexion)
             acuerdo = revision.acuerdo_revisores(conexion)
     except (FileNotFoundError, ValueError) as error:
         typer.echo(str(error), err=True)

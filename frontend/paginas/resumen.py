@@ -34,7 +34,7 @@ def _barras(datos: list[tuple[str, int]], titulo: str, col_nombre: str) -> None:
         )
         .properties(height=max(160, 28 * len(df)))
     )
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width='stretch')
 
 
 def render(ruta_str: str) -> None:
@@ -122,14 +122,14 @@ def render(ruta_str: str) -> None:
         }
         for r in filas
     ])
-    st.dataframe(tabla, use_container_width=True, hide_index=True)
+    st.dataframe(tabla, width='stretch', hide_index=True)
 
     a1, a2, a3 = st.columns([2.5, 1, 1])
     doc_elegido = a1.selectbox("Ir al informe", [r["doc_id"] for r in filas], key="res_doc_jump")
-    if a2.button("Abrir en Bandeja HITL", use_container_width=True):
+    if a2.button("Abrir en Bandeja HITL", width='stretch'):
         st.session_state["hitl_doc_filtro"] = doc_elegido
         st.switch_page(st.session_state["paginas_nav"]["bandeja"])
     cuit_doc = next((r["cuit_efectivo"] for r in filas if r["doc_id"] == doc_elegido), None)
-    if a3.button("Ver Ficha de Emisor", disabled=not cuit_doc, use_container_width=True):
+    if a3.button("Ver Ficha de Emisor", disabled=not cuit_doc, width='stretch'):
         st.session_state["emisor_cuit_sel"] = cuit_doc
         st.switch_page(st.session_state["paginas_nav"]["emisor"])

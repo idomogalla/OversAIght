@@ -1,21 +1,32 @@
 # Base SQLite del sistema
 
 Un solo archivo SQLite: `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversaight.sqlite` (fuera de git: trae
-texto de los informes). La llena `oversaight extraer`, un informe por vez al terminarlo (saltea los que ya están, salvo `--force`), y
-`oversaight cargar --run <run_id>` la rearma desde `runs/<run_id>/predictions/` y la ingesta, sin reextraer. La
-base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo único que escribe una persona.
+texto de los informes). `oversaight extraer` escribe un informe por vez y `oversaight cargar --run <run_id>` puede rearmar su
+extracción desde la corrida y la ingesta. La base del servidor contiene el catálogo de origen, junto con las
+presentaciones salteadas, las decisiones humanas y las extracciones. Las copias locales son independientes.
 `monitoreo` y `monitoreo_causa` tampoco dependen de `informe`: las escribe `oversaight monitorear`, y
 `oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 14). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 16). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
-## Tres grupos de tablas
+La migración 15 crea `catalogo` (`doc_id`, `archivo`, `sha256`, `razon_social`, `cuit`, `calificadora`,
+`fecha`, `split`, `fuentes` como JSON) y `cnv_salteada` (`url`, `motivo`, `fecha`). `archivo` y `sha256` son
+únicos. `split` admite `dev`, `test`, `holdout` y `produccion`. El índice `catalogo_emisor_fecha` agrupa las
+fechas por CUIT. Con el catálogo vacío, `oversaight cargar --catalogo` restaura los CSV `data/corpus/manifest.csv`
+y `data/corpus/cnv_salteadas.csv`. La migración 16 enlaza `informe.doc_id` al catálogo cargado y verifica las
+claves foráneas antes de confirmar. `extraer --force` reemplaza la extracción y conserva la fila del catálogo.
+`oversaight exportar --catalogo` regenera ambos CSV desde la base. Las lecturas del catálogo (la fila de un
+`doc_id`, el PDF de cada uno, las URL vistas y los `doc_id` ocultos según el entorno) están en `base/catalogo.py`,
+aparte de `base/leer.py`: deciden qué se extrae, y así un cambio en las consultas de la interfaz no reextrae.
+
+## Grupos de tablas
 
 | Grupo | Tablas | Qué guarda |
 |---|---|---|
+| Catálogo | `catalogo`, `cnv_salteada` | Los informes descargados, sus particiones y fuentes, y las URL salteadas |
 | Registro final | `emisor`, `informe`, `hecho`, `nota`, `factor` | Los datos aprobados: lo que no está `pendiente`, de un informe aprobado |
 | Staging | `pendiente`, `decision`, `autonomia_baja` | Lo que espera a un agente o a una persona, lo que la persona decidió y las bajadas automáticas de autonomía |
 | Texto | `fragmento`, `fragmento_fts` | El texto narrativo por sección, con búsqueda FTS5 |
@@ -24,6 +35,7 @@ que usa `base.leer`. Todas las tablas son `STRICT`.
 
 ```mermaid
 erDiagram
+    catalogo ||--o| informe : "doc_id"
     emisor ||--o{ informe : "cuit"
     informe ||--o{ hecho : "doc_id (cascada)"
     informe ||--o{ nota : "doc_id (cascada)"
@@ -39,12 +51,24 @@ erDiagram
     informe |o..o{ propuesta_llm : "doc_id"
     monitoreo ||--o{ monitoreo_causa : "monitoreo_id (cascada)"
 
+    catalogo {
+        TEXT doc_id PK
+        TEXT archivo UK
+        TEXT sha256 UK
+        TEXT split
+        TEXT fuentes "JSON"
+    }
+    cnv_salteada {
+        TEXT url PK
+        TEXT motivo
+        TEXT fecha
+    }
     emisor {
         TEXT cuit PK
         TEXT nombre
     }
     informe {
-        TEXT doc_id PK
+        TEXT doc_id PK,FK
         TEXT cuit FK "NULL con sin_cuit"
         TEXT sha256 UK
         TEXT fecha_publicacion
@@ -130,7 +154,7 @@ notas, factores, pendientes y fragmentos caen por cascada) y vuelve a escribir t
    | Señal | Cuándo |
    |---|---|
    | `sin_extraccion` | No hay extracción para el informe |
-   | `sin_cuit` | El catálogo (`data/corpus/manifest.csv`, columna `cuit`) no trae el CUIT del `doc_id` |
+   | `sin_cuit` | La fila de `catalogo` no trae el CUIT del `doc_id` |
    | `cuit_invalido` | El CUIT no tiene 11 dígitos o falla el dígito verificador |
    | `sin_fecha` | Ni el informe ni el `doc_id` dan una fecha |
    | `fecha_invalida` | La impresa o la del `doc_id` no existe en el calendario |
@@ -180,7 +204,7 @@ Una fila por informe (`doc_id` = `CUIT-EMISOR-CAL-AAAAMMDD`). Índice `informe_e
 
 | Columna | Tipo | Qué guarda | Sale de |
 |---|---|---|---|
-| `doc_id` | TEXT PK | Identificador del informe | catálogo |
+| `doc_id` | TEXT PK → `catalogo` | Identificador del informe | catálogo |
 | `sha256` | TEXT NOT NULL UNIQUE | Hash del PDF | manifest de la ingesta |
 | `cuit` | TEXT → `emisor` | CUIT del emisor; `NULL` con `sin_cuit` | catálogo |
 | `calificadora` | TEXT | `FIX SCR`, `Moody's Local AR`, `UNTREF ACR UP` u `Otra` | `report.agency` |
@@ -478,7 +502,7 @@ esa fecha.
   `extracto`. Sin categoría saltea el texto fijo (`metodologia_glosario` y `administrativo`).
 - `alertas(conexion, cuit=None, calificadora=None)`: las filas de `v_alerta`, con el nombre del emisor y `bajas`,
   las comparaciones que bajaron. `causas(conexion, monitoreo_id)`: las causas aceptadas de una ejecución, en su
-  orden. No filtran el holdout: eso lo hace `revision.listar_alertas`.
+  orden. No filtran el holdout: fuera de producción lo hace `revision.listar_alertas`.
 
 ## Consultas de ejemplo
 
