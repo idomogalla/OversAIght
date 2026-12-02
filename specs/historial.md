@@ -353,6 +353,62 @@ D0n con procesos `spawn` reales.
   de su último evento. Lo comprueban `test_d0n_fallo_del_proceso`, `test_d0n_interrupcion_…` y
   `test_d0n_barra_lateral_muestra_como_termino_la_corrida`. Specs pendientes revisadas sin cambios: D07, D08.
 
+## 08f · D0o · Deploy sin reextracción y con respaldo de la base
+
+Cerrada el 2026-12-02 junto con D07 y D07e (PR #40). Se renombró de D0n a D0o porque el PR #38 ya usaba ese id.
+
+- **Decisiones.** El deploy no reextrae ni marca «falta ingestar»: se borraron las listas `deploy/rutas-*.txt`,
+  la función `reextraer` y el subcomando. `base.migrar` copia la base a `antes-v<N>` solo si hay migraciones
+  pendientes y la base no está vacía, conserva una sola copia y, si la copia falla, no migra. Los controles de
+  una migración que va a abortar corren antes de la copia, para no rotar la buena. `despliegue.json` perdió
+  `reextraccion` y `commit_base`; la barra lateral lee la versión de la base.
+- **Desvío: sin los pasos en el servidor.** La persona no tiene acceso al servidor y quien lo administra pausó
+  `oversaight-deploy.timer`: el merge no se desplegó (la web sigue en 8faa670 y la base en la versión 16). Se cerró
+  con los tests y con el ensayo de D07 sobre la copia del servidor; lo que falta comprobar quedó en
+  `docs/abierto.md`. La copia bajada el 2026-12-02 tenía `decision` y `propuesta_llm` vacías.
+- **Verificación.** `uv run ruff check` pasó; `uv run pytest -q`, 563 aprobados y 16 salteados.
+
+## 09 · D07 · Base de datos: métricas versionadas con identidad propia
+
+Cerrada el 2026-12-02 (PR #40, con el PR #38 de extracción en paralelo integrado).
+
+- **Esquema.** Migración 17: `metrica`, `calificacion` y `factor` con PK `(<dato>_id, version)`, de solo alta,
+  con las etapas `reglas`, `llm`, `ruteo`, `revision`, `reauditoria` y `calculo`; tabla `ejecucion`; en
+  `catalogo`, `extraccion_id` y `fecha_impresa`; vistas `v_*_vigente` y `v_bandeja`. Migra a un esquema vacío y se
+  reextrae a mano; aborta si hay decisiones o propuestas del LLM.
+- **Desvíos.** Autonomía desactivada (`activa: false`) y sus tests salteados con el motivo «autonomía desactivada
+  (D07)». La re-auditoría a ciegas se quitó (decisión de la persona). `descargar` y `monitorear` también registran
+  su `ejecucion`. Del PR #38: `preparar` en los procesos y `guardar_filas` solo en el principal; `finalizar`
+  (`PRAGMA optimize` y checkpoint) después de `fin_ejecucion`.
+- **Arreglos del ensayo.** La fecha de FIX sale del pie de la portada («Informe de Calificación | 7 diciembre
+  2022») y los patrones se prueban en el orden del perfil sobre toda la página. Un informe sin emisor leído en el
+  PDF (`informe_sin_emisor`) ya no deja pendiente el informe: el nombre sale del catálogo.
+- **Ensayo sobre la copia del servidor** (2672 informes, `extraer --all --force --procesos 6`, 9 min, 0 errores;
+  cifras con el entorno de desarrollo, sin holdout ni producción). Informes pendientes: 122 antes de los arreglos
+  (84 `informe_sin_emisor`, 37 de fecha, 1 de CUIT), 19 después (18 `fecha_no_coincide`, 1 `cuit_invalido`); los
+  desajustes de fecha de FIX en `dev` pasaron de 405 a 16. Quedan 2258 informes, 144 589 métricas y 10 310 notas
+  vigentes, y 30 541 datos en la bandeja (22 826 `duda_router`, 5600 `duplicado`, 1972 `informe_pendiente`, 143
+  `bloqueado`).
+- **Desvío: sin los pasos en el servidor** (los mismos de 08f-D0o): falta el deploy, la reextracción en el
+  servidor y el control de la bandeja (`docs/abierto.md`).
+- **CI.** El PR #40 no disparó el CI (sin suite de checks); la persona decidió mergear y el CI de `main` pasó.
+- Specs pendientes revisadas: D11, D0m, D12, D13, D08 y D09 tienen el aviso de D07; sin más cambios.
+
+## 09b · D07e · Revisión humana sobre las métricas versionadas
+
+Cerrada el 2026-12-02 (PR #40).
+
+- **Decisiones.** Cada revisión es una versión `revision` con autor, duración y señales vistas (confirmar,
+  corregir o `no_esta`); la calculadora escribe versiones `calculo` en los derivados que cambian, salvo en los ya
+  revisados o descartados. Corregir o confirmar el informe le suma una versión `ruteo` a cada dato con lo que el
+  router habría decidido con el informe bien (`ruteo_sin_informe`). La bandeja tiene dos pestañas, «Informes
+  pendientes» y «Datos en revisión», y la ficha muestra la historia de un dato.
+- **Revisión independiente.** Encontró que `completar` pisaba revisiones y recálculos, que la calculadora pisaba
+  un derivado revisado, que corregir página o cita no tocaba la evidencia y que no se podía corregir el catálogo
+  si nada esperaba: todo corregido con tests. Queda abierto el recálculo por período (`docs/abierto.md`).
+- **Verificación de la persona.** Revisó tres datos y confirmó un informe en la web sobre la copia ensayada; tras
+  la reextracción con `--force` esas versiones dejan de ser vigentes, como se diseñó.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

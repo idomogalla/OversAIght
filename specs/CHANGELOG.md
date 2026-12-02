@@ -40,9 +40,11 @@ Estados:
 | 08c2 | D05b · Re-auditoría a ciegas y acuerdo entre revisores | cerrada | 2026-12-02 | Migración 0014 (`ronda`), sorteo 20 % sobre etiquetas del gate, mismo revisor con aviso, pestaña a ciegas y acuerdo en `autonomia`. |
 | 08d | D0l · El catálogo de informes en la base | cerrada | 2026-12-02 | Catálogo SQLite v16 y respaldo CSV. Producción ve todos los informes. Migración, visibilidad y despliegue verificados con revisión independiente. |
 | 08e | D0n · Comandos en paralelo con un solo escritor en la base | cerrada | 2026-12-02 | `extraer` y `cargar --run` en procesos `spawn` con un escritor (8,8–9,2× en 200 `dev`); cierre de corrida en la web; Linux y macOS por documentación y CI. |
-| 08f | D0o · Deploy sin reextracción y con respaldo de la base | pendiente | | |
-| 09 | D07 · Base de datos: métricas versionadas con identidad propia | pendiente | | |
-| 09b | D07e · Revisión humana sobre las métricas versionadas | pendiente | | |
+| 08f | D0o · Deploy sin reextracción y con respaldo de la base | cerrada | 2026-12-02 | Deploy sin reextraer y copia `antes-v<N>`; pasos en el servidor pendientes (timer pausado, `docs/abierto.md`). |
+| 09 | D07 · Base de datos: métricas versionadas con identidad propia | cerrada | 2026-12-02 | Migración 17; autonomía y re-auditoría desactivadas; con el PR #38; ensayo local, servidor pendiente. |
+| 09b | D07e · Revisión humana sobre las métricas versionadas | cerrada | 2026-12-02 | Revisión como versión nueva; bandeja en informes y datos; `completar` respeta lo revisado. |
+| 09c | D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador | pendiente | | |
+| 09d | D08a · Flujo en vivo de un informe desde la web | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |
 | 12 | D11 · Historial del emisor | pendiente | | |
