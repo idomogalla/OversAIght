@@ -169,7 +169,7 @@ de lo que leyeron las reglas: lo que el LLM completó del informe (la fecha impr
    | `sin_fecha` | El catálogo no trae una fecha válida |
    | `fecha_invalida` | La fecha impresa no existe en el calendario |
    | `fecha_no_coincide` | La fecha impresa no es la del catálogo |
-   | las de `report.revision.senales` | Las que dejó la extracción en el informe (p. ej. `informe_sin_emisor`) |
+   | las de `report.revision.senales` | Las que dejó la extracción en el informe, salvo `informe_sin_emisor` (el emisor sale del catálogo) |
 
    Emisor, calificadora y fecha de las lecturas salen siempre del catálogo; la razón social impresa va a
    `emisor.nombre`. Con el informe pendiente, `confianza.ruteo_sin_informe` guarda lo que el router decide

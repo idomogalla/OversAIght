@@ -1,8 +1,9 @@
 """Paso 2, leer los datos del informe: emisor, fecha y tipo, con las regex del perfil.
 
 Se buscan en la primera página (cuerpo, encabezados y pies), en orden de lectura: es donde los imprimen las
-calificadoras, y así una fecha de balance de las páginas siguientes no pasa por fecha del informe. Una fecha
-que no existe en el calendario no se toma.
+calificadoras, y así una fecha de balance de las páginas siguientes no pasa por fecha del informe. Los
+patrones de fecha se prueban en el orden del perfil, cada uno sobre toda la página. Una fecha que no existe en
+el calendario no se toma.
 """
 import re
 from datetime import date
@@ -49,8 +50,11 @@ def _iso(coincidencia: re.Match) -> str | None:
 
 
 def _fecha(variante: Variante, items: list[Item]) -> CampoLeido | None:
-    for item in items:
-        for patron in variante.fecha:
+    """Los patrones del perfil en su orden, cada uno sobre toda la página: el primero es el más específico
+    (en FIX, el pie con la fecha de publicación) y gana aunque otra fecha aparezca antes en el orden de
+    lectura."""
+    for patron in variante.fecha:
+        for item in items:
             for coincidencia in patron.finditer(item.texto):
                 if valor := _iso(coincidencia):
                     return _campo("report_date", item, coincidencia, coincidencia.group(0), valor)

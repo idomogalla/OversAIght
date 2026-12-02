@@ -56,7 +56,10 @@ variantes:
     # Palabras con mayúscula inicial (y «de», «del», «y» entre ellas) hasta el tipo de sociedad.
     emisor: '(?-i:(?P<emisor>(?:[A-ZÁÉÍÓÚÑ][\w&.,''’]*\s+(?:(?:de|del|y)\s+)?){1,8}(?:S\.A\.(?:[A-Z]\.)*|S\.R\.L\.|S\.C\.A\.)))'
     fecha:
-      # «7 de diciembre de 2022», y en el pie «Informe de Calificación | 7 diciembre 2022».
+      # Primero el pie de la portada, «Informe de Calificación | 7 diciembre 2022»: es la fecha de publicación,
+      # y en los fundamentos suele haber otras antes (una cancelación de deuda, un vencimiento). Si no está, la
+      # primera fecha de la página: «7 de diciembre de 2022».
+      - 'Informe\s+de\s+Calificaci[oó]n\s*\|\s*(?P<dia>\d{1,2})\s+(?:de\s+)?(?P<mes>[a-z]+)\s+(?:de\s+)?(?P<anio>\d{4})'
       - '(?P<dia>\d{1,2})\s+(?:de\s+)?(?P<mes>[a-z]+)\s+(?:de\s+)?(?P<anio>\d{4})'
       - '(?P<anio>\d{4})-(?P<mes>\d{2})-(?P<dia>\d{2})'
       - '\b(?P<dia>\d{1,2})/(?P<mes>\d{1,2})/(?P<anio>\d{4})\b'
@@ -66,4 +69,4 @@ variantes:
       ebitda: ['EBITDA Operativo']
       deuda_total_ebitda: ['Deuda Total con Deuda Asimilable al Patrimonio / EBITDA', 'Deuda / EBITDA']
       deuda_neta_ebitda: ['Deuda Neta Total con Deuda Asimilable al Patrimonio / EBITDA']
-# Un cambio en este archivo hace que el deploy reextraiga la base.
+# Un cambio en este archivo pide reextraer a mano (deploy/README.md): el deploy no reextrae.

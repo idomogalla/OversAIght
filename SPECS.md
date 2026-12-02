@@ -230,7 +230,11 @@ oversaight cargar --run <run_id>
   `portada`; FIX: `integral`; el sistema trabaja solo con estas dos), con las regex de período, escala, nota, fecha,
   emisor y tipo de informe, y cómo se leen la perspectiva, la acción y el instrumento (tipo, moneda y escalas). Las
   regex se validan al cargar. La variante es la primera cuyo `detectar` aparece en el cuerpo; sin variante, el
-  informe sale sin tabla ubicada y lo avisa el log.
+  informe sale sin tabla ubicada y lo avisa el log. Emisor, fecha y tipo de informe se buscan en la primera
+  página; los patrones de fecha se prueban en el orden del perfil, cada uno sobre toda la página. En FIX el
+  primero es el pie de la portada («Informe de Calificación | 7 diciembre 2022»), que es la fecha de publicación:
+  sin él, la regla tomaba la primera fecha del texto (una cancelación de deuda, un vencimiento) y el informe
+  quedaba pendiente con `fecha_no_coincide`.
 - **Tablas:** se leen las tablas cuyo contexto (textos previos y encabezado) coincide con una zona de la variante,
   resumen y anexo incluidos (en Moody's, también la que trae el año móvil, «Últ. 12 meses», en el encabezado,
   aunque Docling deje el título después; esa zona mira solo el encabezado, no mira la portada, que resume el
@@ -290,10 +294,11 @@ oversaight cargar --run <run_id>
     hacen de nuevo): `catalogo.extraccion_id` marca la vigente y las vistas `v_*_vigente` solo ven sus datos.
     Lo anterior queda en la base.
   - **Informe pendiente:** emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o
-    una fecha válida, o si lo impreso no coincide (`sin_extraccion`, `sin_cuit`, `cuit_invalido`, `sin_fecha`,
-    `fecha_invalida`, `fecha_no_coincide`: la impresa vale solo si coincide con la del `doc_id`, `-AAAAMMDD` o
-    `_AAAA-MM-DD`; y las del contrato), todos sus datos van a revisión con motivo `informe_pendiente`. La fecha
-    impresa queda en `catalogo.fecha_impresa`; la razón social impresa, en `emisor.nombre`.
+    una fecha válida, o si la fecha impresa no es la del catálogo (`sin_extraccion`, `sin_cuit`,
+    `cuit_invalido`, `sin_fecha`, `fecha_invalida`, `fecha_no_coincide`), todos sus datos van a revisión con
+    motivo `informe_pendiente`. La fecha impresa queda en `catalogo.fecha_impresa`; la razón social impresa, en
+    `emisor.nombre`. Un informe sin emisor leído (`informe_sin_emisor`) no queda pendiente: el emisor sale del
+    catálogo.
   - **Router** (`router.decidir`, en orden): informe pendiente → `revisar` (`informe_pendiente`); incidencia
     `bloquea` de `validacion.py` → `bloquear` (`bloqueado`); dos lecturas de la misma cifra con otro valor →
     `revisar` (`duplicado`); todo lo que tocó el LLM → `revisar` (`llm`; un `null` del LLM, `llm` si lo
@@ -914,7 +919,8 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   Debajo, las últimas cinco corridas de `runs/`: comando, inicio, informes procesados sobre el total y cómo
   terminaron. `completa` (con los errores, si hubo), `cortada` con el motivo (Ctrl+C u otra excepción, del evento
   `cierre` que `registro.Corrida` escribe al salir) o `sin cerrar`: en curso o detenida a la fuerza (OOM,
-  `docker stop`), con la hora de su último evento.
+  `docker stop`), con la hora de su último evento. Una corrida anterior al evento de cierre que dejó su resumen
+  al salir dice «terminada, sin registro de cierre».
   Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
   `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
   hacer clic, con la API de backup de SQLite.

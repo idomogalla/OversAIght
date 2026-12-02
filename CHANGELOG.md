@@ -142,7 +142,9 @@ ficha de `reports/experimentos/`.
     del perfil: un encabezado con mes que por convención es un ejercicio de 12 meses (`periodo_por_convencion`;
     «Proy. 2025» no entra); `periodo_reconocido` describe la lectura antes de la convención.
   - Notas en celdas y en ítems del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su
-    nota); emisor, fecha y tipo en la primera página.
+    nota); emisor, fecha y tipo en la primera página. Los patrones de fecha se prueban en el orden del perfil
+    sobre toda la página; el primero de FIX es el pie de la portada («Informe de Calificación | 7 diciembre
+    2022»), así una fecha de los fundamentos no pasa por la de publicación.
   - Una sola nota de emisor vigente por tipo y alcance (`notas.py`): la de una tabla gana sobre la del texto; en
     «a X desde Y», Y no se lee como otra nota y la de emisor queda pendiente con `nota_con_desde`; no se leen las
     definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
@@ -185,7 +187,8 @@ ficha de `reports/experimentos/`.
   - Emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o una fecha válida, o si lo
     impreso no coincide (`sin_cuit`, `cuit_invalido` con dígito verificador, `sin_fecha`, `fecha_invalida`,
     `fecha_no_coincide`: la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa), todos los datos
-    del informe van a revisión con `informe_pendiente`.
+    del informe van a revisión con `informe_pendiente`. Sin emisor leído en el PDF (`informe_sin_emisor`), no:
+    el emisor sale del catálogo.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: dos lecturas de la misma ejecución con la
     misma clave y el mismo contenido son un dato; con otro, las dos van a revisión con `duplicado` y la señal
     `clave_repetida`. La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
@@ -359,7 +362,8 @@ ficha de `reports/experimentos/`.
   eventos observables; con una base sin el monitoreo, avisa y muestra los eventos). Aplica sola las migraciones
   que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma
   opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo), el estado de la base, cómo
-  terminaron las últimas corridas (completa, cortada con su motivo o sin cerrar, y cuántos informes procesaron), y
+  terminaron las últimas corridas (completa, cortada con su motivo, sin cerrar o, si es anterior al evento de
+  cierre, terminada sin registro, y cuántos informes procesaron), y
   tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
   `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
 

@@ -4,8 +4,9 @@ Cada evento trae `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reint
 `duracion_ms`, más los datos que pase la etapa. Al empezar cada documento, la etapa `documento` trae su
 `posicion` y el `total` de la corrida. Al salir, la etapa `corrida` (documento `_corrida`, evento `cierre`)
 dice si terminó `completa` o `cortada`, con el motivo; una corrida que el sistema mata a la fuerza no llega a
-escribirlo y `corridas` la da `sin_cerrar`. Quien llama nunca pasa el texto del informe ni una clave:
-solo metadatos.
+escribirlo y `corridas` la da `sin_cerrar`. Una corrida anterior a ese evento, que dejó su `resumen.json` al
+salir, es `sin_registro`: terminó, pero no se sabe si completa o cortada. Quien llama nunca pasa el texto
+del informe ni una clave: solo metadatos.
 """
 import json
 import logging
@@ -120,9 +121,10 @@ def _estado(ruta) -> dict:
                 if evento["evento"] == "error":
                     errores.add(doc_id)
     run_id = ruta.parent.name
+    sin_cierre = "sin_registro" if (ruta.parent / "resumen.json").is_file() else "sin_cerrar"
     return {"run_id": run_id, "comando": run_id.split("-")[2],
             "inicio": datetime.strptime(run_id[:15], "%Y%m%d-%H%M%S"), "ultimo_evento": ultimo,
-            "estado": cierre.get("estado", "sin_cerrar"), "motivo": cierre.get("motivo"), "total": total,
+            "estado": cierre.get("estado", sin_cierre), "motivo": cierre.get("motivo"), "total": total,
             "procesados": sum(e in {"fin", "error", "saltado"} for e in ultimos.values()),
             "errores": len(errores)}
 

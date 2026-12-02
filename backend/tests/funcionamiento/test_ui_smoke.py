@@ -161,7 +161,7 @@ def test_formularios_ui_convencion_argentina_y_diff_only():
 
 def _barra(at) -> dict[str, list[str]]:
     return {tipo: [e.value for e in getattr(at.sidebar, tipo)]
-            for tipo in ("markdown", "caption", "success", "warning", "error")}
+            for tipo in ("markdown", "caption", "success", "info", "warning", "error")}
 
 
 def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch):
@@ -203,6 +203,7 @@ def test_barra_lateral_muestra_el_commit_y_la_version_de_la_base(repo, monkeypat
     ({"estado": "completa"}, "warning", "· completa, 1 con error"),
     ({"estado": "cortada", "motivo": "Ctrl+C"}, "error", "· cortada (Ctrl+C)"),
     (None, "warning", "· sin cerrar, último evento 10:15"),
+    ("anterior", "info", "· terminada, sin registro de cierre"),  # sin el evento, pero con `resumen.json`
 ])
 def test_d0n_barra_lateral_muestra_como_termino_la_corrida(repo, monkeypatch, cierre, tipo, texto):
     monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
@@ -211,7 +212,9 @@ def test_d0n_barra_lateral_muestra_como_termino_la_corrida(repo, monkeypatch, ci
     eventos = [{"doc_id": doc, "etapa": "documento", "evento": "inicio", "total": 2} for doc in "AB"]
     eventos += [{"doc_id": "A", "etapa": "base", "evento": "fin"},
                 {"doc_id": "B", "etapa": "base", "evento": "error"}]
-    if cierre:
+    if cierre == "anterior":
+        (carpeta / "resumen.json").write_text("{}", encoding="utf-8")
+    elif cierre:
         eventos.append({"doc_id": "_corrida", "etapa": "corrida", "evento": "cierre", **cierre})
     lineas = [json.dumps({"ts": "2026-12-02T10:15:00", **e}) + "\n" for e in eventos]
     (carpeta / "eventos.jsonl").write_text("".join(lineas) + '{"ts": "2026-12-02T10', encoding="utf-8")

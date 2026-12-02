@@ -121,7 +121,9 @@ def _cabecera(fila: dict, extraccion: ReportExtraction | None, resuelto: bool) -
     senales = senales_fecha(fila["fecha"], reporte.report_date if reporte else None)
     senales += ["sin_cuit"] if not cuit else [] if cuit_valido(cuit) else ["cuit_invalido"]
     senales += [] if extraccion else ["sin_extraccion"]
-    senales += reporte.revision.senales if reporte and reporte.revision else []
+    # Sin emisor leído en el PDF no queda pendiente: el emisor sale del catálogo, que manda.
+    senales += [s for s in (reporte.revision.senales if reporte and reporte.revision else [])
+                if s != "informe_sin_emisor"]
     senales = [] if resuelto else senales
     return {"doc_id": fila["doc_id"], "cuit": cuit, "calificadora": reporte.agency if reporte else None,
             "nombre_impreso": reporte.issuer_name if reporte else None,

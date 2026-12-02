@@ -318,3 +318,15 @@ def test_la_version_de_reauditoria_no_es_la_vigente(conexion):
 
     assert _filas(conexion, "SELECT valor, etapa, estado FROM v_metrica_vigente") == [
         ("100", "ruteo", "aprobado")]
+
+
+def test_un_informe_sin_emisor_leido_no_queda_pendiente_porque_el_emisor_sale_del_catalogo(conexion):
+    extraccion = _extraccion(_metrica("100"))
+    sin_emisor = extraccion.report.model_copy(update={
+        "issuer_name": None, "revision": Revision(estado="pendiente", senales=["informe_sin_emisor"])})
+    paquete = escribir.Paquete(extraccion.model_copy(update={"report": sin_emisor}), _documento())
+
+    escribir.guardar(conexion, "run-1", DOC, paquete)
+
+    assert leer.informe(conexion, DOC)["estado"] == "aprobado"
+    assert [h["concepto"] for h in leer.hechos(conexion, CUIT, "2024-01-01")] == ["ventas"]

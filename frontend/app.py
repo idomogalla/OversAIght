@@ -65,6 +65,8 @@ def _corridas() -> None:
                  f"{corrida['procesados']}/{corrida['total']} informe(s)")
         if corrida["estado"] == "cortada":
             st.error(f"{texto} · cortada ({corrida['motivo']})")
+        elif corrida["estado"] == "sin_registro":
+            st.info(f"{texto} · terminada, sin registro de cierre (corrida anterior)")
         elif corrida["estado"] == "sin_cerrar":
             st.warning(f"{texto} · sin cerrar, último evento {_hora(corrida['ultimo_evento'])}: "
                        "en curso o detenida a la fuerza")
