@@ -25,6 +25,7 @@ CALIFICACIONES_FIX = [["Calificación", "Actual"], ["Emisor de Largo Plazo", "A-
 def sistema(repo):
     """El repo de prueba con los perfiles, las escalas y las secciones del sistema, y un catálogo."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     for nombre in ("escalas.yaml", "secciones.yaml"):
         shutil.copy(CONFIG_REAL / nombre, repo / "config/sistema" / nombre)
     (repo / "data/corpus").mkdir(parents=True, exist_ok=True)
@@ -81,8 +82,9 @@ def _escribir(*notas: RatingObservation) -> list[tuple]:
                          evidence=[Evidence(page=1, quote="Emisor SA")])
     with closing(base.escritura()) as conexion:
         base.migrar(conexion)
-        escribir.informe(conexion, "run", DOC_ID, ReportExtraction(report=informe, ratings=list(notas)),
-                         Documento(DOC_ID.ljust(64, "0"), "c0nf1g", (), (), ()))
+        extraccion = ReportExtraction(report=informe, ratings=list(notas))
+        documento = Documento(DOC_ID.ljust(64, "0"), "c0nf1g", (), (), ())
+        escribir.guardar(conexion, "run", DOC_ID, escribir.Paquete(extraccion, documento))
         final = [("nota", f["nota"], "[]") for f in conexion.execute("SELECT nota FROM nota ORDER BY nota")]
         pendientes = [("pendiente", f[0], f[1]) for f in conexion.execute(
             "SELECT dato ->> '$.rating', senales FROM pendiente WHERE tipo_dato = 'nota' ORDER BY 1")]

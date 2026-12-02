@@ -38,6 +38,7 @@ def ingerido(repo, monkeypatch):
         filas.append(f"{doc_id},{nombre}.pdf,{doc_id.split('-')[0]}")
     (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
     shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     (repo / "config/sistema/docling.yaml").write_text("umbral_caracteres_pagina: 50\n", encoding="utf-8")

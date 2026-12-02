@@ -18,6 +18,7 @@ bien).
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from oversaight.base import claves
 from oversaight.evaluacion.dataset import DATOS, Celda, Clave, Informe
 from oversaight.numbers import fold, parse_value
 
@@ -26,17 +27,20 @@ _PLEGADOS = {"issuer_name", "report_type"}
 
 ORIGEN = "_origen_pedido"  # lo pone `evaluar` desde `completado/<doc_id>.json`: no es del contrato
 COMPLETADA = "_clave_completada"  # ídem: un dato con incidencia al que el LLM le completó la clave
+CONFIANZA = "_confianza"  # ídem: señales y cerrado_candidato desde `confianza/<doc_id>.json`
 
 
 @dataclass(frozen=True)
 class Procedencia:
-    """De dónde sale un dato extraído: su estado de revisión, su método y, si lo tocó el LLM, el origen del
-    pedido (`null` o `incidencia`)."""
+    """De dónde sale un dato extraído: su estado de revisión, su método, procedencia LLM y confianza."""
 
     estado: str
     metodo: str | None = None
     origen: str | None = None
     completada: bool = False  # con incidencia, y el LLM le completó la clave
+    clave: str | None = None
+    senales: tuple[str, ...] = ()
+    cerrado_candidato: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,21 @@ class Dato:
     def completada(self) -> bool:
         """Si es un dato con incidencia al que el LLM le completó la clave."""
         return bool(self.de and self.de.completada)
+
+    @property
+    def clave(self) -> str | None:
+        """La clave estable del ítem extraído cuando hay contexto de confianza."""
+        return self.de and self.de.clave
+
+    @property
+    def senales(self) -> tuple[str, ...]:
+        """Las señales de confianza que disparó el ítem extraído."""
+        return self.de.senales if self.de is not None else ()
+
+    @property
+    def cerrado_candidato(self) -> bool | None:
+        """Si el ítem es candidato a cerrarse solo según D02; `None` sin reporte de confianza."""
+        return self.de and self.de.cerrado_candidato
 
     @property
     def anotado(self) -> bool:
@@ -105,10 +124,19 @@ def atributo(doc_id: str, variable: str, esperado: object, extraido: object,
     return [Dato(doc_id, variable, tipo, None if extraido is None else revision)]
 
 
-def procedencia(dato: dict) -> Procedencia:
-    """El `revision.estado` de un dato extraído (`automatico` si no tiene), su método y su origen."""
+def procedencia(dato: dict, clave: str | None = None) -> Procedencia:
+    """El `revision.estado` de un dato extraído, método, origen, clave y señales de confianza."""
     estado = (dato.get("revision") or {}).get("estado", "automatico")
-    return Procedencia(estado, dato.get("metodo_extraccion"), dato.get(ORIGEN), dato.get(COMPLETADA, False))
+    conf = dato.get(CONFIANZA) or {}
+    return Procedencia(
+        estado,
+        dato.get("metodo_extraccion"),
+        dato.get(ORIGEN),
+        dato.get(COMPLETADA, False),
+        clave or conf.get("clave"),
+        tuple(conf.get("senales") or ()),
+        conf.get("cerrado_candidato"),
+    )
 
 
 def _clave(metrica: dict) -> Clave:
@@ -144,7 +172,8 @@ def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], lis
         if metrica["value"] is None or _clave(metrica) in informe.sin_dato:
             continue
         if metrica["currency"] == "USD":
-            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", procedencia(metrica)))
+            rev = procedencia(metrica, claves.clave_dict("metrica", metrica))
+            afuera.append(Dato(informe.doc_id, metrica["metric"], "no_puntuada", rev))
         else:
             puntuables.append(metrica)
     return puntuables, afuera
@@ -153,7 +182,7 @@ def _puntuables(informe: Informe, metricas: list[dict]) -> tuple[list[dict], lis
 def _emparejada(doc_id: str, metrica: dict, celda: Celda) -> list[Dato]:
     """El veredicto de una métrica con la clave de una celda anotada y, si acierta en un `PARCIAL`, el de
     `anualizado`."""
-    tipo, revision = _por_clave(metrica, celda), procedencia(metrica)
+    tipo, revision = _por_clave(metrica, celda), procedencia(metrica, claves.clave_dict("metrica", metrica))
     datos = [Dato(doc_id, celda.clave[0], tipo, revision, _periodo(celda.clave))]
     if tipo == "acierto" and celda.clave[3] == "interim":
         datos += atributo(doc_id, "anualizado", celda.anualizado, metrica.get("anualizado"), revision)
@@ -167,8 +196,9 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
     vistas, sin_clave = set(), []
     for metrica in puntuables:
         clave = _clave(metrica)
+        rev = procedencia(metrica, claves.clave_dict("metrica", metrica))
         if clave in vistas:
-            datos.append(Dato(informe.doc_id, clave[0], "duplicado", procedencia(metrica), _periodo(clave)))
+            datos.append(Dato(informe.doc_id, clave[0], "duplicado", rev, _periodo(clave)))
         elif clave in libres:
             datos += _emparejada(informe.doc_id, metrica, libres.pop(clave))
         else:
@@ -181,7 +211,8 @@ def metricas(informe: Informe, extraidas: list[dict]) -> list[Dato]:
         if celda is not None:
             del libres[celda.clave]
         tipo = "periodo" if celda else "inexistente"
-        datos.append(Dato(informe.doc_id, clave[0], tipo, procedencia(metrica), _periodo(clave)))
+        rev = procedencia(metrica, claves.clave_dict("metrica", metrica))
+        datos.append(Dato(informe.doc_id, clave[0], tipo, rev, _periodo(clave)))
     datos += [Dato(informe.doc_id, clave[0], "faltante", periodo=_periodo(clave)) for clave in libres]
     return datos
 
@@ -202,7 +233,8 @@ def datos_informe(informe: Informe, reporte: dict | None) -> list[Dato]:
         else:
             tipo = "acierto" if _igual(campo, extraido, informe.datos[campo]) else "valor"
             origen = (reporte.get(ORIGEN) or {}).get(campo)  # el LLM completa campos sueltos del informe
-            datos.append(Dato(informe.doc_id, campo, tipo, replace(procedencia(reporte), origen=origen)))
+            rev = replace(procedencia(reporte, f"report.{campo}"), origen=origen)
+            datos.append(Dato(informe.doc_id, campo, tipo, rev))
     return datos
 
 

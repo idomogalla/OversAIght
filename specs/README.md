@@ -4,8 +4,9 @@ Acá van las specs pendientes, una por archivo y una por sesión, más este proc
 ejecución (`01-…`, `02-…`). Cada spec se sostiene sola: no enlaza documentos fuera del repo. La única referencia de
 diseño, no limitante, es `assets/OversAIght_Arquitectura_Workflows_y_Evaluacion_2026_iteracion_2.md`.
 
-El estado de cada spec (pendiente, cerrada u omitida) vive en [`CHANGELOG.md`](CHANGELOG.md) de esta carpeta. El
-`CHANGELOG.md` de la raíz sigue siendo genérico, por tema y sin ids de spec.
+El estado de cada spec (pendiente, cerrada u omitida) vive en [`CHANGELOG.md`](CHANGELOG.md) de esta carpeta, y
+sus desvíos y cifras, en [`historial.md`](historial.md), que se consulta solo cuando hace falta. El `CHANGELOG.md`
+de la raíz sigue siendo genérico, por tema y sin ids de spec.
 
 ## Parate
 
@@ -33,6 +34,9 @@ Omitir una spec:
 6. **Verificación:** comandos con la salida esperada y la revisión independiente.
 7. **Fuera de alcance:** lo que no se toca.
 
+Una spec tiene como máximo 150 líneas y 8 criterios (`backend/tests/test_docs.py`; las escritas antes del tope están
+exentas). Si no entra, son dos specs. El aviso que una spec deja en otra reemplaza el texto que corrige: no se apila.
+
 ## Revisión previa: el plan antes de editar
 
 La hace el agente que implementa, en modo plan, sin editar nada:
@@ -47,19 +51,35 @@ La hace el agente que implementa, en modo plan, sin editar nada:
    formatos, qué se persiste, qué se aprueba solo y qué no.
 4. Para librerías y servicios (uv, Docling, SQLite, el proveedor del LLM), consultar la documentación vigente,
    no la memoria del modelo.
-5. Lanzar subagentes independientes, cada uno con un foco escrito: qué se puede aprender del paquete de
-   experimentos y cómo lo resolvió; seguridad y trazabilidad; qué tests hacen falta y cuáles sobran.
+5. Subagentes, solo si la spec lo justifica (por ejemplo, cómo lo resolvió el paquete de experimentos), cada uno
+   con un foco escrito.
 6. Presentar el plan: incongruencias, preguntas en lenguaje llano con un ejemplo concreto, cambios, un test por
-   criterio y la verificación. Se espera el visto bueno. Antes de editar código, cada decisión de la persona se
+   criterio y la verificación. Por cada cambio: qué se reusa (función y archivo), qué se crea y por qué no alcanza
+   lo que hay, y qué se borra. Si un cambio o criterio no hace falta para el Objetivo, se propone sacarlo. Se
+   espera el visto bueno. Antes de editar código, cada decisión de la persona se
    escribe en la sección de la spec que afecta (Cambios o Criterios), y la pregunta queda respondida en «Revisión
    previa».
 
 Durante la revisión previa, las dudas son preguntas del plan. Durante la implementación, lo que aparezca y no esté en
-la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
+la spec va a `docs/abierto.md`, como dice `AGENTS.md`.
+
+## Durante la implementación
+
+- Lo nuevo va al sistema; experimentos no cambia (`backend/experimentos/AGENTS.md`).
+- Si una corrida falla, el cambio siguiente agrega solo lo que esa falla pide.
+- Un script de un solo uso (migración, importación) no entra al repo: se corre desde una carpeta temporal y se anota
+  en `CHANGELOG.md` qué hizo.
+- Si cambia lo que el programa hace, en el mismo cambio se actualizan `SPECS.md` y la fila de `DISTANCIA.md`. La
+  arquitectura de `assets/` es la propuesta: no se reescribe para que describa el código.
 
 ## Tests
 
-- Uno por criterio de aceptación, y cada uno justificado por el comportamiento que comprueba.
+- Uno por criterio de aceptación, y cada uno justificado por el comportamiento que comprueba. Se escribe antes que
+  el código y se lo ve fallar.
+- Se prueba por la entrada pública del módulo, no por sus funciones internas. Los datos de prueba salen de los
+  módulos compartidos (`backend/tests/conftest.py`, `backend/tests/documentos_falsos.py` y los demás
+  `*_falso.py`); casos del mismo camino van
+  en un `parametrize`.
 - Prohibido:
   - un test que pase sin ejercitar el comportamiento: un mock que devuelve la respuesta esperada, `skip` o
     `xfail` para tapar una falla, o un assert debilitado hasta que pase;
@@ -74,14 +94,18 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 - Siempre: `uv run ruff check` y `uv run pytest -q`, más los comandos propios de la spec, con su salida.
 - Si la spec toca `pyproject.toml`, `uv.lock` o `config/`, también `uv run pytest -q backend/experimentos/tests`:
   los experimentos congelados tienen que seguir pasando.
+- Antes de la revisión, `/simplify` sobre el diff.
 - Revisión independiente: uno o más subagentes que no implementaron revisan el resultado con este checklist:
+  - qué se puede borrar o simplificar sin perder un criterio: abstracciones con un solo uso, parámetros sin usar,
+    código muerto, tests que repiten a otro;
   - cada criterio tiene su test, y cada test, su criterio;
   - ningún test hace trampa (ver «Tests») y ningún código esquiva un test;
   - sin parches: un fallo se arregla en su causa, no con un caso especial;
   - se cumplen las reglas del paquete nuevo: topes de tamaño, seguridad, log de corrida y ningún import de
     experimentos;
-  - la documentación quedó al día (`ARCHITECTURE.md`, `SPECS.md` y `AGENTS.md` si corresponde), y `AGENTS.md` no
-    pasa de 100 líneas: un comando nuevo reemplaza texto.
+  - la documentación quedó al día: el documento que `docs/impacto.txt` asocia a cada archivo tocado, y lo que el
+    mapa no cubre (`ARCHITECTURE.md`, `DISTANCIA.md`, `AGENTS.md`). `AGENTS.md` es un índice con tope de tamaño
+    (`backend/tests/test_docs.py`): lo nuevo reemplaza texto o va a un documento enlazado.
 
   Lo que encuentren se corrige o se anota como desvío antes de cerrar.
 - Una medición sobre el corpus (los EXP de cada spec) es opcional: se decide en la revisión previa. Si se hace,
@@ -89,10 +113,15 @@ la spec va a «Abierto» de `docs/memoria.md`, como dice `AGENTS.md`.
 
 ## Al cerrar
 
-1. La fila de la spec en `specs/CHANGELOG.md`: `cerrada`, la fecha y los desvíos. La marca el agente, y si la
-   Verificación tiene comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida. Si un desvío cambia lo que supone
-   una spec pendiente, se nombra cuál y se corrige esa spec.
-2. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin cifras de corridas: si el tema ya tiene
-   entrada, se edita esa entrada.
-3. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`.
-4. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.
+1. La fila de la spec en `specs/CHANGELOG.md`: `cerrada`, la fecha y un resumen de una línea; los desvíos, las
+   decisiones y las cifras, en su sección de `specs/historial.md`. La marca el agente, y si la Verificación tiene
+   comandos de la persona (Docker, LLM, GPU), recién cuando ella pegó la salida.
+2. Las specs pendientes que pueden haber quedado viejas: las que nombran el id de esta spec o alguno de los archivos
+   que tocó. Se buscan, por ejemplo, con `Select-String -Path specs/*.md -Pattern '<id>|<archivo>'`. Cada una se lee
+   y, si un desvío o una decisión cambia lo que supone, se corrige; las que siguen bien se nombran en el desvío
+   («revisadas, sin cambios»).
+3. La entrada genérica en el `CHANGELOG.md` de la raíz, por tema y sin ids de spec ni cifras de corridas: si el tema
+   ya tiene entrada, se edita esa entrada.
+4. Si algo falló de verdad y se encontró la solución, una línea en «No repetir» de `docs/memoria.md`. Las dudas
+   que quedan abiertas van a `docs/abierto.md`, y las que la spec resolvió se borran de ahí.
+5. Recién entonces se borra el archivo de la spec. El commit lo pide la persona.

@@ -14,6 +14,7 @@ from componentes.estado import (
 from componentes.formularios import campos_factor, campos_metrica, campos_nota, elegir_candidato
 from componentes.visor_texto import render_visor_informe
 
+from oversaight.confianza import formatear_bandeja
 from oversaight.revision import ResolucionInforme, SolicitudRevision
 
 TAM_PAGINA = 25
@@ -189,6 +190,10 @@ def _form_dato(ruta_str: str, item: dict) -> None:
     _duracion(key_t)
     senales = ", ".join(f"`{s}`" for s in item["senales"]) or "Ninguna"
     st.markdown(f"**Clave:** `{clave}` · **Señales:** {senales} · **Conflicto:** `{bool(item['conflicto'])}`")
+    renglon_conf, no_cand = formatear_bandeja(item.get("confianza") or {}, item.get("cerrado_candidato"))
+    st.markdown(f"**Señales de confianza:** {renglon_conf}")
+    if no_cand:
+        st.markdown(f"**No se cierra solo:** {no_cand}")
     dato = item["dato"]
     if tipo_dato == "metrica":
         st.caption(f"Rótulo: **{dato.get('label_original')}** · Literal: `{dato.get('value_raw')}` · "

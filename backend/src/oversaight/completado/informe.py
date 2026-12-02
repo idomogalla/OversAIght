@@ -19,12 +19,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from oversaight import documento, ingesta, rutas
+from oversaight import confianza, documento, ingesta, perfiles, rutas
 from oversaight.base import escribir, propuestas
 from oversaight.completado.aplicar import reaplicar
 from oversaight.completado.lecturas import Contexto, Lectura
 from oversaight.completado.marcas import Propuesta, combinar
 from oversaight.completado.pedidos import VERIFICADA, Pedido, armar, grupos
+from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.registro import Corrida
 from oversaight.schema import ReportExtraction
@@ -90,12 +91,12 @@ def perfil_hash(nombre: str | None) -> str | None:
 def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
     """Las reglas en memoria sobre el artefacto vigente y los grupos de pedidos que todavía no tienen
     respuesta con esta versión; `inicio` (`time.perf_counter()`) es el de su etapa."""
-    perfiles, escalas, config_hash = entorno.reglas
+    perfiles_c, escalas, config_hash = entorno.reglas
     carpeta = ingesta.carpeta(doc_id, config_hash)
     if not (carpeta / "manifest.json").is_file():
         raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
     leido = documento.leer(carpeta)
-    resultado = extraer_reglas(leido, perfiles, escalas)
+    resultado = extraer_reglas(leido, perfiles_c, escalas)
     pedidos = armar(resultado, leido)
     versiones = {p.tipo: entorno.version_de(p.tipo) for p in pedidos}
     respondidas = {v: propuestas.respondidas(entorno.conexion, doc_id, v) for v in set(versiones.values())}
@@ -213,16 +214,29 @@ def _completado(entorno: Entorno, informe: Informe, aplicada: ReportExtraction |
         "sin_aplicar": _sin_aplicar(pedidos, vigentes, origenes), "sin_pedido": informe.sin_pedido})
 
 
+def _reporte_confianza(entorno: Entorno, informe: Informe, extraccion: ReportExtraction | None,
+                       contextos: dict) -> dict:
+    if extraccion is None:
+        return {}
+    perfiles_c, escalas_c, _ = entorno.reglas
+    variante = perfiles.variante_de(perfiles_c, informe.resultado.perfil, informe.resultado.variante)
+    ctx = confianza.ContextoConfianza(informe.resultado, variante, escalas_c, contextos)
+    return confianza.serializar(confianza.evaluar_informe(extraccion, informe.leido, ctx))
+
+
 def cerrar(entorno: Entorno, informe: Informe) -> dict:
     """El informe reescrito con lo vigente y su salida en la corrida; devuelve los conteos de su etapa (sin
     texto del informe)."""
     doc_id, resultado = informe.doc_id, informe.resultado
-    extraccion, origenes = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
+    extraccion, origenes, contextos = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
+    reporte_conf = _reporte_confianza(entorno, informe, extraccion, contextos)
     escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
         "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
         "extraction": extraccion and extraccion.model_dump(mode="json")})
+    salida.escribir_confianza(entorno.corrida, doc_id, reporte_conf)
     _completado(entorno, informe, extraccion, origenes)
-    escribir.informe(entorno.conexion, entorno.corrida.run_id, doc_id, extraccion, informe.leido)
+    escribir.guardar(entorno.conexion, entorno.corrida.run_id, doc_id,
+                     escribir.Paquete(extraccion, informe.leido, reporte_conf))
     marcas = [fila["marca"] for fila in informe.filas]
     return {"perfil": resultado.perfil, "pedidos": len(informe.pedidos), "preguntados": len(informe.filas),
             **{marca: marcas.count(marca) for marca in dict.fromkeys(marcas)}}

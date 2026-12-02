@@ -1,5 +1,6 @@
 """Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
 de D07d (portada), y 5 de D0k (copia de la base)."""
+import json
 import shutil
 import sqlite3
 from contextlib import closing
@@ -8,8 +9,12 @@ from decimal import Decimal
 
 import pytest
 import yaml
+from base_falsa import CONFIG_SECCIONES, CUIT, OTRO_CUIT
+from base_falsa import doc_id as _doc_id
+from base_falsa import evidencia as _evidencia
+from base_falsa import item as _item
 
-from oversaight import base, revision, rutas, secciones
+from oversaight import base, revision, secciones
 from oversaight.base import escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
 from oversaight.revision import CorreccionMetrica, ResolucionInforme, SolicitudRevision, registrar_revision
@@ -22,33 +27,10 @@ from oversaight.schema import (
     Revision,
 )
 
-CONFIG_SECCIONES = rutas.config_secciones()
-CUIT = "30500000003"
-OTRO_CUIT = "30600000000"
-
-
-def _doc_id(fecha: str, cuit: str = CUIT) -> str:
-    return f"{cuit}-EMISOR-FIX-{fecha.replace('-', '')}"
-
-
-@pytest.fixture
-def conexion(repo):
-    """Base vacía y migrada, y un catálogo con el CUIT de cada informe que usan los tests."""
-    filas = ["doc_id,file_name,cuit"] + [
-        f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit}"
-        for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)]
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
-    (repo / "config/sistema").mkdir(parents=True)
-    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
-    abierta = base.escritura()
-    base.migrar(abierta)
-    yield abierta
-    abierta.close()
-
-
-def _evidencia() -> list[Evidence]:
-    return [Evidence(page=3, quote="Ventas 101.978,5", bloque_ref="#/tables/0")]
+_PENDIENTE_ANTES_DE_0010 = """INSERT INTO pendiente
+    (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id)
+    VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
+     :run_id)"""
 
 
 def _metrica(valor="101.978,5", estado="automatico", metrica="ventas") -> MetricObservation:
@@ -64,12 +46,6 @@ def _extraccion(fecha: str, *metricas: MetricObservation, emisor: str = "Emisor 
     return ReportExtraction(report=informe, metrics=list(metricas))
 
 
-def _item(orden: int, texto: str, etiqueta: str = "text", capa: str = "body", pagina: int = 1,
-          columna: tuple[float, float] | None = None) -> Item:
-    bbox = (columna[0], 700.0, columna[1], 680.0) if columna else None
-    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", bbox, capa, orden)
-
-
 def _documento(doc_id: str, *items: Item) -> Documento:
     return Documento(doc_id.ljust(64, "0"), "c0nf1g", (), items, ())
 
@@ -77,7 +53,8 @@ def _documento(doc_id: str, *items: Item) -> Documento:
 def _cargar(conexion, fecha, *metricas, cuit=CUIT, items=(), impresa=None, emisor="Emisor SA"):
     doc_id = _doc_id(fecha, cuit)
     extraccion = _extraccion(impresa or fecha, *metricas, emisor=emisor)
-    return escribir.informe(conexion, "run-1", doc_id, extraccion, _documento(doc_id, *items))
+    paquete = escribir.Paquete(extraccion, _documento(doc_id, *items))
+    return escribir.guardar(conexion, "run-1", doc_id, paquete)
 
 
 def _filas(conexion, sql, *parametros):
@@ -99,9 +76,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 9
+    assert base.migrar(conexion) == 10
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 9
+    assert base.migrar(conexion) == 10
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente"} <= {n for _, n, _ in antes}
@@ -119,7 +96,7 @@ def test_migrar_de_v8_a_v9_conserva_propuesta_llm_triggers_e_indice_y_acepta_fac
             "(7, 'DOC', 'k1', 'h1', 'v1', 'null', 'metricas', 'metrics.ebitda', 'null_confirmado', "
             "'[]', '[]', 'r1', '2026-11-30T10:00:00')"
         )
-        assert base.migrar(con) == 9
+        assert base.migrar(con) == 10
         assert _filas(con, "SELECT id, doc_id, clave, tipo FROM propuesta_llm") == [
             (7, "DOC", "k1", "metricas")]
         assert _filas(con, "SELECT name FROM sqlite_master WHERE type = 'index' "
@@ -182,7 +159,7 @@ def test_un_factor_sin_categoria_va_a_staging_aunque_no_este_pendiente(conexion)
     doc_id = _doc_id("2023-03-15")
     extraccion = _extraccion("2023-03-15").model_copy(update={"factors": [completo, sin_categoria]})
 
-    escribir.informe(conexion, "run-1", doc_id, extraccion, _documento(doc_id))
+    escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(extraccion, _documento(doc_id)))
 
     assert _filas(conexion, "SELECT categoria FROM factor") == [("posicion_competitiva",)]
     assert _filas(conexion, "SELECT tipo_dato, ruta FROM pendiente") == [("factor", "factors[1]")]
@@ -353,8 +330,8 @@ def _secciones(armados):
 
 
 def test_un_titulo_falso_no_abre_seccion_y_su_texto_sigue_en_la_anterior():
-    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", "furniture", p)
-                   for p in (1, 2, 3)]
+    encabezados = [_item(20 + p, "Finanzas Corporativas Energía Argentina", "page_header", capa="furniture",
+                         pagina=p) for p in (1, 2, 3)]
     repetido = [_item(6 + p, "Emisora S.A.", "section_header", pagina=p) for p in (2, 3, 4)]
     documento = _documento("doc", *encabezados, _item(0, "Factores relevantes", "section_header"),
                            _item(1, "Sólida posición."),
@@ -496,7 +473,7 @@ def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calif
     assert categorias(moodys, None) == [(None, "otra")]
 
 
-def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo):
+def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo, monkeypatch):
     (repo / "data/corpus").mkdir(parents=True)
     doc_v5, doc_cuit = _doc_id("2023-03-15"), _doc_id("2024-03-15")
     (repo / "data/corpus/manifest.csv").write_text(
@@ -509,10 +486,11 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         for archivo in sorted(base.MIGRACIONES.glob("000[1-5]_*.sql")):
             con.executescript(f"BEGIN IMMEDIATE;\n{archivo.read_text(encoding='utf-8')}\nCOMMIT;")
         assert base.version(con) == 5
+        # el programa de entonces escribía `pendiente` sin las columnas de confianza (0010)
+        monkeypatch.setattr(escribir, "_PENDIENTE", _PENDIENTE_ANTES_DE_0010)
 
-        escribir.informe(
-            con, "r1", doc_v5, _extraccion("2023-03-15", _metrica("101.978,5")), _documento(doc_v5),
-        )
+        v5 = escribir.Paquete(_extraccion("2023-03-15", _metrica("101.978,5")), _documento(doc_v5))
+        escribir.guardar(con, "r1", doc_v5, v5)
         _decidir(con, "corregir", "102000", "101978.5")
         previa = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
@@ -523,9 +501,10 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
             period_type=None, revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
             metodo_extraccion="regla", evidence=_evidencia(),
         )
-        escribir.informe(con, "r1", doc_cuit, _extraccion("2024-03-15", sin_esc), _documento(doc_cuit))
+        escribir.guardar(con, "r1", doc_cuit, escribir.Paquete(_extraccion("2024-03-15", sin_esc),
+                                                               _documento(doc_cuit)))
 
-        assert base.migrar(con) == 9
+        assert base.migrar(con) == 10
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )
@@ -579,3 +558,88 @@ def test_la_copia_tiene_las_mismas_tablas_y_filas_aunque_otra_conexion_este_escr
 
     with closing(sqlite3.connect(repo / "copia.sqlite")) as copia:
         assert _conteos(copia) == original
+
+
+def test_criterio_9_base_guarda_confianza_y_resuelve_dos_tablas_consistentes(conexion):
+    """D10 consistente entre dos tablas guarda solo el dato de mayor precisión sin `clave_repetida`."""
+    doc_id = _doc_id("2023-03-15")
+    m_portada = MetricObservation(
+        metric="ebitda", label_original="EBITDA", value_raw="67.363", kind="currency",
+        currency="ARS", scale="millones", period_end="2023-12", period_months=12,
+        period_type="fiscal_year", revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
+        metodo_extraccion="regla",
+        evidence=[Evidence(page=1, quote="EBITDA 67.363", bloque_ref="#/tables/0")],
+    )
+    m_anexo = MetricObservation(
+        metric="ebitda", label_original="EBITDA", value_raw="67.363.141", kind="currency",
+        currency="ARS", scale="miles", period_end="2023-12", period_months=12,
+        period_type="fiscal_year", revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
+        metodo_extraccion="regla",
+        evidence=[Evidence(page=3, quote="EBITDA 67.363.141", bloque_ref="#/tables/1")],
+    )
+    ext = _extraccion("2023-03-15", m_portada, m_anexo)
+    confianza = {
+        "metrics[1]": {
+            "tipo_dato": "metrica",
+            "senales": ["coincide_en_otra_tabla", "alias_exacto"],
+            "cerrado_candidato": False,
+            "faltantes": ["metodo_no_llm"],
+            "puntaje": 0.72,
+        }
+    }
+    escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, _documento(doc_id), confianza))
+
+    filas = _filas(
+        conexion,
+        "SELECT ruta, senales, confianza, cerrado_candidato, puntaje "
+        "FROM pendiente WHERE tipo_dato = 'metrica'",
+    )
+    assert len(filas) == 1
+    ruta, senales_raw, conf_raw, candidato, puntaje = filas[0]
+    assert ruta == "metrics[1]"
+    assert "clave_repetida" not in json.loads(senales_raw)
+    assert "coincide_en_otra_tabla" in json.loads(conf_raw)["senales"]
+    assert candidato == 0 and abs(puntaje - 0.72) < 1e-9
+    vp = conexion.execute("SELECT confianza, cerrado_candidato, puntaje FROM v_pendiente_estado").fetchone()
+    assert json.loads(vp["confianza"])["senales"] == ["coincide_en_otra_tabla", "alias_exacto"]
+    assert vp["cerrado_candidato"] == 0 and abs(vp["puntaje"] - 0.72) < 1e-9
+
+
+def test_clave_repetida_bloquea_cerrado_candidato_en_sqlite(conexion):
+    """Un duplicado real (`clave_repetida`) nunca conserva `cerrado_candidato = 1` en `pendiente`."""
+    doc_id = _doc_id("2023-03-16")
+    m1 = MetricObservation(
+        metric="ebitda", label_original="EBITDA", value_raw="100", kind="currency",
+        currency="ARS", scale="millones", period_end="2023-12", period_months=12,
+        period_type="fiscal_year", revision=Revision(estado="pendiente"),
+        metodo_extraccion="llm",
+        evidence=[Evidence(page=1, quote="EBITDA 100", bloque_ref="#/tables/0")],
+    )
+    m2 = MetricObservation(
+        metric="ebitda", label_original="EBITDA", value_raw="999", kind="currency",
+        currency="ARS", scale="millones", period_end="2023-12", period_months=12,
+        period_type="fiscal_year", revision=Revision(estado="pendiente"),
+        metodo_extraccion="llm",
+        evidence=[Evidence(page=2, quote="EBITDA 999", bloque_ref="#/tables/1")],
+    )
+    ext = _extraccion("2023-03-16", m1, m2)
+    conf = {
+        "metrics[0]": {
+            "tipo_dato": "metrica", "senales": ["lecturas_unanimes"],
+            "cerrado_candidato": True, "faltantes": [], "puntaje": 0.9,
+        },
+        "metrics[1]": {
+            "tipo_dato": "metrica", "senales": ["lecturas_unanimes"],
+            "cerrado_candidato": True, "faltantes": [], "puntaje": 0.9,
+        },
+    }
+    escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, _documento(doc_id), conf))
+    filas = _filas(
+        conexion,
+        "SELECT senales, confianza, cerrado_candidato FROM pendiente WHERE tipo_dato = 'metrica'",
+    )
+    assert len(filas) == 2
+    for senales_raw, conf_raw, candidato in filas:
+        assert "clave_repetida" in json.loads(senales_raw)
+        assert candidato == 0
+        assert "clave_repetida" in json.loads(conf_raw)["faltantes"]

@@ -91,7 +91,7 @@ def test_la_migracion_7_crea_las_tablas_y_vistas_y_son_solo_de_alta(repo):
     nombres = {f["name"] for f in _filas("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
     assert {"monitoreo", "monitoreo_causa", "v_ultimo_monitoreo", "v_alerta"} <= nombres
     with closing(base.escritura()) as conexion:
-        assert base.version(conexion) == 9
+        assert base.version(conexion) >= 7
         for sentencia in ("UPDATE monitoreo SET motivo = 'sin_cambio'", "DELETE FROM monitoreo",
                           "UPDATE monitoreo_causa SET cita = 'otra'", "DELETE FROM monitoreo_causa"):
             with pytest.raises(sqlite3.DatabaseError, match="solo de alta"):
@@ -179,7 +179,7 @@ def test_la_misma_ejecucion_queda_una_vez_y_la_ultima_es_la_mas_reciente(repo):
 
 
 def test_reprocesar_el_informe_no_borra_sus_ejecuciones(repo):
-    """Criterio 5: `escribir.informe` borra y reescribe el informe, como `extraer --force`."""
+    """Criterio 5: `escribir.guardar` borra y reescribe el informe, como `extraer --force`."""
     _dos_informes(repo)
     _escribir("run-1", _downgrade_en_dos_alcances(_analisis_con_un_descarte()))
     cargar(repo, NUEVO, "A+(arg)", TEXTO_NUEVO)

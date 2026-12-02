@@ -262,15 +262,8 @@ oversaight cargar --run <run_id>
   del perfil deja `periodo_por_convencion` con estado `automatico`. Solo lo que el contrato no puede representar
   (una cita de menos de 3 caracteres) queda pendiente en `reglas/<doc_id>.json` con su error. «nT AAAA» son 3n meses; más de
   12 meses no es una duración (es un año mal leído).
-- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural);
-  `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia,
-  números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su
-  `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador,
-  etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses,
-  tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en
-  `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae
-  perfil, variante y conteos, sin texto del informe.
-- **Ratios derivados y comparaciones (`ratios/`):** cada vez que se arma la extracción (`extraer`, `completar` y `cargar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
+- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural); `confianza/<doc_id>.json`, con la evaluación de `validacion.py` y `confianza.py` (`bloquea`/`revision`, señales determinísticas, `cerrado_candidato`, `faltantes` y `puntaje`; la tabla que las reglas unieron con su continuación se valida unida, con el contexto de cada parte, y `tabla_partida_entre_paginas` marca solo el dato cuyo período sale de un encabezado de otra página, la una la ingesta o las reglas); `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia, números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae perfil, variante y conteos, sin texto del informe.
+- **Ratios derivados y comparaciones (`ratios/`):** cada vez que se arma la extracción (`extraer`, `completar` y `cargar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`, salvo que cada contenido esté en otra tabla y todos sean el mismo valor en escala base (`ratios.derivados.claves_resueltas`, la regla de «mismo dato en dos tablas») y ninguna copia esté `pendiente`, porque entonces la base guarda solo la más precisa, aprobada; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
 - **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
   `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Tablas, columnas, claves y vistas:
   `backend/src/oversaight/base/README.md`. Cada informe se reemplaza entero en una
@@ -281,8 +274,7 @@ oversaight cargar --run <run_id>
     `_AAAA-MM-DD`; si no, se guarda la del `doc_id`) y las del contrato.
   - Registro final (`hecho`, `nota`, `factor`): los datos con `revision.estado` distinto de `pendiente` de un
     informe aprobado. Los valores van en `TEXT` y se leen como `Decimal`.
-  - Staging (`pendiente`): lo demás, con el objeto del contrato en JSON, la ruta del dato y sus señales (más
-    `clave_repetida` si dos datos con la misma clave natural dicen otra cosa).
+  - Staging (`pendiente`): lo demás, con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato` y `puntaje` (`0010_confianza.sql`).
   - `decision`: solo de alta, no se borra al reprocesar. Las vistas `v_hecho_vigente` y `v_nota_vigente`
     aplican la última decisión y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
     repetida no aplica. Todavía ningún comando escribe en `decision` (lo hará la revisión, D06).
@@ -302,7 +294,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     → saltea los pedidos que `propuesta_llm` ya respondió con la misma huella y la misma versión
     → por grupo (mismo tipo, origen y fragmento): 3 lecturas de un `null`, 1 de una incidencia, hasta el tope
     → verificación en Python → marca → propuesta_llm → el informe reescrito en la base, todo `pendiente`
-    → runs/<run_id>/predictions/, completado/<doc_id>.json, eventos.jsonl (un evento `llm` por llamada) y meta.json
+    → runs/<run_id>/predictions/, confianza/<doc_id>.json, completado/<doc_id>.json, eventos.jsonl (un evento `llm` por llamada) y meta.json
 ```
 
 - **Qué se pide** (`completado/pedidos.py`). Origen `null`: una métrica ausente de una tabla ubicada (fragmento: la
@@ -337,7 +329,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   anterior: no se deduce de «confirmó» ni del «(*)» de FIX (guía del ground truth) (también la cita y la fecha `AAAA-MM-DD` de los atributos y del informe). Acción,
   perspectiva, tipo, alcance, cierre, escala y moneda no tienen un literal que verificar: entran como los da el
   LLM, `pendiente`. Si la corrección omite algo que la primera respuesta ya había verificado, se conserva; si la
-  corrección no se puede leer, queda la primera respuesta entera. La página y el bloque son los del fragmento, nunca los que diga el LLM. Lo que no verifica vuelve al LLM **una vez** con el
+  corrección no se puede leer, queda la primera respuesta entera. La página y el bloque son los del fragmento, nunca los que diga el LLM; si el fragmento es una tabla (unida a su continuación, si las reglas la unieron), la página es la de la fila donde termina la cita (en su primera aparición; si abarca varias filas, la del valor), también en lo guardado al reaplicarlo. Lo que no verifica vuelve al LLM **una vez** con el
   error concreto (la escalera); sin cascada a otro modelo.
 - **Marcas** (una por pedido, en `revision.senales`):
   - `llm_propuesta_verificada`: alguna lectura trae un valor verificado; de cada clave natural va el contenido más
@@ -442,8 +434,8 @@ oversaight evaluar --run <run_id> [--split dev|test|all]
       (9 de `dev` y los 46 de `test`)
     → cruce por sha256 con el catálogo (data/corpus/manifest.csv): doc_id del sistema y split (una fila
       fuera del catálogo hace fallar a evaluar)
-    → runs/<run_id>/predictions/, eventos.jsonl y, de `completar`, completado/
-    → runs/<run_id>/evaluacion/reporte.md y resultado.json
+    → runs/<run_id>/predictions/, confianza/, eventos.jsonl y, de `completar`, completado/
+    → runs/<run_id>/evaluacion/reporte.md, resultado.json y (solo `dev`) etiquetas.jsonl
 ```
 
 Sin red ni LLM. La referencia es siempre el ground truth. Solo `evaluacion/` lo lee dentro del sistema, y lee
@@ -521,8 +513,8 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
     por origen del pedido (`null`, `incidencia`) y por calificadora: extraídos, correctos y su precisión, aciertos y el recall que suman sobre todo lo anotado;
     las métricas de las reglas con incidencia, separadas en las que el LLM les completó la clave (`completadas`) y las demás;
     los atributos de nota que el LLM verificó y no se aplican (`sin_aplicar`), como si se aplicaran: recall de hoy, recall
-    aplicándolos y precisión de lo propuesto; y, de `completado/<doc_id>.json`, cuántos pedidos quedaron con cada marca,
-    por origen.
+    aplicándolos y precisión de lo propuesto; de `completado/<doc_id>.json`, cuántos pedidos quedaron con cada marca,
+    por origen; y, únicamente en `dev` (nunca `test` ni `holdout`), `runs/<run_id>/evaluacion/etiquetas.jsonl` por ítem principal más la sección «¿Las señales sirven?» en `runs/<run_id>/evaluacion/reporte.md` (acierto con y sin señal, y `cerrado_candidato` por calificadora, tipo y origen).
 
 ## Texto narrativo
 
@@ -652,7 +644,7 @@ rótulos; el texto anterior al primer título toma una categoría por calificado
 - SION-ML-20230505: un párrafo con la descripción del negocio queda en el texto anterior al primer título, en
   `administrativo` (Docling no marcó «Sion S.A. Principales Indicadores» como título) (D07d).
 - Moody's sin extracción (17 de los 336 informes de `dev` y `test` con portada vieja): sin calificadora, su texto anterior al
-  primer título queda en `otra` (`docs/memoria.md`, «Abierto»).
+  primer título queda en `otra` (`docs/abierto.md`).
 - La barra lateral de Moody's: el orden de lectura reparte los teléfonos de los analistas entre CONTACTOS y
   CALIFICACIONES ACTUALES (todo texto fijo), y en SION-ML-20260115 notas al pie de la columna principal caen en
   SERVICIO AL CLIENTE (D07d, fuera de alcance).
@@ -665,7 +657,7 @@ rótulos; el texto anterior al primer título toma una categoría por calificado
 - Los fideicomisos de Moody's (estructura, activos, cartera) quedan en su mayoría en `otra` (D07d).
 - En AESA-FIX-20240606 queda texto de portada pegado al final de los factores (D07d).
 - Docling deja algunos textos como hijos de una figura y no se leen; tres informes tienen texto ilegible de
-  Docling; en «Analistas» de FIX aparece texto oculto del PDF (`docs/memoria.md`, «Abierto»).
+  Docling; en «Analistas» de FIX aparece texto oculto del PDF (`docs/abierto.md`).
 - Hay dos niveles de títulos (sección › subsección), no más.
 
 ### Categorías de sección
@@ -826,8 +818,8 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
 - **Acciones y persistencia:** `decision` es una tabla única solo de alta (`UPDATE` y `DELETE` bloqueados por
   trigger; vale la última fila por `(doc_id, clave)`). Admite `confirmar`, `corregir`, `no_esta` y
   `resolver_duplicado` (para datos con señal `clave_repetida`), registrando `revisor` obligatorio sin espacios
-  laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` y `campos_corregidos` (JSON) bajo transacción
-  `BEGIN IMMEDIATE` previa a leer la foto del dato. Si se confirma (`confirmar`) un dato previamente corregido, se
+  laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` (incluyendo las señales de `pendiente.confianza`) y `campos_corregidos` (JSON) bajo transacción
+  `BEGIN IMMEDIATE` previa a leer la foto del dato. La bandeja HITL muestra en renglones propios «Señales de confianza» (✔/✘ en palabras) y «No se cierra solo» cuando corresponde, sin mostrar `puntaje` al revisor. Si se confirma (`confirmar`) un dato previamente corregido, se
   arrastran sus `campos_corregidos` vigentes para conservar la corrección.
 - **Campos corregibles y validaciones:**
   - **Informes (`informe`):** `cuit` (módulo 11, crea o actualiza `emisor`), `fecha_publicacion` (`YYYY-MM-DD`),

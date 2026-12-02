@@ -39,7 +39,7 @@ Decisiones de la persona:
 1. **Calificadora:** el diseño (8.2) compara «mismo emisor y calificadora». ¿El historial se filtra siempre por
    calificadora? Una nota de FIX y una de Moody's no son la misma serie.
 2. **Carga en orden inverso:** si se carga un informe viejo después de uno nuevo, ¿se recalcula lo que depende del
-   historial? Es una duda abierta en `docs/memoria.md`. Se decide acá una sola vez, y D12 lo aplica a las alertas.
+   historial? Es una duda abierta en `docs/abierto.md`. Se decide acá una sola vez, y D12 lo aplica a las alertas.
 
 ## Cambios
 

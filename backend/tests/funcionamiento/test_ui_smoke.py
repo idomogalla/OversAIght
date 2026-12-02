@@ -72,7 +72,7 @@ def _crear_base_demo(carpeta: Path) -> Path:
          Item("Sólida liquidez del emisor.", "text", 1, "#/texts/1", None, "body", 1)),
         (),
     )
-    escribir.informe(con, "run-demo", doc_id, ext, doc)
+    escribir.guardar(con, "run-demo", doc_id, escribir.Paquete(ext, doc))
     con.close()
     return db
 
@@ -200,3 +200,36 @@ def test_barra_lateral_muestra_el_deploy_y_el_estado_de_la_base(repo, monkeypatc
     fecha = "(29/11/2026 12:14)"
     assert any(c.startswith("Desplegado hace ") and c.endswith(fecha) for c in barra["caption"])
     assert any(valor.startswith(texto) for valor in barra[tipo]), barra[tipo]
+
+
+def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, monkeypatch):
+    db = _crear_base_demo(repo)
+    con = base.escritura(db)
+    try:
+        con.execute(
+            "UPDATE pendiente SET confianza = ?, cerrado_candidato = 0, puntaje = 0.8765 "
+            "WHERE tipo_dato = 'metrica'",
+            (json.dumps({
+                "senales": ["periodo_en_encabezado", "numero_en_cita", "literal_ambiguo"],
+                "faltantes": ["escala_en_encabezado"],
+            }),),
+        )
+        con.commit()
+    finally:
+        con.close()
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    st.cache_data.clear()
+    codigo = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
+        "from paginas import bandeja_hitl\n"
+        f"bandeja_hitl.render({str(db)!r})\n"
+    )
+    at = AppTest.from_string(codigo, default_timeout=20)
+    at.run()
+    assert not at.exception
+    textos = "\n".join(m.value for m in at.markdown)
+    assert "Señales de confianza:" in textos
+    assert "✔" in textos and "✘" in textos
+    assert "No se cierra solo:" in textos
+    assert "0.8765" not in textos and "0,88" not in textos

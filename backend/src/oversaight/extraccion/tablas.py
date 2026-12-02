@@ -43,6 +43,7 @@ class _Estado:
     cierre: int | None
     encabezados: dict[int, str] = field(default_factory=dict)
     en_periodos: bool = False
+    fila_periodos: int | None = None  # la última fila de período que armó `encabezados`
 
 
 def fragmento(filas: tuple[tuple[Celda, ...], ...]) -> str:
@@ -103,10 +104,11 @@ def _cierre(variante: Variante, texto: str, previo: int | None) -> int | None:
     return (mes(encontrado.group("mes")) if encontrado else None) or previo
 
 
-def _fin_interino(variante: Variante, estado: _Estado, columna: int) -> str | None:
+def _fin_interino(variante: Variante, encabezados: dict[int, str], cierre: int | None,
+                  columna: int) -> str | None:
     """El fin de la interina más cercana a `columna` (a igual distancia, la más reciente), o `None`."""
-    interinas = [(abs(otra - columna), leido.fin) for otra, texto in estado.encabezados.items()
-                 if (leido := periodo(variante, texto, estado.cierre)).tipo == "interim" and leido.fin]
+    interinas = [(abs(otra - columna), leido.fin) for otra, texto in encabezados.items()
+                 if (leido := periodo(variante, texto, cierre)).tipo == "interim" and leido.fin]
     cercania = min((distancia for distancia, _ in interinas), default=None)
     return max((fin for distancia, fin in interinas if distancia == cercania), default=None)
 
@@ -115,6 +117,37 @@ def _por_convencion(variante: Variante, encabezado: str) -> bool:
     """Si el encabezado entero es un ejercicio por la convención del perfil, con un mes que es un mes."""
     ejercicio = variante.ejercicio
     return bool(ejercicio and ejercicio.fullmatch(encabezado) and "mes" in _componentes(variante, encabezado))
+
+
+def _columna(variante: Variante, encabezados: dict[int, str], cierre: int | None,
+             columna: int) -> tuple[Periodo, bool, bool]:
+    """El período de una columna, si sale entero del encabezado y si su duración sale de la convención del
+    perfil. Un año móvil sin fin toma el de la interina más cercana."""
+    encabezado = encabezados.get(columna, "")
+    leido = periodo(variante, encabezado, cierre)
+    if leido.tipo == "ltm" and leido.fin is None:
+        leido = leido.model_copy(update={"fin": _fin_interino(variante, encabezados, cierre, columna)})
+    reconocido = None not in (leido.fin, leido.meses, leido.tipo)
+    convencion = leido.meses is None and _por_convencion(variante, encabezado)
+    if convencion:
+        leido = leido.model_copy(update={"meses": 12, "tipo": "fiscal_year"})
+    return leido, reconocido, convencion
+
+
+@dataclass(frozen=True)
+class Vigente:
+    """Lo que rige en una fila al recorrer la tabla: el encabezado de cada columna (y la fila de período de
+    donde sale), el mes de cierre y la unidad (escala, moneda y base, con la que declara el rótulo de la
+    fila)."""
+
+    encabezados: dict[int, str]
+    fila_periodos: int | None
+    cierre: int | None
+    unidad: dict
+
+    def periodo(self, variante: Variante, columna: int) -> Periodo:
+        """El período de la columna como lo lee `leer`."""
+        return _columna(variante, self.encabezados, self.cierre, columna)[0]
 
 
 def _procedencia(tabla: Tabla, celda: Celda) -> Procedencia:
@@ -139,13 +172,8 @@ def _datos(fila: tuple[Celda, ...], ubicada: Ubicada, estado: _Estado, variante:
                                          fragmento=fragmento((fila,)), bloque_ref=ubicada.tabla.bloque_ref,
                                          pagina=ubicada.tabla.paginas_por_fila[celda.fila]))
         else:
-            leido = periodo(variante, encabezado, estado.cierre)
-            if leido.tipo == "ltm" and leido.fin is None:
-                leido = leido.model_copy(update={"fin": _fin_interino(variante, estado, celda.columna)})
-            reconocido_ = None not in (leido.fin, leido.meses, leido.tipo)
-            convencion = leido.meses is None and _por_convencion(variante, encabezado)
-            if convencion:
-                leido = leido.model_copy(update={"meses": 12, "tipo": "fiscal_year"})
+            leido, reconocido_, convencion = _columna(variante, estado.encabezados, estado.cierre,
+                                                      celda.columna)
             lectura.celdas.append(CeldaLeida(
                 metric=reconocido.metric, alias=reconocido.alias, coincidencia=reconocido.coincidencia,
                 tabla=ubicada.titulo, rotulo=rotulo, encabezado=encabezado, literal=literal,
@@ -165,33 +193,52 @@ def _periodos(fila: tuple[Celda, ...], estado: _Estado) -> None:
         if celda.texto.strip() and celda.texto != fila[0].texto:
             previo = estado.encabezados.get(celda.columna)
             estado.encabezados[celda.columna] = f"{previo} {celda.texto}" if previo else celda.texto
-    estado.en_periodos = True
+    estado.en_periodos, estado.fila_periodos = True, fila[0].fila
 
 
-def _recorrer(ubicada: Ubicada, variante: Variante, estado: _Estado, lectura: Lectura) -> None:
+def _paso(fila: tuple[Celda, ...], estado: _Estado, variante: Variante) -> bool:
+    """Avanza el estado con una fila según su clase; `True` si es una fila de datos."""
+    rotulo = fila[0].texto
+    estado.cierre = _cierre(variante, rotulo, estado.cierre)
+    valores = [c.texto for c in fila[1:] if c.texto.strip() and c.texto != rotulo]
+    if not valores:
+        estado.unidad, estado.en_periodos = unidad(variante, rotulo, estado.unidad), False
+    elif variante.reconocer(rotulo):
+        estado.en_periodos = False
+        return True
+    elif any(_componentes(variante, texto) for texto in valores):
+        estado.unidad = unidad(variante, rotulo, estado.unidad)
+        _periodos(fila, estado)
+    else:
+        estado.en_periodos = False
+    return False
+
+
+def _filas(ubicada: Ubicada, variante: Variante, estado: _Estado):
+    """Las filas de la tabla en orden, con el estado ya avanzado por cada una; `True` si es de datos. Donde
+    empieza una parte unida, rige lo que declara su contexto."""
     cortes = dict(ubicada.cortes)
     for numero, fila in enumerate(ubicada.tabla.filas):
-        if numero in cortes:  # empieza una parte unida: rige lo que declara su contexto
+        if numero in cortes:
             estado.unidad = unidad(variante, cortes[numero], estado.unidad)
             estado.cierre, estado.en_periodos = _cierre(variante, cortes[numero], estado.cierre), False
-        rotulo = fila[0].texto
-        estado.cierre = _cierre(variante, rotulo, estado.cierre)
-        valores = [c.texto for c in fila[1:] if c.texto.strip() and c.texto != rotulo]
-        if not valores:
-            estado.unidad, estado.en_periodos = unidad(variante, rotulo, estado.unidad), False
-        elif variante.reconocer(rotulo):
-            estado.en_periodos = False
-            _datos(fila, ubicada, estado, variante, lectura)
-        elif any(_componentes(variante, texto) for texto in valores):
-            estado.unidad = unidad(variante, rotulo, estado.unidad)
-            _periodos(fila, estado)
-        else:
-            estado.en_periodos = False
+        yield fila, _paso(fila, estado, variante)
 
 
 def leer(ubicada: Ubicada, variante: Variante) -> Lectura:
     """Lee una tabla ubicada con las reglas de la variante."""
     estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
     lectura = Lectura()
-    _recorrer(ubicada, variante, estado, lectura)
+    for fila, de_datos in _filas(ubicada, variante, estado):
+        if de_datos:
+            _datos(fila, ubicada, estado, variante, lectura)
     return lectura
+
+
+def vigentes(ubicada: Ubicada, variante: Variante) -> list[Vigente]:
+    """Lo que rige en cada fila de la tabla, recorrida como en `leer`: la validación y la confianza miran la
+    columna de un valor con el encabezado de su bloque, no con el último de la tabla."""
+    estado = _Estado(unidad(variante, ubicada.contexto, {}), _cierre(variante, ubicada.contexto, None))
+    return [Vigente(dict(estado.encabezados), estado.fila_periodos, estado.cierre,
+                    unidad(variante, fila[0].texto, estado.unidad))
+            for fila, _ in _filas(ubicada, variante, estado)]

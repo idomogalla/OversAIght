@@ -40,7 +40,8 @@ def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
         salidas[informe.doc_id] = metodos.completado(corrida, informe.doc_id)
         calificadoras[informe.doc_id] = ((extraccion or {}).get("report") or {}).get("agency")
         con_origen = metodos.con_origen(extraccion, salidas[informe.doc_id])
-        datos += puntuar(informe, con_origen)
+        con_conf = metodos.con_confianza(con_origen, metodos.confianza(corrida, informe.doc_id))
+        datos += puntuar(informe, con_conf)
         derivados_doc[informe.doc_id] = derivados.evaluar_informe(informe, con_origen)
         supuesta = metodos.con_atributos(con_origen, salidas[informe.doc_id]) or con_origen or {}
         aplicados += notas.puntuar(informe, supuesta.get("ratings", []))  # los atributos sin aplicar, puestos
@@ -53,11 +54,14 @@ def evaluar(corrida: Path, split: str, agencias: set[str]) -> Path:
     resultado["metodos"] = metodos.resumen(elegidos, calificadoras, marcas,
                                            [d for d in aplicados if d.doc_id in evaluados])
     resultado["derivados"] = derivados.resumen(derivados_doc, evaluados)
+    resultado["confianza"] = score.resumen_confianza(elegidos, particion, calificadoras)
     salida = corrida / "evaluacion"
     salida.mkdir(exist_ok=True)
+    score.escribir_etiquetas(salida / "etiquetas.jsonl", elegidos, particion, calificadoras)
     texto = json.dumps(resultado, ensure_ascii=False, indent=2)
     (salida / "resultado.json").write_text(texto, encoding="utf-8")
     reporte = "\n".join([score.markdown(corrida.name, resultado), *metodos.markdown(resultado["metodos"]),
-                         *derivados.markdown(resultado["derivados"])])
+                         *derivados.markdown(resultado["derivados"]),
+                         *score.markdown_confianza(resultado["confianza"])])
     (salida / "reporte.md").write_text(reporte, encoding="utf-8")
     return salida

@@ -53,6 +53,7 @@ INVENTADO = {**DRIVER_OK, "cita": "Este texto no aparece en ningún párrafo"}
 def sistema(repo):
     """El repo de prueba con perfiles, escalas, secciones y configuración del completado."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml"):
         shutil.copy(CONFIG_REAL / archivo, repo / f"config/sistema/{archivo}")
@@ -178,7 +179,7 @@ def test_3_verificacion_reintenta_cita_ausente_y_ubica_factores_del_documento(si
                and "no está en ningún párrafo de la entrada" in lec["respuestas"][0]["motivo"]
                for lec in agotada.lecturas)
     prop_agotada = {"marca": agotada.marca, "datos": agotada.datos}
-    sin_cambios, _ = aplicar(resultado.extraccion, [(pedido, prop_agotada)])
+    sin_cambios, _, _ = aplicar(resultado.extraccion, [(pedido, prop_agotada)])
     assert sin_cambios.factors == []
 
     # La corrección omite el factor que no verificó (lista vacía): sigue en las lecturas crudas con su motivo
@@ -198,7 +199,7 @@ def test_3_verificacion_reintenta_cita_ausente_y_ubica_factores_del_documento(si
         factores(DRIVER_OK, BAJA_OK),  # lectura 2: OK al primer intento
     ]
     propuesta, _ = _proponer(pedido, respuestas)
-    extraccion, origenes = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    extraccion, origenes, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                                     "datos": propuesta.datos})])
 
     assert propuesta.marca == VERIFICADA and len(extraccion.factors) == 2
@@ -251,7 +252,7 @@ def test_5_sin_factores_no_llama_o_confirma_null(sistema, pdf):
     propuesta, falso = _proponer(pedido, [factores()] * 3)
     assert len(falso.recibidos) == 3
     assert (propuesta.marca, propuesta.datos, propuesta.motivo) == (NULL_CONFIRMADO, [], None)
-    despues, origenes = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    despues, origenes, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                                  "datos": propuesta.datos})])
     assert despues.factors == [] and origenes == {}
 
@@ -289,7 +290,7 @@ def test_6_emparejamiento_mayoria_empate_en_pendiente_y_dos_de_tres(sistema, pdf
     dos_de_tres = por_tipo["downgrade_trigger"]
     assert [lec["lectura"] for lec in dos_de_tres["lecturas"]] == [1, 2]
 
-    extraccion, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    extraccion, _, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                              "datos": propuesta.datos})])
     suba = next(f for f in extraccion.factors if f.kind == "upgrade_trigger")
     assert suba.category is None and suba.revision.estado == "pendiente"

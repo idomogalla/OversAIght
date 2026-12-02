@@ -72,6 +72,11 @@ def documento(corrida: Corrida, doc_id: str, resultado: Resultado, config_hash: 
     _escribir(corrida.carpeta / "reglas" / f"{doc_id}.json", {"doc_id": doc_id, **registros})
 
 
+def escribir_confianza(corrida: Corrida, doc_id: str, datos: dict) -> None:
+    """Escribe `runs/<run_id>/confianza/<doc_id>.json` fuera del contrato."""
+    _escribir(corrida.carpeta / "confianza" / f"{doc_id}.json", {"doc_id": doc_id, "datos": datos})
+
+
 def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime) -> None:
     """Escribe `meta.json` al cerrar la corrida."""
     _escribir(corrida.carpeta / "meta.json", {

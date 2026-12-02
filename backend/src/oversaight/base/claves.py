@@ -51,3 +51,16 @@ def factor(dato: QualitativeFactor) -> str:
     """Clave de un factor: tipo, categoría y los primeros 12 caracteres del hash del enunciado."""
     huella = hashlib.sha256(dato.statement.encode("utf-8")).hexdigest()[:12]
     return _unir("factor", dato.kind, dato.category, huella)
+
+
+def clave_dict(tipo: str, dato: dict) -> str:
+    """Clave natural desde un diccionario del contrato (reutilizada por `evaluacion`)."""
+    if tipo == "metrica":
+        periodo = dato.get("period_end") or dato.get("period_raw")
+        return _unir("metrica", dato.get("metric"), periodo, dato.get("period_months"),
+                     dato.get("period_type"), dato.get("currency"), dato.get("currency_basis"))
+    if tipo == "nota":
+        inst = None if dato.get("instrument_type") in EMISOR else dato.get("instrument")
+        return _unir("nota", inst, dato.get("instrument_type"), dato.get("currency_scope"))
+    huella = hashlib.sha256((dato.get("statement") or "").encode("utf-8")).hexdigest()[:12]
+    return _unir("factor", dato.get("kind"), dato.get("category"), huella)

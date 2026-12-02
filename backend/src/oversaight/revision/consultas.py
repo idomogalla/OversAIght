@@ -163,14 +163,20 @@ def listar_pendientes(
     for fila in conexion.execute(_PENDIENTES_PAG, params):
         clave_g = (fila["doc_id"], fila["clave"])
         dato, senales = json.loads(fila["dato"]), json.loads(fila["senales"])
+        cols = set(fila.keys())
+        conf = json.loads(fila["confianza"] or "{}") if "confianza" in cols else {}
+        cand_cerr = fila["cerrado_candidato"] if "cerrado_candidato" in cols else None
+        puntaje = fila["puntaje"] if "puntaje" in cols else None
         cand = {"pendiente_id": fila["id"], "ruta": fila["ruta"], "dato": dato,
                 "pagina": fila["pagina"], "bloque_ref": fila["bloque_ref"],
-                "metodo_extraccion": fila["metodo_extraccion"]}
+                "metodo_extraccion": fila["metodo_extraccion"], "confianza": conf,
+                "cerrado_candidato": None if cand_cerr is None else bool(cand_cerr), "puntaje": puntaje}
         if clave_g not in agrupados:
             campos = fila["campos_corregidos"]
             agrupados[clave_g] = dict(fila) | {
                 "dato": dato, "senales": senales, "es_repetida": bool(fila["es_rep"]),
                 "campos_corregidos": json.loads(campos) if campos else None, "candidatos": [cand],
+                "confianza": conf, "cerrado_candidato": cand["cerrado_candidato"], "puntaje": puntaje,
             }
         else:
             agrupados[clave_g]["candidatos"].append(cand)

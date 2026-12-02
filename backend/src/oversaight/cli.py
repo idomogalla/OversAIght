@@ -10,7 +10,19 @@ from typing import Annotated
 
 import typer
 
-from oversaight import base, descarga, documento, escalas, evaluacion, ingesta, llm, perfiles, rutas
+from oversaight import (
+    base,
+    confianza,
+    descarga,
+    documento,
+    escalas,
+    evaluacion,
+    ingesta,
+    llm,
+    perfiles,
+    ratios,
+    rutas,
+)
 from oversaight.base import ejecuciones, escribir, leer
 from oversaight.completado import corrida as completado
 from oversaight.completado.aplicar import reaplicar, reaplicar_corrida
@@ -91,6 +103,31 @@ def ingestar(
         raise typer.Exit(1)
 
 
+def _confianza_doc(extraccion, leido, ctx: confianza.ContextoConfianza) -> dict:
+    return confianza.serializar(confianza.evaluar_informe(extraccion, leido, ctx)) if extraccion else {}
+
+
+def _extraer_uno(corrida, conexion, doc_id: str, contexto: tuple) -> None:
+    config_hash, leidos, tabla_escalas = contexto
+    with corrida.etapa(doc_id, "reglas") as fin:
+        carpeta = ingesta.carpeta(doc_id, config_hash)
+        if not (carpeta / "manifest.json").is_file():
+            raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
+        leido = documento.leer(carpeta)
+        resultado = extraer_reglas(leido, leidos, tabla_escalas)
+        salida.documento(corrida, doc_id, resultado, config_hash)
+        variante = perfiles.variante_de(leidos, resultado.perfil, resultado.variante)
+        ext_reglas = ratios.agregar_derivados(resultado.extraccion) if resultado.extraccion else None
+        ctx_r = confianza.ContextoConfianza(resultado, variante, tabla_escalas)
+        salida.escribir_confianza(corrida, doc_id, _confianza_doc(ext_reglas, leido, ctx_r))
+        fin.update(salida.conteos(resultado))
+    with corrida.etapa(doc_id, "base") as fin:
+        extraccion, _, contextos = reaplicar(conexion, doc_id, resultado, leido)
+        ctx_b = confianza.ContextoConfianza(resultado, variante, tabla_escalas, contextos)
+        paquete = escribir.Paquete(extraccion, leido, _confianza_doc(extraccion, leido, ctx_b))
+        fin.update(escribir.guardar(conexion, corrida.run_id, doc_id, paquete))
+
+
 @app.command()
 def extraer(
     doc: DocOpcion = None,
@@ -112,17 +149,7 @@ def extraer(
                 salteados.append(doc_id)
                 continue
             try:
-                with corrida.etapa(doc_id, "reglas") as fin:
-                    carpeta = ingesta.carpeta(doc_id, config_hash)
-                    if not (carpeta / "manifest.json").is_file():
-                        raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
-                    leido = documento.leer(carpeta)
-                    resultado = extraer_reglas(leido, leidos, tabla_escalas)
-                    salida.documento(corrida, doc_id, resultado, config_hash)
-                    fin.update(salida.conteos(resultado))
-                with corrida.etapa(doc_id, "base") as fin:
-                    extraccion, _ = reaplicar(conexion, doc_id, resultado, leido)  # lo del LLM vigente
-                    fin.update(escribir.informe(conexion, corrida.run_id, doc_id, extraccion, leido))
+                _extraer_uno(corrida, conexion, doc_id, (config_hash, leidos, tabla_escalas))
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(doc_id)
         salida.meta(corrida, config_hash, len(doc_ids) - len(salteados), inicio)
@@ -165,8 +192,20 @@ def _cargar_prediccion(conexion, run: str, ruta) -> dict:
     """Un informe de `predictions/`, con su ingesta; si es de `extraer`, con lo del LLM vigente."""
     prediccion = json.loads(ruta.read_text(encoding="utf-8"))
     leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
-    extraccion, aviso = reaplicar_corrida(conexion, ruta, salida.validar(prediccion["extraction"]), leido)
-    return {**escribir.informe(conexion, run, ruta.stem, extraccion, leido), **aviso}
+    validada = salida.validar(prediccion["extraction"])
+    extraccion, aviso, res_reglas, contextos = reaplicar_corrida(conexion, ruta, validada, leido)
+    if res_reglas is not None:
+        variante = perfiles.variante_de(perfiles.cargar(), res_reglas.perfil, res_reglas.variante)
+        ctx = confianza.ContextoConfianza(res_reglas, variante, escalas.cargar(), contextos)
+        conf_mapa = _confianza_doc(extraccion, leido, ctx)
+    else:
+        ruta_conf = ruta.parent.parent / "confianza" / ruta.name
+        conf_mapa = (
+            json.loads(ruta_conf.read_text(encoding="utf-8")).get("datos", {})
+            if ruta_conf.is_file() else {}
+        )
+    paquete = escribir.Paquete(extraccion, leido, conf_mapa)
+    return {**escribir.guardar(conexion, run, ruta.stem, paquete), **aviso}
 
 
 def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`

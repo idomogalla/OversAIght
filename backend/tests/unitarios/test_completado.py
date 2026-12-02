@@ -51,6 +51,7 @@ INVENTADA = {**DEUDA, "valor": "9.999", "cita": "Pasivo financiero | 9.999"}
 def sistema(repo):
     """El repo de prueba con los perfiles, las escalas, las secciones y el completado del sistema."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml"):
         shutil.copy(CONFIG_REAL / archivo, repo / f"config/sistema/{archivo}")
@@ -128,7 +129,7 @@ def test_4_lo_del_llm_sale_pendiente_con_una_marca_aunque_el_json_diga_otro_esta
     con_estado = {**DEUDA, "revision": {"estado": "confirmado"}, "metodo_extraccion": "regla"}
 
     (propuesta,), _ = _proponer([pedido], [metricas(con_estado), metricas(DEUDA)] * 3)
-    extraccion, origenes = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    extraccion, origenes, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                                    "datos": propuesta.datos})])
 
     (ruta,) = origenes
@@ -161,7 +162,7 @@ def test_6_una_respuesta_invalida_o_una_llamada_fallida_deja_agotado(sistema, pd
     resultado, pedido = _deuda(pdf)
 
     (propuesta,), _ = _proponer([pedido], [falla] * 30, reintentos_conexion=1)
-    extraccion, origenes = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    extraccion, origenes, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                                    "datos": propuesta.datos})])
 
     assert (propuesta.marca, propuesta.datos) == (AGOTADO, [])
@@ -423,7 +424,7 @@ def test_7_en_una_incidencia_el_llm_no_confirma_nada_y_queda_la_regla(sistema, p
     (pedido,) = [p for p in armar(resultado, leido) if p.origen == "incidencia"]
 
     (propuesta,), _ = _proponer([pedido], respuestas)
-    extraccion, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
+    extraccion, _, _ = aplicar(resultado.extraccion, [(pedido, {"marca": propuesta.marca,
                                                              "datos": propuesta.datos})])
 
     assert propuesta.marca == AGOTADO
@@ -526,6 +527,6 @@ def test_cargar_con_reglas_de_un_esquema_anterior_deja_la_prediccion_y_dice_por_
     viejo = json.dumps({"doc_id": "DOC", "campo_viejo": 1})
     (tmp_path / "reglas/DOC.json").write_text(viejo, encoding="utf-8")
 
-    extraccion, aviso = reaplicar_corrida(None, prediccion, None, None)
+    extraccion, aviso, _, _ = reaplicar_corrida(None, prediccion, None, None)
 
     assert extraccion is None and "campo_viejo" in aviso["sin_reaplicar"]

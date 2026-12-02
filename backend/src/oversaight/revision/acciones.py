@@ -109,6 +109,10 @@ def _ctx_informe(conexion: sqlite3.Connection, solicitud: SolicitudRevision, cor
     if fila is None:
         raise LookupError(f"no existe el informe {solicitud.doc_id}")
     senales = json.loads(fila["senales"])
+    pend = conexion.execute(_BUSCAR_PENDIENTE, (solicitud.doc_id, claves.INFORME, "informe")).fetchone()
+    if pend:
+        conf_s = json.loads(pend["confianza"] or "{}").get("senales", [])
+        senales = list(dict.fromkeys([*senales, *conf_s]))
     snapshot = {c: fila[c] for c in ("cuit", "tipo", "fecha_publicacion", "fecha_impresa", "nombre_impreso")}
     corr = corr_final if isinstance(corr_final, ResolucionInforme) else None
     cuit_eff = corr.cuit if corr and corr.cuit else fila["cuit"]
@@ -188,6 +192,8 @@ def _ctx_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_f
     if not pendientes and final is None:
         raise LookupError(f"no existe {solicitud.tipo_dato} para ({solicitud.doc_id}, {solicitud.clave})")
     senales = sorted({s for p in pendientes for s in json.loads(p["senales"])})
+    conf_s = [s for p in pendientes for s in json.loads(p["confianza"] or "{}").get("senales", [])]
+    senales = list(dict.fromkeys([*senales, *conf_s]))
     es_dup = "clave_repetida" in senales
     if es_dup and solicitud.accion not in ("resolver_duplicado", "no_esta"):
         raise ValueError("una clave repetida solo admite 'resolver_duplicado' o 'no_esta'")
@@ -212,7 +218,7 @@ def registrar_revision(
 ) -> ResultadoRevision:
     """Valida, captura snapshot y persiste la decisión humana en `decision` atómicamente."""
     particion.exigir_no_holdout(solicitud.doc_id)
-    if base.version(conexion) < 6:
+    if base.version(conexion) < 10:
         base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")

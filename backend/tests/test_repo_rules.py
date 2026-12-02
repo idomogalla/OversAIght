@@ -1,7 +1,7 @@
-"""Reglas del repositorio: inspección estática, sin red ni modificaciones.
+"""Reglas del repositorio que ruff no tiene: inspección estática, sin red ni modificaciones.
 
-Cada regla es una función que recibe una carpeta y devuelve sus errores: los tests la aplican a los dos
-paquetes y, con archivos malos y buenos en `tmp_path`, comprueban que la regla detecta lo que dice.
+Cada regla es una función que recibe una carpeta y devuelve sus errores. Docstrings, `TODO`, `except: pass` e
+imports de experimentos en el sistema los controla ruff (`backend/src/oversaight/ruff.toml`).
 """
 
 import ast
@@ -27,10 +27,8 @@ TITULOS = {"oversaight_experimentos": "experimentos", "oversaight": "oversaight"
 PYPROJECTS = [ROOT / "pyproject.toml", EXPERIMENTOS / "pyproject.toml"]
 MANIFEST = ROOT / "data/corpus/manifest.csv"
 CUIT = re.compile(r"(?<![0-9])[0-9]{11}(?![0-9])")
-TODO = re.compile(r"\bTODO\b")
 CITA_FIJA = re.compile(r"\(sin (?:evidencia|cita)", re.IGNORECASE)
 TYPE_IGNORE = re.compile(r"type:\s*ignore(?:\[[^\]]*\])?(.*)")
-TOPE_ARCHIVO = 250
 TOPE_FUNCION = 40
 
 
@@ -123,15 +121,6 @@ def errores_importa(carpeta, paquete):
 
 # Reglas solo del paquete del sistema.
 
-def errores_largo_archivo(carpeta):
-    errores = []
-    for ruta in _fuentes(carpeta):
-        lineas = len(ruta.read_text(encoding="utf-8").splitlines())
-        if lineas > TOPE_ARCHIVO:
-            errores.append(f"{_nombre(ruta)}: {lineas} líneas; el tope es {TOPE_ARCHIVO}: dividí el módulo")
-    return errores
-
-
 def _funciones(arbol):
     return [n for n in ast.walk(arbol) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
 
@@ -142,29 +131,6 @@ def errores_largo_funcion(carpeta):
         for ruta in _fuentes(carpeta)
         for funcion in _funciones(ast.parse(ruta.read_text(encoding="utf-8")))
         if (largo := funcion.end_lineno - funcion.lineno + 1) > TOPE_FUNCION
-    ]
-
-
-def errores_docstring(carpeta):
-    errores = []
-    for ruta in _fuentes(carpeta):
-        arbol = ast.parse(ruta.read_text(encoding="utf-8"))
-        if ast.get_docstring(arbol) is None:
-            errores.append(f"{_nombre(ruta)}: el módulo no tiene docstring")
-        errores += [
-            f"{_nombre(ruta)}:{funcion.lineno}: {funcion.name} es pública y no tiene docstring"
-            for funcion in _funciones(arbol)
-            if not funcion.name.startswith("_") and ast.get_docstring(funcion) is None
-        ]
-    return errores
-
-
-def errores_except_pass(carpeta):
-    return [
-        f"{_nombre(ruta)}:{nodo.lineno}: un except que solo hace pass esconde el fallo"
-        for ruta in _fuentes(carpeta)
-        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8")))
-        if isinstance(nodo, ast.ExceptHandler) and len(nodo.body) == 1 and isinstance(nodo.body[0], ast.Pass)
     ]
 
 
@@ -179,13 +145,6 @@ def errores_type_ignore(carpeta):
     return errores
 
 
-def errores_todo(carpeta):
-    return [
-        f"{_nombre(ruta)}:{numero}: un TODO va a «Abierto» de docs/memoria.md, no al código"
-        for ruta, numero, linea in _lineas(carpeta) if TODO.search(linea)
-    ]
-
-
 def errores_cita_fija(carpeta):
     return [
         f"{_nombre(ruta)}:{nodo.lineno}: un dato sin evidencia es null, no una cita fija"
@@ -195,14 +154,7 @@ def errores_cita_fija(carpeta):
     ]
 
 
-def errores_import_experimentos(carpeta):
-    return errores_importa(carpeta, "oversaight_experimentos")
-
-
-REGLAS_SISTEMA = [
-    errores_largo_archivo, errores_largo_funcion, errores_docstring, errores_except_pass,
-    errores_type_ignore, errores_todo, errores_cita_fija, errores_import_experimentos,
-]
+REGLAS_SISTEMA = [errores_largo_funcion, errores_type_ignore, errores_cita_fija]
 
 
 # Las reglas sobre el repo.
@@ -259,65 +211,6 @@ def test_imports_cruzados():
         sistema, "oversaight_experimentos",
     )
     assert not errores, "Imports cruzados entre experimentos y el sistema:\n" + "\n".join(errores)
-
-
-# Cada regla detecta lo que dice: un archivo malo falla y uno bueno pasa.
-
-def _funcion(lineas):
-    """Una función de `lineas` líneas en total."""
-    return 'def f():\n    """Doc."""\n' + "    x = 1\n" * (lineas - 3) + "    return x\n"
-
-
-CASOS = {
-    "más de 250 líneas": (errores_largo_archivo, "x = 1\n" * 251, "x = 1\n" * 250),
-    "función de más de 40 líneas": (errores_largo_funcion, _funcion(41), _funcion(40)),
-    "módulo sin docstring": (errores_docstring, "X = 1\n", '"""Doc."""\nX = 1\n'),
-    "función pública sin docstring": (
-        errores_docstring, '"""Doc."""\ndef f():\n    return 1\n',
-        '"""Doc."""\ndef f():\n    """Doc."""\n    return 1\n',
-    ),
-    "except que solo hace pass": (
-        errores_except_pass, "try:\n    x = 1\nexcept ValueError:\n    pass\n",
-        "try:\n    x = 1\nexcept ValueError:\n    x = None\n",
-    ),
-    "type: ignore sin motivo": (
-        errores_type_ignore, "x = f()  # type: ignore[arg-type]\n",
-        "x = f()  # type: ignore[arg-type]  # la librería no declara el tipo\n",
-    ),
-    "TODO": (errores_todo, "x = 1  # TODO: revisar\n", "x = 1  # revisado\n"),
-    "cita fija sin evidencia": (errores_cita_fija, 'CITA = "(sin evidencia)"\n', "CITA = None\n"),
-    "import de experimentos en el sistema": (
-        errores_import_experimentos, "from oversaight_experimentos.cli import main\n",
-        "from oversaight.cli import main\n",
-    ),
-    "openai fuera de llm.py": (errores_openai, "import openai\n", "import json\n"),
-    "langchain_openai fuera de llm.py": (  # criterio 10 de D0h
-        errores_openai, "from langchain_openai import ChatOpenAI\n", "from langchain_core import tools\n",
-    ),
-    "CUIT en el paquete nuevo": (errores_cuit, 'CUIT = "30123456789"\n', 'TELEFONO = "3012345678"\n'),
-}
-
-
-@pytest.mark.parametrize("caso", CASOS)
-def test_cada_regla_detecta_su_caso(caso, tmp_path):
-    regla, malo, bueno = CASOS[caso]
-    for nombre, texto in [("malo", malo), ("bueno", bueno)]:
-        (tmp_path / nombre).mkdir()
-        (tmp_path / nombre / "modulo.py").write_text(texto, encoding="utf-8")
-    assert regla(tmp_path / "malo"), f"{caso}: la regla no detecta el archivo malo"
-    assert not regla(tmp_path / "bueno"), f"{caso}: la regla marca el archivo bueno"
-
-
-def test_imports_cruzados_detectan_su_caso(tmp_path):
-    # Un test de experimentos no importa el sistema; `oversaight_experimentos` no cuenta como `oversaight`.
-    (tmp_path / "malo").mkdir()
-    (tmp_path / "malo/test_x.py").write_text("from oversaight.algo import f\n", encoding="utf-8")
-    (tmp_path / "bueno").mkdir()
-    (tmp_path / "bueno/test_x.py").write_text(
-        "from oversaight_experimentos.cli import main\n", encoding="utf-8",
-    )
-    assert errores_importa(tmp_path / "malo", "oversaight")
-    assert not errores_importa(tmp_path / "bueno", "oversaight")
 
 
 # Archivos, dependencias, capas y CLI.

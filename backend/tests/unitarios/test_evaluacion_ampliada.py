@@ -40,23 +40,17 @@ def test_alcance_con_lista_falla_con_el_doc_id(repo):
         dataset.cargar({"FIX SCR"})
 
 
-def test_calificadora_sin_perfil_no_entra_y_se_cuenta(repo):
-    particion = {DEV: "dev", TEST: "test", UNTREF: "dev"}
-
-    resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, particion=particion,
-                        informes={UNTREF: {"calificadora": "UNTREF ACR UP"}})
-
-    assert (resultado["informes"], resultado["sin_perfil"], resultado["sin_prediccion"]) == (2, 1, [])
-    assert resultado["por_grupo"]["todos"]["montos"]["recall"] == 1.0
-
-
-@pytest.mark.parametrize(("parte", "split"), [("dev", "test"), ("holdout", "all")])
-def test_la_calificadora_sin_perfil_no_se_cuenta_fuera_de_la_particion_elegida(repo, parte, split):
+@pytest.mark.parametrize(("parte", "split", "informes", "sin_perfil"), [
+    ("dev", "all", 2, 1), ("dev", "test", 1, 0), ("holdout", "all", 2, 0)])
+def test_la_calificadora_sin_perfil_no_entra_y_se_cuenta_solo_en_la_particion_elegida(
+        repo, parte, split, informes, sin_perfil):
     resultado = evaluar(repo, {DEV: IDENTICA, TEST: IDENTICA}, split=split,
                         particion={DEV: "dev", TEST: "test", UNTREF: parte},
                         informes={UNTREF: {"calificadora": "UNTREF ACR UP"}})
 
-    assert resultado["sin_perfil"] == 0
+    assert (resultado["informes"], resultado["sin_perfil"], resultado["sin_prediccion"]) == (
+        informes, sin_perfil, [])
+    assert resultado["por_grupo"]["todos"]["montos"]["recall"] == 1.0
 
 
 def test_un_informe_del_holdout_no_se_lee(repo):

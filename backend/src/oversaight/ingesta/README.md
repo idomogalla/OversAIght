@@ -89,7 +89,7 @@ portada): se guardan, pero la búsqueda las saltea si no se las pide.
    - *Por qué:* casi todos los informes traen capa de texto y el OCR es lento y menos fiel.
    - *Costo:* en una página con OCR no hay tipografía (PyMuPDF no ve letras), así que queda en un solo nivel y sin
      rótulos.
-   - *Revisar si:* aparecen informes escaneados, o los tres informes con texto ilegible anotados en `docs/memoria.md`.
+   - *Revisar si:* aparecen informes escaneados, o los tres informes con texto ilegible anotados en `docs/abierto.md`.
 
 ### Fragmentos
 
@@ -145,7 +145,7 @@ portada): se guardan, pero la búsqueda las saltea si no se las pide.
     - La calificadora es la de la extracción.
     - *Costo:* 17 informes de Moody's sin extracción quedan en `otra`; 3 informes `-SD-` ilegibles que la
       extracción tomó como Moody's van a `administrativo`.
-    - *Revisar:* está en «Abierto» de `docs/memoria.md`.
+    - *Revisar:* está en `docs/abierto.md`.
 15. **Las oraciones que Docling toma por título no se corrigen con una regla nueva** (D07d).
     - *Ejemplos:* «AA-(arg) /Estable», «Asimismo, se confirmó la Perspectiva Estable.».
     - *Por qué:* como subsección heredan la categoría correcta de su padre; solo queda feo el texto de `seccion`.
@@ -211,8 +211,7 @@ portada): se guardan, pero la búsqueda las saltea si no se las pide.
 
 ## Lo que se sabe que queda mal
 
-Está en `SPECS.md`, «Texto narrativo › Lo que se sabe que queda mal», y lo que espera una decisión, en «Abierto» de
-`docs/memoria.md`. Lo más visible:
+Está en `SPECS.md`, «Texto narrativo › Lo que se sabe que queda mal», y lo que espera una decisión, en `docs/abierto.md`. Lo más visible:
 - la portada de transición de Moody's (NEWSAN-ML-20240125) deja la tabla de notas en `calificaciones`;
 - los fideicomisos de Moody's quedan casi todos en `otra`;
 - los teléfonos de la barra lateral de Moody's se reparten entre secciones.

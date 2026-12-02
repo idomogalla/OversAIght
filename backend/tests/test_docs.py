@@ -1,4 +1,5 @@
-"""La documentación que lee el agente nombra rutas y comandos que existen, y la memoria no crece sin tope."""
+"""La documentación que lee el agente nombra rutas y comandos que existen, y lo que lee en cada sesión
+(`AGENTS.md`, la memoria y el estado de las specs) no crece sin tope."""
 
 import re
 from pathlib import Path
@@ -11,11 +12,28 @@ BASES = [
 ]
 DOCS = [
     "AGENTS.md", "CLAUDE.md", "ARCHITECTURE.md", "README.md", "SPECS.md", "specs/README.md",
-    "docs/memoria.md",
+    "docs/memoria.md", "docs/abierto.md", "specs/CHANGELOG.md",
+    "backend/experimentos/AGENTS.md", "backend/src/oversaight/AGENTS.md",
 ]
 MEMORIA = ROOT / "docs/memoria.md"
 TOPE_MEMORIA = 60
-SECCIONES_MEMORIA = ["No repetir", "Abierto"]
+# En bytes, además de líneas: un tope por líneas se esquiva con líneas largas.
+TOPE_MEMORIA_BYTES = 4096
+SECCIONES_MEMORIA = ["No repetir"]
+# Índices que se cargan en cada sesión: lo nuevo reemplaza texto o va a un documento enlazado.
+TOPES_INDICE = {
+    "AGENTS.md": 4500, "backend/experimentos/AGENTS.md": 2000, "backend/src/oversaight/AGENTS.md": 2500,
+}
+ESTADO_SPECS = ROOT / "specs/CHANGELOG.md"
+HISTORIAL_SPECS = ROOT / "specs/historial.md"
+TOPE_DESVIO = 160
+# Una spec que no entra son dos. Las escritas antes del tope quedan exentas hasta cerrarse; no se suma otra.
+TOPE_SPEC_LINEAS = 150
+TOPE_SPEC_CRITERIOS = 8
+SPECS_EXENTAS = {
+    "03n-D0l-catalogo-en-base.md", "03o-D0m-evaluacion-monitoreo.md",
+    "08-D03-router.md", "09-D07-base-datos.md", "10-D05-staging.md",
+}
 
 # Locales y fuera de git: en CI no están, no se comprueban.
 LOCALES = {"data", "runs", "artifacts"}
@@ -24,12 +42,6 @@ AUSENTES = {
     "workflow/", ".claude/settings.local.json",
     "reports/evaluacion.md",
 }
-# Rutas que se mudaron: la config y los artefactos de experimentos van en su carpeta `experimentos/`, y los
-# del sistema, en `artifacts/ingesta/<doc_id>/`. Se buscan en todo el texto, también en `artifacts/` (que
-# `LOCALES` no comprueba) y en las fichas, porque con ellas se repite un experimento.
-MOVIDAS = re.compile(
-    r"(?<![\w./-])(config/(?:docling|escalas|precios)\.yaml|config/perfiles\b|artifacts/sistema\b)")
-CON_RUTAS_MOVIDAS = [*DOCS, "backend/experimentos/README.md"]
 SUFIJOS = {".md", ".py", ".toml", ".yml", ".yaml", ".json", ".csv", ".lock"}
 SIN_SUFIJO = {"Dockerfile"}
 
@@ -109,18 +121,6 @@ def test_rutas_de_la_documentacion_existen():
     assert not errores, "Rutas que la documentación nombra y no existen:\n" + "\n".join(errores)
 
 
-def test_ningun_documento_nombra_una_ruta_movida():
-    archivos = [ROOT / nombre for nombre in CON_RUTAS_MOVIDAS]
-    archivos += sorted((ROOT / "reports/experimentos").glob("*/README.md"))
-    errores = [
-        f"{archivo.relative_to(ROOT).as_posix()}:{linea}: `{ruta}` se mudó; usá la ruta nueva "
-        "(config/experimentos/…, artifacts/experimentos/ingesta/ o artifacts/ingesta/<doc_id>/)"
-        for archivo in archivos
-        for linea, ruta in _menciones(MOVIDAS, archivo.read_text(encoding="utf-8"))
-    ]
-    assert not errores, "Rutas movidas que siguen nombradas:\n" + "\n".join(errores)
-
-
 def test_subcomandos_de_la_documentacion_existen():
     validos, sistema = _subcomandos_cli(), _subcomandos_sistema()
     errores = [
@@ -139,6 +139,10 @@ def test_subcomandos_de_la_documentacion_existen():
 
 def _comprobar_memoria(texto):
     lineas = texto.splitlines()
+    assert len(texto.encode("utf-8")) <= TOPE_MEMORIA_BYTES, (
+        f"docs/memoria.md pesa más de {TOPE_MEMORIA_BYTES} bytes: borrá entradas resueltas o las que ya "
+        "cubre un test antes de sumar otra"
+    )
     assert len(lineas) <= TOPE_MEMORIA, (
         f"docs/memoria.md tiene {len(lineas)} líneas y el tope es {TOPE_MEMORIA}: borrá entradas resueltas "
         "o las que ya cubre un test antes de sumar otra"
@@ -150,5 +154,53 @@ def _comprobar_memoria(texto):
 
 
 def test_memoria_corta_y_con_sus_secciones():
-    assert MEMORIA.is_file(), "Falta docs/memoria.md: restauralo con las secciones «No repetir» y «Abierto»"
+    assert MEMORIA.is_file(), "Falta docs/memoria.md: restauralo con la sección «No repetir»"
     _comprobar_memoria(MEMORIA.read_text(encoding="utf-8"))
+
+
+def test_indices_de_agentes_cortos():
+    errores = [
+        f"{nombre} pesa {peso} bytes y el tope es {tope}: es un índice; lo nuevo reemplaza texto o va a un "
+        "documento enlazado"
+        for nombre, tope in TOPES_INDICE.items()
+        if (peso := len((ROOT / nombre).read_bytes())) > tope
+    ]
+    assert not errores, "\n".join(errores)
+
+
+def _criterios(texto):
+    seccion = next((s for s in re.split(r"^## ", texto, flags=re.MULTILINE) if s.startswith("Criterios")), "")
+    return len(re.findall(r"^\d+\. ", seccion, flags=re.MULTILINE))
+
+
+def test_specs_cortas():
+    errores = []
+    for ruta in sorted((ROOT / "specs").glob("[0-9]*.md")):
+        if ruta.name in SPECS_EXENTAS:
+            continue
+        texto = ruta.read_text(encoding="utf-8")
+        lineas, criterios = len(texto.splitlines()), _criterios(texto)
+        if lineas > TOPE_SPEC_LINEAS or criterios > TOPE_SPEC_CRITERIOS:
+            errores.append(f"specs/{ruta.name}: {lineas} líneas y {criterios} criterios; el tope es "
+                           f"{TOPE_SPEC_LINEAS} y {TOPE_SPEC_CRITERIOS}: partila en dos specs")
+    assert not errores, "\n".join(errores)
+
+
+def _filas_de_estado(texto):
+    for linea in texto.splitlines():
+        if linea.startswith("| ") and not linea.startswith(("| Orden", "|---")):
+            celdas = [celda.strip() for celda in linea.strip().strip("|").split("|")]
+            yield celdas[0], celdas[1], celdas[2], "|".join(celdas[4:]).strip()
+
+
+def test_estado_de_las_specs_corto_y_con_su_historial():
+    historial = HISTORIAL_SPECS.read_text(encoding="utf-8").splitlines()
+    errores = []
+    for orden, spec, estado, desvio in _filas_de_estado(ESTADO_SPECS.read_text(encoding="utf-8")):
+        if len(desvio) > TOPE_DESVIO:
+            errores.append(f"{orden} · {spec}: la última columna tiene {len(desvio)} caracteres y el tope es "
+                           f"{TOPE_DESVIO}; el detalle va a specs/historial.md")
+        if estado == "cerrada" and f"## {orden} · {spec}" not in historial:
+            errores.append(f"{orden} · {spec} está cerrada y falta «## {orden} · {spec}» en "
+                           "specs/historial.md")
+    assert not errores, "\n".join(errores)

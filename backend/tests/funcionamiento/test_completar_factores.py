@@ -76,6 +76,7 @@ def corpus(repo, monkeypatch):
         for doc_id, split in ((FIX, "dev"), (MOODYS, "test"))
     ], ["doc_id", "file_name", "cuit", "sha256", "split"])
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copytree(CONFIG_REAL / "agentes", repo / "config/sistema/agentes")
     for archivo in ("escalas.yaml", "secciones.yaml", "precios.yaml"):
         shutil.copy(CONFIG_REAL / archivo, repo / f"config/sistema/{archivo}")

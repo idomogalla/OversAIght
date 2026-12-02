@@ -11,6 +11,13 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D02 (2026-12-01):* `pendiente` ya tiene `confianza` (JSON con las señales de confianza y lo que le
+faltó para ser candidato), `cerrado_candidato` y `puntaje` (migración `0010`). La bandeja ya muestra las señales
+de confianza en un renglón propio, sin el puntaje, y las suma a `decision.senales_vistas`. Acá queda ordenar la
+cola por `puntaje` y guardar el motivo de llegada en `decision`. Ese motivo lo necesita también 10b · D13, para
+separar en la evolución lo auditado al azar de lo dudoso. Al cerrar, esta spec suma a `docs/metricas.md`
+(lo crea D02) cómo el motivo separa las etiquetas que miden el error de las que no.
+
 *Aviso de D01b (2026-11-30):* las filas `null` de staging (`null_confirmado` en muestra, `llm_agotado`) se leen de `propuesta_llm` (marca, motivo y lecturas crudas): el contrato no puede representarlas y no están en `pendiente`.
 
 *Aviso de D01b, atributos sin aplicar (2026-11-30):* las propuestas de atributos de nota (acción, perspectiva, nota anterior) y de datos del informe sobre un dato aprobado no están en `pendiente`: viven solo en `propuesta_llm`. La revisión humana tiene que poder mostrarlas junto a la nota aprobada, y `evaluar` las mide aparte, como si se aplicaran (`completado/<doc_id>.json`, `sin_aplicar`).
@@ -20,8 +27,7 @@
 *Aviso de D06 (2026-11-30):* la revisión humana está cerrada y es la interfaz web (`frontend/`) sobre
 `oversaight.revision`. Las decisiones van a la tabla `decision` (migración 0006), solo de alta, con
 `senales_vistas`, `snapshot_extraido` y `duracion_seg`, y las vistas `v_*_vigente` las aplican por `(doc_id, clave)`.
-La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido («Abierto» de
-`docs/memoria.md`). Staging no lleva columnas de decisión humana.
+La cola de datos lee `v_pendiente_estado`. El CSV de exportar y aplicar quedó diferido (`docs/abierto.md`). Staging no lleva columnas de decisión humana.
 
 *Aviso de la revisión de confianza (2026-11-30):* D03 fija los motivos de llegada: `duda_router`,
 `candidato_en_calibracion`, `auditoria_azar` (5 % de lo aprobado solo por un grupo en `autonomous`), `muestra_null`
@@ -146,5 +152,5 @@ pendiente al registro final y en que el motivo de revisión no se pierda en un r
 ## Fuera de alcance
 
 - La interfaz de revisión (D06, cerrada), salvo la bandeja sobre las filas nuevas (cambio 4) y lo decidido en 8.
-- El CSV de exportar y aplicar (diferido en «Abierto» de `docs/memoria.md`).
-- El acuerdo entre revisores (en «Abierto» de `docs/memoria.md`).
+- El CSV de exportar y aplicar (diferido en `docs/abierto.md`).
+- El acuerdo entre revisores (en `docs/abierto.md`).

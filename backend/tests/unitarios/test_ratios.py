@@ -232,6 +232,30 @@ def test_6_estado_heredado_de_los_operandos():
     assert m_rep.revision is not None and m_rep.revision.estado == "pendiente"
     assert m_rep.revision.senales == ["operando_pendiente"]
 
+    # El mismo EBITDA en millones y en miles (D10 consistente): la base guarda uno solo, aprobado, y el
+    # derivado tampoco queda pendiente.
+    consistente = ratios.agregar_derivados(_extraccion(
+        _m("ventas", "1.000", estado="automatico", bloque="#/tables/0"),
+        _m("ebitda", "200", estado="automatico", bloque="#/tables/0"),
+        _m("ebitda", "200.000", escala="miles", estado="automatico", bloque="#/tables/1"),
+    ))
+    m_con = next(m for m in consistente.metrics if m.origin == "derived")
+    assert m_con.revision is not None and m_con.revision.estado == "automatico"
+
+    # Si la copia más precisa está `pendiente`, la base guarda esa: el derivado queda pendiente.
+    copia_pendiente = ratios.agregar_derivados(_extraccion(
+        _m("ventas", "1.000", estado="automatico", bloque="#/tables/0"),
+        _m("ebitda", "200", estado="automatico", bloque="#/tables/0"),
+        _m("ebitda", "200.000", escala="miles", estado="pendiente", bloque="#/tables/1"),
+    ))
+    m_cp = next(m for m in copia_pendiente.metrics if m.origin == "derived")
+    assert m_cp.revision is not None and m_cp.revision.estado == "pendiente"
+
+    # La misma clave con otro tipo de dato y un monto sin escala no se compara (antes, `KeyError`).
+    monto = _m("ebitda", "200", escala=None, bloque="#/tables/1")
+    otro_tipo = _m("ebitda", "5", bloque="#/tables/0").model_copy(update={"kind": "times", "scale": None})
+    assert ratios.agregar_derivados(_extraccion(otro_tipo, monto)).metrics[:2] == [otro_tipo, monto]
+
 
 def test_7_comparaciones_margen_deuda_y_dos_tablas():
     """Criterio 7: consistente, inconsistente y no calculable en las tres comparaciones, y clave natural."""

@@ -1,15 +1,18 @@
 """Tests unitarios de la capa HITL (`oversaight.revision`) sobre una base SQLite temporal."""
 import json
-import shutil
 import sqlite3
 from decimal import Decimal
 
 import pytest
+from base_falsa import CUIT, HOLDOUT_CUIT, OTRO_CUIT
+from base_falsa import doc_id as _doc_id
+from base_falsa import evidencia as _evidencia
+from base_falsa import item as _item
 from pydantic import ValidationError
 
 from oversaight import base, rutas
 from oversaight.base import ejecuciones, escribir, leer
-from oversaight.documento import Documento, Item
+from oversaight.documento import Documento
 from oversaight.revision import (
     ConsultaTextoInforme,
     CorreccionFactor,
@@ -36,7 +39,6 @@ from oversaight.revision import (
     tablas_ingesta_locales,
 )
 from oversaight.schema import (
-    Evidence,
     MetricObservation,
     QualitativeFactor,
     RatingObservation,
@@ -44,36 +46,6 @@ from oversaight.schema import (
     ReportInfo,
     Revision,
 )
-
-CONFIG_SECCIONES = rutas.config_secciones()
-CUIT = "30500000003"
-OTRO_CUIT = "30600000000"
-HOLDOUT_CUIT = "30700000007"
-
-
-def _doc_id(fecha: str, cuit: str = CUIT) -> str:
-    return f"{cuit}-EMISOR-FIX-{fecha.replace('-', '')}"
-
-
-@pytest.fixture
-def conexion(repo):
-    """Base migrada y catálogo sintético (incluye una entrada para testing)."""
-    filas = ["doc_id,file_name,cuit,split"] + [
-        f"{_doc_id(fecha, cuit)},{fecha}.pdf,{cuit},dev"
-        for fecha in ("2023-03-15", "2024-03-15") for cuit in (CUIT, OTRO_CUIT)
-    ]
-    (repo / "data/corpus").mkdir(parents=True)
-    (repo / "data/corpus/manifest.csv").write_text("\n".join(filas) + "\n", encoding="utf-8")
-    (repo / "config/sistema").mkdir(parents=True)
-    shutil.copy(CONFIG_SECCIONES, repo / "config/sistema/secciones.yaml")
-    abierta = base.escritura()
-    base.migrar(abierta)
-    yield abierta
-    abierta.close()
-
-
-def _evidencia(pagina: int = 3, cita: str = "Ventas 101.978,5", ref: str = "#/tables/0") -> list[Evidence]:
-    return [Evidence(page=pagina, quote=cita, bloque_ref=ref)]
 
 
 def _metrica(
@@ -106,10 +78,6 @@ def _factor(enunciado="Alta liquidez operativa del emisor.", *, pagina=2, estado
     )
 
 
-def _item(orden: int, texto: str, etiqueta: str = "text", pagina: int = 1) -> Item:
-    return Item(texto, etiqueta, pagina, f"#/texts/{orden}", None, "body", orden)
-
-
 def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
     metricas = [d for d in datos if isinstance(d, MetricObservation)]
     notas = [d for d in datos if isinstance(d, RatingObservation)]
@@ -118,7 +86,7 @@ def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
                       evidence=_evidencia(1, "Portada", "#/texts/0"))
     ext = ReportExtraction(report=info, ratings=notas, metrics=metricas, factors=factores)
     doc = Documento(doc_id.ljust(64, "0"), "c0nf1g", (), tuple(items), ())
-    return escribir.informe(conexion, "run-1", doc_id, ext, doc)
+    return escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, doc))
 
 
 def test_decision_unificada_es_solo_de_alta(conexion):
@@ -367,8 +335,8 @@ def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, co
         f"{doc_hold},hold.pdf,{HOLDOUT_CUIT},holdout\n",
         encoding="utf-8",
     )
-    items_h = [_item(0, "Factores clave", "section_header", 1),
-               _item(1, "Texto confidencial de holdout sobre liquidez.", "text", 1)]
+    items_h = [_item(0, "Factores clave", "section_header"),
+               _item(1, "Texto confidencial de holdout sobre liquidez.")]
     _cargar(conexion, doc_dev, "2023-03-15", _metrica("100"), _nota("AA(arg)", accion="upgraded"))
     _cargar(
         conexion, doc_hold, "2024-03-15",
@@ -456,9 +424,9 @@ def test_resolver_un_informe_pendiente_vuelve_vigentes_sus_datos_automaticos(con
 
 def test_buscar_ficha_alertas_y_paginacion_duplicados(conexion):
     d1, d2 = _doc_id("2023-03-15"), _doc_id("2024-03-15")
-    items = [_item(0, "Analistas", "section_header", 1), _item(1, "Analista: María Pérez.", "text", 1),
-             _item(2, "Factores relevantes", "section_header", 2),
-             _item(3, "La liquidez y calificación reflejan holgura.", "text", 2)]
+    items = [_item(0, "Analistas", "section_header"), _item(1, "Analista: María Pérez."),
+             _item(2, "Factores relevantes", "section_header", pagina=2),
+             _item(3, "La liquidez y calificación reflejan holgura.", pagina=2)]
     _cargar(conexion, d1, "2023-03-15",
             _metrica("2,5x", metric="deuda_total_ebitda", kind="times", moneda=None,
                      escala=None, cierre="2022-12"),
@@ -583,3 +551,33 @@ def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):
     rutas.despliegue().parent.mkdir(parents=True)
     rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
     assert leer_despliegue() == registro
+
+
+def test_criterio_9_listar_pendientes_y_decision_copian_senales_de_confianza(conexion):
+    doc = _doc_id("2023-03-15")
+    m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
+    info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
+                      evidence=_evidencia(1, "Portada", "#/texts/0"))
+    ext = ReportExtraction(report=info, metrics=[m_pend])
+    conf = {
+        "metrics[0]": {
+            "tipo_dato": "metrica",
+            "senales": ["periodo_en_encabezado", "clave_completa"],
+            "cerrado_candidato": False,
+            "faltantes": ["lecturas_unanimes"],
+            "puntaje": 0.65,
+        }
+    }
+    doc_obj = Documento(doc.ljust(64, "0"), "c0nf1g", (), (), ())
+    escribir.guardar(conexion, "run-1", doc, escribir.Paquete(ext, doc_obj, conf))
+
+    [item] = listar_pendientes(conexion)
+    assert item["confianza"]["senales"] == ["periodo_en_encabezado", "clave_completa"]
+    assert item["cerrado_candidato"] is False
+
+    registrar_revision(conexion, SolicitudRevision(
+        doc_id=doc, clave=item["clave"], tipo_dato="metrica", accion="confirmar", revisor="ana",
+    ))
+    vistas = historial_decisiones(conexion, doc, item["clave"])[0]["senales_vistas"]
+    assert "monto_sin_escala" in vistas
+    assert {"periodo_en_encabezado", "clave_completa"} <= set(vistas)

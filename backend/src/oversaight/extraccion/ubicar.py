@@ -21,6 +21,7 @@ fila de la parte en dólares).
 """
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from oversaight.documento import Documento, Item, Tabla, unir
@@ -29,6 +30,7 @@ from oversaight.seccionado import TITULOS, Categorias
 from oversaight.secciones import GLOSARIO
 
 TOLERANCIA_ALTURA = 2  # puntos: el mismo texto en dos páginas a esta distancia vertical es de página
+Unidas = Sequence[Sequence[str]]  # los `bloque_ref` de cada tabla unida con su continuación
 ANEXO = re.compile(r"\s*anexo\b", re.IGNORECASE)  # un texto que empieza así abre otra tabla
 
 
@@ -66,6 +68,30 @@ def contexto(documento: Documento, tabla: Tabla, desde: int) -> str:
     paginas = {tabla.pagina, (tabla.pagina or 0) - 1}
     previos = [i.texto for i in cuerpo(documento) if desde < i.orden < tabla.orden and i.pagina in paginas]
     return "\n".join(previos + _encabezado(tabla))
+
+
+def contexto_de(documento: Documento, tabla: Tabla) -> str:
+    """El contexto de una tabla como lo arma `tablas`: desde la tabla anterior en orden de lectura."""
+    desde = max((otra.orden for otra in documento.tablas if otra.orden < tabla.orden), default=-1)
+    return contexto(documento, tabla, desde)
+
+
+def de_ref(documento: Documento, bloque_ref: str | None, unidas: Unidas = ()) -> Ubicada | None:
+    """La tabla con ese `bloque_ref` como la leyeron las reglas: unida a su continuación si un grupo de
+    `unidas` empieza por ella, con el contexto de su primera parte y el de cada parte unida."""
+    if not bloque_ref:
+        return None
+    refs = next((grupo for grupo in unidas if grupo[0] == bloque_ref), (bloque_ref,))
+    por_ref = {t.bloque_ref: t for t in documento.tablas}
+    partes = [por_ref[ref] for ref in refs if ref in por_ref]
+    if not partes:
+        return None
+    cortes, fila = [], len(partes[0].filas)
+    for parte in partes[1:]:
+        cortes.append((fila, contexto_de(documento, parte)))
+        fila += len(parte.filas)
+    return Ubicada(unir(partes), contexto_de(documento, partes[0]), None,
+                   tuple(p.bloque_ref for p in partes) if cortes else (), tuple(cortes))
 
 
 def _columnas(tabla: Tabla) -> int:

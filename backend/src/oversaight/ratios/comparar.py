@@ -10,12 +10,12 @@ from decimal import Decimal
 from itertools import combinations
 from typing import Literal
 
-from oversaight.numbers import ESCALAS
 from oversaight.ratios.derivados import (
     agrupar_columnas,
     calcular_margen_ebitda,
     clave_metrica,
     contenido,
+    en_escala_base,
     preparar_operandos,
     utilizable,
 )
@@ -109,16 +109,10 @@ def _comparar_par_tablas(lista_a: list[MetricObservation],
                  for x in (lista_a, lista_b))
     if len(lista_a) > 1 or len(lista_b) > 1:
         return _no_calc("mismo_dato_dos_tablas", "duplicado_en_misma_tabla", refs)
-    a, b = lista_a[0], lista_b[0]
-    if motivo := (utilizable(a) or utilizable(b)):
-        return _no_calc("mismo_dato_dos_tablas", motivo, refs)
-    if a.kind == "currency" and (a.scale is None or b.scale is None):
-        return _no_calc("mismo_dato_dos_tablas", "sin_escala", refs)
-    fa = ESCALAS[a.scale] if a.kind == "currency" else Decimal(1)
-    fb = ESCALAS[b.scale] if b.kind == "currency" else Decimal(1)
-    va, vb = a.value * fa, b.value * fb
-    tol = max(Decimal(1).scaleb(min(0, a.value.as_tuple().exponent)) * fa,
-              Decimal(1).scaleb(min(0, b.value.as_tuple().exponent)) * fb)
+    medidos = en_escala_base(lista_a[0], lista_b[0])
+    if isinstance(medidos, str):
+        return _no_calc("mismo_dato_dos_tablas", medidos, refs)
+    va, vb, tol = medidos
     ok = abs(va - vb) <= tol
     return ResultadoComparacion("mismo_dato_dos_tablas", "consistente" if ok else "inconsistente",
                                 None if ok else "valores_distintos_entre_tablas", va, vb, tol, refs)

@@ -1,5 +1,6 @@
 """Fixtures comunes. Pytest suma esta carpeta al path: así los tests importan `documentos_falsos`."""
 import pytest
+from base_falsa import base_migrada
 from documentos_falsos import pdf_vacio
 
 from oversaight import rutas
@@ -13,6 +14,14 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.delenv("OVERSAIGHT_RUNS_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_BASE", raising=False)
     return tmp_path
+
+
+@pytest.fixture
+def conexion(repo):
+    """Base migrada en el repo de prueba, con catálogo (`base_falsa.base_migrada`)."""
+    abierta = base_migrada(repo)
+    yield abierta
+    abierta.close()
 
 
 @pytest.fixture

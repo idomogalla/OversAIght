@@ -15,8 +15,11 @@ from documentos_falsos import (
     moodys_portada,
 )
 
-from oversaight import documento, escalas, perfiles, ratios, rutas
-from oversaight.completado.pedidos import armar
+from oversaight import confianza, documento, escalas, perfiles, ratios, rutas
+from oversaight.completado import esquema
+from oversaight.completado.aplicar import aplicar
+from oversaight.completado.pedidos import VERIFICADA, armar
+from oversaight.completado.verificar import items
 from oversaight.extraccion.reglas import extraer
 from oversaight.ingesta import Ingesta
 from oversaight.registro import Corrida
@@ -28,6 +31,7 @@ CONFIG_REAL = rutas.RAIZ / "config/sistema"
 def sistema(repo):
     """El repo de prueba con los perfiles, las escalas y las secciones del sistema."""
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
+    shutil.copy(CONFIG_REAL / "confianza.yaml", repo / "config/sistema/confianza.yaml")
     shutil.copy(CONFIG_REAL / "escalas.yaml", repo / "config/sistema/escalas.yaml")
     shutil.copy(CONFIG_REAL / "secciones.yaml", repo / "config/sistema/secciones.yaml")
     return repo
@@ -365,6 +369,68 @@ def test_d01d_1_la_continuacion_es_una_sola_tabla_para_el_completado_y_los_ratio
     derivados = {(m.metric, m.period_end) for m in ratios.agregar_derivados(resultado.extraccion).metrics
                  if m.origin == "derived"}
     assert ("deuda_total_ebitda", "2023-12") in derivados  # EBITDA en la página 2, deuda en la 3
+
+
+def test_d01d_1_la_confianza_ve_la_continuacion_como_la_leyeron_las_reglas(sistema, pdf):
+    segunda = [["(millones de USD) Normas Contables", "NIIF", "NIIF"], ["Resultado Neto", "91", "73"],
+               _SIGUE[1]]
+
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+
+    variante = perfiles.variante_de(perfiles.cargar(), resultado.perfil, resultado.variante)
+    contexto = confianza.ContextoConfianza(resultado, variante, escalas.cargar())
+    evaluados = confianza.evaluar_informe(resultado.extraccion, leido, contexto)
+    senales = {(m.metric, m.period_end): set(evaluados[f"metrics[{i}]"].senales)
+               for i, m in enumerate(resultado.extraccion.metrics)}
+    completas = {"cita_literal_encontrada", "fila_con_alias", "periodo_en_encabezado", "escala_en_encabezado"}
+    assert completas <= senales[("ebitda", "2023-12")]
+    assert completas | {"tabla_partida_entre_paginas"} <= senales[("resultado_neto", "2023-12")]
+    assert "tabla_partida_entre_paginas" not in senales[("ebitda", "2023-12")]  # su encabezado, en su página
+
+
+def test_d01d_1_lo_que_el_llm_cita_de_la_continuacion_lleva_la_pagina_de_su_fila(sistema, pdf):
+    segunda = [["Deuda Fin. Total Ajustada", "500", "400"], _SIGUE[1]]  # sin alias: queda `null` para el LLM
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(_RESUMEN, segunda))
+    pedido = next(p for p in armar(resultado, leido)
+                  if p.campo == "metrics.deuda_total" and p.origen == "null")
+    valor = esquema.ValorLeido(metrica="deuda_total", rotulo="Deuda Fin. Total Ajustada", periodo="dic-23",
+                               cierre="2023-12", meses=12, tipo_periodo="fiscal_year", valor="500",
+                               escala="miles", moneda="ARS", cita="Deuda Fin. Total Ajustada | 500 | 400")
+
+    verificado = items([pedido], esquema.Metricas(valores=[valor]))[0].dato
+    guardado = verificado.model_dump(mode="json")  # como lo guardó un `completar` anterior: con la página 2
+    guardado["evidence"][0]["page"] = pedido.pagina
+    propuesta = {"marca": VERIFICADA, "datos": [guardado]}
+    extraccion, _, contextos = aplicar(resultado.extraccion, [(pedido, propuesta)])
+
+    assert pedido.pagina == 2 and verificado.evidence[0].page == 3
+    ruta, metrica = next((f"metrics[{i}]", m) for i, m in enumerate(extraccion.metrics)
+                         if m.metric == "deuda_total")
+    assert metrica.evidence[0].page == 3
+    variante = perfiles.variante_de(perfiles.cargar(), resultado.perfil, resultado.variante)
+    contexto = confianza.ContextoConfianza(resultado, variante, escalas.cargar(), contextos)
+    evaluado = confianza.evaluar_informe(extraccion, leido, contexto)[ruta]
+    assert not evaluado.incidencias
+    esperadas = {"cita_literal_encontrada", "numero_en_cita", "tabla_partida_entre_paginas"}
+    assert esperadas <= set(evaluado.senales)
+
+
+@pytest.mark.parametrize(("cita", "valor", "pagina"), [
+    ("Deuda Fin. Total Ajustada | 500 | 400", None, 2),
+    ("EBITDA | 41.208 | 30.115\nDeuda Fin. Total Ajustada | 500 | 400", None, 2),  # varias filas: el final
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", None, 3),  # termina en la continuación
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", "500", 2),  # la fila del valor
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", "9.100", 3),
+], ids=["una_fila", "dos_filas", "cruza_la_pagina", "cruza_con_el_valor_antes", "cruza_con_el_valor_despues"])
+def test_d01d_1_la_pagina_de_la_cita_es_la_de_la_fila_donde_termina(sistema, pdf, cita, valor, pagina):
+    primera = [*_RESUMEN, ["Deuda Fin. Total Ajustada", "500", "400"]]  # sin alias: `null` para el LLM
+    segunda = [["Resultado Neto", "9.100", "7.300"], ["", "", ""], ["Total", "", ""], _SIGUE[1]]
+    leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(primera, segunda))
+
+    pedido = next(p for p in armar(resultado, leido)
+                  if p.campo == "metrics.deuda_total" and p.origen == "null")
+
+    assert pedido.pagina_de(cita, valor) == pagina  # las filas vacías o cortas de la continuación no cuentan
 
 
 @pytest.mark.parametrize("construir", [
