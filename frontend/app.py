@@ -80,7 +80,7 @@ def _barra_lateral() -> tuple[str, bool]:
             key="revisor",
             placeholder="Ej: f.sanmartino",
         )
-        if st.button("Recargar base / limpiar caché", use_container_width=True):
+        if st.button("Recargar base / limpiar caché", width='stretch'):
             st.cache_resource.clear()
             st.cache_data.clear()
             st.rerun()

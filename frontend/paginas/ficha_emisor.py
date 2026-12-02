@@ -76,7 +76,7 @@ def render(ruta_str: str) -> None:
             }
             for n in notas
         ])
-        st.dataframe(df_notas, use_container_width=True, hide_index=True)
+        st.dataframe(df_notas, width='stretch', hide_index=True)
     else:
         st.caption("Sin calificaciones vigentes registradas.")
 
@@ -136,9 +136,9 @@ def render(ruta_str: str) -> None:
                 )
                 .properties(height=280)
             )
-            st.altair_chart(chart, use_container_width=True)
+            st.altair_chart(chart, width='stretch')
         tabla_serie = [{k: v for k, v in row.items() if k != "Cierre_iso"} for row in serie]
-        st.dataframe(pd.DataFrame(tabla_serie), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(tabla_serie), width='stretch', hide_index=True)
     else:
         st.caption("Sin ratios ni porcentajes vigentes para los filtros elegidos.")
 
@@ -161,7 +161,7 @@ def render(ruta_str: str) -> None:
             }
             for m in montos_por_inf[doc_sel]
         ]
-        st.dataframe(pd.DataFrame(filas_m), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(filas_m), width='stretch', hide_index=True)
     if ficha["reexpresiones"]:
         st.markdown("**Posibles reexpresiones o discrepancias del mismo período entre informes:**")
         res_reexp = [
@@ -174,7 +174,7 @@ def render(ruta_str: str) -> None:
             }
             for rx in ficha["reexpresiones"]
         ]
-        st.dataframe(pd.DataFrame(res_reexp), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(res_reexp), width='stretch', hide_index=True)
 
     st.divider()
     st.subheader("4. Buscador narrativo del emisor (hasta fecha de corte)")
