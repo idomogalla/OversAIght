@@ -14,7 +14,7 @@
     NULL, no son etiquetas humanas y no se cuentan) y D05b (`ronda = 2` no entra a las cuentas por motivo; su
     acuerdo se puede seguir en el tiempo acá);
   - D06 (tabla `decision` y la interfaz web).
-- **Va después de:** 09-D07.
+- **Va después de:** 09b-D07e.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 

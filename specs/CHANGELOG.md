@@ -39,7 +39,8 @@ Estados:
 | 08c | D05 · Staging de lo pendiente | cerrada | 2026-12-02 | Filas `null` sin migración; `0013`: la calculadora no aprueba lo pendiente; verificación cortada a 15 min (249 informes). |
 | 08c2 | D05b · Re-auditoría a ciegas y acuerdo entre revisores | cerrada | 2026-12-02 | Migración 0014 (`ronda`), sorteo 20 % sobre etiquetas del gate, mismo revisor con aviso, pestaña a ciegas y acuerdo en `autonomia`. |
 | 08d | D0l · El catálogo de informes en la base | cerrada | 2026-12-02 | Catálogo SQLite v16 y respaldo CSV. Producción ve todos los informes. Migración, visibilidad y despliegue verificados con revisión independiente. |
-| 09 | D07 · Base de datos: hechos y texto | pendiente | | |
+| 09 | D07 · Base de datos: métricas versionadas con identidad propia | pendiente | | |
+| 09b | D07e · Revisión humana sobre las métricas versionadas | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |
 | 12 | D11 · Historial del emisor | pendiente | | |

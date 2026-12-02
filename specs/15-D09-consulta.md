@@ -10,7 +10,15 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de D07a (2026-11-26):* la base es SQLite (no PostgreSQL). La conexión de solo lectura es `base.lectura()` (`mode=ro` + `query_only`), y la búsqueda léxica es FTS5 (`base.leer.buscar`, sobre `fragmento_fts`, solo en informes de `v_informe_vigente`). Los vectores dependen de lo que falta de D07.
+*Aviso de D07a (2026-11-26):* la base es SQLite (no PostgreSQL). La conexión de solo lectura es `base.lectura()` (`mode=ro` + `query_only`), y la búsqueda léxica es FTS5 (`base.leer.buscar`, sobre `fragmento_fts`, solo en informes de `v_informe_vigente`).
+
+*Aviso de D07 (2026-12-02): los embeddings y la búsqueda híbrida pasaron a esta spec.* La persona decidió que no
+hacen falta para el MVP y que solo los usa la consulta. Antes de sumarlos, medir si FTS5 alcanza para las preguntas
+abiertas. Si no alcanza:
+- un embedding por fragmento en sqlite-vec (verificar la versión vigente y su carga en Windows, macOS y Linux);
+- `leer.buscar` combina FTS5 y el vector con Reciprocal Rank Fusion (RRF), con los filtros que ya tiene;
+- decidir el modelo: local, en la imagen, o por API, que rompe la regla de que producción corre sin red;
+- en los tests, un embedder falso determinístico.
 
 *Aviso de D0j (2026-11-29):* las alertas del monitoreo se leen de `v_alerta` y sus causas, de `monitoreo_causa`, con las lecturas de `base.leer` (spec 03l).
 

@@ -1,173 +1,114 @@
-# D07 · Base de datos: hechos y texto para la consulta
+# D07 · Base de datos: métricas versionadas con identidad propia
 
 - **Archivos:**
-  - `backend/src/oversaight/base/`: conexión, esquema y escritura y lectura de hechos;
-  - migraciones versionadas;
-  - un `compose` para el entorno dev con PostgreSQL y pgvector;
-  - `Dockerfile` (etapa `dev`, si hace falta);
-  - `pyproject.toml` (driver con cota);
-  - `.github/workflows/ci.yml` (si los tests usan un servicio);
+  - `backend/src/oversaight/base/`: una migración nueva, `escribir.py`, `leer.py`, `claves.py` y `README.md`;
+  - `backend/src/oversaight/router.py`, `config/sistema/autonomia.yaml`, `backend/src/oversaight/cli.py` y
+    `backend/src/oversaight/completado/` (cada etapa escribe su versión);
+  - `deploy/desplegar.sh`, `deploy/README.md`, `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt`;
   - tests unitarios y de funcionamiento;
-  - `ARCHITECTURE.md`, `SPECS.md`, `README.md` (cómo levantar la base) y `AGENTS.md` (comando).
-- **Depende de:** D01 (contrato), D02 y D03 (señales, puntaje y decisión por dato).
-- **Va después de:** 08d-D0l.
+  - `AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md` y `DISTANCIA.md`.
+- **Depende de:** D07a (base SQLite), D0l (catálogo en la base), D01b (completado), D02 (confianza), D03 (router)
+  y D05 (staging).
+- **Va después de:** 08d-D0l. **Se mergea junto con 09b-D07e:** entre las dos, la revisión humana no funciona.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-> **Aviso de D07b (2026-11-26):** cada fragmento lleva una categoría de sección (`config/sistema/secciones.yaml`, tabla
-> en `SPECS.md`, «Categorías de sección»), y `base.leer.buscar` saltea el texto fijo (`metodologia_glosario` y
-> `administrativo`) si no se le pide una categoría. En FIX, la categoría `calificaciones` (17,3 % del texto) es casi
-> todo el anexo del dictamen, que trae las definiciones de las notas («La Perspectiva de una calificación indica…»,
-> «A1(arg): indica una muy sólida capacidad de pago…»), y la búsqueda no lo saltea. Antes de indexar con embeddings,
-> decidir si esas definiciones se separan con una regla aparte (por ejemplo, a `metodologia_glosario`) para que no
-> tapen los resultados.
-
-> **Aviso de D07a (2026-11-26): hecho y por revisar.** La persona decidió **SQLite, no PostgreSQL**, y adelantó una
-> parte de esta spec en D07a (fila 03b de `specs/CHANGELOG.md`). Al retomarla, reescribir Archivos, Cambios, criterios y
-> Verificación para SQLite: sin compose, sin servicio en el CI, sin `docker compose up` ni marca de base.
-> - **Ya hecho:**
->   - el archivo único (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`);
->   - migraciones `.sql` con `user_version`, en `backend/src/oversaight/base/migraciones/`;
->   - tablas `informe`, `emisor`, `hecho`, `nota` y `factor` (registro final), `pendiente` y `decision`
->     (staging) y `fragmento` más `fragmento_fts` (FTS5);
->   - vistas `v_hecho_vigente`, `v_nota_vigente` y `v_historial_notas`;
->   - decimales en `TEXT`, que se devuelven como `Decimal` (en lugar de `NUMERIC`);
->   - lectura `mode=ro` + `query_only` (en lugar del rol);
->   - escritura de un informe en una transacción;
->   - lectura por emisor y fecha de corte;
->   - carga automática desde `extraer` y `oversaight cargar --run`.
-> - **Decisiones respondidas allí:**
->   - 1: el emisor es el CUIT del catálogo, y la fecha impresa vale si coincide con la del `doc_id`; si no, la del
->     `doc_id` con `fecha_no_coincide`, y el informe va a staging;
->   - 2: SQL propio;
->   - 3: SQLite en `tmp_path`;
->   - 5: no hay servidor;
->   - 6: se reemplaza la extracción y se conservan las decisiones humanas, con `conflicto` si cambió el valor;
->   - 7: lo pendiente va a `pendiente`;
->   - 8: no se migra.
-> - **Queda acá:**
->   - embeddings con sqlite-vec y búsqueda híbrida con RRF (decisiones 4 y 11: verificar la versión vigente de
->     sqlite-vec y su carga en Windows);
->   - decisiones del router (después de D03) y alertas (D12);
->   - descarte de las páginas de descargo legal, si D07b (03c) no lo resuelve; la categoría normalizada de sección
->     pasó a D07b;
->   - decisiones 9 y 10;
->   - la referencia a Rule 17g-7, que no aparece en `assets/` (verificarla).
-> - **Revisar según lo que cambie D06:** el reparto entre registro final y `pendiente` lo decide el router
->   de D03 (`router.decidir`, desde `base/escribir.py`), con `motivo`, `grupo` y `version` en `pendiente` y en
->   `decision` (migración `0011`); las columnas de confianza de D02 están en la `0010`. D05 (2026-12-02) sumó las
->   filas `null` en `pendiente` (`ruta` `null:<campo>`) y la `0013`: lo pendiente se aprueba solo con una decisión
->   humana, y la de la `calculadora` (derivados) no es etiqueta. D05b (2026-12-02) sumó `ronda` (`0014`): solo
->   `ronda = 1` entra a lo vigente.
-
-*Aviso de D01b (2026-11-30):* lo del LLM ya está en la base: tabla `propuesta_llm` (migración 0008), de solo alta y sin clave foránea a `informe`, con la clave del pedido, la huella, la versión, la marca, los datos, las lecturas crudas, tokens y costo. `extraer` y `cargar` la reaplican sin llamar al LLM. Esta spec no la crea otra vez; si cambia cómo se reemplaza un informe, tiene que conservar esa reaplicación (criterio 16 de D01b).
-
-*Aviso de D02 (2026-12-01):* las columnas de confianza de `pendiente` van en la migración `0010` (no en la `0004`
-de arriba). **Decisión nueva de la persona, para la decisión 6 (reproceso):** hoy reextraer borra el informe y lo
-escribe de nuevo (`base/escribir.informe`), y solo sobreviven `decision` y `propuesta_llm`. Si el EBITDA pasa de
-67.363 a 67.363.141, no queda en la base que antes era otro valor ni qué corrida lo cambió (solo en `runs/`, que
-no llega al servidor). Se pide:
-- reemplazar solo lo que cambió;
-- que cada cambio deje historia (dato, valor de antes y de después, corrida, fecha y motivo), **también en el
-  registro final** (`hecho`, `nota`, `factor`), no solo en `pendiente`;
-- que las señales de confianza cuenten como parte de lo que cambió.
-
-Para qué: trazar métricas históricas de cómo evoluciona el sistema según quién cerró cada dato (las reglas, el
-LLM o una persona). En un buen sistema, la persona revisa poco y nada. Lo consume 10b · D13. Cambia el criterio 8.
-
-*Aviso de D0j (2026-11-29):* las alertas del monitoreo ya tienen tablas en la base SQLite (`monitoreo` y `monitoreo_causa`, migración 7, spec 03l). Esta spec no las crea otra vez.
-
 ## Objetivo
 
-Una sola base PostgreSQL donde vive el **registro final**. Va antes que staging (D05) y que la revisión (D06), para que
-lo aprobado se escriba una sola vez y en su lugar definitivo.
-- **Hechos**, al estilo XBRL: concepto, entidad, período (cierre, meses y tipo), unidad o moneda, escala y la fuente
-  (informe, página, cita, `bloque_ref`). Los valores van en `NUMERIC`, nunca en `REAL`.
-- **Notas** con su historia por instrumento. Como referencia sirve la taxonomía XBRL que la SEC de Estados Unidos
-  publica para las historias de calificaciones (Rule 17g-7): cada acción de calificación es una fila con fecha,
-  instrumento, nota y acción.
-- **Alertas**, con su evidencia (las escribe D12).
-- **Fragmentos:** el texto narrativo de Docling con metadatos (emisor, calificadora, fecha, sección, página) en
-  pgvector, más `tsvector` para lo léxico. La búsqueda híbrida se hace en SQL.
-- **Fechas:** cuatro fechas distintas: publicación, cierre del período, incorporación al sistema y revisión.
-  `NULL` no es cero.
-- **Seguridad:** SQL siempre parametrizado, y una conexión de solo lectura para todo lo que consulta.
+Hoy una métrica se identifica por su contenido (`doc_id` más la `clave`: indicador, período, meses, tipo y
+moneda). Si el LLM completa el período, la clave cambia y la métrica pasa a ser otra. Además, reextraer borra el
+informe y lo escribe de nuevo, y lo que leyeron las reglas, lo que completó el LLM y por qué el router la mandó a
+revisión no quedan en la base.
+
+Esta spec da a cada dato una **identidad propia** y guarda su **recorrido completo** (decisiones de la persona,
+2026-12-02):
+- **Tablas versionadas.** `metrica`, `calificacion` y `factor` guardan una fila por etapa. Cada dato tiene un UUID
+  (`metrica_id`, `calificacion_id`, `factor_id`) que se asigna al insertarlo. La PK es `(<dato>_id, version)`:
+  `version` arranca en 1 y suma uno por etapa, en la misma transacción. Cada fila copia el estado anterior y le
+  agrega lo suyo. La vigente es la última, sin contar las de `reauditoria`.
+- **Etapas:** `reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo` (la calculadora recalcula un
+  derivado), y `migracion` para los datos que ya estaban en la base.
+- **Ejecuciones:** la tabla `ejecucion` (PK `ejecucion_id`, el `run_id` de hoy) registra cada `descargar`,
+  `extraer`, `completar` y `monitorear`, con comando, commit, `config_hash`, inicio y fin. Las filas de revisión
+  humana van sin ejecución: las identifican `autor` y `creado_en`.
+- **Sin `informe`, `pendiente` ni `decision`.** Emisor, calificadora y fecha salen de `catalogo`, que manda. Si lo
+  impreso no coincide con el catálogo, todos los datos del informe van a revisión con motivo
+  `informe_pendiente`. La bandeja es una vista. La decisión de la persona es la columna `decision` (`confirmar`,
+  `corregir`, `no_esta`), que no choca con `accion`, la acción de la calificadora.
+- **Sin vínculo entre ejecuciones.** Reextraer es manual y de testing: crea UUID nuevos, y sus revisiones se hacen
+  de nuevo. Lo vigente de un informe es lo de su última ejecución de `extraer`. El deploy no reextrae.
+- **Duplicados por columnas.** Dos métricas de la misma ejecución con igual concepto, período, meses, tipo y
+  moneda son la misma cifra leída dos veces: si el valor coincide se aprueba una; si no, las dos van a revisión.
+- **Router corto, sin autonomía por grupo.** Lo que toca el LLM lo ve una persona. El código de grupos, autonomía
+  y vigilancia queda en el repo, desactivado.
 
 Resultado esperado a primera vista:
-- la base se levanta con un comando en el entorno dev;
-- un informe procesado escribe sus datos aprobados como hechos y sus fragmentos;
-- una lectura por emisor y fecha de corte devuelve solo lo publicado antes de esa fecha.
+- `leer.historia(metrica_id)` muestra las etapas de una métrica, de las reglas a la vigente;
+- una métrica a la que el LLM le completa el período conserva su UUID;
+- desplegar un cambio de reglas no toca la base.
 
 ## Revisión previa
 
-Qué consultar en experimentos: `store.py`. Tiene SQLite con `report`, `extraction_run`, `rating_obs`, `metric_obs`,
-`factor_obs` y `alert`, los decimales como TEXT y `status` como texto libre. No guarda `revision`,
-`metodo_extraccion` ni `anualizado`, y no tiene cómo registrar una revisión.
+Qué consultar: `backend/src/oversaight/base/README.md`, `escribir.guardar`, las vistas `v_*_vigente`,
+`router.decidir`, `vigilancia.py`, `completado/aplicar.py` y `deploy/README.md` (§6).
 
-Sección del diseño: 6.2. Decisiones de la persona:
-1. **Identidad y tiempo.** Las usan D11, D12 y D09, pero se fijan acá porque definen el esquema:
-   - de dónde sale la fecha de publicación de un informe: la validada por el sistema, el catálogo o el nombre de
-     archivo, nunca el LLM sin validar. Un informe sin fecha no entra a las series;
-   - la clave del emisor: el CUIT del nombre de archivo o el nombre normalizado, y qué pasa si los dos no coinciden.
-     *Aviso de D01 (2026-11-26):* el `doc_id` del catálogo ya es `CUIT-EMISOR-CAL-AAAAMMDD`, con el CUIT del
-     nombre del PDF (`cuit_fecha_nombre.pdf`), y la tabla `catalogo` tiene la columna `cuit`.
-2. **Migraciones:** SQL versionado propio o una herramienta. Se elige la más simple que deje la historia del
-   esquema.
-3. **Tests sin servidor.** El CI hoy no tiene base. Opciones:
-   - servicio de PostgreSQL en el CI y tests marcados que se saltean sin servidor en local;
-   - solo tests de funcionamiento contra el compose, que corre la persona.
+Decisiones respondidas (2026-12-02):
+1. **Identidad:** un UUID por dato al insertarlo, más `ejecucion_id`. Sin vínculo con ejecuciones anteriores.
+2. **Una tabla por tipo de dato, versionada.** No hay tabla aparte de cambios ni de decisiones.
+3. **El deploy no reextrae ni marca «falta ingestar».** Se borran las dos listas de `deploy/` y la regla de
+   `AGENTS.md` que las nombra.
+4. **Autonomía desactivada:** `autonomia.yaml` lleva `activa: false`, el router no consulta grupos y la CLI no
+   llama a la vigilancia. `vigilancia.py`, el gate y el comando `autonomia` quedan sin cambios, y sus tests se
+   saltean con el motivo «autonomía desactivada (D07)». Para reactivarla hay que adaptarlos al esquema nuevo.
+5. **Período incompleto:** si después de las reglas y del LLM falta el cierre, la métrica va a revisión
+   (`duda_router`); una derivada no.
+6. **Definiciones de notas del anexo de FIX:** pasan a `metodologia_glosario` (`config/sistema/secciones.yaml`).
+7. **Proyecciones:** el contrato no cambia hasta que aparezcan.
+8. **Embeddings:** pasaron a D09.
 
-   Ningún test simula la base para hacer pasar una consulta.
-4. **Embeddings.** Hay que elegir el modelo (local o por API) y resolver el uso de red. La imagen de producción hoy
-   corre sin red, así que un embedding por API cambia esa regla. Los tests usan un embedder falso determinístico
-   (el mismo texto da el mismo vector), declarado acá.
-5. **Base en producción:** dónde corre PostgreSQL fuera del entorno dev y cómo la alcanza la imagen de producción
-   (que hoy corre «sin red»).
-6. **Reproceso:** al volver a procesar un informe ya escrito, ¿se reemplaza, se versiona o se rechaza? ¿Sobreviven
-   las correcciones humanas?
-7. **Estado de cada dato en la base.** ¿Aprobado, pendiente y bloqueado en la misma tabla con su estado, o el
-   registro final solo con lo aprobado y lo demás en staging (D05)? Esto define D05.
-   *Respondida (2026-11-26):* el registro final guarda solo lo aprobado; lo demás espera en staging (D05).
-8. **Datos de experimentos:** ¿se migra el SQLite de experimentos? Por defecto no: el sistema arranca vacío.
-9. **Período como figura (aviso de D01, 2026-11-26).** El contrato del sistema 0.2 trae `period_raw` («2T 2022»,
-   «2022») y deja opcionales cierre, meses y tipo: un hecho puede no tener cierre hasta que lo complete el agente
-   o una persona. ¿El cierre es condición para aprobarlo y pasarlo al registro final? La entrada es
-   `runs/<run_id>/observaciones.csv` (y `predictions/`).
-10. **Tipo de período sin proyección ni estimado (aviso de D01).** El tipo del contrato (fiscal_year, interim,
-    ltm) no puede marcar una proyección. No apareció en los 126; si aparece en el corpus grande, ¿cambio de
-    contrato antes del esquema?
-11. **Versiones:** verificar en la documentación vigente las versiones de pgvector (búsqueda iterativa desde la
-   0.8.0) y del driver, y fijar sus cotas.
-
-Riesgos a tener en cuenta:
-- con filtros muy selectivos, HNSW puede devolver pocos resultados (hay que medirlo con datos propios);
-- `pg_search` (BM25) entra solo si `tsvector` no alcanza;
-- para miles de informes no hace falta una base vectorial aparte.
+Preguntas para la persona:
+1. **`null_confirmado`.** Hoy el router manda a revisión el 10 % al azar (`muestra_null`). No es un dato, así que la
+   autonomía no lo alcanza. ¿Se mantiene el sorteo?
+2. **Datos del servidor.** La migración pasa cada fila de `hecho`, `nota`, `factor` y `pendiente` a una versión 1
+   con etapa `migracion` y un UUID nuevo. Las decisiones se convierten en versiones `revision` (y `reauditoria`
+   las de `ronda = 2`), en orden de `id`, y se ligan por `(doc_id, clave)`. Una decisión que no encuentra su dato
+   se informa y no se migra. ¿De acuerdo?
+3. **Lo que el PDF dice de sí mismo.** Sin `informe`, el nombre impreso pasa a `emisor.nombre` (como hoy) y el tipo
+   de informe y la fecha impresa, a columnas de `catalogo` que escribe `extraer`. ¿De acuerdo, o el tipo no se usa
+   y se descarta?
 
 ## Cambios
 
-1. Servicio de PostgreSQL con pgvector en el `compose` del entorno dev. La conexión se lee del entorno.
-2. Esquema inicial por migración: informes, hechos, notas, factores, fragmentos, decisiones del router y alertas,
-   con las cuatro fechas.
-3. Escritura: un informe con sus datos y decisiones, en una transacción.
-4. Lectura de solo lectura por emisor, calificadora y fecha de corte, filtrando por fecha de publicación.
-5. Comando para levantar la base y aplicar las migraciones.
+1. Migración: crea `ejecucion` y las tablas versionadas; pasa los datos y decisiones existentes (pregunta 2);
+   borra `informe`, `pendiente`, `decision` y sus vistas; y crea las vistas de lo vigente y de la bandeja.
+2. `extraer` registra su ejecución y escribe la versión 1 (`reglas`) de cada dato con UUID nuevo, más los
+   fragmentos. `completar` escribe la versión `llm` del dato que completa, o crea uno nuevo si las reglas no lo
+   encontraron, con `propuesta_id`.
+3. Al terminar `completar` (también si no hubo nada que pedir), confianza y router escriben la versión `ruteo`
+   con señales, confianza, puntaje, `ruteo` (`aprobar`, `revisar` o `bloquear`) y `motivo`.
+4. `router.decidir`: aprueba solo la lectura limpia de las reglas; todo dato del LLM va a revisión con motivo
+   `llm`; se mantienen `informe_pendiente`, `bloqueado`, `duplicado`, `duda_router` y `llm_agotado`. Una métrica
+   no derivada sin `period_end` es `incompleto`.
+5. `leer`: lecturas por emisor y fecha de corte sobre las vistas nuevas, y `leer.historia(tipo, id)`.
+6. Deploy: `desplegar.sh` deja de reextraer y de marcar `falta_ingestar`; se borran las dos listas.
+7. Regla de `secciones.yaml` para las definiciones de notas, y aviso en las specs pendientes que nombran
+   `informe`, `pendiente`, `decision`, grupos o autonomía.
 
 ## Criterios de aceptación
 
-1. El esquema declara `NUMERIC` para los valores, y el módulo devuelve el `Decimal` exacto que recibió (por
-   ejemplo, `101978.5`).
-2. Desde una base vacía, la carga inicial del catálogo y las migraciones llevan al esquema vigente.
-   Volver a ejecutar las migraciones sobre esa base conserva los datos.
-3. La búsqueda híbrida (`tsvector` + pgvector con el embedder falso) devuelve primero el fragmento que coincide
-   por texto y por vector, filtrado por emisor y fecha.
-4. Toda consulta usa parámetros. Un test con un emisor que contiene comillas no altera la consulta.
-5. La conexión de lectura no puede escribir: un `INSERT` por esa conexión falla.
-6. La lectura a una fecha de corte no devuelve datos publicados después de esa fecha.
-7. Un informe que falla a mitad de la escritura no deja datos parciales.
-8. Reprocesar un informe ya escrito da el resultado decidido (reemplazo, versión o rechazo), sin perder las
-   correcciones humanas si se decidió conservarlas.
-9. Funcionamiento: procesar la fixture y escribirla, y la lectura devuelve hechos y fragmentos con su fuente.
+1. Desde una base en la última migración, con datos y decisiones, la migración nueva lleva cada dato a una versión
+   `migracion` y cada decisión a una versión `revision` (o `reauditoria`), y lo vigente coincide con lo de antes.
+2. Extraer y completar un informe deja por métrica las versiones `reglas`, `llm` (si el LLM intervino) y `ruteo`,
+   con el mismo UUID aunque el LLM haya completado el período, y cada versión conserva lo de la anterior.
+3. Insertar dos veces la misma versión de un dato falla por la PK, y la transacción no deja filas a medias.
+4. Dos métricas de la misma ejecución con igual concepto, período, meses, tipo y moneda: con el mismo valor se
+   aprueba una; con valores distintos, las dos van a revisión con motivo `duplicado`.
+5. El router aprueba solo la lectura limpia de las reglas; un dato del LLM va a revisión con motivo `llm` aunque
+   `autonomia.yaml` tenga grupos; una métrica sin `period_end` va con `duda_router`.
+6. Reextraer un informe crea una ejecución nueva, y las lecturas devuelven solo sus datos.
+7. Las lecturas por emisor y fecha de corte siguen parametrizadas, de solo lectura y sin datos posteriores al
+   corte; `buscar` no devuelve las definiciones de notas salvo que se pida su categoría.
+8. Funcionamiento: extraer la fixture, completarla con un LLM falso y leer la historia de una métrica.
 
 ## Verificación
 
@@ -176,16 +117,16 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona corre (levanta el servicio):
+La persona migra una copia de la base del servidor y la compara con la original antes de desplegar:
 ```powershell
-docker compose up -d
-uv run pytest -q -m <marca de base>
+uv run oversaight cargar --run <run_id>
 ```
-Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en SQL parametrizado, rol de solo
-lectura y claves fuera de logs.
+Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en la migración, SQL
+parametrizado y que ninguna lectura devuelva una versión que no es la vigente.
 
 ## Fuera de alcance
 
-- La capa de consulta y el validador de SQL generado (D09).
-- Staging (D05).
-- Migrar los datos de experimentos.
+- La interfaz y el código de revisión humana, la calculadora y la re-auditoría (09b-D07e).
+- Reactivar la autonomía por grupo, o cambiarla por otro criterio.
+- Embeddings y búsqueda híbrida (D09).
+- Las métricas de evolución del sistema (D13).
