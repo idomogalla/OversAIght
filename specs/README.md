@@ -78,6 +78,9 @@ Desde la carga inicial (09e), la base del servidor es la de producción y no se 
 costo: LLM, revisiones y monitoreo. Toda spec:
 - **No reprocesa en el deploy.** El deploy actualiza el código; reextraer o completar es una acción a mano y de
   testing.
+- **No reextrae en producción un informe con revisiones**, salvo que la spec lo pida y diga qué pasa con ellas.
+  Reextraer crea UUID nuevos: las revisiones quedan en los viejos. Las respuestas del LLM no se pierden, porque
+  `propuesta_llm` va por informe y huella, y `completar` las reusa sin pagar mientras el pedido no cambie.
 - **Migra conservando.** Una migración convierte los datos y nunca borra filas de las tablas con datos (lo controla
   el test de la 09d). Si la spec no puede convertir algo, lo pregunta en la revisión previa.
 - **Ensaya sobre una copia de producción.** Antes del merge, la migración y los comandos nuevos corren sobre la
