@@ -29,7 +29,7 @@ existen `informe`, `pendiente` ni `decision`. Esta spec adapta a ese esquema tod
 - **La ficha del emisor y el resumen** leen las vistas de lo vigente.
 
 Resultado esperado a primera vista:
-- la bandeja muestra lo mismo que antes de migrar;
+- la bandeja muestra lo que el router mandó a revisión, con su motivo, sobre la base reextraída;
 - confirmar o corregir un dato agrega una versión, y su historia lo muestra con autor y fecha;
 - el conflicto por reproceso (`conflicto`, `snapshot_extraido`) desaparece, porque un dato ya no cambia debajo de
   su revisión.
@@ -40,7 +40,7 @@ Qué consultar: `revision/acciones.py` (snapshots, `_recalcular_derivados`, `_ct
 `revision/consultas.py`, las páginas de `frontend/paginas/` y las vistas que deja D07.
 
 Decisiones ya tomadas (2026-12-02, en D07): la decisión de la persona es una versión `revision`, no una tabla
-aparte; las de `ronda = 2` son versiones `reauditoria`; la autonomía por grupo está desactivada, así que las
+aparte; la re-auditoría a ciegas (la `ronda = 2` de hoy) son versiones `reauditoria`; la autonomía por grupo está desactivada, así que las
 revisiones no alimentan ningún gate.
 
 Preguntas para la persona:
@@ -61,7 +61,8 @@ Preguntas para la persona:
 
 ## Criterios de aceptación
 
-1. Sobre una base migrada por D07, la bandeja lista los mismos datos y motivos que antes de migrar.
+1. Sobre una base migrada y reextraída por D07, la bandeja lista los datos cuya última versión es `ruteo` con
+   `revisar` o `bloquear`, con sus motivos, ordenados por `puntaje`.
 2. Confirmar, corregir o marcar `no_esta` inserta una versión `revision` con autor, duración y señales vistas, y lo
    vigente refleja la decisión; un segundo cambio de opinión es otra versión.
 3. Una revisión a ciegas inserta `reauditoria` y no cambia lo vigente ni la bandeja.
@@ -78,7 +79,7 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona abre la interfaz sobre la copia migrada en el ensayo de 09-D07 y revisa unos datos:
+La persona abre la interfaz sobre la copia migrada y reextraída en el ensayo de 09-D07 y revisa unos datos:
 ```powershell
 uv run --no-sync streamlit run frontend/app.py
 ```

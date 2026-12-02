@@ -25,8 +25,12 @@ Esta spec da a cada dato una **identidad propia** y guarda su **recorrido comple
   (`metrica_id`, `calificacion_id`, `factor_id`) que se asigna al insertarlo. La PK es `(<dato>_id, version)`:
   `version` arranca en 1 y suma uno por etapa, en la misma transacción. Cada fila copia el estado anterior y le
   agrega lo suyo. La vigente es la última, sin contar las de `reauditoria`.
-- **Etapas:** `reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo` (la calculadora recalcula un
-  derivado), y `migracion` para los datos que ya estaban en la base.
+- **Etapas:** `reglas`, `llm`, `ruteo`, `revision`, `reauditoria` y `calculo` (la calculadora recalcula un
+  derivado).
+- **Sin conversión de datos.** La base del servidor no tiene revisiones humanas ni propuestas del LLM (copia del
+  2026-12-02: `decision` y `propuesta_llm` vacías): todo lo que tiene se regenera desde la ingesta. La migración
+  crea el esquema nuevo vacío y la persona reextrae una vez a mano. Se niega a correr si `decision` o
+  `propuesta_llm` tienen filas.
 - **Ejecuciones:** la tabla `ejecucion` (PK `ejecucion_id`, el `run_id` de hoy) registra cada `descargar`,
   `extraer`, `completar` y `monitorear`, con comando, commit, `config_hash`, inicio y fin. Las filas de revisión
   humana van sin ejecución: las identifican `autor` y `creado_en`.
@@ -63,22 +67,22 @@ Decisiones respondidas (2026-12-02):
 6. **Definiciones de notas del anexo de FIX:** pasan a `metodologia_glosario` (`config/sistema/secciones.yaml`).
 7. **Proyecciones:** el contrato no cambia hasta que aparezcan.
 8. **Embeddings:** pasaron a D09.
+9. **Migración sin conversión** (2026-12-02): esquema nuevo vacío y reextracción manual, con el control de que no
+   haya decisiones ni propuestas del LLM. Se conservan `catalogo`, `cnv_salteada`, `emisor`, `monitoreo` y
+   `monitoreo_causa`.
 
 Preguntas para la persona:
 1. **`null_confirmado`.** Hoy el router manda a revisión el 10 % al azar (`muestra_null`). No es un dato, así que la
    autonomía no lo alcanza. ¿Se mantiene el sorteo?
-2. **Datos del servidor.** La migración pasa cada fila de `hecho`, `nota`, `factor` y `pendiente` a una versión 1
-   con etapa `migracion` y un UUID nuevo. Las decisiones se convierten en versiones `revision` (y `reauditoria`
-   las de `ronda = 2`), en orden de `id`, y se ligan por `(doc_id, clave)`. Una decisión que no encuentra su dato
-   se informa y no se migra. ¿De acuerdo?
-3. **Lo que el PDF dice de sí mismo.** Sin `informe`, el nombre impreso pasa a `emisor.nombre` (como hoy) y el tipo
+2. **Lo que el PDF dice de sí mismo.** Sin `informe`, el nombre impreso pasa a `emisor.nombre` (como hoy) y el tipo
    de informe y la fecha impresa, a columnas de `catalogo` que escribe `extraer`. ¿De acuerdo, o el tipo no se usa
    y se descarta?
 
 ## Cambios
 
-1. Migración: crea `ejecucion` y las tablas versionadas; pasa los datos y decisiones existentes (pregunta 2);
-   borra `informe`, `pendiente`, `decision` y sus vistas; y crea las vistas de lo vigente y de la bandeja.
+1. Migración: si `decision` o `propuesta_llm` tienen filas, aborta con un mensaje que lo explica. Si no, borra
+   `informe`, `hecho`, `nota`, `factor`, `pendiente`, `decision`, `fragmento` y sus vistas; crea `ejecucion`, las
+   tablas versionadas y `fragmento` (ligado a `catalogo`), vacías; y crea las vistas de lo vigente y de la bandeja.
 2. `extraer` registra su ejecución y escribe la versión 1 (`reglas`) de cada dato con UUID nuevo, más los
    fragmentos. `completar` escribe la versión `llm` del dato que completa, o crea uno nuevo si las reglas no lo
    encontraron, con `propuesta_id`.
@@ -93,8 +97,8 @@ Preguntas para la persona:
 
 ## Criterios de aceptación
 
-1. Desde una base en la última migración, con datos y decisiones, la migración nueva lleva cada dato a una versión
-   `migracion` y cada decisión a una versión `revision` (o `reauditoria`), y lo vigente coincide con lo de antes.
+1. Desde una base en la última migración con datos extraídos, la migración nueva deja el esquema nuevo vacío y
+   conserva el catálogo; con una fila en `decision` o en `propuesta_llm`, aborta sin cambiar nada.
 2. Extraer y completar un informe deja por métrica las versiones `reglas`, `llm` (si el LLM intervino) y `ruteo`,
    con el mismo UUID aunque el LLM haya completado el período, y cada versión conserva lo de la anterior.
 3. Insertar dos veces la misma versión de un dato falla por la PK, y la transacción no deja filas a medias.
@@ -115,18 +119,21 @@ uv run ruff check
 uv run pytest -q
 ```
 La persona aplica el cambio al servidor en este orden:
-1. **Antes:** comprueba que el servidor tenga desplegada 08e-D0n y la base en la versión anterior a esta migración.
-2. **Ensayo:** baja la base con «Descargar base» de la web, la migra en local con la rama de D07 y D07e
-   (`cargar --catalogo` aplica solo las migraciones pendientes) y compara la bandeja y lo vigente con la
-   original:
+1. **Antes:** comprueba que el servidor tenga desplegada 08e-D0n, la base en la versión anterior a esta migración
+   y `decision` y `propuesta_llm` vacías.
+2. **Ensayo:** baja la base con «Descargar base» de la web, la migra y la reextrae en local con la rama de D07 y
+   D07e (`cargar --catalogo` aplica solo las migraciones pendientes), y abre la web sobre ella:
    ```powershell
    $env:OVERSAIGHT_BASE = "<ruta de la copia>"
    uv run oversaight cargar --catalogo
+   uv run oversaight extraer --all
    ```
-3. **Merge:** D07 y D07e en un solo PR, en un horario sin revisiones y con `oversaight-tareas.timer` apagado. El
-   deploy copia la base a `oversaight.sqlite.antes-v<N>`, migra y levanta la web nueva.
-4. **Control:** la bandeja muestra lo mismo que en el ensayo, y `despliegue.json` no registra reextracción.
-5. **Si algo falla:** restaurar la copia `antes-v<N>` (`deploy/README.md`) y revertir el merge en `main`.
+3. **Merge:** D07 y D07e en un solo PR, con `oversaight-tareas.timer` apagado. El deploy copia la base a
+   `oversaight.sqlite.antes-v<N>`, migra y levanta la web nueva, con la base vacía.
+4. **Reextracción:** la persona corre una vez en el servidor
+   `docker compose run --rm tareas oversaight extraer --all` (tarda horas) y vuelve a encender el timer.
+5. **Control:** la bandeja y las fichas se ven como en el ensayo.
+6. **Si algo falla:** restaurar la copia `antes-v<N>` (`deploy/README.md`) y revertir el merge en `main`.
 
 Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en la migración, SQL
 parametrizado y que ninguna lectura devuelva una versión que no es la vigente.
