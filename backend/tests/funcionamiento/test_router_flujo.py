@@ -164,3 +164,37 @@ def test_criterio_8_funcionamiento_router_punta_a_punta(repo, monkeypatch):
     }})
     reporte = (repo / "runs/corrida-de-prueba/evaluacion/reporte.md").read_text(encoding="utf-8")
     assert "Cota 95 %" in reporte and "Habilitaría" in reporte
+
+
+def test_staging_criterio_7_pendiente_consistente_con_el_router(repo, monkeypatch):
+    doc_id = "30500000003-EMISOR-ML-20240410"
+    _preparar_repo(repo, doc_id)
+    monkeypatch.setattr(cli, "convertir", lambda pdf, _: Conversion(moodys_portada(), (), "cpu", "falso", ()))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+    falso = LLMSegunPedido(respuestas=RESPUESTAS)
+    ctx = Contexto(config(espera_s=0), cargar_prompt(), lambda _: falso, cargar_prompt(PROMPT_FACTORES))
+    monkeypatch.setattr(cli.completado, "contexto", lambda: ctx)
+    assert CliRunner().invoke(cli.app, ["completar", "--all"]).exit_code == 0
+
+    # Con la muestra de `null` al 100 %, todo `null_confirmado` de un dato entero va a revisión.
+    rutas.config_autonomia().write_text("tasa_muestra_null: 1.0\n", encoding="utf-8")
+    res = CliRunner().invoke(cli.app, ["extraer", "--all", "--force"])
+    assert res.exit_code == 0, res.output
+
+    corrida = max(rutas.carpeta_corridas().glob("*-extraccion-*"), key=lambda c: c.stat().st_mtime_ns)
+    salida = json.loads((corrida / f"router/{doc_id}.json").read_text(encoding="utf-8"))
+    esperado = sorted(
+        [(d["clave"], d["motivo"]) for d in salida["datos"] if d["decision"] != "aprobar"]
+        + [(n["clave"], n["motivo"]) for n in salida["nulos"]
+           if n["decision"] == "revisar" and n["tipo"] in ("metricas", "notas", "factores")])
+    with closing(base.escritura()) as con:
+        filas = con.execute(
+            "SELECT clave, tipo_dato, motivo, ruta FROM pendiente WHERE tipo_dato != 'informe'").fetchall()
+        assert sorted((f["clave"], f["motivo"]) for f in filas) == esperado
+        nulo = next(f for f in filas if f["ruta"].startswith("null:"))
+        revision.registrar_revision(con, revision.SolicitudRevision(
+            doc_id=doc_id, clave=nulo["clave"], tipo_dato=nulo["tipo_dato"], accion="no_esta", revisor="ana"))
+        motivo = con.execute("SELECT motivo FROM decision WHERE clave = ?", (nulo["clave"],)).fetchone()[0]
+    assert motivo == nulo["motivo"] == "muestra_null"

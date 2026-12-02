@@ -32,9 +32,10 @@ SELECT grupo, version,
 FROM (
     SELECT doc_id, clave, grupo, version, decision
     FROM decision d
-    WHERE d.id = (
+    WHERE d.ronda = 1
+      AND d.id = (
         SELECT MAX(x.id) FROM decision x
-        WHERE x.doc_id = d.doc_id AND x.clave = d.clave AND x.version IS d.version
+        WHERE x.doc_id = d.doc_id AND x.clave = d.clave AND x.version IS d.version AND x.ronda = 1
     )
       AND d.doc_id NOT IN (SELECT value FROM json_each(:holdout))
       AND d.grupo IS NOT NULL AND d.version IS NOT NULL
@@ -93,6 +94,8 @@ class ConfigAutonomia(BaseModel):
     semilla: str = "oversaight-router-v1"
     tasa_auditoria: float = Field(default=0.05, ge=0.0, le=1.0)
     tasa_muestra_null: float = Field(default=0.10, ge=0.0, le=1.0)
+    semilla_reauditoria: str = "oversaight-reauditoria-v1"
+    tasa_reauditoria: float = Field(default=0.20, ge=0.0, le=1.0)
     tope_error: float = Field(default=0.02, ge=0.0, le=1.0)
     minimo_etiquetas: int = Field(default=150, ge=1)
     factor_banda: float = Field(default=2.0, gt=1.0)
@@ -361,8 +364,8 @@ def gate_desde_base(
     config: ConfigAutonomia | None = None,
 ) -> list[EstadoGate]:
     """Calcula el estado del gate por `(grupo, version)` desde `decision` y `pendiente` (sin `holdout`)."""
-    if conexion.execute("PRAGMA user_version").fetchone()[0] < 11:
-        raise ValueError("la base es anterior a la versión 11: corré `oversaight extraer` o `cargar`")
+    if conexion.execute("PRAGMA user_version").fetchone()[0] < 14:
+        raise ValueError("la base es anterior a la versión 14: corré `oversaight extraer` o `cargar`")
     cfg = config or cargar_config()
     params = {"holdout": _holdout_json()}
     etiquetas = {

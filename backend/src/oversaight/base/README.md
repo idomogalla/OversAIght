@@ -8,7 +8,7 @@ base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo ún
 `oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 12). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 14). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -261,9 +261,9 @@ del informe mismo. Se borra con el informe. Índice `pendiente_dato (doc_id, cla
 |---|---|---|
 | `id` | INTEGER PK | |
 | `doc_id` | TEXT NOT NULL → `informe` | |
-| `clave` | TEXT NOT NULL | Clave natural (`informe` para la fila del informe) |
+| `clave` | TEXT NOT NULL | Clave natural (`informe` para la fila del informe; la del pedido, `null\|…`, en una fila `null`) |
 | `tipo_dato` | TEXT NOT NULL | `informe`, `metrica`, `nota` o `factor` |
-| `ruta` | TEXT NOT NULL | Dónde está en la extracción: `metrics[3]`, `ratings[0]`, `report` |
+| `ruta` | TEXT NOT NULL | Dónde está en la extracción: `metrics[3]`, `ratings[0]`, `report`; `null:<campo>` en una fila `null` |
 | `dato` | TEXT NOT NULL | JSON: el objeto del contrato tal como salió (`null` si no hubo extracción) |
 | `senales` | TEXT NOT NULL | JSON: las señales del dato, más `clave_repetida` si corresponde |
 | `metodo_extraccion` | TEXT | `regla`, `llm` o `humano` |
@@ -280,6 +280,14 @@ del informe mismo. Se borra con el informe. Índice `pendiente_dato (doc_id, cla
 Las señales de un dato son las de la extracción (`SPECS.md`, «Construir»: `periodo_sin_cierre`,
 `monto_sin_escala`, `nota_sin_instrumento`, `nota_fuera_de_escala`…) más `clave_repetida`. Un dato de un informe
 pendiente puede tener la lista vacía: está acá porque su informe no se aprobó.
+
+**Filas `null`.** Cada `null` de un dato entero (`metrics.<id>`, `ratings`, `factores`) que `router.decidir_null`
+manda a revisar (`muestra_null`, `llm_agotado`) deja una fila, sin migración: `dato` lleva `clave`, `tipo`, `campo`
+y `value` `null` (una métrica, también `metric` y `kind` del catálogo, para que `v_hecho_vigente` tenga concepto y
+tipo al corregirla). Los `null` de atributos de una nota y del informe quedan solo en `propuesta_llm`.
+
+**Orden de la cola.** `revision.listar_pendientes` va de menor a mayor `puntaje`, con lo que no tiene puntaje
+primero; la UI no lo muestra.
 
 ### `decision` (staging, solo de alta)
 
@@ -298,10 +306,11 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 | `snapshot_extraido` | TEXT | JSON con la foto completa del dato extraído al decidir: detecta `conflicto` tras reproceso |
 | `senales_vistas` | TEXT NOT NULL | JSON con las señales activas al momento de revisar (por defecto `'[]'`) |
 | `motivo`, `grupo`, `version` | TEXT | Copiados desde `pendiente` al registrar la decisión para el gate de autonomía (migración 11) |
-| `revisor` | TEXT NOT NULL | Quién decidió |
+| `revisor` | TEXT NOT NULL | Quién decidió; `calculadora` (reservado) en el recálculo de un derivado al decidir un operando (sin motivo ni señales: no es una etiqueta; su `campos_corregidos` puede llevar `estado_revision` `operando_sin_revisar`) |
 | `revisado_en` | TEXT NOT NULL | Cuándo (ISO) |
 | `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
 | `notas` | TEXT | Comentario libre |
+| `ronda` | INTEGER NOT NULL DEFAULT 1 | `1` (decisión vigente) o `2` (re-auditoría a ciegas, `0014_reauditoria.sql`; nunca reemplaza ni entra al gate) |
 
 ### `autonomia_baja` (solo de alta)
 
@@ -437,13 +446,13 @@ tres triggers la mantienen al día). El tokenizador quita acentos: «calificacio
 
 | Vista | Qué devuelve |
 |---|---|
-| `v_ultima_decision` | La última decisión (`id` mayor) de cada `(doc_id, clave)` |
-| `v_informe_estado` | Estado efectivo (`aprobado`, `confirmado`, `corregido`, `pendiente`, `excluido`), vigencia, conflicto y suma de `duracion_seg` por `doc_id` |
+| `v_ultima_decision` | La última decisión de primera ronda (`ronda = 1`, `id` mayor) de cada `(doc_id, clave)` |
+| `v_informe_estado` | Estado efectivo (`aprobado`, `confirmado`, `corregido`, `pendiente`, `excluido`), vigencia, conflicto y suma de `duracion_seg` por `doc_id` (tiempo humano en `decision`, solo `ronda = 1`, migración 14) |
 | `v_informe_vigente` | Informes vigentes con `cuit`, `tipo`, `nombre_impreso` y `fecha_publicacion` resueltos por `decision` |
-| `v_hecho_vigente` | Métricas vigentes (final sin `no_esta`, `pendiente` resueltas o automáticas de informe vigente sin `bloquea` ni motivo distinto de `informe_pendiente`, y `resolver_duplicado`) aplicando todos los campos de `campos_corregidos` |
+| `v_hecho_vigente` | Métricas vigentes (final sin `no_esta`, `pendiente` resueltas por una persona en ronda 1 (la `calculadora` sola no basta, migración 13; `ronda = 2` no cuenta, migración 14) o automáticas de informe vigente sin `bloquea` ni motivo distinto de `informe_pendiente`, y `resolver_duplicado`) aplicando todos los campos de `campos_corregidos`; con una decisión de la `calculadora`, el método queda el extraído y el estado, su marca o el que tenía |
 | `v_nota_vigente` | Calificaciones vigentes aplicando todos los campos de `campos_corregidos` |
 | `v_factor_vigente` | Factores cualitativos vigentes aplicando todos los campos de `campos_corregidos` (`tipo`, `categoria`, `polaridad`, `enunciado`, `pagina`, `cita`) |
-| `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión, `conflicto`, `confianza`, `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` |
+| `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión de ronda 1 (`accion_humana` solo si hay una humana de `ronda = 1`, migraciones 13 y 14), `conflicto`, `confianza`, `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` |
 | `v_historial_notas` | Una fila por nota de un informe aprobado, con CUIT, calificadora y fecha. No aplica decisiones |
 | `v_ultimo_monitoreo` | La última ejecución del monitoreo de cada `doc_id` (por `ejecutado_en` y después por `id`), con `alerta` (1 si algún elemento de `comparaciones` bajó) y `notches_max` |
 | `v_alerta` | Las de `v_ultimo_monitoreo` con `alerta = 1`: una fila por informe |
@@ -452,6 +461,8 @@ En `v_hecho_vigente`, `v_nota_vigente` y `v_factor_vigente`:
 - los campos corregidos en `campos_corregidos` (o `valor_corregido` legado) reemplazan a los extraídos;
 - `estado_revision` pasa a `corregido` o `confirmado` según la decisión;
 - `metodo_extraccion` pasa a `humano` con `corregir` / `resolver_duplicado` (o al confirmar una corrección previa);
+- con una decisión de la `calculadora` (`v_hecho_vigente`), el método queda el extraído y `estado_revision` toma
+  `operando_sin_revisar` si la decisión lo marca, o el que el dato tenía;
 - `conflicto` es 1 si hay decisión y el `snapshot_extraido` (o `valor_extraido` legado) ya no coincide tras reprocesar.
 
 Las vistas no filtran por informe vigente: eso lo hace `base.leer`, que las cruza con `v_informe_vigente`.

@@ -5,7 +5,8 @@ cascada) y se vuelve a escribir. `decision` no se toca: las vistas `v_*_vigente`
 clave natural. Si algo falla, `ROLLBACK`: la base queda como estaba.
 
 El reparto entre registro final y `pendiente` lo decide `router.decidir`: lo aprobado va a `hecho`/`nota`/
-`factor`, y lo revisado o bloqueado a `pendiente` con su motivo, grupo y versión. El informe queda pendiente,
+`factor`, y lo revisado o bloqueado a `pendiente` con su motivo, grupo y versión; también cada `null` de un
+dato entero que `router.decidir_null` manda a revisar (`ruta` `null:<campo>`). El informe queda pendiente,
 con todos sus datos, si falta extracción, CUIT o fecha válidos, o si la fecha impresa no coincide con el
 `doc_id`; entonces la publicación es la del `doc_id` (al final, `-AAAAMMDD` o `_AAAA-MM-DD`).
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 
 from oversaight import router, rutas, secciones
 from oversaight.base import claves, fragmentos
+from oversaight.catalog import POR_ID
 from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
 from oversaight.numbers import ESCALAS
@@ -40,6 +42,22 @@ class Paquete:
 
 
 Dato = MetricObservation | RatingObservation | QualitativeFactor
+# Pedidos `null` de un dato entero: dejan fila en `pendiente` si el router los manda a revisar. Los de
+# atributos de una nota y del informe siguen solo en `propuesta_llm` (su clave es la del dato aprobado).
+_NULOS_ENTEROS = ("metricas", "notas", "factores")
+RUTA_NULL = "null:"  # prefijo de la `ruta` de una fila `null` en `pendiente`
+# Los `null` que una persona corrigió (su última decisión humana es `corregir` sobre un valor extraído
+# `null`): su fila se reescribe aunque el router ya no los mande a revisar, así la corrección sigue vigente.
+_NULOS_CORREGIDOS = """SELECT clave, motivo, grupo, version FROM decision
+    WHERE id IN (SELECT MAX(id) FROM decision
+                 WHERE doc_id = ? AND ronda = 1 AND revisor != 'calculadora' GROUP BY clave)
+      AND decision = 'corregir' AND valor_extraido IS NULL"""
+# Columna de `hecho` -> campo de la métrica del contrato (también las claves de `campos_corregidos`).
+CAMPOS_HECHO = {"concepto": "metric", "etiqueta_original": "label_original", "valor_literal": "value_raw",
+                "valor": "value", "tipo": "kind", "moneda": "currency", "escala": "scale",
+                "base_monetaria": "currency_basis", "periodo_original": "period_raw",
+                "fecha_cierre": "period_end", "meses": "period_months", "tipo_periodo": "period_type",
+                "origen": "origin"}
 _FECHA_DOC_ID = re.compile(r"[-_](\d{4})-?(\d{2})-?(\d{2})$")
 _PESOS_CUIT = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
 
@@ -139,11 +157,9 @@ def _comun(doc_id: str, clave: str, dato: Dato) -> dict:
 
 
 def _hecho(m: MetricObservation) -> dict:
-    return {"concepto": m.metric, "etiqueta_original": m.label_original, "valor_literal": m.value_raw,
-            "valor": None if m.value is None else str(m.value), "tipo": m.kind, "moneda": m.currency,
-            "escala": m.scale, "base_monetaria": m.currency_basis, "periodo_original": m.period_raw,
-            "fecha_cierre": m.period_end, "meses": m.period_months, "tipo_periodo": m.period_type,
-            "anualizado": None if m.anualizado is None else int(m.anualizado), "origen": m.origin}
+    return {columna: getattr(m, campo) for columna, campo in CAMPOS_HECHO.items()} | {
+        "valor": None if m.value is None else str(m.value),
+        "anualizado": None if m.anualizado is None else int(m.anualizado)}
 
 
 def _nota(r: RatingObservation) -> dict:
@@ -335,6 +351,29 @@ def _rutear_nulos(
     return salida
 
 
+def _pendiente_null(cabecera: dict, nulo: dict) -> dict:
+    """La fila de staging de un `null` en revisión: `ruta` `null:<campo>` y `dato` con lo pedido y `value`
+    `null` (una métrica suma `metric` y `kind` del catálogo, para que la vista tenga concepto y tipo)."""
+    dato = {"clave": nulo["clave"], "tipo": nulo["tipo"], "campo": nulo["campo"], "value": None}
+    if nulo["tipo"] == "metricas":
+        metrica = nulo["campo"].removeprefix("metrics.")
+        dato |= {"metric": metrica, "kind": POR_ID[metrica].kind}
+    return _pendiente(cabecera, nulo["clave"], nulo["tipo_dato"], f"{RUTA_NULL}{nulo['campo']}", None) | {
+        "dato": json.dumps(dato, ensure_ascii=False),
+        "motivo": nulo["motivo"], "grupo": nulo["grupo"], "version": nulo["version"]}
+
+
+def _filas_null(conexion: sqlite3.Connection, cabecera: dict, nulos: list[dict]) -> list[tuple[str, dict]]:
+    """Las filas `null` de datos enteros: las que el router manda a revisar y las que una persona corrigió
+    (con el motivo, grupo y versión de su decisión)."""
+    nulos = [nulo for nulo in nulos if nulo["tipo"] in _NULOS_ENTEROS]
+    corregidos = {f["clave"]: dict(f) for f in conexion.execute(_NULOS_CORREGIDOS, (cabecera["doc_id"],))
+                  } if any(nulo["decision"] != "revisar" for nulo in nulos) else {}
+    return [(_PENDIENTE, _pendiente_null(cabecera, nulo if nulo["decision"] == "revisar"
+                                         else nulo | corregidos[nulo["clave"]]))
+            for nulo in nulos if nulo["decision"] == "revisar" or nulo["clave"] in corregidos]
+
+
 def _conteos_router(datos: list[dict], nulos: list[dict]) -> dict[str, dict[str, int]]:
     items = [*datos, *nulos]
     por_decision = Counter(item["decision"] for item in items)
@@ -364,6 +403,7 @@ def guardar(
     trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
     conexion.execute("BEGIN IMMEDIATE")
     try:
+        filas += _filas_null(conexion, cabecera, detalle_nulos)
         conexion.execute("DELETE FROM informe WHERE doc_id = ?", (doc_id,))
         if cabecera["cuit"]:
             conexion.execute(_EMISOR, (cabecera["cuit"], cabecera["nombre_impreso"]))

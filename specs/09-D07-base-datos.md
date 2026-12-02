@@ -53,9 +53,12 @@
 >     pasó a D07b;
 >   - decisiones 9 y 10;
 >   - la referencia a Rule 17g-7, que no aparece en `assets/` (verificarla).
-> - **Revisar según lo que cambien D05 y D06:** el reparto entre registro final y `pendiente` lo decide el router
+> - **Revisar según lo que cambie D06:** el reparto entre registro final y `pendiente` lo decide el router
 >   de D03 (`router.decidir`, desde `base/escribir.py`), con `motivo`, `grupo` y `version` en `pendiente` y en
->   `decision` (migración `0011`); las columnas de confianza de D02 están en la `0010`.
+>   `decision` (migración `0011`); las columnas de confianza de D02 están en la `0010`. D05 (2026-12-02) sumó las
+>   filas `null` en `pendiente` (`ruta` `null:<campo>`) y la `0013`: lo pendiente se aprueba solo con una decisión
+>   humana, y la de la `calculadora` (derivados) no es etiqueta. D05b (2026-12-02) sumó `ronda` (`0014`): solo
+>   `ronda = 1` entra a lo vigente.
 
 *Aviso de D01b (2026-11-30):* lo del LLM ya está en la base: tabla `propuesta_llm` (migración 0008), de solo alta y sin clave foránea a `informe`, con la clave del pedido, la huella, la versión, la marca, los datos, las lecturas crudas, tokens y costo. `extraer` y `cargar` la reaplican sin llamar al LLM. Esta spec no la crea otra vez; si cambia cómo se reemplaza un informe, tiene que conservar esa reaplicación (criterio 16 de D01b).
 

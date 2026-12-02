@@ -103,3 +103,60 @@ def test_flujo_hitl_completo_sobrevive_a_reextraccion(repo, monkeypatch):
         assert revision.resumen_corpus(lectora)["informes"]["corregidos"] == 1
     finally:
         lectora.close()
+
+
+def test_criterio_6_reauditoria_flujo_completo(repo, monkeypatch):
+    _preparar_repo(repo, monkeypatch)
+    config = repo / "config/sistema/autonomia.yaml"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("tasa_reauditoria: 1.0\n", encoding="utf-8")
+    assert CliRunner().invoke(cli.app, ["ingestar", "--all"]).exit_code == 0
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+
+    escritora = base.escritura()
+    try:
+        pend = next(
+            p for p in listar_pendientes(escritora)
+            if p["doc_id"] == DOC_SIN_ESCALA and p["tipo_dato"] == "metrica"
+        )
+        escritora.execute(
+            "UPDATE pendiente SET motivo = 'candidato_en_calibracion', grupo = 'FIX SCR · metrica · regla', "
+            "version = 'v1' WHERE doc_id = ? AND clave = ?",
+            (pend["doc_id"], pend["clave"]),
+        )
+        escritora.commit()
+        registrar_revision(escritora, SolicitudRevision(
+            doc_id=DOC_SIN_ESCALA, clave="informe", tipo_dato="informe",
+            accion="confirmar", revisor="ana",
+        ))
+        registrar_revision(escritora, SolicitudRevision(
+            doc_id=pend["doc_id"], clave=pend["clave"], tipo_dato="metrica",
+            accion="corregir", revisor="ana", correccion=CorreccionMetrica(escala="millones"),
+        ))
+        registrar_revision(escritora, SolicitudRevision(
+            doc_id=pend["doc_id"], clave=pend["clave"], tipo_dato="metrica",
+            accion="confirmar", revisor="bruno", ronda=2,
+        ))
+        filas = escritora.execute(
+            "SELECT ronda, decision, revisor FROM decision WHERE doc_id = ? AND clave = ? ORDER BY id",
+            (pend["doc_id"], pend["clave"]),
+        ).fetchall()
+        assert [(f["ronda"], f["decision"], f["revisor"]) for f in filas] == [
+            (1, "corregir", "ana"), (2, "confirmar", "bruno"),
+        ]
+    finally:
+        escritora.close()
+
+    lectora = base.lectura()
+    try:
+        ficha_b = ficha_emisor(lectora, CUIT_B)
+        ventas = [m for m in ficha_b["montos_por_informe"][DOC_SIN_ESCALA] if m["concepto"] == "ventas"]
+        assert [(v["valor"], v["escala"]) for v in ventas] == [(Decimal("1000"), "millones")]
+    finally:
+        lectora.close()
+
+    res_auto = CliRunner().invoke(cli.app, ["autonomia"])
+    assert res_auto.exit_code == 0, res_auto.output
+    assert "n=1 | errores=1" in res_auto.output
+    assert "Re-auditoría (n=1): acción=0.0% | exacto=0.0%" in res_auto.output
+

@@ -160,15 +160,15 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0012_vigilancia.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0014_reauditoria.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
-    alta: un trigger impide `UPDATE` y `DELETE`, con `campos_corregidos` JSON, `snapshot_extraido`, `senales_vistas`,
-    `duracion_seg` y acción `resolver_duplicado`); texto (`fragmento`, `fragmento_fts` con FTS5
-    `unicode61 remove_diacritics 2`). Vistas unificadas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`,
-    `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última decisión y `conflicto`) y
-    `v_historial_notas`.
+    alta: un trigger impide `UPDATE` y `DELETE`, con `ronda` `1 | 2`, `campos_corregidos` JSON, `snapshot_extraido`,
+    `senales_vistas`, `duracion_seg` y acción `resolver_duplicado`); texto (`fragmento`, `fragmento_fts` con FTS5
+    `unicode61 remove_diacritics 2`). Vistas unificadas `v_ultima_decision` (solo `ronda = 1`), `v_informe_vigente`,
+    `v_hecho_vigente`, `v_nota_vigente`, `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última
+    decisión de `ronda = 1` y `conflicto`) y `v_historial_notas`.
   - `escribir.informe` reemplaza un informe en una transacción: el router decide qué va al registro final y qué a
     `pendiente` (con su motivo); un factor sin categoría o polaridad va siempre a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
@@ -210,9 +210,24 @@ ficha de `reports/experimentos/`.
     confirmar o corregir factores con empate, y evidencia opcional en `fragmento` para texto narrativo), abre
     `BEGIN IMMEDIATE` antes de leer el snapshot, soporta `confirmar` (arrastrando `campos_corregidos` vigentes),
     `corregir`, `no_esta` y `resolver_duplicado`, y actualiza `emisor` con CUIT nuevo.
+  - Los `null` de un dato entero que el router manda a revisar tienen su fila en `pendiente` (`base/escribir.py`,
+    `ruta` `null:<campo>`): se corrigen con el valor, página y cita, o se marcan `no_esta`, nunca se confirman.
+  - Una decisión sobre un operando recalcula los derivados que lo usan (`ratios.recalcular`) y deja una
+    decisión de la `calculadora`, sin motivo, que no cuenta como etiqueta ni se muestra como humana; no pisa un
+    `no_esta` humano, no aprueba sola un dato en `pendiente` (`0013_calculadora.sql`) y marca
+    `operando_sin_revisar` el derivado aprobado que sale de un operando sin revisar. En uno pendiente, la bandeja
+    muestra el recalculado y confirmarlo es `corregir`.
+  - Un `null` corregido por una persona conserva su fila al reprocesar.
+  - La bandeja va por `puntaje` (lo que no tiene, primero) y a ciegas: su historial no muestra motivo, grupo ni
+    versión (`frontend/paginas/bandeja_hitl.py`). Suma la pestaña «Re-auditoría a ciegas» (`ronda = 2`, sorteo
+    reproducible del 20 % sobre `auditoria_azar` y `candidato_en_calibracion`, sin precarga ni historial salvo la
+    sugerencia de la `calculadora` que vio la ronda 1, con aviso si coincide el nombre del revisor, una por dato;
+    nunca altera lo vigente, el gate, la vigilancia, los derivados ni la duración de revisión).
   - `consultas.py` y `lecturas_ficha.py` exponen resumen del corpus (con duración acumulada de revisión), cola
-    filtrable con detección de `conflicto` tras reproceso, búsqueda FTS5 acotada a `doc_id` o emisor, ficha de
-    emisor (sin comparar montos ARS entre informes), lectura opcional de tablas CSV locales y `listar_alertas`.
+    filtrable con detección de `conflicto` tras reproceso, cola y conteo de re-auditoría, `acuerdo_revisores`
+    (acuerdo en acción con kappa de Cohen y acuerdo exacto en valor/campos por total, tipo de dato y motivo),
+    búsqueda FTS5 acotada a `doc_id` o emisor, ficha de emisor (sin comparar montos ARS entre informes), lectura
+    opcional de tablas CSV locales y `listar_alertas`.
 - **Completado con LLM** (`completado/`, `base/propuestas.py`, `oversaight completar --doc <doc_id> | --all`):
   después de `extraer`, le pide a GPT-6 Luna por OpenRouter (proveedor de destino fijo, sin *fallbacks*, semilla
   por lectura, sin temperatura, salida estructurada estricta) solo lo que las reglas dejaron `null`, a ciegas los
@@ -341,7 +356,7 @@ ficha de `reports/experimentos/`.
   - Cada dato se aprueba, se revisa o se bloquea en código, con su motivo (`informe_pendiente`, `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`); los `null` del LLM, con `llm_agotado` siempre y una muestra de los `null_confirmado` (`muestra_null`). El sorteo es un hash de la semilla, el `doc_id` y la clave. Un candidato del LLM se aprueba solo si su grupo (calificadora · tipo de dato · origen) está en `autonomous` con la misma versión (pedido, perfil y modelo que respondió) y no tiene una bajada vigente en `autonomia_baja`; si no, va a revisión.
   - `pendiente` y `decision` guardan `motivo`, `grupo` y `version`, y `propuesta_llm` el modelo que respondió; las vistas `v_*_vigente` no dejan pasar sin decisión lo bloqueado ni lo que está en revisión, y la bandeja lo muestra. Cada corrida deja `runs/<run_id>/router/<doc_id>.json` (con sus conteos y las señales de cada ítem para vigilancia) y cuenta en su log por decisión y motivo.
   - Vigilancia automática (`vigilancia.py`): la alarma B (al cierre de cada corrida que rutea, con al menos 30 datos del grupo) baja el grupo a `calibration` si alguno de los cinco indicadores sin etiquetas (pedidos del grupo, cerrados candidatos, `difiere_reglas_llm`, lecturas no unánimes o `llm_agotado`) se duplica o cae a la mitad respecto de su línea de base (con piso 1 %); la alarma C (al inicio de cada corrida que rutea) baja el grupo si en la ventana llena de las últimas 150 decisiones `auditoria_azar` (sin `holdout`) la cota Clopper-Pearson al 95 % supera el 2 %. La bajada queda en `autonomia_baja` (solo de alta) y en `eventos.jsonl` sin modificar `config/`, y rige hasta una fecha posterior en `autonomia.yaml`.
-  - `oversaight autonomia` muestra por grupo y versión las etiquetas, la cobertura, la cota de error (Clopper-Pearson al 95 %), el modo del yaml, el modo efectivo, los cinco indicadores contra su línea de base, la ventana de auditoría y las bajadas activas, sin `holdout`; `evaluar` suma la cota a la tabla por grupo (solo `dev`). El pase a `autonomous` lo escribe una persona en el yaml.
+  - `oversaight autonomia` muestra por grupo y versión las etiquetas (`ronda = 1`), la cobertura, la cota de error (Clopper-Pearson al 95 %), el modo del yaml, el modo efectivo, los cinco indicadores contra su línea de base, la ventana de auditoría, las bajadas activas y, cuando hay segunda ronda, el acuerdo entre revisores, sin `holdout`; `evaluar` suma la cota a la tabla por grupo (solo `dev`). El pase a `autonomous` lo escribe una persona en el yaml.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -414,7 +429,7 @@ ficha de `reports/experimentos/`.
     destino `openai`, esfuerzo de razonamiento, semilla, lecturas, reintentos, tiempo de espera, tope por corrida y
     concurrencia).
   - `confianza.yaml`: puntaje `base` y pesos configurables por señal determinística para ordenar la cola HITL.
-  - `autonomia.yaml`: semilla del sorteo, tasas de auditoría y de muestra de `null`, tope de error, mínimo de
+  - `autonomia.yaml`: semilla del sorteo, tasas de auditoría, muestra de `null` y re-auditoría (`semilla_reauditoria`, `tasa_reauditoria`), tope de error, mínimo de
     etiquetas, bandas y ventana de vigilancia (`factor_banda`, `minimo_datos_corrida`, `ventana_auditoria`) y,
     por grupo, el modo (`calibration` o `autonomous`), versión, fecha y línea de base.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de

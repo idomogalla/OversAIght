@@ -14,12 +14,15 @@ from oversaight.ratios.derivados import (
     DefinicionDerivado,
     ResultadoCalculo,
     agregar_derivados,
+    agrupar_columnas,
     calcular_cfo_deuda,
     calcular_derivado,
     calcular_deuda_neta_ebitda,
     calcular_deuda_total_ebitda,
     calcular_margen_ebitda,
     clave_metrica,
+    deriva_de,
+    recalcular,
 )
 
 __all__ = [
@@ -32,6 +35,7 @@ __all__ = [
     "TOLERANCIA_DEUDA",
     "TOLERANCIA_MARGEN",
     "agregar_derivados",
+    "agrupar_columnas",
     "calcular_cfo_deuda",
     "calcular_derivado",
     "calcular_deuda_neta_ebitda",
@@ -41,4 +45,6 @@ __all__ = [
     "comparar_deuda",
     "comparar_dos_tablas",
     "comparar_margen",
+    "deriva_de",
+    "recalcular",
 ]

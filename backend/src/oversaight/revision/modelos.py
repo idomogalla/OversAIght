@@ -12,6 +12,7 @@ from oversaight.numbers import parse_value
 
 AccionRevision = Literal["confirmar", "corregir", "no_esta", "resolver_duplicado"]
 TipoDatoRevision = Literal["informe", "metrica", "nota", "factor"]
+RondaRevision = Literal[1, 2]
 _CIERRE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -151,6 +152,7 @@ class SolicitudRevision(_Estricto):
     tipo_dato: TipoDatoRevision
     accion: AccionRevision
     revisor: str = Field(min_length=1, max_length=120)
+    ronda: RondaRevision = 1
     correccion: CorreccionPayload | None = None
     duracion_seg: int | None = Field(default=None, ge=0)
     notas: str | None = Field(default=None, max_length=1000)
@@ -161,6 +163,8 @@ class SolicitudRevision(_Estricto):
         limpio = texto.strip()
         if not limpio:
             raise ValueError("indicá el nombre del revisor")
+        if limpio.casefold() == "calculadora":
+            raise ValueError("«calculadora» está reservado para los recálculos de derivados")
         return limpio
 
     @model_validator(mode="after")
@@ -185,6 +189,7 @@ class ResultadoRevision(_Estricto):
     tipo_dato: TipoDatoRevision
     accion: AccionRevision
     revisado_en: str
+    ronda: RondaRevision = 1
 
 
 class FiltroInformes(_Estricto):
@@ -207,6 +212,16 @@ class FiltroPendientes(_Estricto):
     cuit: str | None = None
     solo_sin_resolver: bool = True
     solo_conflictos: bool = False
+    limite: int | None = Field(default=None, ge=1)
+    offset: int = Field(default=0, ge=0)
+
+
+class FiltroReauditoria(_Estricto):
+    """Filtros para la pestaña de re-auditoría a ciegas (segunda ronda)."""
+    doc_id: str | None = None
+    tipo_dato: Literal["metrica", "nota", "factor"] | None = None
+    calificadora: str | None = None
+    revisor_actual: str | None = None
     limite: int | None = Field(default=None, ge=1)
     offset: int = Field(default=0, ge=0)
 

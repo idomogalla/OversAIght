@@ -157,6 +157,108 @@ Decisiones y confirmaciones de revisión previa: ventana de 150 auditorías al a
 
 **Segunda revisión (2026-12-02):** la línea de base que muestra `autonomia` (en `calibration` y en `autonomous`) suma la variante `|respondio -` igual que la alarma B (antes la alarma la sumaba y la base no: los `llm_agotado` sin respuesta del proveedor sacaban de banda al grupo apenas soltado); un grupo `autonomous` sin los cinco indicadores de `linea_base` sigue en `calibration` y el reporte dice cuáles faltan (antes quedaba suelto sin alarma B); las fechas con zona se comparan en hora local y el `desde` de la ventana se normaliza al formato de `revisado_en`; el reporte muestra la fecha que hay que superar para volver a soltar; la alarma B corre aunque la corrida se corte; `fechas_baja` pasa a `router.py`, así `base.escribir` no importa `vigilancia` y `vigilancia.py` sale de `deploy/rutas-extraccion.txt` (cambiar el reporte o las alarmas ya no reextrae el corpus); con base < 1 % solo cuenta la subida (documentado). El criterio 7 prueba el efecto en la corrida siguiente con `escribir.guardar` y un candidato armado: el LLM falso de la fixture solo confirma `null`, así que por la CLI no hay candidatos del grupo. Verificación: `ruff check` y `pytest -q` en verde; `extraer --force` sobre 15 informes `dev` de FIX con una copia de la base y `oversaight autonomia` sobre esa copia.
 
+## 08c · D05 · Staging de lo pendiente
+
+Cerrada el 2026-12-02.
+
+Decisiones de revisión previa (la spec, puntos 6 a 11):
+- **Fila `null`:** sin migración. Clave del pedido, `ruta` `null:<campo>`, y `dato` con `clave`, `tipo`, `campo` y
+  `value` `null`; las métricas suman `metric` y `kind` del catálogo. Corregirla exige el valor (nota o enunciado),
+  página y cita, y `confirmar` falla.
+- **Derivados:** se recalculan solo los aprobados o decididos por una persona, y se respeta un `no_esta` humano.
+  Los operandos se ligan por `DefinicionDerivado.operandos` (la spec decía `Formula`), `bloque_ref` y columna.
+- **Calculadora:** su decisión no tapa una etiqueta humana del derivado, porque el gate y la vigilancia toman la
+  última decisión por clave y versión.
+
+Desvíos:
+- **Migración `0013_calculadora.sql`, que la spec no preveía.** La revisión independiente encontró que la decisión
+  de la `calculadora` sobrevivía al reproceso y aprobaba un derivado que había vuelto a `pendiente` (por ejemplo,
+  `duda_router` o `auditoria_azar`). La persona eligió la migración: en `v_hecho_vigente` (rama de `pendiente`), en
+  la cola y en sus conteos, un dato en `pendiente` cuenta como decidido solo con una decisión humana.
+- **El historial sale a ciegas desde la consulta** (`historial_decisiones` sin motivo, grupo ni versión), no solo en
+  la página. Vino de `/simplify`.
+- **Refactor para reutilizar:**
+  - `CAMPOS_HECHO` y `RUTA_NULL` en `base/escribir.py`;
+  - `_derivar`, `recalcular` y `deriva_de` en `ratios/derivados.py`;
+  - `_SNAPSHOT_METRICA` en `revision/acciones.py`.
+- **Test de D02:** `test_ui_smoke.py::test_criterio_9` ahora filtra por métrica, porque la nota sin puntaje va
+  primero en la cola.
+- **Tests de versión:** los de `test_base.py` esperan la versión 13.
+- **Verificación cortada:** `extraer --all --force` sobre una copia de la base, cortada a los 15 minutos (decisión de
+  la persona; paralelizarla está en `docs/abierto.md`). En los 249 informes reescritos:
+  - 11.048 filas en `pendiente` y ninguna con `motivo` NULL;
+  - 17 `muestra_null` de 146 `null_confirmado` de datos enteros (11,6 %);
+  - ningún `llm_agotado` de dato entero (la base no tiene);
+  - `pendiente` idéntico a `router/<doc_id>.json` en los 249.
+  La corrida usó el código anterior a `/simplify` y a la `0013`, que no cambian cómo se escriben las filas.
+- **Queda en `docs/abierto.md`:** un operando con cota corregido solo en `valor` sigue sin servir.
+- **No hay tests de corrección de filas `null` de notas y factores:** las prueba la misma ruta que las métricas.
+
+**Segunda revisión (2026-12-02):** `/code-review` encontró diez fallas, antes del commit. Decisiones de la persona:
+- **Manda el informe.** El derivado se recalcula con los operandos como figuran en el informe, aunque uno siga en
+  `pendiente` sin revisar, y queda aprobado. Para que se vea que le falta revisión humana, `v_hecho_vigente` le pone
+  el estado `operando_sin_revisar`. Cuando una persona decide ese operando, el derivado se recalcula y pierde la
+  marca. El cálculo hace de verificación y de alerta: no reemplaza lo que dice el informe.
+- **Derivado pendiente:** también recibe la decisión de la `calculadora`, que no lo aprueba (`0013`). La bandeja le
+  muestra a la persona el valor recalculado, y confirmarlo se guarda como `corregir`, así no tapa en el gate un
+  `corregir` anterior ni cuenta como acierto lo que estaba mal.
+- **Fila `null` corregida:** se reescribe en cada reproceso mientras el pedido siga `null`, aunque el router ya no lo
+  mande a revisar, con el motivo, grupo y versión de la decisión. Sale de `docs/abierto.md`; con decisiones de
+  `null` corregidos, `pendiente` tiene esas filas además de las de `router/<doc_id>.json` (criterio 7).
+
+Arreglos: se recalcula todo derivado salvo un `no_esta` humano (antes quedaba con el valor viejo uno vigente por
+su informe aprobado); la vista no presenta la decisión de la `calculadora` como humana (método extraído, estado
+propio; sale de `docs/abierto.md`); la `calculadora` conserva la página y la cita que una persona corrigió en el
+derivado; corregir un `null` a 0 funciona; nadie firma como `calculadora`; `registrar_revision` migra a la última
+versión, no solo hasta la 11. La migración `0013` se editó en el lugar: no estaba commiteada y la base local
+seguía en la 12.
+
+Queda en `docs/abierto.md`: marcar `operando_sin_revisar` también al escribir el informe, para el derivado aprobado
+cuyo operando el router manda después a `pendiente`.
+
+Specs pendientes:
+- **Con aviso:** 08c2-D05b, 08d-D0l, 09-D07 y 10b-D13.
+- **Revisadas, sin cambios:** 12-D11, 12b-D0m, 13-D12 y 14-D08.
+
+## 08c2 · D05b · Re-auditoría a ciegas y acuerdo entre revisores
+
+Cerrada el 2026-12-02.
+
+Decisiones de revisión previa:
+1. **Muestra a re-auditar:** sorteo reproducible del 20 % (`tasa_reauditoria: 0.20`) solo sobre decisiones humanas de
+   primera ronda con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')`, usando `router.sorteado` con semilla
+   propia (`semilla_reauditoria: "oversaight-reauditoria-v1"`, distinta de `semilla` para no sortear el 100 % de
+   `auditoria_azar`).
+2. **Revisor:** se permite que quien revisa en ronda 2 coincida con ronda 1, mostrando un aviso sin revelar el nombre
+   previo ni la decisión anterior.
+3. **Medida y publicación:** acuerdo simple + kappa de Cohen por total, tipo de dato y motivo; documentado en
+   `docs/metricas.md` y reportado en `oversaight autonomia` (evolución temporal en `10b · D13`).
+4. **Criterio de acuerdo:** se reportan ambos: acuerdo en acción (con kappa de Cohen, el relevante para el gate) y
+   acuerdo exacto en acción + valor/campos de dato (normalizando `valor` como `Decimal` y sin exigir misma `pagina`,
+   `cita`, `valor_literal` ni `estado_revision`).
+
+Desvíos y hallazgos:
+- **Consultas directas fuera de `v_ultima_decision`:** además de `v_ultima_decision`, `v_hecho_vigente` y
+  `v_pendiente_estado` (`0014_reauditoria.sql`), también filtran `ronda = 1` `_SQL_GATE` (`router.py`), `_SQL_VENTANA`
+  (`vigilancia.py`), `_NULOS_CORREGIDOS` (`base/escribir.py`), `_DECISIONES_METRICAS` (`revision/acciones.py`) y
+  `_SENALES_DATOS` / `_INFORME_FILTRO` / `_HISTORIAL` (`revision/consultas.py`). En `ronda = 2`, `registrar_revision`
+  no arrastra `campos_corregidos`, no recalcula derivados ni actualiza `emisor`, y reconstruye el contexto desde ronda 1
+  si la fila desapareció de `pendiente` y de las tablas finales.
+- **`duracion_total_seg` y `duracion_revision_seg`:** siguen sumando el tiempo humano total en `decision` (ambas
+  rondas), explicitado en `backend/src/oversaight/base/README.md`.
+- **Base local:** `artifacts/base/oversaight.sqlite` estaba en `user_version = 12` con 0 decisiones; no hay cifra
+  empírica sobre corpus real en `docs/metricas.md`.
+- **UI y tests:** `test_base.py` actualizado a versión 14; `test_ui_smoke.py` se bloquea dentro del sandbox de Windows
+  y corre con `BypassSandbox: true`.
+
+Verificación: `uv run ruff check` en verde; `530 passed` en la suite principal + `12 passed` en `test_ui_smoke.py`
+(incluido `test_criterio_4_bandeja_reauditoria_es_a_ciegas`); revisión independiente (`research`) sin hallazgos
+bloqueantes.
+
+Specs pendientes:
+- **Con aviso:** `08d-D0l`, `09-D07` y `10b-D13`.
+- **Revisadas, sin cambios:** `12-D11`, `12b-D0m`, `13-D12`, `14-D08` y `15-D09`.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

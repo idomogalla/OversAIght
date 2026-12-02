@@ -21,6 +21,7 @@ from oversaight import (
     llm,
     perfiles,
     ratios,
+    revision,
     router,
     rutas,
     vigilancia,
@@ -323,15 +324,18 @@ def autonomia() -> None:
     try:
         with closing(base.lectura()) as conexion:
             estados = vigilancia.resumen_autonomia(conexion, config)
+            acuerdo = revision.acuerdo_revisores(conexion)
     except (FileNotFoundError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from None
-    if not estados:
+    if not estados and acuerdo["total"]["n"] == 0:
         typer.echo("Sin etiquetas ni grupos registrados todavía (todos en calibration).")
         return
     for e in estados:
         for linea in vigilancia.formatear_estado(e):
             typer.echo(linea)
+    for linea in revision.formatear_acuerdo(acuerdo):
+        typer.echo(linea)
 
 
 def main() -> None:
