@@ -43,6 +43,9 @@ Estados:
 | 08f | D0o · Deploy sin reextracción y con respaldo de la base | pendiente | | |
 | 09 | D07 · Base de datos: métricas versionadas con identidad propia | pendiente | | |
 | 09b | D07e · Revisión humana sobre las métricas versionadas | pendiente | | |
+| 09c | D07f · Correcciones de la revisión de D0o, D07 y D07e | pendiente | | |
+| 09d | D0p · Base de producción, base de testing y respaldo diario | pendiente | | |
+| 09e | D0q · Carga inicial de la base de producción | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |
 | 12 | D11 · Historial del emisor | pendiente | | |

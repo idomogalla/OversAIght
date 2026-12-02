@@ -82,12 +82,13 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona abre la interfaz sobre la copia migrada y reextraída en el ensayo de 09-D07 y revisa unos datos:
+La persona abre la interfaz sobre una base local extraída y revisa unos datos:
 ```powershell
 uv run --no-sync streamlit run frontend/app.py
 ```
-Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en que toda escritura de la
-revisión sea una versión nueva y nunca un `UPDATE`.
+Desvío (2026-12-02): la revisión independiente se hizo el 2026-12-02. Toda escritura de la revisión es un
+`INSERT`. Sus hallazgos (período de los derivados, cambiar de opinión desde la web, historia de los factores) están
+en 09c-D07f. El control en el servidor lo hace la carga inicial (09e-D0q).
 
 ## Fuera de alcance
 

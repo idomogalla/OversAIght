@@ -12,6 +12,8 @@
 
 *Aviso de D07 (2026-12-02):* la base cambió de esquema (migración 17). No hay `informe`, `hecho`, `nota`, `pendiente` ni `decision`: cada dato está en `metrica`, `calificacion` o `factor`, con un UUID y una fila por etapa (`reglas`, `llm`, `ruteo`, `revision`…); la decisión de una persona es la columna `decision` de la versión `revision`. Emisor, calificadora y fecha salen de `catalogo`; lo vigente, de `v_metrica_vigente`, `v_calificacion_vigente` y `v_factor_vigente` (con `estado`), y la bandeja, de `v_bandeja`. La autonomía por grupo está desactivada (`activa: false`): no hay grupos, `candidato_en_calibracion` ni `auditoria_azar`, y lo del LLM va a revisión con motivo `llm`. Lo que esta spec dice sobre esas tablas, grupos o autonomía hay que leerlo así (`backend/src/oversaight/base/README.md`).
 
+*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`).
+
 *Aviso de D07a (2026-11-26):* la base es SQLite (no PostgreSQL). La conexión de solo lectura es `base.lectura()` (`mode=ro` + `query_only`), y la búsqueda léxica es FTS5 (`base.leer.buscar`, sobre `fragmento_fts`, solo en informes de `v_informe_vigente`).
 
 *Aviso de D07 (2026-12-02): los embeddings y la búsqueda híbrida pasaron a esta spec.* La persona decidió que no

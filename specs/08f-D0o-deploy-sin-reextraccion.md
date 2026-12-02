@@ -80,19 +80,12 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona, en el servidor, antes del merge comprueba que el `commit_base` del registro esté en el clon (si no, el
-script anterior reextraería todo al desplegar este commit; en ese caso, borrarlo del registro):
-```bash
-git -C /srv/oversaight cat-file -e "$(jq -r '.commit_base // empty' /srv/oversaight-datos/runs/despliegue.json)^{commit}"
-```
-Después de que el timer despliegue el merge:
-```bash
-jq . /srv/oversaight-datos/runs/despliegue.json
-ls -la /srv/oversaight-datos/artifacts/base/
-```
-Tiene que ver el commit nuevo, ninguna reextracción en curso y, si el commit traía migraciones, la copia
-`antes-v<N>`. Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en que el script
-del commit anterior, al desplegar este, no reextraiga.
+Desvío (2026-12-02): esta spec no tuvo un deploy propio. Entró en `main` junto con D07 y D07e (PR #40), y el
+servidor quedó en 8faa670 con el timer de deploy apagado. La verificación en el servidor la hace la carga inicial
+(09e): el script nuevo se trae a mano con `git reset --hard` antes de desplegar, así que el script viejo nunca
+corre sobre este commit. La revisión de código del 2026-12-02 ya se hizo; sus hallazgos (deploy fallido en bucle,
+`tareas` durante la migración, rollback que revierte esta spec, temporal de la copia) están en 09c-D07f y 09d-D0p.
+Se cierra con `ruff`, `pytest` y esa revisión.
 
 ## Fuera de alcance
 

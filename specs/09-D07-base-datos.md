@@ -121,24 +121,11 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona aplica el cambio al servidor en este orden:
-1. **Antes:** comprueba que el servidor tenga desplegada 08f-D0o, la base en la versión anterior a esta migración
-   y `decision` y `propuesta_llm` vacías.
-2. **Ensayo:** baja la base con «Descargar base» de la web, la migra y la reextrae en local con la rama de D07 y
-   D07e (`extraer` migra antes de escribir), y abre la web sobre ella:
-   ```powershell
-   $env:OVERSAIGHT_BASE = "<ruta de la copia>"
-   uv run oversaight extraer --all
-   ```
-3. **Merge:** D07 y D07e en un solo PR, con `oversaight-tareas.timer` apagado. El deploy copia la base a
-   `oversaight.sqlite.antes-v<N>`, migra y levanta la web nueva, con la base vacía.
-4. **Reextracción:** la persona corre una vez en el servidor
-   `docker compose run --rm tareas oversaight extraer --all` (tarda horas) y vuelve a encender el timer.
-5. **Control:** la bandeja y las fichas se ven como en el ensayo.
-6. **Si algo falla:** restaurar la copia `antes-v<N>` (`deploy/README.md`) y revertir el merge en `main`.
-
-Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en la migración, SQL
-parametrizado y que ninguna lectura devuelva una versión que no es la vigente.
+Desvío (2026-12-02): D07 entró en `main` con D0o y D07e (PR #40). El servidor no migra ni reextrae: la base de
+producción se arma en local y se sube entera (09e-D0q), que hace también el control de la bandeja y las fichas.
+La revisión independiente se hizo el 2026-12-02 (migración, SQL parametrizado, versión vigente). Sus hallazgos
+(recarga de corridas, `fin` y `commit_git` de la ejecución, duplicados en `completar`) están en 09c-D07f. Se
+cierra con `ruff`, `pytest` y esa revisión.
 
 ## Fuera de alcance
 
