@@ -8,7 +8,7 @@
   - `ARCHITECTURE.md`, `SPECS.md`, `DISTANCIA.md` y `backend/src/oversaight/base/README.md`.
 - **Depende de:** D07 (tablas versionadas, vistas de lo vigente y de la bandeja), D05 y D05b (revisión, auditoría
   a ciegas y re-auditoría) y D06 (interfaz web).
-- **Va después de:** 09-D07. **Se mergea junto con 09-D07.**
+- **Va después de:** 09-D07. El código de ambas entró en `main` en el PR #40.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 

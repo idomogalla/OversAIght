@@ -240,6 +240,19 @@ def _completar(conexion, *completadas, reglas, contexto=None, ejecucion="complet
     return escribir.guardar(conexion, ejecucion, DOC, paquete)
 
 
+def test_completar_rechaza_un_cambio_de_las_reglas_aunque_el_llm_complete_el_periodo(conexion):
+    _extraer(conexion, _metrica("100", period_end=None))
+    dato_id = conexion.execute("SELECT metrica_id FROM v_metrica_vigente").fetchone()[0]
+    antes = leer.historia(conexion, "metrica", dato_id)
+    contexto = {"metrics[0]": ContextoLLM("incidencia", "metricas", "Ventas | 200", ())}
+
+    with pytest.raises(ValueError, match="reextraé"):
+        _completar(conexion, _metrica("200"), reglas=[_metrica("200", period_end=None)], contexto=contexto)
+
+    assert leer.historia(conexion, "metrica", dato_id) == antes
+    assert _filas(conexion, "SELECT ejecucion_id FROM ejecucion WHERE comando = 'completar'") == []
+
+
 def test_completar_no_pisa_la_revision_de_una_persona(conexion):
     _extraer(conexion, _metrica("100"))
     [vigente] = [dict(f) for f in conexion.execute("SELECT * FROM v_metrica_vigente")]

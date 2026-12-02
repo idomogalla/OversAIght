@@ -289,9 +289,10 @@ oversaight cargar --run <run_id>
     agrega lo suyo; son de solo alta. La vigente es la última sin contar las de `reauditoria`. Una métrica a la
     que el LLM le completa el período conserva su UUID: se reconoce por su posición en la lista de las reglas
     (`ruta`).
-  - **Ejecuciones:** `ejecucion` registra cada `descargar`, `extraer`, `completar` y `monitorear` (comando,
-    commit, `config_hash`, inicio y fin; sin `fin`, la corrida no terminó). Reextraer crea una ejecución nueva con UUID nuevos, sin vínculo con la anterior (las revisiones se
-    hacen de nuevo): `catalogo.extraccion_id` marca la vigente y las vistas `v_*_vigente` solo ven sus datos.
+  - **Ejecuciones.** `ejecucion` guarda comando, commit disponible, inicio y fin. En `extraer` y `completar`
+    también guarda el hash de la configuración de ingesta. `monitorear` registra la ejecución al guardar el
+    resultado. Reextraer crea una ejecución con UUID nuevos. Las revisiones se hacen de nuevo.
+    `catalogo.extraccion_id` marca la extracción vigente y las vistas `v_*_vigente` solo ven sus datos.
     Lo anterior queda en la base.
   - **Informe pendiente:** emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o
     una fecha válida, o si la fecha impresa no es la del catálogo (`sin_extraccion`, `sin_cuit`,
@@ -318,9 +319,10 @@ oversaight cargar --run <run_id>
     quedan en el código sin uso; para reactivarlos hay que adaptarlos al esquema de la migración 17.
   - Fragmentos: el texto de la capa body por sección, sin tablas, furniture ni descargo legal, con FTS5 sin
     acentos y una categoría de sección. Cómo se arman, de punta a punta: «Texto narrativo», abajo.
-  - Las lecturas (`base.leer`) van por la conexión de solo lectura, cuentan solo lo aprobado por el router o
-    revisado por una persona y ven solo lo publicado antes de la fecha de corte. `leer.historia(tipo, id)`
-    devuelve todas las versiones de un dato.
+  - Las lecturas de métricas y notas (`base.leer`) cuentan los datos aprobados o revisados. `hechos` y
+    `buscar` usan la fecha de publicación del catálogo y excluyen la del corte. `buscar` consulta los
+    fragmentos de la extracción vigente. `leer.historia(conexion, tipo, dato_id)` devuelve todas las versiones
+    de un UUID, también después de reextraer el informe.
   - `propuesta_llm`: las propuestas del completado con LLM, de solo alta y sin clave foránea al catálogo, así
     que reextraer un informe no las borra («completado con LLM», abajo).
 
@@ -333,8 +335,8 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     → saltea los pedidos que `propuesta_llm` ya respondió con la misma huella y la misma versión
     → por grupo (mismo tipo, origen y fragmento): 3 lecturas de un `null`, 1 de una incidencia, hasta el tope
     → verificación en Python → marca → propuesta_llm → en la base, sobre la extracción vigente: versiones
-      `llm` y `ruteo` de lo que cambió, todo a revisión (comprueba antes que las reglas lean lo que se guardó
-      al extraer; si no, pide reextraer)
+      `llm` y `ruteo` de lo que cambió, todo a revisión. Si la lectura de las reglas previa a las propuestas
+      difiere de la guardada al extraer, pide reextraer y conserva las versiones anteriores.
     → runs/<run_id>/predictions/, confianza/<doc_id>.json, completado/<doc_id>.json, eventos.jsonl (un evento `llm` por llamada) y meta.json
 ```
 

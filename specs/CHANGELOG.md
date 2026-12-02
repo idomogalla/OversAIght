@@ -40,8 +40,8 @@ Estados:
 | 08c2 | D05b · Re-auditoría a ciegas y acuerdo entre revisores | cerrada | 2026-12-02 | Migración 0014 (`ronda`), sorteo 20 % sobre etiquetas del gate, mismo revisor con aviso, pestaña a ciegas y acuerdo en `autonomia`. |
 | 08d | D0l · El catálogo de informes en la base | cerrada | 2026-12-02 | Catálogo SQLite v16 y respaldo CSV. Producción ve todos los informes. Migración, visibilidad y despliegue verificados con revisión independiente. |
 | 08e | D0n · Comandos en paralelo con un solo escritor en la base | cerrada | 2026-12-02 | `extraer` y `cargar --run` en procesos `spawn` con un escritor (8,8–9,2× en 200 `dev`); cierre de corrida en la web; Linux y macOS por documentación y CI. |
-| 08f | D0o · Deploy sin reextracción y con respaldo de la base | pendiente | | |
-| 09 | D07 · Base de datos: métricas versionadas con identidad propia | pendiente | | |
+| 08f | D0o · Deploy sin reextracción y con respaldo de la base | cerrada | 2026-12-02 | Deploy sin reextraer, copia previa al migrar y versión en la web. Verificación del servidor en la carga inicial. |
+| 09 | D07 · Base de datos: métricas versionadas con identidad propia | cerrada | 2026-12-02 | SQLite v17 con UUID por dato y versiones por etapa. Al completar, se comprueba la lectura original aun si el LLM cambió el período. |
 | 09b | D07e · Revisión humana sobre las métricas versionadas | pendiente | | |
 | 09c | D07f · Correcciones de la revisión de D0o, D07 y D07e | pendiente | | |
 | 09d | D0p · Base de producción, base de testing y respaldo diario | pendiente | | |

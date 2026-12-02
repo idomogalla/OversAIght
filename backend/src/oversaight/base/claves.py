@@ -1,4 +1,4 @@
-"""Clave natural de cada dato dentro de su informe: liga una decisión humana con el dato reextraído.
+"""Clave natural para comparar lecturas dentro de una extracción. El UUID identifica al dato en su historia.
 
 No depende del orden ni de la página (cambian al reprocesar), sino de qué dice el dato:
 - métrica: indicador, período (cierre, o el encabezado tal como figura si no hay cierre), meses, tipo,
@@ -8,7 +8,7 @@ No depende del orden ni de la página (cambian al reprocesar), sino de qué dice
 - factor: tipo, categoría y un hash del enunciado.
 
 Dos datos de la misma clave son el mismo si dicen lo mismo (`contenido`), aunque vengan de tablas distintas
-con otro rótulo: queda uno. Si dicen otra cosa, el informe no puede elegir solo: los dos van a staging.
+con otro rótulo: queda uno. Las lecturas en conflicto llegan a la bandeja de revisión.
 """
 import hashlib
 

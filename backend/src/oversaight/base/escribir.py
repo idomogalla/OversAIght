@@ -19,7 +19,7 @@ lista, su clave y el orden entre los de igual clave (`metrics+…#1`); un `null`
 hay que reextraer.
 
 `router.decidir` da `ruteo` y `motivo`. El informe queda pendiente si falta extracción, CUIT o fecha válidos,
-o si la fecha impresa no coincide con el `doc_id`: entonces todos sus datos van a revisión con
+o si la fecha impresa no coincide con la del catálogo: entonces todos sus datos van a revisión con
 `informe_pendiente`, con las señales del informe. Dos datos de la misma clave que dicen lo mismo se guardan
 una vez; si dicen otra cosa, los dos van a revisión (`duplicado`). Si algo falla, `ROLLBACK`.
 """
@@ -27,7 +27,7 @@ import json
 import sqlite3
 import uuid
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -251,6 +251,18 @@ def _entrada_router(doc_id: str, tipo: str, leido: tuple[str, Dato, bool], conf:
         sin_cierre=tipo == "metrica" and dato.origin != "derived" and dato.period_end is None)
 
 
+def _lecturas(extraccion: ReportExtraction, tipo: str) -> Iterator[tuple[int, str, Dato, bool]]:
+    """Lecturas que guarda la base, con la posición original y los conflictos entre duplicados."""
+    lista, _, _, clave_de, _ = _TIPOS[tipo]
+    datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
+    repetidas, sobrantes = _repetidas(datos)
+    if tipo == "metrica" and repetidas:
+        repetidas, sobrantes = _resolver_consistentes(extraccion.metrics, datos, repetidas, sobrantes)
+    for posicion, (clave, dato) in enumerate(datos):
+        if posicion not in sobrantes:
+            yield posicion, clave, dato, clave in repetidas
+
+
 def _items(cabecera: dict, paquete: Paquete) -> list[dict]:
     """Cada dato del informe con su `ruta` (identidad), sus columnas de datos, la etapa que lo escribe y lo
     que decidió el router."""
@@ -258,27 +270,20 @@ def _items(cabecera: dict, paquete: Paquete) -> list[dict]:
     pendiente = cabecera["estado"] != "aprobado"
     del_informe = cabecera["senales"] if pendiente else []
     items = []
-    for tipo, (lista, _, _, clave_de, propias) in _TIPOS.items():
-        datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
-        repetidas, sobrantes = _repetidas(datos)
-        if tipo == "metrica" and repetidas:
-            repetidas, sobrantes = _resolver_consistentes(extraccion.metrics, datos, repetidas, sobrantes)
+    for tipo, (lista, _, _, _, propias) in _TIPOS.items():
         n_reglas = sum(getattr(dato, "origin", None) != "derived" for dato in getattr(reglas, lista))
         vistas = Counter()
-        for posicion, (clave, dato) in enumerate(datos):
-            if posicion in sobrantes:
-                continue
+        for posicion, clave, dato, duplicada in _lecturas(extraccion, tipo):
             ruta, derivado = f"{lista}[{posicion}]", getattr(dato, "origin", None) == "derived"
             vistas[clave] += not derivado and posicion >= n_reglas
             identidad = (f"derivado|{clave}" if derivado else ruta if posicion < n_reglas
                          else f"{lista}+{clave}#{vistas[clave]}")
-            duplicada, ctx = clave in repetidas, (paquete.contextos_llm or {}).get(ruta)
+            ctx = (paquete.contextos_llm or {}).get(ruta)
             conf = (paquete.confianza or {}).get(ruta) or {}
             entrada = _entrada_router(cabecera["doc_id"], tipo, (clave, dato, duplicada), conf, ctx)
             llm = ctx is not None or dato.metodo_extraccion == "llm"
             items.append({
                 "tipo": tipo, "ruta": identidad,
-                "posicion": ruta if posicion < n_reglas and not derivado else None,
                 "etapa": "calculo" if derivado else "llm" if llm else "reglas",
                 "datos": _datos(propias, dato, (["clave_repetida"] if duplicada else []) + del_informe),
                 "propuesta_id": ctx.propuesta_id if ctx else None,
@@ -290,7 +295,7 @@ def _items(cabecera: dict, paquete: Paquete) -> list[dict]:
 
 def _items_null(nulos: tuple[router.EntradaNull, ...], pendiente: bool, del_informe: list[str]) -> list[dict]:
     """Los `null` de un dato entero que dejó el LLM, todos a revisión."""
-    return [{"tipo": nulo.tipo_dato, "ruta": f"{RUTA_NULL}{nulo.campo}", "posicion": None, "etapa": "llm",
+    return [{"tipo": nulo.tipo_dato, "ruta": f"{RUTA_NULL}{nulo.campo}", "etapa": "llm",
              "datos": _datos_null(nulo, del_informe), "propuesta_id": nulo.propuesta_id,
              "router": router.ResultadoRouter("revisar", "informe_pendiente") if pendiente
              else router.decidir_null(nulo),
@@ -316,12 +321,15 @@ def informe_resuelto(conexion: sqlite3.Connection, doc_id: str) -> bool:
     return conexion.execute(_RESUELTO, {"doc_id": doc_id}).fetchone() is not None
 
 
-def _posiciones_reglas(reglas: ReportExtraction | None) -> set[tuple[str, str]]:
-    """`(tipo, ruta)` de cada dato que leyeron las reglas (sin los derivados, que van al final)."""
-    if reglas is None:
-        return set()
-    return {(tipo, f"{lista}[{i}]") for tipo, (lista, *_) in _TIPOS.items()
-            for i, dato in enumerate(getattr(reglas, lista)) if getattr(dato, "origin", None) != "derived"}
+def _lectura_original(reglas: ReportExtraction | None) -> dict:
+    """Datos y evidencia que habría guardado extraer, antes de aplicar las propuestas del LLM."""
+    originales = {}
+    if reglas is not None:
+        for tipo, (lista, _, _, _, propias) in _TIPOS.items():
+            for i, _, dato, _ in _lecturas(reglas, tipo):
+                if getattr(dato, "origin", None) != "derived":
+                    originales[tipo, f"{lista}[{i}]"] = _datos(propias, dato, [])
+    return originales
 
 
 def _guardados(conexion: sqlite3.Connection, tabla: str, doc_id: str, extraccion_id: str) -> dict[str, dict]:
@@ -343,23 +351,19 @@ def _guardados(conexion: sqlite3.Connection, tabla: str, doc_id: str, extraccion
     return guardados
 
 
-def _comprobar_reglas(items: list[dict], guardados: dict[str, dict[str, dict]], posiciones: set) -> None:
-    """En `completar`: cada dato que leyeron las reglas tiene que ser el que se guardó al extraer, y cada uno
-    guardado tiene que seguir entre los que leen (`posiciones`: `(tipo, ruta)`, también los que se descartan
-    por repetidos)."""
-    for item in items:
-        if item["posicion"] is None or item["etapa"] == "llm":
-            continue
-        primera = guardados[item["tipo"]].get(item["ruta"], {}).get("primera")
-        if primera is None or primera["etapa"] != "reglas" or any(
-                primera[k] != v for k, v in item["datos"].items() if k not in ("senales", "marca")):
-            raise ValueError(f"las reglas no leen lo mismo que al extraer ({item['ruta']}): reextraé")
-    for tipo, por_ruta in guardados.items():
-        sobra = [ruta for ruta, guardado in por_ruta.items()
-                 if guardado["primera"]["etapa"] == "reglas" and "[" in ruta
-                 and (tipo, ruta) not in posiciones]
-        if sobra:
-            raise ValueError(f"las reglas no leen lo mismo que al extraer ({sobra[0]}): reextraé")
+def _comprobar_reglas(originales: dict, guardados: dict[str, dict[str, dict]]) -> None:
+    """Compara las lecturas de las reglas con las versiones que escribió la extracción vigente."""
+    previas = {}
+    for tipo, filas in guardados.items():
+        for ruta, versiones in filas.items():
+            primera = versiones["primera"]
+            if primera["etapa"] == "reglas" and primera["ejecucion_id"] == primera["extraccion_id"]:
+                previas[tipo, ruta] = primera
+    if previas.keys() != originales.keys():
+        raise ValueError("las reglas no leen los mismos datos que al extraer: reextraé")
+    for clave, datos in originales.items():
+        if any(previas[clave][k] != v for k, v in datos.items() if k not in ("senales", "marca")):
+            raise ValueError(f"las reglas no leen lo mismo que al extraer ({clave[1]}): reextraé")
 
 
 def _insertar(conexion: sqlite3.Connection, tabla: str, fila: dict) -> None:
@@ -458,7 +462,7 @@ def _escribir(conexion: sqlite3.Connection, informe: "FilasInforme", actualizar_
         guardados = {tipo: _guardados(conexion, tabla, doc_id, extraccion_id)
                      for tipo, (_, tabla, _, _, _) in _TIPOS.items()}
         if comando == "completar":
-            _comprobar_reglas(items, guardados, cabecera["posiciones"])
+            _comprobar_reglas(cabecera["reglas"], guardados)
         comun = {"doc_id": doc_id, "extraccion_id": extraccion_id, "ejecucion_id": run_id,
                  "creado_en": datetime.now().isoformat(timespec="seconds")}
         nuevas = [version for item in items
@@ -498,7 +502,8 @@ def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Pa
     reglas = paquete.reglas or paquete.extraccion
     resuelto = paquete.comando == "completar" and informe_resuelto(conexion, doc_id)
     cabecera = _cabecera(catalogo.fila(conexion, doc_id), reglas, resuelto)
-    cabecera["posiciones"] = _posiciones_reglas(reglas)
+    if paquete.comando == "completar":
+        cabecera["reglas"] = _lectura_original(reglas)
     items = _items(cabecera, paquete) if paquete.extraccion else []
     cabecera["config_hash"] = paquete.documento.config_hash
     cabecera["trozos"] = (fragmentos.armar(paquete.documento, secciones.cargar(), cabecera["calificadora"])

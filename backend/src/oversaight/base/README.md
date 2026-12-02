@@ -136,9 +136,11 @@ a medias. Ninguna fila se modifica ni se borra (triggers de solo alta).
   (la extracción vigente) y `catalogo.fecha_impresa` en esa ejecución. Cada dato recibe un UUID nuevo y dos
   versiones: la de sus datos (`reglas`, o `calculo` si es un derivado; `llm` si viene del LLM, al cargar con
   `cargar --run` una corrida de `completar`) y la del router (`ruteo`).
-- **`completar`** escribe sobre la extracción vigente. Antes vuelve a correr las reglas en memoria y comprueba que
-  lean lo mismo que se guardó al extraer: si no, falla y pide reextraer. A un dato que el LLM cambió (le completó
-  el período, la escala…) le agrega una versión `llm` y un `ruteo`, con el mismo UUID; un derivado recalculado
+- **`completar`** escribe sobre la extracción vigente. Al guardar, compara las lecturas deduplicadas de las
+  reglas, tal como estaban antes de las propuestas del LLM, con los datos y la evidencia que guardó `extraer`.
+  Si difieren, pide reextraer y revierte la escritura de las versiones del informe.
+  Si el LLM le completó el período o la escala a un dato, le agrega una versión `llm` y un `ruteo` con el
+  mismo UUID. Un derivado recalculado
   recibe `calculo` y `ruteo`; un dato que agregó el LLM recibe un UUID con `llm` y `ruteo`; un `null` de un dato
   entero (`null_confirmado` o `llm_agotado`) deja una fila con sus columnas de datos vacías. A un dato igual le
   agrega solo un `ruteo`, si el router decide otra cosa y ninguna persona lo revisó. Completar dos veces sin
@@ -215,7 +217,8 @@ cerrada tienen su `CHECK`, con el vocabulario del contrato del sistema (`backend
 ### `ejecucion`
 
 Una fila por corrida de `descargar`, `extraer`, `completar` o `monitorear` (`ejecucion_id` = el `run_id` de
-`runs/<run_id>/`).
+`runs/<run_id>/`). En monitoreo se inserta al guardar el resultado. Una interrupción durante la detección o
+el análisis queda en la corrida de archivos y puede carecer de fila en esta tabla.
 
 | Columna | Tipo | Qué guarda |
 |---|---|---|

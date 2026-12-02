@@ -171,7 +171,7 @@ ficha de `reports/experimentos/`.
   - Datos versionados (`0017_metricas_versionadas.sql`): `metrica`, `calificacion` y `factor`, de solo alta, con
     una fila por etapa de cada dato (`reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo`) y PK
     `(<dato>_id, version)`: el UUID se asigna al insertar y `version` suma uno por etapa. `ejecucion` registra
-    cada `descargar`, `extraer`, `completar` y `monitorear` (comando, commit, `config_hash`, inicio y fin), y `catalogo` suma
+    las corridas de descarga, extracción y completado, y el monitoreo al guardar su resultado. `catalogo` suma
     `fecha_impresa` y `extraccion_id` (la extracción vigente). Vistas `v_metrica_vigente`,
     `v_calificacion_vigente`, `v_factor_vigente` (la última versión sin `reauditoria`, de la extracción vigente,
     con `estado`) y `v_bandeja`. La migración borra el registro final, el staging y los fragmentos anteriores sin
@@ -182,19 +182,19 @@ ficha de `reports/experimentos/`.
     lista de las reglas, que no cambia si el LLM le completa el período; un derivado, por su clave; uno del LLM,
     por lista, clave y orden; un `null` del LLM, por su campo). `extraer` crea una extracción nueva con UUID
     nuevos (reextraer no se vincula con la anterior, que queda en la base); `completar` escribe sobre la vigente
-    solo las versiones que cambian, después de comprobar que las reglas lean lo guardado (si no, pide
-    reextraer), así que completar dos veces sin cambios no escribe nada.
+    solo las versiones que cambian. Si las reglas releen otro valor o evidencia, pide reextraer incluso cuando
+    el LLM completó un campo de ese dato. Repetir el completado con las mismas lecturas conserva la historia.
   - Emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o una fecha válida, o si lo
     impreso no coincide (`sin_cuit`, `cuit_invalido` con dígito verificador, `sin_fecha`, `fecha_invalida`,
-    `fecha_no_coincide`: la fecha del `doc_id`, `-AAAAMMDD` o `_AAAA-MM-DD`, contra la impresa), todos los datos
+    `fecha_no_coincide` compara `catalogo.fecha` con la impresa), todos los datos
     del informe van a revisión con `informe_pendiente`. Sin emisor leído en el PDF (`informe_sin_emisor`), no:
     el emisor sale del catálogo.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: dos lecturas de la misma ejecución con la
     misma clave y el mismo contenido son un dato; con otro, las dos van a revisión con `duplicado` y la señal
     `clave_repetida`. La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
-  - `leer` cuenta solo lo aprobado o revisado de las vistas de lo vigente: `hechos`, `hechos_de`, `notas` y
-    `buscar(…, categoria=None)` (sin categoría saltea `metodologia_glosario` y `administrativo`) con conexión de
-    solo lectura y fecha de corte, e `historia(tipo, id)` con todas las versiones de un dato.
+  - `hechos`, `hechos_de` y `notas` devuelven las métricas y notas aprobadas o revisadas de la extracción
+    vigente. `buscar` consulta los fragmentos por emisor y fecha de corte y omite el texto fijo salvo que se
+    pida su categoría. `leer.historia(conexion, tipo, dato_id)` devuelve todas las versiones de un dato.
   - Monitoreo (`0007_monitoreo.sql`, `ejecuciones.py`): `monitoreo`, una fila por ejecución con o sin alerta
     (motivo, notas comparadas en `comparaciones`, resumen, rondas, costo como `Decimal` en texto, tokens y
     milisegundos), y `monitoreo_causa`, sus causas aceptadas y descartadas con página, cita, error, ronda y
@@ -472,7 +472,8 @@ ficha de `reports/experimentos/`.
   `OPENROUTER_API_KEY` del `.env`), y `deploy/` con el script y las
   unidades de systemd: deploy de `main` cada 5 minutos si su CI pasó, e informes nuevos a diario (instalado sin
   activar). Los datos quedan fuera del clon; pasos en `deploy/README.md`. El deploy actualiza el código y no los
-  datos: reextraer e ingestar son manuales (un informe con `extraer --doc <doc_id> --force`). Deja su registro en
+  datos. La carga inicial procesa el corpus una vez. Cada despliegue reutiliza la base y respalda su versión
+  previa si debe migrarla. La reextracción manual de un informe se prueba sobre una copia. El deploy queda en
   `runs/despliegue.json` (con `jq`; en un merge, el título es el del PR; el formato anterior traía `commit_base` y
   `reextraccion`), dos deploys corren en fila (`flock`), y la barra lateral muestra el commit y la versión de la
   base.

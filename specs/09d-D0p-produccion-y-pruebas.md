@@ -82,7 +82,7 @@ A decidir en la revisión:
    - Las dos bases, el selector y el `.env` (`OVERSAIGHT_BASE_PRUEBAS`, `OVERSAIGHT_RESPALDOS`).
    - Regenerar testing: `docker compose run --rm tareas oversaight respaldar --pruebas`.
    - El respaldo diario y cómo restaurar uno.
-   - Rollback (reemplaza «revertir el merge»):
+   - Ampliar la restauración de §8 al respaldo diario:
      - primero se corrige hacia adelante;
      - si hay que volver atrás, se revierte solo el PR que trajo la migración, nunca el de D0o ni el de esta spec,
        y se restaura `antes-v<N>` o el respaldo del día.

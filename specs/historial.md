@@ -353,6 +353,55 @@ D0n con procesos `spawn` reales.
   de su último evento. Lo comprueban `test_d0n_fallo_del_proceso`, `test_d0n_interrupcion_…` y
   `test_d0n_barra_lateral_muestra_como_termino_la_corrida`. Specs pendientes revisadas sin cambios: D07, D08.
 
+## 08f · D0o · Deploy sin reextracción y con respaldo de la base
+
+Cerrada el 2026-12-02. El código y los tests entraron en `main` en el PR #40 junto con D07 y D07e.
+El deploy conserva las extracciones. Ante una migración pendiente, `base.migrar` guarda la base de versión
+mayor que cero en `<base>.antes-v<N>` y propaga un fallo del respaldo antes de aplicar el SQL. La barra lateral
+lee la versión en SQLite y admite ambos formatos del registro de deploy.
+
+- La persona confirmó la carga inicial del corpus entero una vez. La verificación en el servidor queda en 09e,
+  que trae el script nuevo antes del primer despliegue. La base local estaba en v16 (rama en v17). En esta
+  revisión se consultó solo su versión. Las pruebas usaron bases temporales.
+- La revisión previa encontró en la guía de arranque una orden para reextraer todo en producción. Se retiró
+  y se documentó la prueba de un informe sobre una copia. Reextraer genera UUID nuevos y las revisiones quedan
+  en los anteriores. `completar` reutiliza una propuesta del informe si la huella coincide.
+- Verificación con el entorno instalado (`uv run --no-sync`): Ruff pasó. Suite rápida: 563 aprobadas, 16
+  omitidas y un aviso de deprecación de MLflow/SQLAlchemy. Pasaron las siete pruebas específicas de respaldo,
+  deploy y barra lateral. La revisión independiente del cierre corrigió los permisos y el orden de parada y
+  reactivación en la restauración. Se comprobó la sintaxis Bash del bloque.
+- Specs pendientes revisadas: D07 recoge el orden real del despliegue, D07f da por resuelta la corrección de
+  la guía sobre UUID y D0p amplía el procedimiento de restauración con el respaldo diario. D07e y D0q siguen
+  sin cambios. Los hallazgos de la revisión original del PR sobre temporales, migraciones sucesivas, exclusión
+  de tareas y reintentos del deploy siguen en D07f y D0p.
+
+## 09 · D07 · Base de datos: métricas versionadas con identidad propia
+
+Cerrada el 2026-12-02. El PR #40 incorporó el esquema v17 con el deploy de D0o y la revisión humana de D07e.
+Cada métrica, calificación y factor tiene UUID e historia por etapa. El catálogo identifica la extracción
+vigente. Reextraer asigna UUID nuevos y las revisiones previas se pueden consultar por su UUID original.
+
+- El router escribe al extraer, para que la bandeja esté disponible antes del completado. Al completar, agrega
+  versiones cuando cambian los datos o el ruteo. Lo que toca el LLM pasa por revisión. Para duplicados
+  consistentes entre tablas se conserva la regla de precisión de D10. Las definiciones de notas de FIX
+  entran al glosario. La autonomía por grupo quedó desactivada y los embeddings pasaron a D09.
+- La revisión independiente reprodujo una falla en la que las reglas releían ventas por 200 después de
+  haber guardado 100. Si el LLM completaba el período, el sistema atribuía los 200 al mismo UUID.
+  Ahora compara datos y evidencia de las reglas con la primera versión de la extracción, usando la misma
+  deduplicación. La prueba falló antes del cambio y luego verificó el rechazo y la historia intacta.
+- La base local estaba en v16. Se consultó solo su versión. En bases temporales se probó la migración
+  desde v16 con datos extraídos y el rechazo ante decisiones humanas o propuestas del LLM. Para volver
+  atrás tras esa migración se restaura `<base>.antes-v16` con el procedimiento de `deploy/README.md`, §8.
+  La preparación de producción y los controles en el servidor corresponden a 09e.
+- Verificación con el entorno instalado (`uv run --no-sync`). Ruff pasó. La suite rápida dio 564 aprobadas,
+  16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy. Pasaron los ocho criterios, incluido el
+  recorrido por CLI desde la extracción hasta la lectura de la historia con un LLM falso. Se revisó la
+  simplificación del diff manualmente y un revisor independiente comprobó el arreglo.
+- Se ajustaron D07e (orden real del merge), D13 (atribución de cierres y revisiones), D11, D0m, D12,
+  D08 y D09 (lecturas, vigencia y bandeja). D07f conserva la recarga de corridas, la trazabilidad de
+  ejecuciones y el caso de duplicados al completar. También recoge el inicio tardío de `monitorear` si
+  falla antes de guardar el resultado. D0p y D0q se revisaron sin cambios adicionales.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

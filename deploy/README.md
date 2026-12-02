@@ -107,6 +107,9 @@ grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como a
 
 ## 5. Arrancar
 
+Para el servidor que todavía está en v16, seguí la transición de §8 antes de arrancar la web o habilitar los
+timers. Los comandos de arranque suponen que la base ya está preparada para la imagen.
+
 `/srv/oversaight/.env` (ignorado por git, `chmod 600`):
 
 ```bash
@@ -122,14 +125,9 @@ docker compose up -d --build
 docker compose logs -f ui
 ```
 
-La base copiada puede venir de un código anterior al desplegado. Antes de que entren otros, dejala al día con el
-código de la imagen: `ingestar` completa solo lo que le falte a cada artefacto, y `extraer --force` reescribe cada
-informe y migra el esquema. Las decisiones de revisión se conservan.
-
-```bash
-docker compose run --rm tareas oversaight ingestar --all
-docker compose run --rm tareas oversaight extraer --all --force
-```
+La carga inicial procesa todos los informes una vez y sube la base SQLite completa, con sus extracciones,
+propuestas del LLM y revisiones. En los arranques siguientes, `catalogo` prepara esa misma base antes de que
+arranque la web. La barra lateral muestra la versión del esquema y el commit desplegado.
 
 ## 6. Deploy automático
 
@@ -145,17 +143,15 @@ Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toc
 `ui` y `tareas` usan `OVERSAIGHT_ENTORNO=produccion`: revisión, router, vigilancia y monitoreo ven las cuatro
 particiones. `ingestar --all` y `extraer --all` procesan el catálogo entero en cualquier entorno.
 
-El deploy actualiza el código y no los datos: no reextrae ni ingesta. Al arrancar, el servicio `catalogo` aplica
-las migraciones pendientes; si hay alguna, antes copia la base a `oversaight.sqlite.antes-v<N>` (`N` es la versión
-previa) y borra la copia anterior: queda solo la de antes de la última migración. Si la copia falla, no migra,
+El deploy actualiza el código. Al arrancar, el servicio `catalogo` aplica las migraciones pendientes. Si la
+versión previa `N` es mayor que cero, primero guarda `oversaight.sqlite.antes-v<N>`. Cuando la copia está
+completa, borra el respaldo previo y empieza a migrar. Si la copia falla, no migra,
 Compose no levanta la web nueva y el timer reintenta. Cualquier comando que migre (la web, `extraer`, `cargar`,
 `completar`) hace la misma copia.
 
 El registro queda en `/srv/oversaight-datos/runs/despliegue.json` (rama, commit, título, fecha del commit y del
-deploy), y la barra lateral muestra el commit y la versión de la base, que lee de la base misma. Un registro del
-formato anterior (con `commit_base` y `reextraccion`) se sigue leyendo; el deploy que trae este script lo corre
-todavía el script anterior, así que ese registro sale en el formato anterior, con `no_hace_falta`. Dos deploys no corren a la vez (`flock`
-sobre `runs/.desplegar.lock`).
+deploy). La barra lateral también puede leer un registro anterior que tenga `commit_base` y `reextraccion`.
+Dos deploys se ejecutan en fila mediante `flock` sobre `runs/.desplegar.lock`.
 
 ```bash
 cat /srv/oversaight-datos/runs/despliegue.json
@@ -176,34 +172,56 @@ al LLM y tiene costo.
 
 ## 8. Reextraer y restaurar (a mano)
 
-Reextraer es una acción de testing: el deploy no lo hace. Para un informe, sobre el commit desplegado:
+Para probar un cambio de reglas, usá «Descargar base» y trabajá en el clon local con los artefactos de ingesta
+del informe. Desde la raíz, en PowerShell, reemplazá la ruta por la de la copia descargada y el identificador
+por el de un informe de `dev`:
 
-```bash
-docker compose run --rm tareas oversaight extraer --doc <doc_id> --force
+```powershell
+$env:OVERSAIGHT_BASE = (Resolve-Path -LiteralPath '.\copia-testing.sqlite' -ErrorAction Stop).Path
+uv run --no-sync oversaight extraer --doc 'ID_DEL_INFORME_DEV' --force
 ```
 
-Con `--all --force` reextrae todo (son horas). Si cambió la ingesta (`docling.yaml` o su código), primero
-`docker compose run --rm tareas oversaight ingestar --all` (con `--force` si cambió el código y no `docling.yaml`).
+La reextracción crea UUID nuevos. Las revisiones anteriores siguen asociadas a los UUID de la extracción
+previa. Si después se ejecuta `completar`, reutiliza las propuestas guardadas del informe cuando coincide la
+huella del pedido. Un pedido nuevo puede generar costo.
 
-Para volver a la base de antes de la última migración: primero se paran los timers y la web (si no, el código
-nuevo la vuelve a migrar), se cambia la base por la copia y se revierte el merge en `main`. Se pierde lo que se
-escribió después de la migración (revisiones incluidas): queda en `oversaight.sqlite.fallida`.
+Para restaurar el respaldo previo a una migración, identificá su versión y cerrá los procesos manuales que
+escriban en la base. Ejecutá el bloque como root en Bash (`sudo -i`) para poder leer el respaldo privado del
+contenedor. En el directorio `fallida.*` quedarán las escrituras posteriores a la migración, incluidas las
+revisiones.
 
 ```bash
-sudo systemctl stop oversaight-deploy.timer oversaight-tareas.timer
-cd /srv/oversaight
-docker compose stop ui
-cd /srv/oversaight-datos/artifacts/base
-for f in oversaight.sqlite oversaight.sqlite-wal oversaight.sqlite-shm; do [ -e "$f" ] && mv "$f" "${f/oversaight.sqlite/oversaight.sqlite.fallida}"; done
-cp oversaight.sqlite.antes-v<N> oversaight.sqlite
+(
+  set -e
+  systemctl stop oversaight-deploy.timer oversaight-tareas.timer
+  for servicio in oversaight-deploy.service oversaight-tareas.service; do
+    while true; do
+      estado=$(systemctl show --property=ActiveState --value "$servicio")
+      case "$estado" in inactive|failed) break ;; esac
+      sleep 2
+    done
+  done
+  cd /srv/oversaight
+  docker compose stop ui
+  cd /srv/oversaight-datos/artifacts/base
+  read -rp 'Versión del respaldo a restaurar: ' version
+  [[ "$version" =~ ^[0-9]+$ ]]
+  respaldo="oversaight.sqlite.antes-v$version"
+  fallida=$(mktemp -d fallida.XXXXXX)
+  cp -- "$respaldo" "$fallida/restaurada"
+  for f in oversaight.sqlite oversaight.sqlite-wal oversaight.sqlite-shm; do
+    if [ -e "$f" ]; then mv -- "$f" "$fallida/"; fi
+  done
+  mv -- "$fallida/restaurada" oversaight.sqlite
+)
 ```
 
-Revertí el merge en `main` y, con el CI en verde, volvé a encender `oversaight-deploy.timer`: despliega el commit
-anterior y levanta la web sobre la copia (ese código no conoce la migración nueva, así que no migra). Recién
-después, `oversaight-tareas.timer`, si estaba encendido.
+Con la copia restaurada y los timers apagados, publicá en `main` un commit nuevo compatible con esa versión
+que conserve el deploy sin reextracción. Cuando pase CI, volvé a encender `oversaight-deploy.timer`. Comprobá
+el commit y la versión de la base en la web antes de reactivar `oversaight-tareas.timer` si estaba activo.
 
-Una spec que cambia el esquema y pide reextraer (por ejemplo, la base de métricas versionadas) se aplica así:
-1. apagar `oversaight-tareas.timer`;
-2. mergear: el deploy copia la base, migra y levanta la web nueva;
-3. reextraer una vez con `docker compose run --rm tareas oversaight extraer --all`;
-4. volver a encender el timer. Si algo falla, restaurar la copia como arriba.
+**Transición al esquema v17.** El cambio de deploy, las métricas versionadas y la revisión llegaron juntos en
+el PR #40. La migración 17 crea tablas de extracción vacías y se detiene si encuentra decisiones humanas o
+propuestas del LLM en v16. Para esta transición, ambos timers quedan apagados hasta la carga inicial: se prepara
+la base completa en local, se sube al servidor, se trae el script nuevo antes de desplegar y se comprueban el
+commit y la versión en la web. El timer de tareas se activa cuando lo decida la persona.
