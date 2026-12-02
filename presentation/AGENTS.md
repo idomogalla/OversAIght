@@ -74,6 +74,6 @@ npx -y decktape@3 reveal --chrome-path "C:\Program Files\Google\Chrome\Applicati
 
 Para mirar una sola slide: `--slides 7 --screenshots --screenshots-directory <carpeta>` y un PDF de descarte.
 El render deja el HTML; el PDF sale del HTML con decktape (Node y Chrome). En GitHub, el workflow
-`presentacion.yml` hace lo mismo al pushear cambios de `presentation/` a `main` (o a mano con *Run workflow*) y deja
+`presentacion.yml` hace lo mismo en cada PR que toque `presentation/` y al pushear a `main` (o a mano con *Run workflow*) y deja
 los dos archivos como artefacto de la corrida. Si el render falla con «os error 32» al borrar `index_files`, es un
 bloqueo pasajero de Windows: esperá unos segundos, borrá la carpeta y volvé a correrlo.

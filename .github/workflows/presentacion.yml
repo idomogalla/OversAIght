@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: [presentation/**]
+  pull_request:
+    paths: [presentation/**, .github/workflows/presentacion.yml]
   workflow_dispatch:
 
 permissions:
