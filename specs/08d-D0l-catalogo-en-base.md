@@ -24,7 +24,7 @@
     `README.md`, `deploy/README.md`, `docs/particion.md` y `docs/abierto.md`.
 - **Depende de:** D0f (descarga y catálogo), D0g (partición), D07a (base SQLite), D06 (revisión), D0e
   (evaluación), D0j (migración 7), D0k (deploy que reextrae).
-- **Va después de:** 08c-D05. Escrita el 2026-11-29 como 03n; reordenada el 2026-12-01 antes de D07, porque las
+- **Va después de:** 08c2-D05b. Escrita el 2026-11-29 como 03n; reordenada el 2026-12-01 antes de D07, porque las
   dos rearman la tabla `informe`.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
