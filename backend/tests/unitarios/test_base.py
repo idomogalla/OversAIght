@@ -76,9 +76,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
     assert base.version(conexion) == 0
     esquema = "SELECT type, name, sql FROM sqlite_master ORDER BY name"
 
-    assert base.migrar(conexion) == 10
+    assert base.migrar(conexion) == 11
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 10
+    assert base.migrar(conexion) == 11
     assert _filas(conexion, esquema) == antes
     assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
             "v_factor_vigente"} <= {n for _, n, _ in antes}
@@ -96,7 +96,7 @@ def test_migrar_de_v8_a_v9_conserva_propuesta_llm_triggers_e_indice_y_acepta_fac
             "(7, 'DOC', 'k1', 'h1', 'v1', 'null', 'metricas', 'metrics.ebitda', 'null_confirmado', "
             "'[]', '[]', 'r1', '2026-11-30T10:00:00')"
         )
-        assert base.migrar(con) == 10
+        assert base.migrar(con) == 11
         assert _filas(con, "SELECT id, doc_id, clave, tipo FROM propuesta_llm") == [
             (7, "DOC", "k1", "metricas")]
         assert _filas(con, "SELECT name FROM sqlite_master WHERE type = 'index' "
@@ -154,7 +154,7 @@ def test_un_factor_sin_categoria_va_a_staging_aunque_no_este_pendiente(conexion)
     """La tabla `factor` exige categoría y polaridad: un empate del LLM ya aprobado no rompe la escritura."""
     completo = QualitativeFactor(kind="rating_driver", category="posicion_competitiva", polarity="positive",
                                  statement="Lidera el mercado local.", revision=Revision(estado="automatico"),
-                                 evidence=_evidencia())
+                                 metodo_extraccion="regla", evidence=_evidencia())
     sin_categoria = completo.model_copy(update={"category": None, "statement": "Otro factor del informe."})
     doc_id = _doc_id("2023-03-15")
     extraccion = _extraccion("2023-03-15").model_copy(update={"factors": [completo, sin_categoria]})
@@ -504,7 +504,7 @@ def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(
         escribir.guardar(con, "r1", doc_cuit, escribir.Paquete(_extraccion("2024-03-15", sin_esc),
                                                                _documento(doc_cuit)))
 
-        assert base.migrar(con) == 10
+        assert base.migrar(con) == 11
         despues = _filas(
             con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
         )

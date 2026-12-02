@@ -77,6 +77,11 @@ def escribir_confianza(corrida: Corrida, doc_id: str, datos: dict) -> None:
     _escribir(corrida.carpeta / "confianza" / f"{doc_id}.json", {"doc_id": doc_id, "datos": datos})
 
 
+def ruta_router(corrida: Corrida, doc_id: str) -> Path:
+    """Ruta de salida del router para un informe (`runs/<run_id>/router/<doc_id>.json`)."""
+    return corrida.carpeta / "router" / f"{doc_id}.json"
+
+
 def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime) -> None:
     """Escribe `meta.json` al cerrar la corrida."""
     _escribir(corrida.carpeta / "meta.json", {

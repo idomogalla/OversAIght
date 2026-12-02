@@ -91,7 +91,7 @@ La confianza de un dato **solo cambia** si cambia alguna de las entradas comprob
 
 En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredicto contra el ground truth:
 - **`evaluacion/etiquetas.jsonl`:** una línea por ítem principal extraído de `dev` con `doc_id`, `clave`, `variable`, `tipo_dato`, `veredicto`, `calificadora`, `metodo`, `origen`, `senales` y `cerrado_candidato`. Sirve para calibrar pesos de `confianza.yaml` o proponer nuevas reglas de cierre en specs futuras sin contaminar `test`.
-- **Sección «¿Las señales sirven?» en `reporte.md`:** muestra para cada señal su tasa de acierto **con señal** frente a **sin señal** (si la diferencia es mínima o negativa, esa señal no discrimina y conviene quitarle peso o revisarla), más el rendimiento de `cerrado_candidato` agrupado por `calificadora · tipo_dato · origen` (cuántos candidatos propone cada grupo y cuántos aciertan de verdad).
+- **Sección «¿Las señales sirven?» en `reporte.md`:** muestra para cada señal su tasa de acierto **con señal** frente a **sin señal** (si la diferencia es mínima o negativa, esa señal no discrimina y conviene quitarle peso o revisarla), más el rendimiento de `cerrado_candidato` agrupado por `calificadora · tipo_dato · origen` (cuántos candidatos propone cada grupo, cuántos aciertan de verdad, su cota superior unilateral Clopper-Pearson al 95 % y si habilitaría el gate).
 
 ---
 
@@ -117,13 +117,13 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 
 ## 5. Qué está hoy vs. qué falta en otras specs
 
-- **Hoy (D02 cerrado):** `validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, migración `0010` en `pendiente`, vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, copia a `decision.senales_vistas`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» en `evaluar` (solo `dev`).
+- **Hoy (D03):** `validacion.py`, `confianza.py`, `router.py`, `config/sistema/confianza.yaml`, `config/sistema/autonomia.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, `runs/<run_id>/router/<doc_id>.json`, migración `0011` (`motivo`, `grupo`, `version` en `pendiente` y `decision`; `modelo_respondio` en `propuesta_llm`), `oversaight autonomia` (gate Clopper-Pearson ≤ 2 % con `n ≥ 150` por grupo y versión sobre `candidato_en_calibracion` y `auditoria_azar`, sin `holdout`), vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» (con cota al 95 %) en `evaluar` (solo `dev`).
 - **Pendiente en specs siguientes:**
   - **`12b · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
-  - **`08 · D03` (Router de decisiones):** usará `validacion.py` y `cerrado_candidato` para enrutar entre `bloqueado`, `automatico` y `pendiente`, con motivos (`duda_router`, `candidato_en_calibracion`, `auditoria_azar` 5 %, `muestra_null` 10 %, `llm_agotado`) y cota de error <= 2 % por grupo y versión.
+  - **`08b · D03b` (Vigilancia de la autonomía):** indicadores sin etiquetas (alarma B) y ventana de auditoría (alarma C) para volver automáticamente a `calibration`.
+  - **`08c · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, creará las filas `null` muestreadas en `pendiente` y aplicará la auditoría a ciegas en la UI.
   - **`09 · D07` (Base de datos: hechos y texto):** consolida consultas sobre hechos y texto validado sobre SQLite.
-  - **`08c · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, guardará el motivo de llegada en `decision`, implementará la auditoría a ciegas y separará qué etiquetas miden error real y cuáles no.
-  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará las corridas en SQLite, la **Alarma B** sobre proporciones sin etiquetas y la **Alarma C** con evolución de la auditoría aleatoria.
+  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará tableros de evolución de calidad, alarma B y alarma C.
   - **`13 · D12` (Motor de alertas):** alertas crediticias completas entre informes del mismo emisor.
 
 ---
@@ -133,3 +133,4 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 > Toda spec que agregue, renombre o modifique métricas de resultado, señales de confianza, condiciones de `cerrado_candidato` o alarmas debe añadir una línea acá al cerrarse.
 
 - **2026-12-01 (D02):** creación inicial del documento con los tres bloques (resultado, confianza y alarmas), señales deterministas, `cerrado_candidato`, `etiquetas.jsonl` y «¿Las señales sirven?» en `dev`.
+- **2026-12-01 (D03):** suma `router.py`, `config/sistema/autonomia.yaml`, `oversaight autonomia` (gate Clopper-Pearson unilateral al 95 % ≤ 2 % con `n ≥ 150` por grupo y versión), copia de `motivo`, `grupo` y `version` a `decision`, y columna `Cota 95 %` / `Habilitaría` en `evaluar` (`dev`).

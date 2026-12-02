@@ -1,5 +1,5 @@
 """CLI `oversaight`: `descargar`, `ingestar`, `extraer` (escribe en la base), `completar` (con un LLM),
-`cargar`, `evaluar` y `monitorear`.
+`cargar`, `evaluar`, `monitorear` y `autonomia`.
 """
 import json
 import logging
@@ -21,11 +21,12 @@ from oversaight import (
     llm,
     perfiles,
     ratios,
+    router,
     rutas,
 )
 from oversaight.base import ejecuciones, escribir, leer
 from oversaight.completado import corrida as completado
-from oversaight.completado.aplicar import reaplicar, reaplicar_corrida
+from oversaight.completado.aplicar import nulos_llm, reaplicar, reaplicar_corrida
 from oversaight.extraccion import salida
 from oversaight.extraccion.reglas import extraer as extraer_reglas
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
@@ -124,8 +125,11 @@ def _extraer_uno(corrida, conexion, doc_id: str, contexto: tuple) -> None:
     with corrida.etapa(doc_id, "base") as fin:
         extraccion, _, contextos = reaplicar(conexion, doc_id, resultado, leido)
         ctx_b = confianza.ContextoConfianza(resultado, variante, tabla_escalas, contextos)
-        paquete = escribir.Paquete(extraccion, leido, _confianza_doc(extraccion, leido, ctx_b))
-        fin.update(escribir.guardar(conexion, corrida.run_id, doc_id, paquete))
+        nulos = nulos_llm(conexion, doc_id, resultado, leido)
+        paquete = escribir.Paquete(extraccion, leido, _confianza_doc(extraccion, leido, ctx_b),
+                                   contextos, nulos)
+        fin.update(escribir.guardar(conexion, corrida.run_id, doc_id, paquete,
+                                    salida_router=salida.ruta_router(corrida, doc_id)))
 
 
 @app.command()
@@ -166,9 +170,10 @@ def cargar(
     """Recarga en la base los informes de una corrida de `extraer`, sin reextraer, o las ejecuciones de una de
     `monitorear` (saltea las que ya están), sin llamar al LLM; log en runs/<run_id>/."""
     carpeta = rutas.ruta_de_entrada(rutas.carpeta_corridas() / run)
-    archivos, cargar_uno = sorted((carpeta / "predictions").glob("*.json")), _cargar_prediccion
+    archivos = sorted((carpeta / "predictions").glob("*.json"))
+    es_prediccion = bool(archivos)
     if not archivos:
-        archivos, cargar_uno = sorted((carpeta / "alertas").glob("*.json")), _cargar_ejecucion
+        archivos = sorted((carpeta / "alertas").glob("*.json"))
     if not archivos:
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/ ni alertas/")
     fallidos, salteados = [], 0
@@ -178,7 +183,11 @@ def cargar(
             corrida.documento(ruta.stem, posicion, len(archivos))
             try:
                 with corrida.etapa(ruta.stem, "base", origen=carpeta.name) as fin:
-                    fin.update(cargar_uno(conexion, carpeta.name, ruta))
+                    res = (
+                        _cargar_prediccion(conexion, carpeta.name, ruta, corrida)
+                        if es_prediccion else _cargar_ejecucion(conexion, carpeta.name, ruta)
+                    )
+                    fin.update(res)
                 salteados += fin.get("escrito") is False
             except Exception:  # el error ya quedó en eventos.jsonl; sigue el documento siguiente
                 fallidos.append(ruta.stem)
@@ -188,7 +197,7 @@ def cargar(
         raise typer.Exit(1)
 
 
-def _cargar_prediccion(conexion, run: str, ruta) -> dict:
+def _cargar_prediccion(conexion, run: str, ruta, corrida: Corrida) -> dict:
     """Un informe de `predictions/`, con su ingesta; si es de `extraer`, con lo del LLM vigente."""
     prediccion = json.loads(ruta.read_text(encoding="utf-8"))
     leido = documento.leer(ingesta.carpeta(ruta.stem, prediccion["config_hash"]))
@@ -198,14 +207,17 @@ def _cargar_prediccion(conexion, run: str, ruta) -> dict:
         variante = perfiles.variante_de(perfiles.cargar(), res_reglas.perfil, res_reglas.variante)
         ctx = confianza.ContextoConfianza(res_reglas, variante, escalas.cargar(), contextos)
         conf_mapa = _confianza_doc(extraccion, leido, ctx)
+        nulos = nulos_llm(conexion, ruta.stem, res_reglas, leido)
     else:
         ruta_conf = ruta.parent.parent / "confianza" / ruta.name
         conf_mapa = (
             json.loads(ruta_conf.read_text(encoding="utf-8")).get("datos", {})
             if ruta_conf.is_file() else {}
         )
-    paquete = escribir.Paquete(extraccion, leido, conf_mapa)
-    return {**escribir.guardar(conexion, run, ruta.stem, paquete), **aviso}
+        nulos = ()
+    paquete = escribir.Paquete(extraccion, leido, conf_mapa, contextos, nulos)
+    return {**escribir.guardar(conexion, run, ruta.stem, paquete,
+                               salida_router=salida.ruta_router(corrida, ruta.stem)), **aviso}
 
 
 def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del monitoreo, de `alertas/`
@@ -281,6 +293,32 @@ def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, de de
         raise typer.Exit(1)
     estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
     typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
+
+
+@app.command()
+def autonomia() -> None:
+    """Muestra el gate de autonomía por grupo y versión desde la base (sin holdout)."""
+    config = router.cargar_config()
+    if not rutas.base().exists():
+        typer.echo("Sin base SQLite todavía (corré `oversaight extraer`).", err=True)
+        raise typer.Exit(1)
+    try:
+        with closing(base.lectura()) as conexion:
+            estados = router.gate_desde_base(conexion, config)
+    except (FileNotFoundError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
+    if not estados:
+        typer.echo("Sin etiquetas ni grupos registrados todavía (todos en calibration).")
+        return
+    for e in estados:
+        cob = "—" if e.cobertura is None else f"{e.cobertura:.1%}"
+        cota = "—" if e.cota is None else f"{e.cota:.1%}"
+        hab = "sí" if e.habilitado else "no"
+        typer.echo(
+            f"{e.grupo} | {e.modo} | n={e.n} | errores={e.errores} | cobertura={cob} | "
+            f"cota={cota} | habilitado={hab} | {e.version}"
+        )
 
 
 def main() -> None:

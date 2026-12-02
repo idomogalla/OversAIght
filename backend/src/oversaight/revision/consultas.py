@@ -29,6 +29,11 @@ _INFORME_FILTRO = """SELECT i.*, (
         LEFT JOIN v_ultima_decision d ON d.doc_id = p.doc_id AND d.clave = p.clave
         WHERE p.doc_id = i.doc_id AND p.tipo_dato != 'informe' AND d.decision IS NULL
           AND (COALESCE(p.dato ->> '$.revision.estado', 'automatico') = 'pendiente'
+               OR COALESCE(p.motivo, 'informe_pendiente') != 'informe_pendiente'
+               OR EXISTS (
+                   SELECT 1 FROM json_each(COALESCE(p.confianza -> '$.incidencias', '[]'))
+                   WHERE value ->> '$.severidad' IN ('bloquea', 'revision')
+               )
                OR EXISTS (SELECT 1 FROM json_each(p.senales) WHERE value = 'clave_repetida'))
     ) AS datos_pendientes
     FROM v_informe_estado i
@@ -51,7 +56,13 @@ _PENDIENTES_PAG = """WITH filtrados AS (
       AND (:solo_conflictos = 0 OR conflicto = 1)
       AND (:solo_sin_resolver = 0 OR accion_humana IS NULL OR conflicto = 1)
       AND (es_rep = 1 OR informe_vigente = 0
-           OR COALESCE(dato ->> '$.revision.estado', 'automatico') = 'pendiente' OR conflicto = 1)
+           OR COALESCE(dato ->> '$.revision.estado', 'automatico') = 'pendiente'
+           OR COALESCE(motivo, 'informe_pendiente') != 'informe_pendiente'
+           OR EXISTS (
+               SELECT 1 FROM json_each(COALESCE(confianza -> '$.incidencias', '[]'))
+               WHERE value ->> '$.severidad' IN ('bloquea', 'revision')
+           )
+           OR conflicto = 1)
 ),
 claves_pag AS (
     SELECT doc_id, clave FROM filtrados GROUP BY doc_id, clave
@@ -70,7 +81,13 @@ _PENDIENTES_CONTAR = """SELECT COUNT(*) FROM (
       AND (:solo_conflictos = 0 OR conflicto = 1)
       AND (:solo_sin_resolver = 0 OR accion_humana IS NULL OR conflicto = 1)
       AND (es_rep = 1 OR informe_vigente = 0
-           OR COALESCE(dato ->> '$.revision.estado', 'automatico') = 'pendiente' OR conflicto = 1)
+           OR COALESCE(dato ->> '$.revision.estado', 'automatico') = 'pendiente'
+           OR COALESCE(motivo, 'informe_pendiente') != 'informe_pendiente'
+           OR EXISTS (
+               SELECT 1 FROM json_each(COALESCE(confianza -> '$.incidencias', '[]'))
+               WHERE value ->> '$.severidad' IN ('bloquea', 'revision')
+           )
+           OR conflicto = 1)
     GROUP BY doc_id, clave
 )"""
 _CUENTA_CONFLICTOS_FINAL = """SELECT
@@ -81,7 +98,8 @@ _CUENTA_CONFLICTOS_FINAL = """SELECT
     + (SELECT COUNT(*) FROM v_factor_vigente
        WHERE conflicto = 1 AND doc_id NOT IN (SELECT value FROM json_each(:holdout)))"""
 _HISTORIAL = """SELECT id, doc_id, clave, decision AS accion, valor_corregido, campos_corregidos,
-           valor_extraido, snapshot_extraido, senales_vistas, revisor, revisado_en, duracion_seg, notas
+           valor_extraido, snapshot_extraido, senales_vistas, motivo, grupo, version,
+           revisor, revisado_en, duracion_seg, notas
     FROM decision
     WHERE doc_id = :doc_id AND clave = :clave
       AND doc_id NOT IN (SELECT value FROM json_each(:holdout))

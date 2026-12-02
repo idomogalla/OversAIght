@@ -88,13 +88,14 @@ _MOTIVO_NO_CANDIDATO = {
 
 @dataclass(frozen=True)
 class ContextoLLM:
-    """Evidencia del completado con LLM asociada a un dato (origen, fragmento y lecturas crudas)."""
+    """Evidencia del completado con LLM asociada a un dato (origen, fragmento, lecturas y versión)."""
 
     origen: Literal["null", "incidencia"]
     tipo: str
     fragmento: str | None
     lecturas: tuple[dict, ...]
     lecturas_factor: tuple[dict, ...] = ()
+    version: str | None = None
 
 
 @dataclass(frozen=True)

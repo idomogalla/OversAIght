@@ -8,7 +8,7 @@ base es derivada: se puede borrar y reconstruir, salvo `decision`, que es lo ún
 `oversaight cargar --run <run_id>` las rearma desde `runs/<run_id>/alertas/`, sin volver a llamar al LLM.
 
 El esquema está en `migraciones/NNNN_nombre.sql` y esta página lo resume; si se contradicen, manda el SQL. Cada
-migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 10). Hay una
+migración termina con `PRAGMA user_version = N` y `migrar` aplica las que falten (hoy, la versión 11). Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
 
@@ -130,9 +130,10 @@ notas, factores, pendientes y fragmentos caen por cascada) y vuelve a escribir t
    | las de `report.revision.senales` | Las que dejó la extracción en el informe (p. ej. `informe_sin_emisor`) |
 
    La fecha del `doc_id` es la del final: `-AAAAMMDD` o `_AAAA-MM-DD`.
-2. **Reparto de cada dato.** Una métrica, nota o factor va al registro final si el informe está aprobado, su
-   `revision.estado` no es `pendiente` y su clave no está repetida. Si no, va a `pendiente` con sus señales. Un
-   factor sin categoría o polaridad (empate entre lecturas del LLM) va siempre a `pendiente`: `factor` las exige.
+2. **Reparto de cada dato.** El router (`router.decidir`) reparte cada métrica, nota o factor: si aprueba, va al
+   registro final (`hecho`, `nota`, `factor` con `estado_revision = 'automatico'` si venía `pendiente`); si va a
+   revisión o bloquea, entra a `pendiente` con sus señales, `motivo`, `grupo` y `version`. Un factor sin categoría
+   o polaridad (empate entre lecturas del LLM) va siempre a `pendiente`: `factor` las exige.
 3. **Claves repetidas.** Dos métricas consistentes en distintas tablas (`ratios.derivados.claves_resueltas`: una vez por tabla y `consistente` en cada par, como `comparar_dos_tablas`) se resuelven al escribir en SQLite dejando únicamente la de mayor precisión (menor unidad del último dígito en su escala base, manteniendo intacta la extracción cruda en `predictions/`). Dos datos con la misma clave que dicen lo mismo (`claves.contenido`: valor, tipo y escala; o nota, perspectiva y acción) se guardan una vez. Si dicen otra cosa, los dos van a `pendiente` con la señal `clave_repetida`.
 4. **Informe pendiente.** Además de sus datos, deja una fila en `pendiente` con `tipo_dato = 'informe'`,
    `clave = 'informe'`, `ruta = 'report'` y sus señales.
@@ -264,6 +265,9 @@ del informe mismo. Se borra con el informe. Índice `pendiente_dato (doc_id, cla
 | `confianza` | TEXT NOT NULL DEFAULT '{}' | JSON con `tipo_dato`, `senales`, `faltantes` para `cerrado_candidato`, `incidencias` y `puntaje` (migración 10) |
 | `cerrado_candidato` | INTEGER | `1` si cumple las condiciones de candidato de D02, `0` si no (o si tiene `clave_repetida`), `NULL` sin evaluación de confianza (migración 10) |
 | `puntaje` | REAL | Puntaje 0–1 para ordenar la cola según `config/sistema/confianza.yaml`; nunca se muestra en UI (migración 10) |
+| `motivo` | TEXT | Motivo del router (`informe_pendiente`, `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`, `muestra_null`, `llm_agotado`; migración 11) |
+| `grupo` | TEXT | Grupo `calificadora · tipo_dato · origen` con que se decidió (migración 11) |
+| `version` | TEXT | Versión compuesta del dato del LLM (`propuesta_llm.version|perfil ...|respondio ...`; migración 11) |
 
 Las señales de un dato son las de la extracción (`SPECS.md`, «Construir»: `periodo_sin_cierre`,
 `monto_sin_escala`, `nota_sin_instrumento`, `nota_fuera_de_escala`…) más `clave_repetida`. Un dato de un informe
@@ -285,6 +289,7 @@ Lo que decidió una persona sobre un dato o informe. Sin clave foránea: sobrevi
 | `valor_extraido` | TEXT | Valor escalar que vio el revisor |
 | `snapshot_extraido` | TEXT | JSON con la foto completa del dato extraído al decidir: detecta `conflicto` tras reproceso |
 | `senales_vistas` | TEXT NOT NULL | JSON con las señales activas al momento de revisar (por defecto `'[]'`) |
+| `motivo`, `grupo`, `version` | TEXT | Copiados desde `pendiente` al registrar la decisión para el gate de autonomía (migración 11) |
 | `revisor` | TEXT NOT NULL | Quién decidió |
 | `revisado_en` | TEXT NOT NULL | Cuándo (ISO) |
 | `duracion_seg` | INTEGER | Segundos invertidos en la decisión (`>= 0` o `NULL`) |
@@ -311,6 +316,7 @@ no la borra. Dos triggers rechazan `UPDATE` y `DELETE`. Índice `propuesta_llm_p
 | `huella` | TEXT NOT NULL | Hash de lo que vio el LLM: tipo, campo, período, descripción y fragmento |
 | `version` | TEXT NOT NULL | Modelo, proveedor de destino, esfuerzo, semilla, lecturas y versión del prompt |
 | `perfil_hash` | TEXT | Hash del YAML del perfil de la calificadora con que leyeron las reglas |
+| `modelo_respondio` | TEXT | Modelo real que respondió en las llamadas del grupo (migración 11) |
 | `origen` | TEXT NOT NULL | `null` o `incidencia` |
 | `tipo` | TEXT NOT NULL | `metricas`, `notas`, `atributos`, `informe` o `factores` |
 | `campo` | TEXT NOT NULL | `metrics.<id>`, `ratings`, `report.issuer_name`, `report.report_date` o `factores` |
@@ -409,10 +415,10 @@ tres triggers la mantienen al día). El tokenizador quita acentos: «calificacio
 | `v_ultima_decision` | La última decisión (`id` mayor) de cada `(doc_id, clave)` |
 | `v_informe_estado` | Estado efectivo (`aprobado`, `confirmado`, `corregido`, `pendiente`, `excluido`), vigencia, conflicto y suma de `duracion_seg` por `doc_id` |
 | `v_informe_vigente` | Informes vigentes con `cuit`, `tipo`, `nombre_impreso` y `fecha_publicacion` resueltos por `decision` |
-| `v_hecho_vigente` | Métricas vigentes (final sin `no_esta`, `pendiente` resueltas o automáticas de informe vigente y `resolver_duplicado`) aplicando todos los campos de `campos_corregidos` |
+| `v_hecho_vigente` | Métricas vigentes (final sin `no_esta`, `pendiente` resueltas o automáticas de informe vigente sin `bloquea` ni motivo distinto de `informe_pendiente`, y `resolver_duplicado`) aplicando todos los campos de `campos_corregidos` |
 | `v_nota_vigente` | Calificaciones vigentes aplicando todos los campos de `campos_corregidos` |
 | `v_factor_vigente` | Factores cualitativos vigentes aplicando todos los campos de `campos_corregidos` (`tipo`, `categoria`, `polaridad`, `enunciado`, `pagina`, `cita`) |
-| `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión, `conflicto`, `confianza`, `cerrado_candidato` y `puntaje` |
+| `v_pendiente_estado` | Ítems en `pendiente` enriquecidos con estado efectivo del informe, última decisión, `conflicto`, `confianza`, `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` |
 | `v_historial_notas` | Una fila por nota de un informe aprobado, con CUIT, calificadora y fecha. No aplica decisiones |
 | `v_ultimo_monitoreo` | La última ejecución del monitoreo de cada `doc_id` (por `ejecutado_en` y después por `id`), con `alerta` (1 si algún elemento de `comparaciones` bajó) y `notches_max` |
 | `v_alerta` | Las de `v_ultimo_monitoreo` con `alerta = 1`: una fila por informe |

@@ -53,9 +53,9 @@
 >     pasó a D07b;
 >   - decisiones 9 y 10;
 >   - la referencia a Rule 17g-7, que no aparece en `assets/` (verificarla).
-> - **Revisar según lo que cambien D01b, D02, D03, D05 y D06:** hoy entra al registro final todo dato con
->   `revision.estado` distinto de `pendiente`, de un informe aprobado (`base/escribir.py`). El router de D03 reemplaza ese criterio, y el puntaje de
->   D02 puede pedir columnas nuevas en `pendiente` (con su migración `0004_…`).
+> - **Revisar según lo que cambien D05 y D06:** el reparto entre registro final y `pendiente` lo decide el router
+>   de D03 (`router.decidir`, desde `base/escribir.py`), con `motivo`, `grupo` y `version` en `pendiente` y en
+>   `decision` (migración `0011`); las columnas de confianza de D02 están en la `0010`.
 
 *Aviso de D01b (2026-11-30):* lo del LLM ya está en la base: tabla `propuesta_llm` (migración 0008), de solo alta y sin clave foránea a `informe`, con la clave del pedido, la huella, la versión, la marca, los datos, las lecturas crudas, tokens y costo. `extraer` y `cargar` la reaplican sin llamar al LLM. Esta spec no la crea otra vez; si cambia cómo se reemplaza un informe, tiene que conservar esa reaplicación (criterio 16 de D01b).
 

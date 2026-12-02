@@ -72,8 +72,10 @@ def test_me_es_moneda_extranjera_en_moodys(sistema, pdf):
 
 
 def _nota(instrumento: str, tipo: str, nota: str) -> RatingObservation:
-    return RatingObservation(instrument=instrumento, instrument_type=tipo, rating=nota,
-                             evidence=[Evidence(page=1, quote=f"{instrumento} {nota}")])
+    return RatingObservation(
+        instrument=instrumento, instrument_type=tipo, rating=nota,
+        metodo_extraccion="regla", evidence=[Evidence(page=1, quote=f"{instrumento} {nota}")],
+    )
 
 
 def _escribir(*notas: RatingObservation) -> list[tuple]:

@@ -7,9 +7,10 @@
 - **Depende de:**
   - D02 (señales de confianza en `pendiente` y en `decision.senales_vistas`, etiquetas de `evaluar` y la tabla
     «¿Las señales sirven?»);
-  - D03 (modo de cada grupo) y D03b (indicadores sin etiquetas y bajadas a `calibration`);
+  - D03 (modo de cada grupo y motivo de llegada en `decision`) y D03b (indicadores sin etiquetas y bajadas a
+    `calibration`);
   - D07 (historia de lo que cambia al reprocesar, también en el registro final);
-  - D05 (motivo de llegada en `decision`);
+  - D05 (auditoría a ciegas y filas `null` en `pendiente`);
   - D06 (tabla `decision` y la interfaz web).
 - **Va después de:** 09-D07.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga

@@ -1,0 +1,20 @@
+# Configuración de autonomía del router (D03).
+# Un grupo ausente queda siempre en `calibration`. El pase a `autonomous` lo escribe una persona
+# después de comprobar con `oversaight autonomia` que el grupo habilita
+# (cota <= tope_error con n >= minimo_etiquetas).
+semilla: "oversaight-router-v1"
+tasa_auditoria: 0.05
+tasa_muestra_null: 0.10
+tope_error: 0.02
+minimo_etiquetas: 150
+
+grupos: {}
+# Ejemplo cuando la persona habilita un grupo:
+# grupos:
+#   "FIX SCR · metrica · incidencia":
+#     modo: autonomous
+#     version: "openrouter:openai/gpt-6-luna|destino openai|esfuerzo low|seed 1|lecturas 3|prompt 1|perfil <hash>|respondio <modelo>"
+#     fecha: "2026-12-01"
+#     n: 150
+#     errores: 0
+#     cota: 0.0198

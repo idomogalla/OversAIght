@@ -4,22 +4,24 @@ Reprocesar reemplaza: se borra el informe (sus hechos, notas, factores, pendient
 cascada) y se vuelve a escribir. `decision` no se toca: las vistas `v_*_vigente` la vuelven a aplicar por la
 clave natural. Si algo falla, `ROLLBACK`: la base queda como estaba.
 
-Reparto (mientras no exista el router de D03): un dato entra al registro final si su `revision.estado` no
-es `pendiente` y el informe está aprobado; lo demás va a `pendiente`. El informe queda pendiente, con todos
-sus datos, si no tiene extracción, si el CUIT del catálogo falta o tiene mal el dígito verificador, si no hay
-fecha o alguna no existe, o si la fecha impresa no coincide con la del `doc_id`; entonces la publicación es la
-del `doc_id` (al final, `-AAAAMMDD` o `_AAAA-MM-DD`).
+El reparto entre registro final y `pendiente` lo decide `router.decidir`: lo aprobado va a `hecho`/`nota`/
+`factor`, y lo revisado o bloqueado a `pendiente` con su motivo, grupo y versión. El informe queda pendiente,
+con todos sus datos, si falta extracción, CUIT o fecha válidos, o si la fecha impresa no coincide con el
+`doc_id`; entonces la publicación es la del `doc_id` (al final, `-AAAAMMDD` o `_AAAA-MM-DD`).
 """
 import json
 import re
 import sqlite3
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
-from oversaight import rutas, secciones
+from oversaight import router, rutas, secciones
 from oversaight.base import claves, fragmentos
+from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
 from oversaight.numbers import ESCALAS
 from oversaight.ratios.derivados import claves_resueltas
@@ -28,12 +30,13 @@ from oversaight.schema import MetricObservation, QualitativeFactor, RatingObserv
 
 @dataclass(frozen=True)
 class Paquete:
-    """Lo que se escribe de un informe: extracción, documento ingerido y confianza de cada dato por ruta (de
-    `confianza.serializar`; sin ella, las columnas de confianza de `pendiente` quedan vacías)."""
+    """Lo que se escribe de un informe: extracción, documento ingerido, confianza y contexto del router."""
 
     extraccion: ReportExtraction | None
     documento: Documento
     confianza: Mapping[str, dict] | None = None
+    contextos_llm: Mapping[str, ContextoLLM] | None = None
+    nulos_llm: tuple[router.EntradaNull, ...] = ()
 
 
 Dato = MetricObservation | RatingObservation | QualitativeFactor
@@ -68,9 +71,9 @@ _FACTOR = """INSERT INTO factor
      :estado_revision, :pagina, :cita, :bloque_ref, :evidencia)"""
 _PENDIENTE = """INSERT INTO pendiente
     (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id,
-     confianza, cerrado_candidato, puntaje)
+     confianza, cerrado_candidato, puntaje, motivo, grupo, version)
     VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
-     :run_id, :confianza, :cerrado_candidato, :puntaje)"""
+     :run_id, :confianza, :cerrado_candidato, :puntaje, :motivo, :grupo, :version)"""
 _FRAGMENTO = """INSERT INTO fragmento
     (doc_id, orden, seccion, seccion_padre, categoria, rotulo, pagina_desde, pagina_hasta, texto, bloque_refs)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
@@ -126,8 +129,11 @@ def _cabecera(doc_id: str, extraccion: ReportExtraction | None, documento: Docum
 def _comun(doc_id: str, clave: str, dato: Dato) -> dict:
     """Las columnas que comparten hechos, notas y factores: clave, método, estado y la primera evidencia."""
     evidencia = dato.evidence[0]
+    estado_rev = dato.revision.estado if dato.revision else "automatico"
+    if estado_rev == "pendiente":
+        estado_rev = "automatico"
     return {"doc_id": doc_id, "clave": clave, "metodo_extraccion": dato.metodo_extraccion,
-            "estado_revision": dato.revision.estado if dato.revision else "automatico",
+            "estado_revision": estado_rev,
             "pagina": evidencia.page, "cita": evidencia.quote, "bloque_ref": evidencia.bloque_ref,
             "evidencia": json.dumps([e.model_dump(mode="json") for e in dato.evidence], ensure_ascii=False)}
 
@@ -229,16 +235,35 @@ def _pendiente(cabecera: dict, clave: str, tipo: str, ruta: str, dato: Dato | No
             "metodo_extraccion": dato.metodo_extraccion if dato else None,
             "pagina": evidencia.page if evidencia else None,
             "bloque_ref": evidencia.bloque_ref if evidencia else None,
-            "confianza": "{}", "cerrado_candidato": None, "puntaje": None}
+            "confianza": "{}", "cerrado_candidato": None, "puntaje": None,
+            "motivo": None, "grupo": None, "version": None}
+
+
+def _entrada_router(
+    cabecera: dict, info_dato: tuple[str, str, str, Dato], paquete: Paquete, duplicada: bool,
+) -> router.EntradaDato:
+    clave, tipo, ruta, dato = info_dato
+    conf = (paquete.confianza or {}).get(ruta) or {}
+    ctx_llm = (paquete.contextos_llm or {}).get(ruta)
+    incidencias = tuple(inc["severidad"] for inc in (conf.get("incidencias") or ()) if "severidad" in inc)
+    pend_ext = dato.revision is not None and dato.revision.estado == "pendiente"
+    incompleto = tipo == "factor" and (dato.category is None or dato.polarity is None)
+    return router.EntradaDato(
+        doc_id=cabecera["doc_id"], clave=clave, tipo_dato=tipo,
+        calificadora=cabecera["calificadora"], metodo=dato.metodo_extraccion,
+        origen_llm=ctx_llm.origen if ctx_llm else None,
+        version=ctx_llm.version if ctx_llm else None,
+        pendiente_extraccion=pend_ext, incompleto=incompleto, duplicado=duplicada,
+        incidencias_severidad=incidencias,
+        cerrado_candidato=bool(conf.get("cerrado_candidato")) and not duplicada,
+    )
 
 
 def _filas(
-    cabecera: dict, extraccion: ReportExtraction, confianza: Mapping[str, dict] | None,
-) -> list[tuple[str, dict]]:
-    """Cada dato como (INSERT, fila): al registro final si está aprobado, si no a staging. Un factor sin
-    categoría o polaridad (empate entre lecturas del LLM) va siempre a staging: la tabla `factor` las
-    exige."""
-    filas = []
+    cabecera: dict, extraccion: ReportExtraction, paquete: Paquete, config: router.ConfigAutonomia,
+) -> tuple[list[tuple[str, dict]], list[dict]]:
+    """Reparte cada dato con el router: registro final si aprueba, si no staging con su motivo."""
+    filas, detalle = [], []
     for tipo, (lista, clave_de, propias, insert) in _TIPOS.items():
         datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
         repetidas, sobrantes = _repetidas(datos)
@@ -247,26 +272,35 @@ def _filas(
         for posicion, (clave, dato) in enumerate(datos):
             if posicion in sobrantes:
                 continue
-            pendiente = dato.revision is not None and dato.revision.estado == "pendiente"
-            incompleto = tipo == "factor" and (dato.category is None or dato.polarity is None)
-            if cabecera["estado"] == "aprobado" and not (pendiente or incompleto) and clave not in repetidas:
+            ruta = f"{lista}[{posicion}]"
+            duplicada = clave in repetidas
+            res = router.decidir(_entrada_router(cabecera, (clave, tipo, ruta, dato), paquete, duplicada),
+                                 cabecera["estado"], config)
+            detalle.append({"clave": clave, "tipo_dato": tipo, "ruta": ruta, "decision": res.decision,
+                            "motivo": res.motivo, "grupo": res.grupo, "version": res.version})
+            if res.decision == "aprobar":
                 filas.append((insert, _comun(cabecera["doc_id"], clave, dato) | propias(dato)))
                 continue
-            duplicada = clave in repetidas
-            senales = (dato.revision.senales if dato.revision else []) + (
-                ["clave_repetida"] if duplicada else [])
-            ruta = f"{lista}[{posicion}]"
-            fila = _pendiente(cabecera, clave, tipo, ruta, dato) | {"senales": json.dumps(senales)}
-            filas.append((_PENDIENTE, fila | _campos_confianza(confianza, ruta, duplicada=duplicada)))
-    return filas
+            extras = ["clave_repetida"] if duplicada else []
+            senales = (dato.revision.senales if dato.revision else []) + extras
+            fila = (_pendiente(cabecera, clave, tipo, ruta, dato)
+                    | {"senales": json.dumps(senales), "motivo": res.motivo,
+                       "grupo": res.grupo, "version": res.version}
+                    | _campos_confianza(paquete.confianza, ruta, duplicada=duplicada))
+            filas.append((_PENDIENTE, fila))
+    return filas, detalle
 
 
 def _informe_pendiente(
     cabecera: dict, extraccion: ReportExtraction | None, confianza: Mapping[str, dict] | None,
 ) -> dict:
-    """La fila de staging del informe mismo, con sus señales."""
+    """La fila de staging del informe mismo, con sus señales y motivo `informe_pendiente`."""
     fila = _pendiente(cabecera, claves.INFORME, "informe", "report", None) | {
-        "senales": cabecera["senales"], **_campos_confianza(confianza, "report"),
+        "senales": cabecera["senales"],
+        "motivo": "informe_pendiente",
+        "grupo": router.nombre_grupo(cabecera["calificadora"], "informe", None),
+        "version": None,
+        **_campos_confianza(confianza, "report"),
     }
     if extraccion:
         evidencia = extraccion.report.evidence[0]
@@ -275,14 +309,44 @@ def _informe_pendiente(
     return fila
 
 
-def guardar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete) -> dict:
-    """Reemplaza el informe en la base, en una transacción, y devuelve cuántas filas escribió por tabla. La
-    base tiene que estar migrada: la confianza de cada dato va a sus columnas de `pendiente`."""
+def _rutear_nulos(
+    doc_id: str, nulos: tuple[router.EntradaNull, ...], config: router.ConfigAutonomia,
+) -> list[dict]:
+    salida = []
+    for nulo in nulos:
+        res = router.decidir_null(nulo, doc_id, config)
+        salida.append({"clave": nulo.clave, "tipo": nulo.tipo, "tipo_dato": nulo.tipo_dato,
+                       "campo": nulo.campo, "marca": nulo.marca, "decision": res.decision,
+                       "motivo": res.motivo, "grupo": res.grupo, "version": res.version})
+    return salida
+
+
+def _conteos_router(datos: list[dict], nulos: list[dict]) -> dict[str, dict[str, int]]:
+    items = [*datos, *nulos]
+    por_decision = Counter(item["decision"] for item in items)
+    por_motivo = Counter(item["motivo"] for item in items if item["motivo"] is not None)
+    return {"por_decision": dict(por_decision), "por_motivo": dict(por_motivo)}
+
+
+def _escribir_router(ruta: Path, doc_id: str, estado: str, cuerpo: dict) -> None:
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    contenido = {"doc_id": doc_id, "estado_informe": estado, **cuerpo}
+    ruta.write_text(json.dumps(contenido, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def guardar(
+    conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
+    salida_router: Path | None = None,
+) -> dict:
+    """Reemplaza el informe en la base, en una transacción, y devuelve conteos por tabla y del router."""
     extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
+    config = router.cargar_config()
     cabecera = _cabecera(doc_id, extraccion, documento) | {"run_id": run_id}
-    filas = _filas(cabecera, extraccion, confianza) if extraccion else []
+    filas, detalle_datos = _filas(cabecera, extraccion, paquete, config) if extraccion else ([], [])
     if cabecera["estado"] == "pendiente":
         filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion, confianza)))
+    detalle_nulos = _rutear_nulos(doc_id, paquete.nulos_llm, config)
+    conteos = _conteos_router(detalle_datos, detalle_nulos)
     trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
     conexion.execute("BEGIN IMMEDIATE")
     try:
@@ -301,5 +365,9 @@ def guardar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paq
         if conexion.in_transaction:
             conexion.execute("ROLLBACK")
         raise
+    if salida_router is not None:
+        _escribir_router(salida_router, doc_id, cabecera["estado"],
+                         {"conteos": conteos, "datos": detalle_datos, "nulos": detalle_nulos})
     return {"estado": cabecera["estado"], "registro": sum(insert is not _PENDIENTE for insert, _ in filas),
-            "pendientes": sum(insert is _PENDIENTE for insert, _ in filas), "fragmentos": len(trozos)}
+            "pendientes": sum(insert is _PENDIENTE for insert, _ in filas), "fragmentos": len(trozos),
+            "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}

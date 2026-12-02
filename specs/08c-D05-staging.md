@@ -14,8 +14,8 @@
 *Aviso de D02 (2026-12-01):* `pendiente` ya tiene `confianza` (JSON con las señales de confianza y lo que le
 faltó para ser candidato), `cerrado_candidato` y `puntaje` (migración `0010`). La bandeja ya muestra las señales
 de confianza en un renglón propio, sin el puntaje, y las suma a `decision.senales_vistas`. Acá queda ordenar la
-cola por `puntaje` y guardar el motivo de llegada en `decision`. Ese motivo lo necesita también 10b · D13, para
-separar en la evolución lo auditado al azar de lo dudoso. Al cerrar, esta spec suma a `docs/metricas.md`
+cola por `puntaje`; el motivo de llegada ya lo guarda D03 en `pendiente` y en `decision` (migración `0011`). Ese
+motivo lo necesita también 10b · D13, para separar en la evolución lo auditado al azar de lo dudoso. Al cerrar, esta spec suma a `docs/metricas.md`
 (lo crea D02) cómo el motivo separa las etiquetas que miden el error de las que no.
 
 *Aviso de D01b (2026-11-30):* las filas `null` de staging (`null_confirmado` en muestra, `llm_agotado`) se leen de `propuesta_llm` (marca, motivo y lecturas crudas): el contrato no puede representarlas y no están en `pendiente`.
@@ -86,7 +86,8 @@ Decisiones de la persona:
 2. **Minutos de revisión.** *Respondida por D06:* `duracion_seg` en cada fila de `decision`, sumada por `doc_id` en
    `v_informe_estado`. `review_log.csv` de experimentos no se usa.
 3. **Lo bloqueado:** ¿entra a staging para que la persona lo vea, o solo queda en el log? *Respondida en parte por
-   D06:* una persona puede revisar un dato en cualquier estado; falta decidir si lo bloqueado llega a la cola.
+   D06 y D03:* una persona puede revisar un dato en cualquier estado, y D03 manda lo bloqueado a `pendiente` con
+   motivo `bloqueado`: llega a la cola y nunca pasa a `v_*_vigente` sin una decisión.
 4. **Registros crudos de D01:** qué columnas tienen los registros que no pasaron el contrato y que hoy quedan en la
    salida de la corrida. *Aviso de D01:* con el contrato 0.2 casi todo entra a la extracción, marcado; en
    `reglas/<doc_id>.json` solo queda pendiente lo que el contrato no puede representar (una cita de menos de 3
