@@ -31,8 +31,9 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 - La clave va solo en el entorno: nunca en código, commits ni chat, y no la imprimas.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
 - No cambies el pedido de extracción para mejorar un número de evaluación.
-- Producción ve todo. Fuera de ella se ocultan los 39 holdout ([partición](docs/particion.md)). Ajustá solo con `dev`.
-  Del benchmark mirá solo el número de `evaluar`; el holdout se mide al final por pedido de la persona.
+- **El holdout no se usa** ([partición](docs/particion.md)): ni sus PDF, artefactos ni filas, ni medirlo, salvo la
+  medición final que pida la persona; tampoco con `OVERSAIGHT_ENTORNO=produccion` (es del servidor). Ajustá solo
+  con `dev`; del benchmark mirá solo el número de `evaluar`.
 - Fuera de git: `data/`, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` (salvo el `README.md` de
   cada ficha). Carpetas: `OVERSAIGHT_DATA_DIR`, `OVERSAIGHT_RUNS_DIR`, `OVERSAIGHT_BASE` ([`README.md`](README.md)).
 - Capas, imports y documentación los controlan tests de `backend/tests/` y ruff: su mensaje dice cómo corregir.
