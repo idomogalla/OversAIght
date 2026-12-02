@@ -227,20 +227,21 @@ def _reporte_confianza(entorno: Entorno, informe: Informe, extraccion: ReportExt
 
 
 def cerrar(entorno: Entorno, informe: Informe) -> dict:
-    """El informe reescrito con lo vigente y su salida en la corrida; devuelve los conteos de su etapa (sin
-    texto del informe)."""
+    """Las versiones nuevas del informe (lo que completó el LLM, con su ruteo) sobre la extracción vigente y
+    su salida en la corrida; devuelve los conteos de su etapa (sin texto del informe)."""
     doc_id, resultado = informe.doc_id, informe.resultado
     extraccion, origenes, contextos = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
     reporte_conf = _reporte_confianza(entorno, informe, extraccion, contextos)
     escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
         "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
         "extraction": extraccion and extraccion.model_dump(mode="json")})
-    salida.escribir_confianza(entorno.corrida, doc_id, reporte_conf)
+    salida.escribir_confianza(entorno.corrida.carpeta, doc_id, reporte_conf)
     _completado(entorno, informe, extraccion, origenes)
     nulos = nulos_llm(entorno.conexion, doc_id, resultado, informe.leido)
     guardado = escribir.guardar(
         entorno.conexion, entorno.corrida.run_id, doc_id,
-        escribir.Paquete(extraccion, informe.leido, reporte_conf, contextos, nulos),
+        escribir.Paquete(extraccion, informe.leido, reporte_conf, contextos, nulos, resultado.extraccion,
+                         "completar"),
         salida_router=salida.ruta_router(entorno.corrida, doc_id),
     )
     marcas = [fila["marca"] for fila in informe.filas]

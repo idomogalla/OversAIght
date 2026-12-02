@@ -10,6 +10,7 @@ from oversaight import rutas
 def repo(tmp_path, monkeypatch):
     """Un repo vacío en `tmp_path`: `rutas.RAIZ` apunta ahí y las variables de carpetas no cuentan."""
     monkeypatch.setattr(rutas, "RAIZ", tmp_path)
+    monkeypatch.setenv("OVERSAIGHT_PROCESOS", "1")  # los casos de paralelismo eligen su cantidad
     monkeypatch.delenv("OVERSAIGHT_DATA_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_RUNS_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_BASE", raising=False)

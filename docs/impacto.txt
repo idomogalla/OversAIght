@@ -25,6 +25,7 @@ backend/src/oversaight/monitoreo/ -> SPECS.md
 backend/src/oversaight/llm.py -> SPECS.md
 backend/src/oversaight/revision/ -> SPECS.md
 backend/src/oversaight/descarga.py -> SPECS.md
+backend/src/oversaight/lotes.py -> SPECS.md
 backend/src/oversaight/cli.py -> SPECS.md
 frontend/ -> SPECS.md
 config/sistema/ -> SPECS.md

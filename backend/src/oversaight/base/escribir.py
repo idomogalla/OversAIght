@@ -1,24 +1,38 @@
-"""Escritura de un informe en la base: registro final, staging y fragmentos, en una sola transacción.
+"""Escritura de un informe en la base: cada dato versionado con su UUID, en una sola transacción.
 
-Reprocesar reemplaza: se borra el informe (sus hechos, notas, factores, pendientes y fragmentos caen por
-cascada) y se vuelve a escribir. `decision` no se toca: las vistas `v_*_vigente` la vuelven a aplicar por la
-clave natural. Si algo falla, `ROLLBACK`: la base queda como estaba.
+`preparar` arma el informe sin tocar la base (en `extraer` en paralelo corre en un proceso hijo) y
+`guardar_filas` lo escribe con el bloqueo tomado (solo el proceso principal escribe); `guardar` hace las dos.
 
-El reparto entre registro final y `pendiente` lo decide `router.decidir`: lo aprobado va a `hecho`/`nota`/
-`factor`, y lo revisado o bloqueado a `pendiente` con su motivo, grupo y versión; también cada `null` de un
-dato entero que `router.decidir_null` manda a revisar (`ruta` `null:<campo>`). El informe queda pendiente,
-con todos sus datos, si falta extracción, CUIT o fecha válidos, o si la fecha impresa no coincide con el
-`doc_id`; entonces la publicación es la del `doc_id` (al final, `-AAAAMMDD` o `_AAAA-MM-DD`).
+`guardar` sirve a `extraer` y a `completar`, y compara lo nuevo con lo vigente:
+- `extraer` (`comando="extraer"`, también `cargar --run`) abre una ejecución: cada dato recibe un UUID y sus
+  versiones `reglas` (`calculo` si es un derivado; `llm` si viene del LLM, en `cargar` de una corrida de
+  `completar`) y `ruteo`; reemplaza los fragmentos y deja
+  `catalogo.extraccion_id` (la extracción vigente) y `catalogo.fecha_impresa` en esta ejecución.
+- `completar` escribe sobre la extracción vigente: a un dato que cambió (el LLM lo completó, o un derivado que
+  se recalculó) le agrega su versión `llm` o `calculo` y un `ruteo`; uno nuevo recibe su UUID; a uno igual,
+  solo un `ruteo` si el router decide otra cosa y ninguna persona lo revisó.
+
+Cada dato se reconoce por su `ruta`: la posición en la lista de las reglas (`metrics[3]`), que no cambia
+aunque el LLM le complete el período; un derivado, por su clave (`derivado|…`); uno que agregó el LLM, por su
+lista, su clave y el orden entre los de igual clave (`metrics+…#1`); un `null` del LLM, por su campo
+(`null:metrics.ventas`). Si lo que leen hoy las reglas no es lo que se guardó al extraer, `completar` falla:
+hay que reextraer.
+
+`router.decidir` da `ruteo` y `motivo`. El informe queda pendiente si falta extracción, CUIT o fecha válidos,
+o si la fecha impresa no coincide con el `doc_id`: entonces todos sus datos van a revisión con
+`informe_pendiente`, con las señales del informe. Dos datos de la misma clave que dicen lo mismo se guardan
+una vez; si dicen otra cosa, los dos van a revisión (`duplicado`). Si algo falla, `ROLLBACK`.
 """
 import json
-import re
 import sqlite3
+import uuid
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
 from oversaight import router, secciones
 from oversaight.base import catalogo, claves, fragmentos
@@ -29,69 +43,46 @@ from oversaight.numbers import ESCALAS
 from oversaight.ratios.derivados import claves_resueltas
 from oversaight.schema import MetricObservation, QualitativeFactor, RatingObservation, ReportExtraction
 
+Comando = Literal["extraer", "completar"]
+
 
 @dataclass(frozen=True)
 class Paquete:
-    """Lo que se escribe de un informe: extracción, documento ingerido, confianza y contexto del router."""
+    """Lo que se escribe de un informe: extracción (con lo del LLM), documento ingerido, confianza, contexto
+    del LLM por ruta, `null` del LLM y la extracción de las reglas sola (para reconocer cada dato)."""
 
     extraccion: ReportExtraction | None
     documento: Documento
     confianza: Mapping[str, dict] | None = None
     contextos_llm: Mapping[str, ContextoLLM] | None = None
     nulos_llm: tuple[router.EntradaNull, ...] = ()
+    reglas: ReportExtraction | None = None  # sin ella, la extracción misma
+    comando: Comando = "extraer"  # `completar` escribe sobre la extracción vigente
 
 
 Dato = MetricObservation | RatingObservation | QualitativeFactor
-# Pedidos `null` de un dato entero: dejan fila en `pendiente` si el router los manda a revisar. Los de
-# atributos de una nota y del informe siguen solo en `propuesta_llm` (su clave es la del dato aprobado).
-_NULOS_ENTEROS = ("metricas", "notas", "factores")
-RUTA_NULL = "null:"  # prefijo de la `ruta` de una fila `null` en `pendiente`
-# Los `null` que una persona corrigió (su última decisión humana es `corregir` sobre un valor extraído
-# `null`): su fila se reescribe aunque el router ya no los mande a revisar, así la corrección sigue vigente.
-_NULOS_CORREGIDOS = """SELECT clave, motivo, grupo, version FROM decision
-    WHERE id IN (SELECT MAX(id) FROM decision
-                 WHERE doc_id = ? AND ronda = 1 AND revisor != 'calculadora' GROUP BY clave)
-      AND decision = 'corregir' AND valor_extraido IS NULL"""
-# Columna de `hecho` -> campo de la métrica del contrato (también las claves de `campos_corregidos`).
+_NULOS_ENTEROS = ("metricas", "notas", "factores")  # pedidos `null` de un dato entero
+RUTA_NULL = "null:"
+_MARCAS = ("llm_propuesta_verificada", "null_confirmado", "llm_agotado")
+# Columna de `metrica` -> campo de la métrica del contrato (también las claves de una corrección).
 CAMPOS_HECHO = {"concepto": "metric", "etiqueta_original": "label_original", "valor_literal": "value_raw",
                 "valor": "value", "tipo": "kind", "moneda": "currency", "escala": "scale",
                 "base_monetaria": "currency_basis", "periodo_original": "period_raw",
                 "fecha_cierre": "period_end", "meses": "period_months", "tipo_periodo": "period_type",
                 "origen": "origin"}
-_FECHA_DOC_ID = re.compile(r"[-_](\d{4})-?(\d{2})-?(\d{2})$")
+# Lo que una versión nueva de los datos no hereda de la anterior: se rutea y se revisa de nuevo.
+_SIN_HEREDAR = {"ruteo": None, "motivo": None, "confianza": "{}", "cerrado_candidato": None, "puntaje": None,
+                "decision": None, "autor": None, "notas": None, "duracion_seg": None, "propuesta_id": None}
 _PESOS_CUIT = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
-
-_INFORME = """INSERT INTO informe
-    (doc_id, sha256, cuit, calificadora, tipo, nombre_impreso, fecha_publicacion, fecha_impresa,
-     incorporado_en, estado, senales, run_id, config_hash, schema_version)
-    VALUES (:doc_id, :sha256, :cuit, :calificadora, :tipo, :nombre_impreso, :fecha_publicacion,
-     :fecha_impresa, :incorporado_en, :estado, :senales, :run_id, :config_hash, :schema_version)"""
 _EMISOR = """INSERT INTO emisor (cuit, nombre) VALUES (?, ?)
     ON CONFLICT (cuit) DO UPDATE SET nombre = COALESCE(excluded.nombre, emisor.nombre)"""
-_HECHO = """INSERT INTO hecho
-    (doc_id, clave, concepto, etiqueta_original, valor_literal, valor, tipo, moneda, escala, base_monetaria,
-     periodo_original, fecha_cierre, meses, tipo_periodo, anualizado, origen, metodo_extraccion,
-     estado_revision, pagina, cita, bloque_ref, evidencia)
-    VALUES (:doc_id, :clave, :concepto, :etiqueta_original, :valor_literal, :valor, :tipo, :moneda, :escala,
-     :base_monetaria, :periodo_original, :fecha_cierre, :meses, :tipo_periodo, :anualizado, :origen,
-     :metodo_extraccion, :estado_revision, :pagina, :cita, :bloque_ref, :evidencia)"""
-_NOTA = """INSERT INTO nota
-    (doc_id, clave, instrumento, tipo_instrumento, alcance_moneda, nota, perspectiva, rating_watch, accion,
-     nota_anterior, perspectiva_anterior, metodo_extraccion, estado_revision, pagina, cita, bloque_ref,
-     evidencia)
-    VALUES (:doc_id, :clave, :instrumento, :tipo_instrumento, :alcance_moneda, :nota, :perspectiva,
-     :rating_watch, :accion, :nota_anterior, :perspectiva_anterior, :metodo_extraccion, :estado_revision,
-     :pagina, :cita, :bloque_ref, :evidencia)"""
-_FACTOR = """INSERT INTO factor
-    (doc_id, clave, tipo, categoria, polaridad, enunciado, origen, metodo_extraccion, estado_revision, pagina,
-     cita, bloque_ref, evidencia)
-    VALUES (:doc_id, :clave, :tipo, :categoria, :polaridad, :enunciado, :origen, :metodo_extraccion,
-     :estado_revision, :pagina, :cita, :bloque_ref, :evidencia)"""
-_PENDIENTE = """INSERT INTO pendiente
-    (doc_id, clave, tipo_dato, ruta, dato, senales, metodo_extraccion, pagina, bloque_ref, run_id,
-     confianza, cerrado_candidato, puntaje, motivo, grupo, version)
-    VALUES (:doc_id, :clave, :tipo_dato, :ruta, :dato, :senales, :metodo_extraccion, :pagina, :bloque_ref,
-     :run_id, :confianza, :cerrado_candidato, :puntaje, :motivo, :grupo, :version)"""
+_EJECUCION = """INSERT INTO ejecucion (ejecucion_id, comando, commit_git, config_hash, inicio)
+    VALUES (?, ?, ?, ?, ?) ON CONFLICT (ejecucion_id) DO NOTHING"""
+# Las versiones `ruteo` con autor las escribe la resolución del informe (`revision`).
+_RESUELTO = " UNION ALL ".join(
+    f"""SELECT 1 FROM {tabla} m JOIN catalogo c ON c.doc_id = m.doc_id AND c.extraccion_id = m.extraccion_id
+        WHERE m.doc_id = :doc_id AND m.etapa = 'ruteo' AND m.autor IS NOT NULL"""  # noqa: S608
+    for tabla in ("metrica", "calificacion", "factor"))
 _FRAGMENTO = """INSERT INTO fragmento
     (doc_id, orden, seccion, seccion_padre, categoria, rotulo, pagina_desde, pagina_hasta, texto, bloque_refs)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
@@ -105,16 +96,14 @@ def _fecha(texto: str | None) -> str | None:
         return None
 
 
-def fecha_publicacion(doc_id: str, impresa: str | None) -> tuple[str | None, list[str]]:
-    """La fecha de publicación validada y las señales: la impresa solo si coincide con la del `doc_id`."""
-    partes = _FECHA_DOC_ID.search(doc_id)
-    del_doc_id, valida = _fecha("-".join(partes.groups()) if partes else None), _fecha(impresa)
-    senales = ["fecha_invalida"] if (impresa and not valida) or (partes and not del_doc_id) else []
-    if del_doc_id is None and valida is None:
-        return None, [*senales, "sin_fecha"]
-    if valida == del_doc_id:
-        return valida, senales
-    return del_doc_id or valida, [*senales, "fecha_no_coincide"]
+def senales_fecha(fecha: str | None, impresa: str | None) -> list[str]:
+    """Las señales de la fecha: la del catálogo (la que vale, y la que corrige una persona) contra la que
+    leyeron las reglas en el PDF."""
+    valida = _fecha(impresa)
+    senales = ["fecha_invalida"] if impresa and not valida else []
+    if _fecha(fecha) is None:
+        return [*senales, "sin_fecha"]
+    return senales if valida == fecha else [*senales, "fecha_no_coincide"]
 
 
 def cuit_valido(cuit: str) -> bool:
@@ -125,35 +114,21 @@ def cuit_valido(cuit: str) -> bool:
     return {11: 0, 10: 9}.get(resto, resto) == int(cuit[10])
 
 
-def _cabecera(doc_id: str, cuit: str | None, extraccion: ReportExtraction | None,
-              documento: Documento) -> dict:
-    """La fila del informe, con su estado y sus señales."""
-    reporte = extraccion.report if extraccion else None
-    fecha, senales = fecha_publicacion(doc_id, reporte.report_date if reporte else None)
+def _cabecera(fila: dict, extraccion: ReportExtraction | None, resuelto: bool) -> dict:
+    """Lo que el informe dice de sí mismo contra su fila del catálogo, con su estado y sus señales. Un
+    informe que una persona ya resolvió queda aprobado."""
+    reporte, cuit = extraccion.report if extraccion else None, fila["cuit"]
+    senales = senales_fecha(fila["fecha"], reporte.report_date if reporte else None)
     senales += ["sin_cuit"] if not cuit else [] if cuit_valido(cuit) else ["cuit_invalido"]
     senales += [] if extraccion else ["sin_extraccion"]
-    senales += reporte.revision.senales if reporte and reporte.revision else []
-    return {"doc_id": doc_id, "sha256": documento.sha256, "cuit": cuit,
-            "calificadora": reporte.agency if reporte else None,
-            "tipo": reporte.report_type if reporte else None,
-            "nombre_impreso": reporte.issuer_name if reporte else None, "fecha_publicacion": fecha,
+    # Sin emisor leído en el PDF no queda pendiente: el emisor sale del catálogo, que manda.
+    senales += [s for s in (reporte.revision.senales if reporte and reporte.revision else [])
+                if s != "informe_sin_emisor"]
+    senales = [] if resuelto else senales
+    return {"doc_id": fila["doc_id"], "cuit": cuit, "calificadora": reporte.agency if reporte else None,
+            "nombre_impreso": reporte.issuer_name if reporte else None,
             "fecha_impresa": reporte.report_date if reporte else None,
-            "incorporado_en": datetime.now().isoformat(timespec="seconds"),
-            "estado": "pendiente" if senales else "aprobado", "senales": json.dumps(senales),
-            "config_hash": documento.config_hash,
-            "schema_version": extraccion.schema_version if extraccion else None}
-
-
-def _comun(doc_id: str, clave: str, dato: Dato) -> dict:
-    """Las columnas que comparten hechos, notas y factores: clave, método, estado y la primera evidencia."""
-    evidencia = dato.evidence[0]
-    estado_rev = dato.revision.estado if dato.revision else "automatico"
-    if estado_rev == "pendiente":
-        estado_rev = "automatico"
-    return {"doc_id": doc_id, "clave": clave, "metodo_extraccion": dato.metodo_extraccion,
-            "estado_revision": estado_rev,
-            "pagina": evidencia.page, "cita": evidencia.quote, "bloque_ref": evidencia.bloque_ref,
-            "evidencia": json.dumps([e.model_dump(mode="json") for e in dato.evidence], ensure_ascii=False)}
+            "estado": "pendiente" if senales else "aprobado", "senales": senales}
 
 
 def _hecho(m: MetricObservation) -> dict:
@@ -174,10 +149,32 @@ def _factor(f: QualitativeFactor) -> dict:
             "origen": f.origin}
 
 
-# tipo de dato: (lista del contrato, clave, columnas propias, INSERT del registro final)
-_TIPOS = {"metrica": ("metrics", claves.metrica, _hecho, _HECHO),
-          "nota": ("ratings", claves.nota, _nota, _NOTA),
-          "factor": ("factors", claves.factor, _factor, _FACTOR)}
+# tipo de dato: (lista del contrato, tabla, columna del UUID, clave, columnas propias)
+_TIPOS = {"metrica": ("metrics", "metrica", "metrica_id", claves.metrica, _hecho),
+          "nota": ("ratings", "calificacion", "calificacion_id", claves.nota, _nota),
+          "factor": ("factors", "factor", "factor_id", claves.factor, _factor)}
+
+
+def _datos(propias, dato: Dato, extras: list[str]) -> dict:
+    """Las columnas de datos de una versión: las propias del tipo, método, evidencia, señales y marca."""
+    evidencia = dato.evidence[0]
+    senales = [*(dato.revision.senales if dato.revision else []), *extras]
+    return propias(dato) | {
+        "metodo_extraccion": dato.metodo_extraccion, "pagina": evidencia.page, "cita": evidencia.quote,
+        "bloque_ref": evidencia.bloque_ref,
+        "evidencia": json.dumps([e.model_dump(mode="json") for e in dato.evidence], ensure_ascii=False),
+        "senales": json.dumps(senales, ensure_ascii=False),
+        "marca": next((marca for marca in _MARCAS if marca in senales), None)}
+
+
+def _datos_null(nulo: router.EntradaNull, extras: list[str]) -> dict:
+    """Un dato entero que el LLM no encontró: sin valor; una métrica lleva concepto y tipo del catálogo."""
+    fila = {"metodo_extraccion": "llm", "pagina": None, "cita": None, "bloque_ref": None, "evidencia": "[]",
+            "senales": json.dumps(extras), "marca": nulo.marca}
+    if nulo.tipo == "metricas":
+        metrica = nulo.campo.removeprefix("metrics.")
+        fila |= {"concepto": metrica, "tipo": POR_ID[metrica].kind, "valor": None}
+    return fila
 
 
 def _repetidas(datos: list[tuple[str, Dato]]) -> tuple[set[str], set[int]]:
@@ -192,24 +189,21 @@ def _repetidas(datos: list[tuple[str, Dato]]) -> tuple[set[str], set[int]]:
     return {clave for clave, contenidos in vistos.items() if len(contenidos) > 1}, sobrantes
 
 
-def _campos_confianza(confianza: Mapping[str, dict] | None, ruta: str, *, duplicada: bool = False) -> dict:
-    """Columnas `confianza`, `cerrado_candidato` y `puntaje` para una fila de `pendiente`."""
-    info = (confianza or {}).get(ruta)
+def _campos_confianza(confianza: Mapping[str, dict] | None, ruta: str | None, *,
+                      duplicada: bool = False) -> dict:
+    """Columnas `confianza`, `cerrado_candidato` y `puntaje` de un dato."""
+    info = (confianza or {}).get(ruta) if ruta else None
     if not info:
         return {"confianza": "{}", "cerrado_candidato": 0 if duplicada else None, "puntaje": None}
     datos = dict(info)
     candidato = datos.get("cerrado_candidato")
     if duplicada:
         candidato = False
-        faltantes = list(datos.get("faltantes") or [])
-        if "clave_repetida" not in faltantes:
-            faltantes.append("clave_repetida")
-        datos["faltantes"] = faltantes
-    return {
-        "confianza": json.dumps(datos, ensure_ascii=False),
-        "cerrado_candidato": None if candidato is None else int(bool(candidato)),
-        "puntaje": datos.get("puntaje"),
-    }
+        datos["faltantes"] = [*(f for f in datos.get("faltantes") or [] if f != "clave_repetida"),
+                              "clave_repetida"]
+    return {"confianza": json.dumps(datos, ensure_ascii=False),
+            "cerrado_candidato": None if candidato is None else int(bool(candidato)),
+            "puntaje": datos.get("puntaje")}
 
 
 def _precision_base(m: MetricObservation) -> Decimal:
@@ -243,189 +237,299 @@ def _resolver_consistentes(
     return repetidas, sobrantes
 
 
-def _pendiente(cabecera: dict, clave: str, tipo: str, ruta: str, dato: Dato | None) -> dict:
-    """La fila de staging de un dato (o del informe, si `dato` es `None`), con el objeto del contrato."""
-    evidencia = dato.evidence[0] if dato else None
-    return {"doc_id": cabecera["doc_id"], "clave": clave, "tipo_dato": tipo, "ruta": ruta,
-            "dato": dato.model_dump_json() if dato else "null", "senales": "[]", "run_id": cabecera["run_id"],
-            "metodo_extraccion": dato.metodo_extraccion if dato else None,
-            "pagina": evidencia.page if evidencia else None,
-            "bloque_ref": evidencia.bloque_ref if evidencia else None,
-            "confianza": "{}", "cerrado_candidato": None, "puntaje": None,
-            "motivo": None, "grupo": None, "version": None}
-
-
-def _entrada_router(
-    cabecera: dict, info_dato: tuple[str, str, str, Dato], paquete: Paquete, duplicada: bool,
-) -> router.EntradaDato:
-    clave, tipo, ruta, dato = info_dato
-    conf = (paquete.confianza or {}).get(ruta) or {}
-    ctx_llm = (paquete.contextos_llm or {}).get(ruta)
+def _entrada_router(doc_id: str, tipo: str, leido: tuple[str, Dato, bool], conf: dict,
+                    ctx: ContextoLLM | None) -> router.EntradaDato:
+    """`leido`: la clave del dato, el dato y si su clave está repetida con otro contenido."""
+    clave, dato, duplicada = leido
     incidencias = tuple(inc["severidad"] for inc in (conf.get("incidencias") or ()) if "severidad" in inc)
-    pend_ext = dato.revision is not None and dato.revision.estado == "pendiente"
-    incompleto = tipo == "factor" and (dato.category is None or dato.polarity is None)
     return router.EntradaDato(
-        doc_id=cabecera["doc_id"], clave=clave, tipo_dato=tipo,
-        calificadora=cabecera["calificadora"], metodo=dato.metodo_extraccion,
-        origen_llm=ctx_llm.origen if ctx_llm else None,
-        version=ctx_llm.version if ctx_llm else None,
-        pendiente_extraccion=pend_ext, incompleto=incompleto, duplicado=duplicada,
-        incidencias_severidad=incidencias,
-        cerrado_candidato=bool(conf.get("cerrado_candidato")) and not duplicada,
-    )
+        doc_id=doc_id, clave=clave, tipo_dato=tipo, metodo=dato.metodo_extraccion,
+        origen_llm=ctx.origen if ctx else None,
+        pendiente_extraccion=dato.revision is not None and dato.revision.estado == "pendiente",
+        incompleto=tipo == "factor" and (dato.category is None or dato.polarity is None),
+        duplicado=duplicada, incidencias_severidad=incidencias,
+        sin_cierre=tipo == "metrica" and dato.origin != "derived" and dato.period_end is None)
 
 
-def _senales_router(paquete: Paquete, ruta: str, dato: Dato, duplicada: bool) -> dict[str, bool]:
-    conf = (paquete.confianza or {}).get(ruta) or {}
-    senales = set(conf.get("senales") or ())
-    rev = set(dato.revision.senales) if dato.revision else set()
-    return {
-        "cerrado_candidato": bool(conf.get("cerrado_candidato")) and not duplicada,
-        "difiere_reglas_llm": "difiere_reglas_llm" in senales or "difiere_reglas_llm" in rev,
-        "lecturas_unanimes": "lecturas_unanimes" in senales,
-        "llm_agotado": "llm_agotado" in rev,
-    }
-
-
-def _filas(
-    cabecera: dict, extraccion: ReportExtraction, paquete: Paquete,
-    config: router.ConfigAutonomia, bajas: Mapping[tuple[str, str], str] | None = None,
-) -> tuple[list[tuple[str, dict]], list[dict]]:
-    """Reparte cada dato con el router: registro final si aprueba, si no staging con su motivo."""
-    filas, detalle = [], []
-    for tipo, (lista, clave_de, propias, insert) in _TIPOS.items():
+def _items(cabecera: dict, paquete: Paquete) -> list[dict]:
+    """Cada dato del informe con su `ruta` (identidad), sus columnas de datos, la etapa que lo escribe y lo
+    que decidió el router."""
+    extraccion, reglas = paquete.extraccion, paquete.reglas or paquete.extraccion
+    pendiente = cabecera["estado"] != "aprobado"
+    del_informe = cabecera["senales"] if pendiente else []
+    items = []
+    for tipo, (lista, _, _, clave_de, propias) in _TIPOS.items():
         datos = [(clave_de(dato), dato) for dato in getattr(extraccion, lista)]
         repetidas, sobrantes = _repetidas(datos)
         if tipo == "metrica" and repetidas:
             repetidas, sobrantes = _resolver_consistentes(extraccion.metrics, datos, repetidas, sobrantes)
+        n_reglas = sum(getattr(dato, "origin", None) != "derived" for dato in getattr(reglas, lista))
+        vistas = Counter()
         for posicion, (clave, dato) in enumerate(datos):
             if posicion in sobrantes:
                 continue
-            ruta = f"{lista}[{posicion}]"
-            duplicada = clave in repetidas
-            res = router.decidir(_entrada_router(cabecera, (clave, tipo, ruta, dato), paquete, duplicada),
-                                 cabecera["estado"], config, bajas)
-            detalle.append({"clave": clave, "tipo_dato": tipo, "ruta": ruta, "decision": res.decision,
-                            "motivo": res.motivo, "grupo": res.grupo, "version": res.version,
-                            **_senales_router(paquete, ruta, dato, duplicada)})
-            if res.decision == "aprobar":
-                filas.append((insert, _comun(cabecera["doc_id"], clave, dato) | propias(dato)))
-                continue
-            extras = ["clave_repetida"] if duplicada else []
-            senales = (dato.revision.senales if dato.revision else []) + extras
-            fila = (_pendiente(cabecera, clave, tipo, ruta, dato)
-                    | {"senales": json.dumps(senales), "motivo": res.motivo,
-                       "grupo": res.grupo, "version": res.version}
-                    | _campos_confianza(paquete.confianza, ruta, duplicada=duplicada))
-            filas.append((_PENDIENTE, fila))
-    return filas, detalle
+            ruta, derivado = f"{lista}[{posicion}]", getattr(dato, "origin", None) == "derived"
+            vistas[clave] += not derivado and posicion >= n_reglas
+            identidad = (f"derivado|{clave}" if derivado else ruta if posicion < n_reglas
+                         else f"{lista}+{clave}#{vistas[clave]}")
+            duplicada, ctx = clave in repetidas, (paquete.contextos_llm or {}).get(ruta)
+            conf = (paquete.confianza or {}).get(ruta) or {}
+            entrada = _entrada_router(cabecera["doc_id"], tipo, (clave, dato, duplicada), conf, ctx)
+            llm = ctx is not None or dato.metodo_extraccion == "llm"
+            items.append({
+                "tipo": tipo, "ruta": identidad,
+                "posicion": ruta if posicion < n_reglas and not derivado else None,
+                "etapa": "calculo" if derivado else "llm" if llm else "reglas",
+                "datos": _datos(propias, dato, (["clave_repetida"] if duplicada else []) + del_informe),
+                "propuesta_id": ctx.propuesta_id if ctx else None,
+                "router": router.decidir(entrada, cabecera["estado"]),
+                "sin_informe": router.decidir(entrada, "aprobado") if pendiente else None,
+                "confianza": _campos_confianza(paquete.confianza, ruta, duplicada=duplicada)})
+    return _con_sin_informe(items + _items_null(paquete.nulos_llm, pendiente, del_informe), del_informe)
 
 
-def _informe_pendiente(
-    cabecera: dict, extraccion: ReportExtraction | None, confianza: Mapping[str, dict] | None,
-) -> dict:
-    """La fila de staging del informe mismo, con sus señales y motivo `informe_pendiente`."""
-    fila = _pendiente(cabecera, claves.INFORME, "informe", "report", None) | {
-        "senales": cabecera["senales"],
-        "motivo": "informe_pendiente",
-        "grupo": router.nombre_grupo(cabecera["calificadora"], "informe", None),
-        "version": None,
-        **_campos_confianza(confianza, "report"),
-    }
-    if extraccion:
-        evidencia = extraccion.report.evidence[0]
-        fila |= {"dato": extraccion.report.model_dump_json(), "pagina": evidencia.page,
-                 "bloque_ref": evidencia.bloque_ref}
-    return fila
+def _items_null(nulos: tuple[router.EntradaNull, ...], pendiente: bool, del_informe: list[str]) -> list[dict]:
+    """Los `null` de un dato entero que dejó el LLM, todos a revisión."""
+    return [{"tipo": nulo.tipo_dato, "ruta": f"{RUTA_NULL}{nulo.campo}", "posicion": None, "etapa": "llm",
+             "datos": _datos_null(nulo, del_informe), "propuesta_id": nulo.propuesta_id,
+             "router": router.ResultadoRouter("revisar", "informe_pendiente") if pendiente
+             else router.decidir_null(nulo),
+             "sin_informe": router.decidir_null(nulo) if pendiente else None,
+             "confianza": _campos_confianza(None, None)}
+            for nulo in nulos if nulo.tipo in _NULOS_ENTEROS]
 
 
-def _rutear_nulos(
-    doc_id: str, nulos: tuple[router.EntradaNull, ...], config: router.ConfigAutonomia,
-) -> list[dict]:
-    salida = []
-    for nulo in nulos:
-        res = router.decidir_null(nulo, doc_id, config)
-        salida.append({"clave": nulo.clave, "tipo": nulo.tipo, "tipo_dato": nulo.tipo_dato,
-                       "campo": nulo.campo, "marca": nulo.marca, "decision": res.decision,
-                       "motivo": res.motivo, "grupo": res.grupo, "version": res.version})
-    return salida
+def _con_sin_informe(items: list[dict], del_informe: list[str]) -> list[dict]:
+    """Con el informe pendiente, guarda en `confianza` lo que el router decide si el informe está bien
+    (`ruteo_sin_informe`: ruteo, motivo y las señales sin las del informe): resolver el informe lo aplica."""
+    for item in items:
+        if resultado := item.pop("sin_informe"):
+            senales = [s for s in json.loads(item["datos"]["senales"]) if s not in del_informe]
+            datos = json.loads(item["confianza"]["confianza"]) | {"ruteo_sin_informe": {
+                "ruteo": resultado.decision, "motivo": resultado.motivo, "senales": senales}}
+            item["confianza"] = item["confianza"] | {"confianza": json.dumps(datos, ensure_ascii=False)}
+    return items
 
 
-def _pendiente_null(cabecera: dict, nulo: dict) -> dict:
-    """La fila de staging de un `null` en revisión: `ruta` `null:<campo>` y `dato` con lo pedido y `value`
-    `null` (una métrica suma `metric` y `kind` del catálogo, para que la vista tenga concepto y tipo)."""
-    dato = {"clave": nulo["clave"], "tipo": nulo["tipo"], "campo": nulo["campo"], "value": None}
-    if nulo["tipo"] == "metricas":
-        metrica = nulo["campo"].removeprefix("metrics.")
-        dato |= {"metric": metrica, "kind": POR_ID[metrica].kind}
-    return _pendiente(cabecera, nulo["clave"], nulo["tipo_dato"], f"{RUTA_NULL}{nulo['campo']}", None) | {
-        "dato": json.dumps(dato, ensure_ascii=False),
-        "motivo": nulo["motivo"], "grupo": nulo["grupo"], "version": nulo["version"]}
+def informe_resuelto(conexion: sqlite3.Connection, doc_id: str) -> bool:
+    """Si una persona resolvió el informe en su extracción vigente: lo marca una versión `ruteo` con autor."""
+    return conexion.execute(_RESUELTO, {"doc_id": doc_id}).fetchone() is not None
 
 
-def _filas_null(conexion: sqlite3.Connection, cabecera: dict, nulos: list[dict]) -> list[tuple[str, dict]]:
-    """Las filas `null` de datos enteros: las que el router manda a revisar y las que una persona corrigió
-    (con el motivo, grupo y versión de su decisión)."""
-    nulos = [nulo for nulo in nulos if nulo["tipo"] in _NULOS_ENTEROS]
-    corregidos = {f["clave"]: dict(f) for f in conexion.execute(_NULOS_CORREGIDOS, (cabecera["doc_id"],))
-                  } if any(nulo["decision"] != "revisar" for nulo in nulos) else {}
-    return [(_PENDIENTE, _pendiente_null(cabecera, nulo if nulo["decision"] == "revisar"
-                                         else nulo | corregidos[nulo["clave"]]))
-            for nulo in nulos if nulo["decision"] == "revisar" or nulo["clave"] in corregidos]
+def _posiciones_reglas(reglas: ReportExtraction | None) -> set[tuple[str, str]]:
+    """`(tipo, ruta)` de cada dato que leyeron las reglas (sin los derivados, que van al final)."""
+    if reglas is None:
+        return set()
+    return {(tipo, f"{lista}[{i}]") for tipo, (lista, *_) in _TIPOS.items()
+            for i, dato in enumerate(getattr(reglas, lista)) if getattr(dato, "origin", None) != "derived"}
 
 
-def _conteos_router(datos: list[dict], nulos: list[dict]) -> dict[str, dict[str, int]]:
-    items = [*datos, *nulos]
-    por_decision = Counter(item["decision"] for item in items)
-    por_motivo = Counter(item["motivo"] for item in items if item["motivo"] is not None)
-    return {"por_decision": dict(por_decision), "por_motivo": dict(por_motivo)}
+def _guardados(conexion: sqlite3.Connection, tabla: str, doc_id: str, extraccion_id: str) -> dict[str, dict]:
+    """Por `ruta`, de la extracción: la última versión, la vigente (sin `reauditoria`), la primera y la última
+    que escribió el programa solo (sin autor: ni una persona ni la `calculadora`, que recalcula un derivado al
+    revisar un operando): contra ella se compara lo que se lee hoy."""
+    guardados = {}
+    for fila in conexion.execute(f"SELECT * FROM {tabla} WHERE doc_id = ? AND extraccion_id = ? "  # noqa: S608
+                                 "ORDER BY ruta, version", (doc_id, extraccion_id)):
+        actual = guardados.setdefault(fila["ruta"], {"version": 0, "vigente": None, "primera": None,
+                                                     "maquina": None})
+        actual["version"] = fila["version"]
+        if fila["version"] == 1:
+            actual["primera"] = dict(fila)
+        if fila["etapa"] != "reauditoria":
+            actual["vigente"] = dict(fila)
+        if fila["autor"] is None:
+            actual["maquina"] = dict(fila)
+    return guardados
 
 
-def _escribir_router(ruta: Path, doc_id: str, estado: str, cuerpo: dict) -> None:
+def _comprobar_reglas(items: list[dict], guardados: dict[str, dict[str, dict]], posiciones: set) -> None:
+    """En `completar`: cada dato que leyeron las reglas tiene que ser el que se guardó al extraer, y cada uno
+    guardado tiene que seguir entre los que leen (`posiciones`: `(tipo, ruta)`, también los que se descartan
+    por repetidos)."""
+    for item in items:
+        if item["posicion"] is None or item["etapa"] == "llm":
+            continue
+        primera = guardados[item["tipo"]].get(item["ruta"], {}).get("primera")
+        if primera is None or primera["etapa"] != "reglas" or any(
+                primera[k] != v for k, v in item["datos"].items() if k not in ("senales", "marca")):
+            raise ValueError(f"las reglas no leen lo mismo que al extraer ({item['ruta']}): reextraé")
+    for tipo, por_ruta in guardados.items():
+        sobra = [ruta for ruta, guardado in por_ruta.items()
+                 if guardado["primera"]["etapa"] == "reglas" and "[" in ruta
+                 and (tipo, ruta) not in posiciones]
+        if sobra:
+            raise ValueError(f"las reglas no leen lo mismo que al extraer ({sobra[0]}): reextraé")
+
+
+def _insertar(conexion: sqlite3.Connection, tabla: str, fila: dict) -> None:
+    columnas = ", ".join(fila)
+    conexion.execute(f"INSERT INTO {tabla} ({columnas}) VALUES ({', '.join(':' + c for c in fila)})",  # noqa: S608
+                     fila)
+
+
+def _versiones(item: dict, guardado: dict | None, comun: dict, id_col: str) -> list[tuple[str, dict]]:
+    """Las versiones nuevas de un dato: la de sus datos si lo que se lee hoy no es lo que escribió el
+    programa la última vez (o es nuevo), y la de `ruteo` (con las señales) si los datos cambiaron o el router
+    decide otra cosa sobre un dato que nadie revisó. Un dato cuya vigente es una revisión de una persona o un
+    recálculo de la `calculadora` no se toca."""
+    vigente = guardado["vigente"] if guardado else None
+    if vigente and vigente["autor"] and vigente["etapa"] in ("revision", "calculo"):
+        return []  # lo que revisó una persona, o recalculó la `calculadora` a partir de eso, manda
+    maquina = guardado["maquina"] if guardado else None
+    version = guardado["version"] if guardado else 0
+    comun = comun | {id_col: vigente[id_col] if vigente else str(uuid.uuid4()), "ruta": item["ruta"]}
+    nuevas = []
+    datos = {k: v for k, v in item["datos"].items() if k != "senales"}
+    cambio = maquina is None or any(maquina.get(k) != v for k, v in datos.items())
+    if cambio:
+        version += 1
+        vigente = ((vigente or {}) | _SIN_HEREDAR | item["datos"] | comun
+                   | {"version": version, "etapa": item["etapa"], "propuesta_id": item["propuesta_id"]})
+        nuevas.append(vigente)
+    ruteo = {"ruteo": item["router"].decision, "motivo": item["router"].motivo,
+             "senales": item["datos"]["senales"], **item["confianza"]}
+    if cambio or (vigente["decision"] is None and any(vigente.get(k) != v for k, v in ruteo.items())):
+        nuevas.append(vigente | comun | ruteo | {"version": version + 1, "etapa": "ruteo"})
+    return [(item["tipo"], fila) for fila in nuevas]
+
+
+def ejecucion(conexion: sqlite3.Connection, ejecucion_id: str, comando: str, config_hash: str | None = None,
+              commit_git: str | None = None) -> None:
+    """Registra una ejecución (si ya está, no hace nada)."""
+    conexion.execute(_EJECUCION, (ejecucion_id, comando, commit_git, config_hash,
+                                  datetime.now().isoformat(timespec="seconds")))
+
+
+def fin_ejecucion(conexion: sqlite3.Connection, ejecucion_id: str) -> None:
+    """Anota cuándo terminó una ejecución."""
+    conexion.execute("UPDATE ejecucion SET fin = ? WHERE ejecucion_id = ?",
+                     (datetime.now().isoformat(timespec="seconds"), ejecucion_id))
+
+
+def _conteos_router(items: list[dict]) -> dict[str, dict[str, int]]:
+    return {"por_decision": dict(Counter(item["router"].decision for item in items)),
+            "por_motivo": dict(Counter(item["router"].motivo for item in items if item["router"].motivo))}
+
+
+def _escribir_router(ruta: Path, doc_id: str, estado: str, conteos: dict, items: list[dict]) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    contenido = {"doc_id": doc_id, "estado_informe": estado, **cuerpo}
-    ruta.write_text(json.dumps(contenido, ensure_ascii=False, indent=2), encoding="utf-8")
+    detalle = [{"ruta": item["ruta"], "tipo_dato": item["tipo"], "decision": item["router"].decision,
+                "motivo": item["router"].motivo} for item in items]
+    ruta.write_text(json.dumps({"doc_id": doc_id, "estado_informe": estado, "conteos": conteos,
+                                "datos": detalle}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _abrir(conexion: sqlite3.Connection, run_id: str, cabecera: dict, comando: Comando) -> str:
+    """Dentro de la transacción, con la ejecución ya registrada: devuelve la extracción sobre la que se
+    escribe. En `extraer`, la nueva: reemplaza los fragmentos y la deja vigente en el catálogo."""
+    doc_id = cabecera["doc_id"]
+    if comando == "completar":
+        extraccion_id = conexion.execute("SELECT extraccion_id FROM catalogo WHERE doc_id = ?",
+                                         (doc_id,)).fetchone()[0]
+        if extraccion_id is None:
+            raise ValueError(f"{doc_id} no tiene extracción en la base: corré extraer")
+        return extraccion_id
+    conexion.execute("DELETE FROM fragmento WHERE doc_id = ?", (doc_id,))
+    conexion.executemany(_FRAGMENTO, [
+        (doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas, t.texto,
+         json.dumps(t.bloque_refs)) for orden, t in enumerate(cabecera["trozos"])])
+    conexion.execute("UPDATE catalogo SET extraccion_id = ?, fecha_impresa = ? WHERE doc_id = ?",
+                     (run_id, cabecera["fecha_impresa"], doc_id))
+    return run_id
+
+
+def _escribir(conexion: sqlite3.Connection, informe: "FilasInforme", actualizar_nombre: bool) -> int:
+    """La transacción de `guardar_filas`; devuelve cuántas versiones escribió."""
+    cabecera, items, comando, run_id = informe.cabecera, informe.items, informe.comando, informe.run_id
+    doc_id = cabecera["doc_id"]
+    conexion.execute("BEGIN IMMEDIATE")
+    try:
+        previa = conexion.execute("SELECT comando FROM ejecucion WHERE ejecucion_id = ?",
+                                  (run_id,)).fetchone()
+        if previa and previa[0] != comando:  # p. ej. `cargar --run` de una corrida de `completar`
+            raise ValueError(f"{run_id} es una ejecución de {previa[0]}: cargá la de extraer y corré "
+                             "completar")
+        ejecucion(conexion, run_id, comando, cabecera["config_hash"])
+        extraccion_id = _abrir(conexion, run_id, cabecera, comando)
+        if cabecera["cuit"]:
+            nombre = cabecera["nombre_impreso"] if actualizar_nombre else None
+            conexion.execute(_EMISOR, (cabecera["cuit"], nombre))
+        guardados = {tipo: _guardados(conexion, tabla, doc_id, extraccion_id)
+                     for tipo, (_, tabla, _, _, _) in _TIPOS.items()}
+        if comando == "completar":
+            _comprobar_reglas(items, guardados, cabecera["posiciones"])
+        comun = {"doc_id": doc_id, "extraccion_id": extraccion_id, "ejecucion_id": run_id,
+                 "creado_en": datetime.now().isoformat(timespec="seconds")}
+        nuevas = [version for item in items
+                  for version in _versiones(item, guardados[item["tipo"]].get(item["ruta"]), comun,
+                                            _TIPOS[item["tipo"]][2])]
+        for tipo, fila in nuevas:
+            _insertar(conexion, _TIPOS[tipo][1], fila)
+        conexion.execute("COMMIT")
+    except BaseException:
+        if conexion.in_transaction:
+            conexion.execute("ROLLBACK")
+        raise
+    return len(nuevas)
+
+
+@dataclass
+class FilasInforme:
+    """Un informe preparado fuera de la transacción (lo arma un proceso hijo en `extraer` en paralelo): su
+    cabecera, cada dato con su `ruta` y lo que decidió el router, y los fragmentos. `guardar_filas` lo compara
+    con lo guardado y escribe sus versiones con el bloqueo tomado."""
+
+    run_id: str
+    comando: Comando
+    cabecera: dict
+    items: list[dict]
+
+    def publicar_router(self, ruta: Path) -> None:
+        """Escribe las decisiones del router en la corrida, después de confirmar las versiones."""
+        _escribir_router(ruta, self.cabecera["doc_id"], self.cabecera["estado"], _conteos_router(self.items),
+                         self.items)
+
+
+def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete) -> FilasInforme:
+    """Arma el informe (catálogo, datos, router y fragmentos) sin modificar la base. `run_id` es la
+    ejecución que va a escribir."""
+    # El estado del informe sale de lo que leyeron las reglas: lo que el LLM completó no lo aprueba.
+    reglas = paquete.reglas or paquete.extraccion
+    resuelto = paquete.comando == "completar" and informe_resuelto(conexion, doc_id)
+    cabecera = _cabecera(catalogo.fila(conexion, doc_id), reglas, resuelto)
+    cabecera["posiciones"] = _posiciones_reglas(reglas)
+    items = _items(cabecera, paquete) if paquete.extraccion else []
+    cabecera["config_hash"] = paquete.documento.config_hash
+    cabecera["trozos"] = (fragmentos.armar(paquete.documento, secciones.cargar(), cabecera["calificadora"])
+                          if paquete.comando == "extraer" else [])
+    return FilasInforme(run_id, paquete.comando, cabecera, items)
+
+
+def guardar_filas(conexion: sqlite3.Connection, informe: FilasInforme, *,
+                  actualizar_nombre: bool = True) -> dict:
+    """Escribe las versiones nuevas del informe preparado en una transacción (ver el módulo) y devuelve
+    conteos de lo escrito y del router. Sin `actualizar_nombre`, no pisa el nombre del emisor (lo escribió un
+    informe posterior de la misma corrida)."""
+    versiones = _escribir(conexion, informe, actualizar_nombre)
+    items, conteos = informe.items, _conteos_router(informe.items)
+    return {"estado": informe.cabecera["estado"], "versiones": versiones,
+            "registro": sum(item["router"].decision == "aprobar" for item in items),
+            "pendientes": sum(item["router"].decision != "aprobar" for item in items),
+            "fragmentos": len(informe.cabecera["trozos"]),
+            "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}
 
 
 def guardar(
     conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Paquete, *,
     salida_router: Path | None = None,
 ) -> dict:
-    """Reemplaza el informe en la base, en una transacción, y devuelve conteos por tabla y del router."""
-    extraccion, documento, confianza = paquete.extraccion, paquete.documento, paquete.confianza
-    config, bajas = router.cargar_config(), router.fechas_baja(conexion)
-    cabecera = _cabecera(doc_id, catalogo.fila(conexion, doc_id)["cuit"], extraccion, documento)
-    cabecera["run_id"] = run_id
-    filas, detalle_datos = _filas(cabecera, extraccion, paquete, config, bajas) if extraccion else ([], [])
-    if cabecera["estado"] == "pendiente":
-        filas.insert(0, (_PENDIENTE, _informe_pendiente(cabecera, extraccion, confianza)))
-    detalle_nulos = _rutear_nulos(doc_id, paquete.nulos_llm, config)
-    conteos = _conteos_router(detalle_datos, detalle_nulos)
-    trozos = fragmentos.armar(documento, secciones.cargar(), cabecera["calificadora"])
-    conexion.execute("BEGIN IMMEDIATE")
-    try:
-        filas += _filas_null(conexion, cabecera, detalle_nulos)
-        conexion.execute("DELETE FROM informe WHERE doc_id = ?", (doc_id,))
-        if cabecera["cuit"]:
-            conexion.execute(_EMISOR, (cabecera["cuit"], cabecera["nombre_impreso"]))
-        conexion.execute(_INFORME, cabecera)
-        for insert, fila in filas:
-            conexion.execute(insert, fila)
-        conexion.executemany(_FRAGMENTO, [
-            (doc_id, orden, t.seccion, t.seccion_padre, t.categoria, t.rotulo, *t.paginas, t.texto,
-             json.dumps(t.bloque_refs))
-            for orden, t in enumerate(trozos)])
-        conexion.execute("COMMIT")
-    except BaseException:
-        if conexion.in_transaction:
-            conexion.execute("ROLLBACK")
-        raise
+    """Prepara y escribe un informe en el mismo proceso (`preparar` y `guardar_filas`)."""
+    informe = preparar(conexion, run_id, doc_id, paquete)
+    conteos = guardar_filas(conexion, informe)
     if salida_router is not None:
-        _escribir_router(salida_router, doc_id, cabecera["estado"],
-                         {"conteos": conteos, "datos": detalle_datos, "nulos": detalle_nulos})
-    return {"estado": cabecera["estado"], "registro": sum(insert is not _PENDIENTE for insert, _ in filas),
-            "pendientes": sum(insert is _PENDIENTE for insert, _ in filas), "fragmentos": len(trozos),
-            "router_decisiones": conteos["por_decision"], "router_motivos": conteos["por_motivo"]}
+        informe.publicar_router(salida_router)
+    return conteos
 
 
 def alta_catalogo(conexion: sqlite3.Connection, fila: dict) -> None:

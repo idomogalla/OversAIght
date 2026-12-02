@@ -25,6 +25,8 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
+*Aviso de D07 (2026-12-02):* la base cambió de esquema (migración 17). No hay `informe`, `hecho`, `nota`, `pendiente` ni `decision`: cada dato está en `metrica`, `calificacion` o `factor`, con un UUID y una fila por etapa (`reglas`, `llm`, `ruteo`, `revision`…); la decisión de una persona es la columna `decision` de la versión `revision`. Emisor, calificadora y fecha salen de `catalogo`; lo vigente, de `v_metrica_vigente`, `v_calificacion_vigente` y `v_factor_vigente` (con `estado`), y la bandeja, de `v_bandeja`. La autonomía por grupo está desactivada (`activa: false`): no hay grupos, `candidato_en_calibracion` ni `auditoria_azar`, y lo del LLM va a revisión con motivo `llm`. Lo que esta spec dice sobre esas tablas, grupos o autonomía hay que leerlo así (`backend/src/oversaight/base/README.md`).
+
 *Aviso de D01b (2026-11-30):* `llm.py` ya tiene `ConfigCompletado` (proveedor de destino, `reasoning_effort`, semilla, reintentos propios y tope) y `cargar_config(nombre, tipo)` para cualquier modelo de configuración: `ConfigJuez` puede seguir ese camino. `LLMFalso` se mudó a `llm.py`. `evaluar` ahora también lee `completado/` y desglosa por método y origen: el renombre a `evaluar-extractor` lo conserva.
 
 *Aviso de D02 (2026-12-01):* D02 se hace antes que esta spec. `evaluar` suma `evaluacion/etiquetas.jsonl` (el

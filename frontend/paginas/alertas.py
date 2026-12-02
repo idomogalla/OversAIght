@@ -62,6 +62,6 @@ def render(ruta_str: str) -> None:
         if sev_sel == "Todas" or e["severidad"] == sev_sel
     ]
     if not eventos:
-        st.caption("Sin cambios de nota declarados, Rating Watch ni conflictos de reproceso.")
+        st.caption("Sin cambios de nota declarados ni Rating Watch.")
         return
     st.dataframe(pd.DataFrame(eventos), width='stretch', hide_index=True)

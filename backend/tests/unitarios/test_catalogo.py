@@ -37,7 +37,7 @@ def test_respaldo_restaura_las_dos_tablas_y_rechaza_segunda_carga(repo, monkeypa
     assert respaldo.importar() == conteos
     antes = _estado()
     assert antes == [[("a", "a.pdf", "hash-a", "Emisor", None, "Agencia", "2025-01-01", "holdout",
-                       '["url1", "url2"]')], [("url3", "sin PDF", "2025-01-01")]]
+                       '["url1", "url2"]', None, None)], [("url3", "sin PDF", "2025-01-01")]]
     with pytest.raises(ValueError, match="ya tiene filas"):
         respaldo.importar()
     with closing(base.escritura()) as con:  # otra descarga ya salteó la misma URL
@@ -85,9 +85,7 @@ def test_buscar_excluye_el_holdout_antes_de_ordenar_y_limitar(repo, monkeypatch)
     _respaldo(repo, [FILA, ["b", "b.pdf", "hash-b", *FILA[3:-1], "produccion"]])
     respaldo.importar()
     with closing(base.escritura()) as con:
-        con.executemany(INFORME, [("a", "hash-a"), ("b", "hash-b")])
-        con.execute("INSERT INTO emisor(cuit) VALUES ('emisor')")
-        con.execute("UPDATE informe SET cuit = 'emisor', fecha_publicacion = '2025-01-01'")
+        con.execute("UPDATE catalogo SET cuit = 'emisor', fecha = '2025-01-01'")
         con.executemany("""INSERT INTO fragmento (doc_id,orden,texto,bloque_refs)
                            VALUES (?,?,?,'[]')""",
                         [("a", i, "riesgo riesgo riesgo") for i in range(11)]
@@ -125,14 +123,14 @@ def test_migrar_conserva_las_hijas_y_las_vistas_y_rechaza_huerfanos(repo):
                             "fragmento", "decision", "monitoreo"]
         antes = [con.execute(f"SELECT * FROM {nombre}").fetchall() for nombre in objetos]
         with pytest.raises(ValueError, match="cargar --catalogo"):
-            base.migrar(con)
+            base.migrar(con, hasta=16)
         assert base.version(con) == 15
         con.execute("INSERT INTO catalogo(doc_id,archivo,sha256,split) VALUES ('b','b.pdf','hash-b','dev')")
         with pytest.raises(ValueError, match="catálogo"):
-            base.migrar(con)
+            base.migrar(con, hasta=16)
         assert base.version(con) == 15 and con.execute("PRAGMA foreign_keys").fetchone()[0]
         con.execute("INSERT INTO catalogo(doc_id,archivo,sha256,split) VALUES ('a','a.pdf','hash-a','dev')")
-        assert base.migrar(con) == 16
+        assert base.migrar(con, hasta=16) == 16
         assert [con.execute(f"SELECT * FROM {nombre}").fetchall() for nombre in objetos] == antes
         assert con.execute("SELECT count(*) FROM fragmento_fts('contenido')").fetchone()[0] == 1
         with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):

@@ -2,12 +2,16 @@
 
 Cada evento trae `ts`, `run_id`, `doc_id`, `etapa`, `evento` (inicio, fin, reintento, error, saltado) y
 `duracion_ms`, más los datos que pase la etapa. Al empezar cada documento, la etapa `documento` trae su
-`posicion` y el `total` de la corrida. Quien llama nunca pasa el texto del informe ni una clave:
-solo metadatos.
+`posicion` y el `total` de la corrida. Al salir, la etapa `corrida` (documento `_corrida`, evento `cierre`)
+dice si terminó `completa` o `cortada`, con el motivo; una corrida que el sistema mata a la fuerza no llega a
+escribirlo y `corridas` la da `sin_cerrar`. Una corrida anterior a ese evento, que dejó su `resumen.json` al
+salir, es `sin_registro`: terminó, pero no se sabe si completa o cortada. Quien llama nunca pasa el texto
+del informe ni una clave: solo metadatos.
 """
 import json
 import logging
 import secrets
+import subprocess
 import time
 import traceback
 from collections.abc import Iterator
@@ -19,8 +23,18 @@ from oversaight import rutas
 log = logging.getLogger(__name__)
 
 
+def commit() -> str | None:
+    """El commit del código que corre (`git rev-parse HEAD`); `None` sin git (la imagen del servidor)."""
+    try:
+        salida = subprocess.run(["git", "rev-parse", "HEAD"],  # noqa: S607
+                                cwd=rutas.RAIZ, capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return salida.stdout.strip() or None
+
+
 class Corrida:
-    """Una corrida con su `run_id`. Se usa como context manager: al salir escribe `resumen.json`."""
+    """Una corrida con su `run_id`. Como context manager, al salir escribe `resumen.json` y el cierre."""
 
     def __init__(self, nombre: str) -> None:
         self.run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{nombre}-{secrets.token_hex(3)}"
@@ -31,9 +45,14 @@ class Corrida:
     def __enter__(self) -> "Corrida":
         return self
 
-    def __exit__(self, *_) -> None:
+    def __exit__(self, _tipo, error: BaseException | None, _traza) -> None:
         texto = json.dumps(self.ultima, ensure_ascii=False, indent=2)
         (self.carpeta / "resumen.json").write_text(texto, encoding="utf-8")
+        if error is None:
+            self.evento("_corrida", "corrida", "cierre", estado="completa")
+        else:
+            motivo = "Ctrl+C" if isinstance(error, KeyboardInterrupt) else f"{type(error).__name__}: {error}"
+            self.evento("_corrida", "corrida", "cierre", estado="cortada", motivo=motivo)
 
     def evento(self, doc_id: str, etapa: str, evento: str, duracion_ms: int | None = None, **datos) -> None:
         """Agrega una línea a `eventos.jsonl` y la muestra en el log con el mismo `run_id` y `doc_id`."""
@@ -76,6 +95,38 @@ class Corrida:
         """El error de una etapa que empezó en `inicio`, con su traceback."""
         self.evento(doc_id, nombre, "error", _ms(inicio), tipo=type(error).__name__, mensaje=str(error),
                     traceback="".join(traceback.format_exception(error)))
+
+
+def corridas(cantidad: int = 5) -> list[dict]:
+    """Las últimas corridas de `runs/`, de la más nueva a la más vieja: cómo terminaron y cuántos informes
+    procesaron (con fin, error o saltado) sobre el total anunciado."""
+    eventos = sorted(rutas.carpeta_corridas().glob("*/eventos.jsonl"), key=lambda r: r.parent.name)
+    return [_estado(ruta) for ruta in reversed(eventos[-cantidad:])]
+
+
+def _estado(ruta) -> dict:
+    ultimos, errores, total, cierre, ultimo = {}, set(), 0, {}, None
+    with ruta.open(encoding="utf-8") as archivo:
+        for linea in archivo:
+            if not linea.endswith("\n"):  # la última línea de una corrida matada puede quedar a medias
+                break
+            evento = json.loads(linea)
+            ultimo = evento["ts"]
+            doc_id = evento["doc_id"]
+            if evento["etapa"] == "corrida":
+                cierre = evento
+            elif not doc_id.startswith("_") and evento["etapa"] != "llm" and evento["evento"] != "reintento":
+                total = max(total, evento.get("total") or 0)
+                ultimos[doc_id] = evento["evento"]
+                if evento["evento"] == "error":
+                    errores.add(doc_id)
+    run_id = ruta.parent.name
+    sin_cierre = "sin_registro" if (ruta.parent / "resumen.json").is_file() else "sin_cerrar"
+    return {"run_id": run_id, "comando": run_id.split("-")[2],
+            "inicio": datetime.strptime(run_id[:15], "%Y%m%d-%H%M%S"), "ultimo_evento": ultimo,
+            "estado": cierre.get("estado", sin_cierre), "motivo": cierre.get("motivo"), "total": total,
+            "procesados": sum(e in {"fin", "error", "saltado"} for e in ultimos.values()),
+            "errores": len(errores)}
 
 
 def _ms(inicio: float) -> int:

@@ -1,5 +1,6 @@
-"""Criterios 7, 8 y 10 de D04: versionado independiente de prompts, reaplicación en `extraer --force` y
-`cargar --run` sin llamar al LLM, y recorrido `completar` → `evaluar` sobre fixtures con `LLMSegunPedido`.
+"""Criterios 7, 8 y 10 de D04: versionado independiente de prompts, reaplicación desde `propuesta_llm` sin
+llamar al LLM (desde D07, en `completar`: `extraer --force` deja solo las reglas) y recorrido `completar` →
+`evaluar` sobre fixtures con `LLMSegunPedido`.
 """
 import csv
 import hashlib
@@ -148,34 +149,35 @@ def test_7_cambiar_version_de_prompt_repregunta_solo_su_tipo(corpus, monkeypatch
     assert solo_d01b.llamadas and "factores" not in {ll["tipo"] for ll in solo_d01b.llamadas}
 
 
-def test_8_reextraer_y_cargar_reaplican_factores_sin_llamar_al_llm(corpus, monkeypatch):
-    extraccion_inicial = _ultima("extraccion").name
-    corrida_comp, _ = _completar(monkeypatch)
+_FACTORES_LLM = """SELECT doc_id, metodo_extraccion, senales, motivo FROM v_bandeja
+    WHERE tipo_dato = 'factor' AND metodo_extraccion = 'llm' ORDER BY doc_id, ruta"""
+
+
+def test_8_reextraer_no_llama_al_llm_y_completar_reaplica_los_factores_guardados(corpus, monkeypatch):
+    """Con las métricas versionadas (D07), `extraer --force` deja solo lo de las reglas y `completar` vuelve a
+    escribir los factores del LLM desde `propuesta_llm`, sin pedirlos de nuevo."""
+    _completar(monkeypatch)
+    with closing(base.lectura()) as conexion:
+        completados = [tuple(f) for f in conexion.execute(_FACTORES_LLM)]
+    assert len(completados) == 3
+    assert all(metodo == "llm" and VERIFICADA in json.loads(senales) and motivo == "llm"
+               for _, metodo, senales, motivo in completados)
     monkeypatch.setattr(cli.completado, "contexto", lambda: pytest.fail("no debe llamar al LLM"))
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all", "--force"]).exit_code == 0
     with closing(base.lectura()) as conexion:
-        tras_extraer = conexion.execute(
-            "SELECT doc_id, metodo_extraccion, senales FROM pendiente WHERE tipo_dato = 'factor' ORDER BY id"
-        ).fetchall()
-    assert len(tras_extraer) == 3
-    assert all(f["metodo_extraccion"] == "llm" and VERIFICADA in json.loads(f["senales"])
-               for f in tras_extraer)
+        assert conexion.execute(_FACTORES_LLM).fetchall() == []
 
-    for run_id in (extraccion_inicial, corrida_comp.name):
-        assert CliRunner().invoke(cli.app, ["cargar", "--run", run_id]).exit_code == 0
-        with closing(base.lectura()) as conexion:
-            tras_cargar = conexion.execute(
-                "SELECT doc_id, metodo_extraccion, senales FROM pendiente WHERE tipo_dato = 'factor' "
-                "ORDER BY id"
-            ).fetchall()
-        assert [tuple(f) for f in tras_cargar] == [tuple(f) for f in tras_extraer]
+    _, falso = _completar(monkeypatch)
+    assert not [ll for ll in falso.llamadas if ll["tipo"] == "factores"]
+    with closing(base.lectura()) as conexion:
+        assert [tuple(f) for f in conexion.execute(_FACTORES_LLM)] == completados
 
 
 def test_10_completar_y_evaluar_factores_de_punta_a_punta(corpus, monkeypatch):
     corrida, _ = _completar(monkeypatch)
 
-    # Predicciones, `propuesta_llm`, `pendiente` y eventos `llm`.
+    # Predicciones, `propuesta_llm`, la bandeja y eventos `llm`.
     for doc_id, esperados in ((FIX, 1), (MOODYS, 2)):
         pred = json.loads((corrida / f"predictions/{doc_id}.json").read_text(encoding="utf-8"))
         lista = pred["extraction"]["factors"]
@@ -190,7 +192,7 @@ def test_10_completar_y_evaluar_factores_de_punta_a_punta(corpus, monkeypatch):
         props = conexion.execute(
             "SELECT doc_id, marca, datos FROM propuesta_llm WHERE tipo = 'factores'"
         ).fetchall()
-        pend = conexion.execute("SELECT count(*) FROM pendiente WHERE tipo_dato = 'factor'").fetchone()[0]
+        pend = conexion.execute("SELECT count(*) FROM v_bandeja WHERE tipo_dato = 'factor'").fetchone()[0]
     assert len(props) == 2 and all(p["marca"] == VERIFICADA for p in props)
     assert all("factor" in d and len(d["lecturas"]) == 3 for p in props for d in json.loads(p["datos"]))
     assert pend == 3

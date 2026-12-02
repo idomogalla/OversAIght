@@ -89,15 +89,20 @@ def detectar(conexion, doc_id: str, n_previos: int, perfiles: Sequence[Perfil],
 
 def _detectar(conexion, doc_id: str, n_previos: int, perfiles: Sequence[Perfil],
               escalas: dict[str, Escala]) -> Deteccion:
-    """La decisión, sin las notas de cada informe."""
-    nuevo = leer.informe(conexion, doc_id)
+    """La decisión, sin las notas de cada informe. La calificadora del catálogo (el nombre del perfil,
+    `FIX_SCR`) sale con el nombre de la calificadora (`FIX SCR`)."""
+    agencias = {perfil.nombre: perfil.agencia for perfil in perfiles}
+    def con_nombre(informe: dict) -> dict:
+        return informe | {"calificadora": agencias.get(informe["calificadora"], informe["calificadora"])}
+    del_catalogo = leer.informe(conexion, doc_id)
+    nuevo = con_nombre(del_catalogo)
     if nuevo["fecha_publicacion"] is None:
         return Deteccion(False, "sin_fecha", nuevo)
     for campo in ("cuit", "calificadora"):
         if nuevo[campo] is None:
             return Deteccion(False, f"sin_{campo}", nuevo)
-    previos = tuple(leer.informes_previos(conexion, nuevo["cuit"], nuevo["calificadora"],
-                                          nuevo["fecha_publicacion"], n_previos))
+    previos = tuple(con_nombre(i) for i in leer.informes_previos(
+        conexion, nuevo["cuit"], del_catalogo["calificadora"], nuevo["fecha_publicacion"], n_previos))
     if not previos:
         return Deteccion(False, "sin_anterior", nuevo)
     anterior, nuevas = previos[0], _largo_plazo(conexion, doc_id)

@@ -1,6 +1,7 @@
 """Criterios 1 a 8 de D01c (nota de emisor única): la tabla gana, «desde», «ME», unicidad, terceros, glosario
 y definiciones."""
 import shutil
+import uuid
 from contextlib import closing
 
 import pytest
@@ -78,18 +79,18 @@ def _nota(instrumento: str, tipo: str, nota: str) -> RatingObservation:
 
 
 def _escribir(*notas: RatingObservation) -> list[tuple]:
-    """Escribe un informe aprobado con esas notas; devuelve (tabla, nota, señales) de cada una."""
+    """Escribe un informe aprobado con esas notas (una extracción nueva por llamada); devuelve, de cada nota
+    vigente, si se aprobó (`nota`) o va a revisión (`pendiente`), la nota y sus señales."""
     informe = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2024-03-15",
                          evidence=[Evidence(page=1, quote="Emisor SA")])
     with closing(base.escritura()) as conexion:
         base.migrar(conexion)
         extraccion = ReportExtraction(report=informe, ratings=list(notas))
         documento = Documento(DOC_ID.ljust(64, "0"), "c0nf1g", (), (), ())
-        escribir.guardar(conexion, "run", DOC_ID, escribir.Paquete(extraccion, documento))
-        final = [("nota", f["nota"], "[]") for f in conexion.execute("SELECT nota FROM nota ORDER BY nota")]
-        pendientes = [("pendiente", f[0], f[1]) for f in conexion.execute(
-            "SELECT dato ->> '$.rating', senales FROM pendiente WHERE tipo_dato = 'nota' ORDER BY 1")]
-    return final + pendientes
+        escribir.guardar(conexion, str(uuid.uuid4()), DOC_ID, escribir.Paquete(extraccion, documento))
+        filas = conexion.execute("SELECT estado, nota, senales FROM v_calificacion_vigente ORDER BY 1, 2")
+        return [("nota" if estado == "aprobado" else "pendiente", nota, senales)
+                for estado, nota, senales in filas]
 
 
 def test_dos_notas_de_emisor_distintas_del_mismo_tipo_y_alcance_van_las_dos_a_pendiente(sistema):

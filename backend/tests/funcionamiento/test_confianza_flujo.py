@@ -67,7 +67,7 @@ def test_criterio_8_funcionamiento_confianza_punta_a_punta(repo, monkeypatch):
 
     with closing(base.lectura()) as con:
         fila = con.execute(
-            "SELECT confianza, cerrado_candidato, puntaje FROM pendiente WHERE tipo_dato = 'factor'",
+            "SELECT confianza, cerrado_candidato, puntaje FROM v_bandeja WHERE tipo_dato = 'factor'",
         ).fetchone()
         assert fila is not None
         assert "lecturas_unanimes" in json.loads(fila["confianza"])["senales"]

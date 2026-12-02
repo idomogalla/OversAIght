@@ -18,11 +18,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
 from oversaight import base, escalas, llm, perfiles
-from oversaight.base import ejecuciones
+from oversaight.base import ejecuciones, escribir
 from oversaight.llm import ConfigAgente
 from oversaight.monitoreo import grafo, herramientas, salida, skills, trazas
 from oversaight.monitoreo.deteccion import Deteccion, detectar
-from oversaight.registro import Corrida
+from oversaight.registro import Corrida, commit
 
 
 def _valores_prompt(deteccion: Deteccion) -> dict[str, str]:
@@ -106,7 +106,9 @@ def guardar(corrida: Corrida, datos: dict) -> bool:
     try:
         with corrida.etapa(datos["doc_id"], "base") as fin, closing(base.escritura()) as conexion:
             base.migrar(conexion)
+            escribir.ejecucion(conexion, corrida.run_id, "monitorear", commit_git=commit())
             fin.update(ejecuciones.escribir(conexion, corrida.run_id, datos))
+            escribir.fin_ejecucion(conexion, corrida.run_id)
     except Exception:  # el error ya quedó en eventos.jsonl
         return False
     return True

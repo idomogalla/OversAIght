@@ -1,5 +1,6 @@
 """Aplicación Streamlit para revisión HITL y exploración de la base SQLite de OversAIght."""
 import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from componentes.estado import (  # noqa: E402
     copia_de_la_base,
     hace,
     inicializar_base,
+    leer_corridas,
     leer_despliegue_cache,
     leer_resumen,
     mostrar_aviso_sin_base,
@@ -32,22 +34,6 @@ def _hora(fecha_iso: str | None) -> str:
     return datetime.fromisoformat(fecha_iso).strftime("%H:%M") if fecha_iso else "?"
 
 
-def _estado_base(reextraccion: dict) -> None:
-    estado, inicio, fin = reextraccion["estado"], reextraccion.get("inicio"), reextraccion.get("fin")
-    if estado == "no_hace_falta":
-        st.success("Base: al día")
-    elif estado == "ok":
-        st.success(f"Base: al día (reextraída {_hora(fin)})")
-    elif estado == "en_curso":
-        st.warning(f"Base: reextrayendo desde {_hora(inicio)}")
-    elif estado == "fallida":
-        st.error(f"Base: reextracción fallida ({_hora(fin)}). En el servidor: "
-                 "`deploy/desplegar.sh reextraer`")
-    else:
-        st.warning("Base: falta ingestar. En el servidor: `oversaight ingestar --all` y después "
-                   "`deploy/desplegar.sh reextraer`")
-
-
 def _despliegue() -> None:
     st.subheader("Despliegue")
     registro = leer_despliegue_cache()
@@ -57,8 +43,9 @@ def _despliegue() -> None:
         desplegado = registro["desplegado_en"]
         st.markdown(f"{registro['rama']} · `{registro['commit'][:7]}` · {registro['titulo']}")
         st.caption(f"Desplegado {hace(desplegado)} ({datetime.fromisoformat(desplegado):%d/%m/%Y %H:%M})")
-        _estado_base(registro["reextraccion"])
     if rutas.base().is_file():
+        with closing(base.lectura(rutas.base())) as conexion:
+            st.caption(f"Base: versión {base.version(conexion)}")
         commit = registro["commit"][:7] if registro else "local"
         nombre = f"oversaight-{commit}-{datetime.now():%Y%m%d-%H%M}.sqlite"
         st.download_button(
@@ -66,6 +53,27 @@ def _despliegue() -> None:
             mime="application/vnd.sqlite3", on_click="ignore", width="stretch",
         )
         st.caption(AVISO_HOLDOUT)
+
+
+def _corridas() -> None:
+    st.subheader("Corridas")
+    filas = leer_corridas()
+    if not filas:
+        st.caption("Sin corridas en runs/")
+    for corrida in filas:
+        texto = (f"{corrida['comando']} {corrida['inicio']:%d/%m %H:%M} · "
+                 f"{corrida['procesados']}/{corrida['total']} informe(s)")
+        if corrida["estado"] == "cortada":
+            st.error(f"{texto} · cortada ({corrida['motivo']})")
+        elif corrida["estado"] == "sin_registro":
+            st.info(f"{texto} · terminada, sin registro de cierre (corrida anterior)")
+        elif corrida["estado"] == "sin_cerrar":
+            st.warning(f"{texto} · sin cerrar, último evento {_hora(corrida['ultimo_evento'])}: "
+                       "en curso o detenida a la fuerza")
+        elif corrida["errores"]:
+            st.warning(f"{texto} · completa, {corrida['errores']} con error")
+        else:
+            st.success(f"{texto} · completa")
 
 
 def _barra_lateral() -> tuple[str, bool]:
@@ -93,15 +101,15 @@ def _barra_lateral() -> tuple[str, bool]:
             st.error(str(error))
             st.stop()
         if ok:
-            inf = res["informes"]
             st.success("Base conectada (lecturas RO)")
             st.caption(
-                f"Informes: {inf['total']} ({inf['pendientes']} pend.) · "
-                f"Datos pend.: {res['datos_pendientes']}"
+                f"Informes: {res['informes']} ({res['informes_pendientes']} pend.) · "
+                f"En la bandeja: {res['datos_pendientes']}"
             )
         else:
             st.error("Base SQLite no encontrada")
         _despliegue()
+        _corridas()
         return ruta_str, ok
 
 

@@ -244,6 +244,21 @@ def test_la_fecha_de_fix_sin_de_entre_dia_y_mes(sistema, pdf):
     assert resultado.extraccion.report.report_date == "2022-12-07"
 
 
+def test_la_fecha_de_fix_es_la_del_pie_aunque_otra_fecha_venga_antes(sistema, pdf):
+    """FIX imprime la fecha de publicación en el pie de la portada; una fecha de los fundamentos, antes en el
+    orden de lectura, no es la del informe."""
+    def con_fecha_en_los_fundamentos():
+        doc = fix_con_tabla([["Resumen Financiero", "31/12/23 12 meses"], ["Margen de EBITDA", "14,2"]],
+                            textos=("Informe de Calificación | 7 diciembre 2022",))
+        fecha = next(t for t in doc.texts if t.text == "15 de marzo de 2024")
+        fecha.text = fecha.orig = "Completó con fecha 22 de abril de 2022 la cancelación de deuda."
+        return doc
+
+    _, resultado = _extraer(pdf, con_fecha_en_los_fundamentos)
+
+    assert resultado.extraccion.report.report_date == "2022-12-07"
+
+
 def test_moodys_mes_y_ano_solos_son_un_ejercicio_por_convencion(sistema, pdf):
     filas = [["En millones de ARS", "Jun-2024", "Jun-2023 (7)", "Dic-2022 Irregular", "Proy. 2025"],
              ["EBITDA", "500", "400", "300", "600"]]

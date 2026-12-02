@@ -5,8 +5,8 @@ from oversaight import rutas
 
 
 def leer_despliegue() -> dict | None:
-    """Rama, commit, título, fechas, `commit_base` y `reextraccion` del último deploy; `None` si no hay
-    registro (en local)."""
+    """Rama, commit, título y fechas del último deploy; `None` si no hay registro (en local). Un registro
+    del formato anterior trae además `commit_base` y `reextraccion`, que ya no se usan."""
     ruta = rutas.despliegue()
     if not ruta.is_file():
         return None

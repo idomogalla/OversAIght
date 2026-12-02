@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from monitoreo_falso import cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
+from oversaight.base import escribir
 from oversaight.llm import LLMFalso
 from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
 from oversaight.monitoreo.deteccion import Deteccion, detectar
@@ -91,7 +92,7 @@ def test_un_informe_sin_cuit_o_sin_calificadora_tiene_su_motivo(repo, campo):
     """Sin CUIT o sin calificadora no hay a quién buscarle el anterior: no es `sin_anterior`."""
     _dos_informes(repo)
     with closing(base.escritura()) as conexion, conexion:
-        conexion.execute(f"UPDATE informe SET {campo} = NULL WHERE doc_id = ?", (NUEVO,))
+        conexion.execute(f"UPDATE catalogo SET {campo} = NULL WHERE doc_id = ?", (NUEVO,))
     deteccion = _detectar(NUEVO)
     assert (deteccion.alerta, deteccion.motivo) == (False, f"sin_{campo}")
 
@@ -404,9 +405,12 @@ def test_la_cita_pasa_aunque_el_documento_traiga_escapes_de_docling():
 def test_el_historial_dice_que_metrica_calculo_el_programa(repo):
     """Un ratio derivado va con la cita de un operando: el analista sabe que el informe no lo publica."""
     _dos_informes(repo)
-    with closing(base.escritura()) as conexion:
-        conexion.execute("UPDATE hecho SET origen = 'derived' WHERE doc_id = ?", (NUEVO,))
-        conexion.commit()
+    with closing(base.escritura()) as conexion:  # la calculadora recalculó la métrica del nuevo
+        fila = dict(conexion.execute("SELECT * FROM v_metrica_vigente WHERE doc_id = ?", (NUEVO,)).fetchone())
+        fila = {k: v for k, v in fila.items()
+                if k not in ("cuit", "calificadora", "fecha_publicacion", "estado")}
+        escribir._insertar(conexion, "metrica", fila | {"version": fila["version"] + 1, "etapa": "calculo",
+                                                       "origen": "derived"})
     with closing(base.lectura()) as conexion:
         historial = herramientas.historial(conexion, _detectar(NUEVO))
     calculadas = {i["doc_id"]: [m["calculada"] for m in i["metricas"]] for i in historial}

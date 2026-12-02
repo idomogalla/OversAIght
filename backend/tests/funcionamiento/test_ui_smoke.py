@@ -1,7 +1,7 @@
 """Smoke tests de la aplicación Streamlit (`frontend/app.py`) y sus 4 vistas con AppTest."""
 import json
 import shutil
-from decimal import Decimal
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -15,7 +15,6 @@ st = pytest.importorskip("streamlit")
 from oversaight import base, rutas  # noqa: E402
 from oversaight.base import escribir  # noqa: E402
 from oversaight.documento import Documento, Item  # noqa: E402
-from oversaight.revision import CorreccionMetrica, SolicitudRevision, registrar_revision  # noqa: E402
 from oversaight.schema import (  # noqa: E402
     Evidence,
     MetricObservation,
@@ -31,7 +30,7 @@ CONFIG_SECCIONES = rutas.config_secciones()
 CUIT = "30500000003"
 
 
-def _crear_base_demo(carpeta: Path) -> Path:
+def _crear_base_demo(carpeta: Path, confianza: dict | None = None) -> Path:
     db = carpeta / "demo.sqlite"
     doc_id = f"{CUIT}-EMISOR-FIX-20240315"
     sembrar(fila_catalogo(doc_id, cuit=CUIT), ruta=db)
@@ -73,7 +72,7 @@ def _crear_base_demo(carpeta: Path) -> Path:
          Item("Sólida liquidez del emisor.", "text", 1, "#/texts/1", None, "body", 1)),
         (),
     )
-    escribir.guardar(con, "run-demo", doc_id, escribir.Paquete(ext, doc))
+    escribir.guardar(con, "run-demo", doc_id, escribir.Paquete(ext, doc, confianza))
     con.close()
     return db
 
@@ -117,13 +116,13 @@ def test_formularios_ui_convencion_argentina_y_diff_only():
         f"sys.path.insert(0, {str(FRONTEND)!r})\n"
         "from componentes.formularios import campos_factor, campos_metrica, campos_nota\n"
         "item_m = {'dato': {'kind': 'currency', 'value_raw': '100', 'scale': 'miles', 'currency': 'ARS'}}\n"
-        "assert campos_metrica(item_m, None, 'm_noop') is None\n"
+        "assert campos_metrica(item_m, 'm_noop') is None\n"
         "item_n = {'dato': {'rating': 'A(arg)', 'instrument': 'ON 1', 'action': 'affirmed', "
         "'currency_scope': 'local'}}\n"
-        "assert campos_nota(item_n, None, 'n_noop') is None\n"
+        "assert campos_nota(item_n, 'n_noop') is None\n"
         "item_f = {'dato': {'kind': 'rating_driver', 'category': 'entorno_macro', "
         "'polarity': 'positive', 'statement': 'Entorno estable.'}}\n"
-        "assert campos_factor(item_f, None, 'f_noop') is None\n"
+        "assert campos_factor(item_f, 'f_noop') is None\n"
     )
     at = AppTest.from_string(codigo, default_timeout=15)
     at.run()
@@ -136,13 +135,13 @@ def test_formularios_ui_convencion_argentina_y_diff_only():
         f"sys.path.insert(0, {str(FRONTEND)!r})\n"
         "from componentes.formularios import campos_factor, campos_metrica, campos_nota\n"
         "item_m = {'dato': {'kind': 'currency', 'value_raw': '100', 'scale': 'miles', 'currency': 'ARS'}}\n"
-        "cm = campos_metrica(item_m, None, 'm1')\n"
+        "cm = campos_metrica(item_m, 'm1')\n"
         "item_n = {'dato': {'rating': 'A(arg)', 'instrument': 'ON 1', 'action': 'affirmed', "
         "'currency_scope': 'local'}}\n"
-        "cn = campos_nota(item_n, None, 'n1')\n"
+        "cn = campos_nota(item_n, 'n1')\n"
         "item_f = {'dato': {'kind': 'rating_driver', 'category': 'entorno_macro', "
         "'polarity': 'positive', 'statement': 'Entorno estable.'}}\n"
-        "cf = campos_factor(item_f, None, 'f1')\n"
+        "cf = campos_factor(item_f, 'f1')\n"
         "if cm is not None:\n"
         "    assert cm.valor == Decimal('1234.5') and cm.escala is None\n"
         "if cn is not None:\n"
@@ -162,7 +161,7 @@ def test_formularios_ui_convencion_argentina_y_diff_only():
 
 def _barra(at) -> dict[str, list[str]]:
     return {tipo: [e.value for e in getattr(at.sidebar, tipo)]
-            for tipo in ("markdown", "caption", "success", "warning", "error")}
+            for tipo in ("markdown", "caption", "success", "info", "warning", "error")}
 
 
 def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch):
@@ -174,22 +173,17 @@ def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch)
     assert "Local, sin despliegue" in _barra(at)["caption"]
 
 
-@pytest.mark.parametrize(("estado", "inicio", "fin", "tipo", "texto"), [
-    ("no_hace_falta", None, None, "success", "Base: al día"),
-    ("ok", "12:14:30", "12:24:10", "success", "Base: al día (reextraída 12:24)"),
-    ("en_curso", "12:14:30", None, "warning", "Base: reextrayendo desde 12:14"),
-    ("fallida", "12:14:30", "12:20:00", "error", "Base: reextracción fallida (12:20)"),
-    ("falta_ingestar", None, None, "warning", "Base: falta ingestar"),
-])
-def test_barra_lateral_muestra_el_deploy_y_el_estado_de_la_base(repo, monkeypatch, estado, inicio, fin, tipo,
-                                                                 texto):
-    monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+@pytest.mark.parametrize("anterior", [False, True], ids=["formato_nuevo", "formato_anterior"])
+def test_barra_lateral_muestra_el_commit_y_la_version_de_la_base(repo, monkeypatch, anterior):
+    """Criterio 5 de D0o: commit y versión de la base, también con un registro del formato anterior."""
+    db = _crear_base_demo(repo)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
     dia = "2026-11-29T{}-03:00"
     registro = {"rama": "main", "commit": "abc1234" + "f" * 33, "titulo": "fix(perfiles): escala de FIX",
-                "fecha_commit": dia.format("12:10:00"), "desplegado_en": dia.format("12:14:03"),
-                "commit_base": "abc1234" + "f" * 33,
-                "reextraccion": {"estado": estado, "inicio": inicio and dia.format(inicio),
-                                 "fin": fin and dia.format(fin)}}
+                "fecha_commit": dia.format("12:10:00"), "desplegado_en": dia.format("12:14:03")}
+    if anterior:
+        registro |= {"commit_base": "abc1234" + "f" * 33,
+                     "reextraccion": {"estado": "en_curso", "inicio": dia.format("12:14:30"), "fin": None}}
     rutas.despliegue().parent.mkdir(parents=True)
     rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
     st.cache_data.clear()
@@ -200,25 +194,39 @@ def test_barra_lateral_muestra_el_deploy_y_el_estado_de_la_base(repo, monkeypatc
     assert "main · `abc1234` · fix(perfiles): escala de FIX" in barra["markdown"]
     fecha = "(29/11/2026 12:14)"
     assert any(c.startswith("Desplegado hace ") and c.endswith(fecha) for c in barra["caption"])
-    assert any(valor.startswith(texto) for valor in barra[tipo]), barra[tipo]
+    with closing(base.lectura(db)) as conexion:
+        assert f"Base: versión {base.version(conexion)}" in barra["caption"]
+    assert not any("reextra" in v for v in barra["warning"] + barra["success"] + barra["error"])
 
 
-def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, monkeypatch):
-    db = _crear_base_demo(repo)
-    con = base.escritura(db)
-    try:
-        con.execute(
-            "UPDATE pendiente SET confianza = ?, cerrado_candidato = 0, puntaje = 0.8765 "
-            "WHERE tipo_dato = 'metrica'",
-            (json.dumps({
-                "senales": ["periodo_en_encabezado", "numero_en_cita", "literal_ambiguo"],
-                "faltantes": ["escala_en_encabezado"],
-            }),),
-        )
-        con.commit()
-    finally:
-        con.close()
-    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+@pytest.mark.parametrize(("cierre", "tipo", "texto"), [
+    ({"estado": "completa"}, "warning", "· completa, 1 con error"),
+    ({"estado": "cortada", "motivo": "Ctrl+C"}, "error", "· cortada (Ctrl+C)"),
+    (None, "warning", "· sin cerrar, último evento 10:15"),
+    ("anterior", "info", "· terminada, sin registro de cierre"),  # sin el evento, pero con `resumen.json`
+])
+def test_d0n_barra_lateral_muestra_como_termino_la_corrida(repo, monkeypatch, cierre, tipo, texto):
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+    carpeta = rutas.carpeta_corridas() / "20261202-101400-extraccion-abc123"
+    carpeta.mkdir(parents=True)
+    eventos = [{"doc_id": doc, "etapa": "documento", "evento": "inicio", "total": 2} for doc in "AB"]
+    eventos += [{"doc_id": "A", "etapa": "base", "evento": "fin"},
+                {"doc_id": "B", "etapa": "base", "evento": "error"}]
+    if cierre == "anterior":
+        (carpeta / "resumen.json").write_text("{}", encoding="utf-8")
+    elif cierre:
+        eventos.append({"doc_id": "_corrida", "etapa": "corrida", "evento": "cierre", **cierre})
+    lineas = [json.dumps({"ts": "2026-12-02T10:15:00", **e}) + "\n" for e in eventos]
+    (carpeta / "eventos.jsonl").write_text("".join(lineas) + '{"ts": "2026-12-02T10', encoding="utf-8")
+    st.cache_data.clear()
+    at = AppTest.from_file(str(APP), default_timeout=15)
+    at.run()
+    assert not at.exception
+    esperado = "extraccion 02/12 10:14 · 2/2 informe(s) " + texto
+    assert any(valor.startswith(esperado) for valor in _barra(at)[tipo]), _barra(at)[tipo]
+
+
+def _bandeja(db: Path):
     st.cache_data.clear()
     codigo = (
         "import sys\n"
@@ -226,114 +234,58 @@ def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, mon
         "from paginas import bandeja_hitl\n"
         f"bandeja_hitl.render({str(db)!r})\n"
     )
-    at = AppTest.from_string(codigo, default_timeout=20)
+    return AppTest.from_string(codigo, default_timeout=20)
+
+
+def test_criterio_9_bandeja_muestra_senales_confianza_y_oculta_puntaje(repo, monkeypatch):
+    confianza = {"metrics[0]": {"senales": ["periodo_en_encabezado", "numero_en_cita", "literal_ambiguo"],
+                                "faltantes": ["escala_en_encabezado"], "cerrado_candidato": False,
+                                "puntaje": 0.8765}}
+    db = _crear_base_demo(repo, confianza)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    at = _bandeja(db)
     at.run()
     at.selectbox(key="hd_tipo").set_value("metrica").run()  # la nota, sin puntaje, va primero en la cola
     assert not at.exception
     textos = "\n".join(m.value for m in at.markdown)
-    assert "Señales de confianza:" in textos
+    assert "Señales de confianza:" in textos and "**Motivo:** `duda_router`" in textos
     assert "✔" in textos and "✘" in textos
     assert "No se cierra solo:" in textos
     assert "0.8765" not in textos and "0,88" not in textos
+    assert [t.label for t in at.tabs][:2] == ["Informes pendientes", "Datos en revisión"]
 
 
-def _bandeja_del_dato(db: Path, motivo: str) -> tuple[list[str], list[list[str]]]:
-    """Lo que la bandeja muestra de la métrica pendiente con ese motivo: textos y columnas del historial."""
-    con = base.escritura(db)
-    try:
-        con.execute("UPDATE pendiente SET motivo = ?, grupo = 'g', version = 'v' WHERE tipo_dato = 'metrica'",
-                    (motivo,))
-        con.commit()
-    finally:
-        con.close()
-    st.cache_data.clear()
-    codigo = (
-        "import sys\n"
-        f"sys.path.insert(0, {str(FRONTEND)!r})\n"
-        "from paginas import bandeja_hitl\n"
-        f"bandeja_hitl.render({str(db)!r})\n"
-    )
-    at = AppTest.from_string(codigo, default_timeout=20)
+def test_criterio_5_revisar_un_dato_en_la_bandeja_y_ver_su_historia_en_la_ficha(repo, monkeypatch):
+    """Criterio 5 de D07e: con la interfaz, corregir la escala de la métrica de la fixture y ver todas sus
+    versiones en la ficha del emisor."""
+    db = _crear_base_demo(repo)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    at = _bandeja(db)
+    at.session_state["revisor"] = "ana"
     at.run()
     at.selectbox(key="hd_tipo").set_value("metrica").run()
-    at.checkbox(key="hd_sr").uncheck().run()  # el dato ya tiene una decisión: se ve con su historial
+    [boton] = [b for b in at.button if b.key and b.key.endswith("_fix")]
+    at.selectbox(key=boton.key.removesuffix("_fix") + "_esc").set_value("millones").run()
+    [boton] = [b for b in at.button if b.key and b.key.endswith("_fix")]
+    boton.click().run()
     assert not at.exception
-    return [e.value for e in (*at.markdown, *at.caption)], [list(df.value.columns) for df in at.dataframe]
-
-
-def test_criterio_4_auditado_y_en_calibracion_se_ven_igual(repo, monkeypatch):
-    db = _crear_base_demo(repo)
-    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
-    con = base.escritura(db)
-    try:
-        con.execute(
-            "INSERT INTO decision (doc_id, clave, decision, revisor, revisado_en, motivo, grupo, version) "
-            "SELECT doc_id, clave, 'confirmar', 'ana', '2026-12-01T10:00:00', 'auditoria_azar', 'g', 'v' "
-            "FROM pendiente WHERE tipo_dato = 'metrica'")
-        con.commit()
-    finally:
-        con.close()
-
-    auditado = _bandeja_del_dato(db, "auditoria_azar")
-    assert auditado == _bandeja_del_dato(db, "candidato_en_calibracion")
-    [columnas] = auditado[1]
-    assert "accion" in columnas and not {"motivo", "grupo", "version"} & set(columnas)
-
-
-def test_criterio_4_bandeja_reauditoria_es_a_ciegas(repo, monkeypatch):
-    db = _crear_base_demo(repo)
-    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
-    (repo / "config/sistema/autonomia.yaml").write_text("tasa_reauditoria: 1.0\n", encoding="utf-8")
-    con = base.escritura(db)
-    try:
-        con.execute("UPDATE pendiente SET motivo = 'candidato_en_calibracion' WHERE tipo_dato = 'metrica'")
-        con.commit()
-        fila = con.execute("SELECT doc_id, clave FROM pendiente WHERE tipo_dato = 'metrica'").fetchone()
-        registrar_revision(con, SolicitudRevision(
-            doc_id=fila["doc_id"], clave=fila["clave"], tipo_dato="metrica",
-            accion="corregir", revisor="ana_r1", correccion=CorreccionMetrica(valor=Decimal("999")),
-        ))
-    finally:
-        con.close()
 
     st.cache_data.clear()
     codigo = (
         "import sys\n"
-        "import streamlit as st\n"
         f"sys.path.insert(0, {str(FRONTEND)!r})\n"
-        "from paginas import bandeja_hitl\n"
-        f"bandeja_hitl.render({str(db)!r})\n"
+        "from paginas import ficha_emisor\n"
+        f"ficha_emisor.render({str(db)!r})\n"
     )
-    at = AppTest.from_string(codigo, default_timeout=20)
-    at.session_state["revisor"] = "ana_r1"
-    at.run()
-    assert not at.exception
-    tab_ra = next(t for t in at.tabs if t.label == "Re-auditoría a ciegas")
-    assert not any(c.label == "Solo sin resolver" for c in tab_ra.checkbox)
-    assert not tab_ra.dataframe
-    assert not any("Historial" in e.label for e in tab_ra.expander)
-    inputs_ra = [
-        t for t in tab_ra.text_input
-        if t.key and t.key.startswith("frm_ra_") and t.key.endswith("_v")
-    ]
-    assert inputs_ra and inputs_ra[0].value == "100"
-    assert not any("999" in (t.value or "") for t in tab_ra.text_input)
-    textos_ra = "\n".join(e.value for e in (*tab_ra.markdown, *tab_ra.caption, *tab_ra.warning))
-    assert "ana_r1" not in textos_ra
-    assert any("mismo nombre de revisor" in w.value for w in tab_ra.warning)
-
-    # Con otro revisor no aparece el aviso, y confirmar en ronda 2 desde la pestaña no cambia lo vigente.
-    at.session_state["revisor"] = "bruno"
-    at.run()
-    tab_ra = next(t for t in at.tabs if t.label == "Re-auditoría a ciegas")
-    assert not tab_ra.warning
-    btn_ok = next(b for b in tab_ra.button if b.key and b.key.startswith("frm_ra_") and b.key.endswith("_ok"))
-    btn_ok.click().run()
-    assert not at.exception
-
-    with base.lectura(db) as lec:
-        val_vigente = lec.execute("SELECT valor FROM v_hecho_vigente WHERE concepto = 'ventas'").fetchone()[0]
-        rondas = [r[0] for r in lec.execute("SELECT ronda FROM decision ORDER BY id")]
-    assert val_vigente == "999"
-    assert rondas == [1, 2]
-
+    ficha = AppTest.from_string(codigo, default_timeout=20)
+    ficha.run()
+    assert not ficha.exception
+    historia = ficha.selectbox(key="fe_hist")
+    [ventas] = [i for i, opcion in enumerate(historia.options) if "ventas" in opcion]
+    historia.set_value(historia.options[ventas]).run()
+    etapas = [list(df.value["etapa"]) for df in ficha.dataframe if "etapa" in df.value.columns]
+    assert etapas == [["reglas", "ruteo", "revision"]]
+    with closing(base.lectura(db)) as lectora:
+        fila = lectora.execute(
+            "SELECT escala, autor FROM v_metrica_vigente WHERE concepto = 'ventas'").fetchone()
+    assert tuple(fila) == ("millones", "ana")

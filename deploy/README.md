@@ -17,8 +17,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 |---|---|
 | `compose.yaml` (raíz) | `ui` (Streamlit), `cloudflared` (túnel) y `tareas` (perfil aparte: no arranca con `up`) |
 | `preparar_catalogo.py` | El servicio `catalogo` termina la carga inicial y la migración antes de que Compose arranque la web |
-| `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` y, si hace falta, reextrae la base (§6) |
-| `rutas-extraccion.txt`, `rutas-ingesta.txt` | Prefijos de archivo que hacen reextraer o marcar «falta ingestar» |
+| `desplegar.sh` | Si `origin/main` cambió y su CI pasó: `reset --hard`, `compose up -d --build` y registra el deploy. Actualiza el código, no los datos (§6) |
 | `oversaight-deploy.*` | Corre `desplegar.sh` cada 5 minutos |
 | `oversaight-tareas.*` | Corre `tareas` todos los días a las 3:00. Se instala sin activar |
 
@@ -113,6 +112,7 @@ grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como a
 ```bash
 OVERSAIGHT_DATOS=/srv/oversaight-datos
 TUNNEL_TOKEN=<token del túnel>
+OVERSAIGHT_PROCESOS=2   # tareas tiene 3 CPU disponibles y el principal escribe en SQLite
 OPENROUTER_API_KEY=<clave de OpenRouter>   # solo para `completar` en `tareas`; tiene costo
 ```
 
@@ -145,20 +145,17 @@ Si un commit cambia estas unidades, hay que volver a copiarlas: el deploy no toc
 `ui` y `tareas` usan `OVERSAIGHT_ENTORNO=produccion`: revisión, router, vigilancia y monitoreo ven las cuatro
 particiones. `ingestar --all` y `extraer --all` procesan el catálogo entero en cualquier entorno.
 
-Qué hace solo el deploy, después de levantar la imagen nueva, según el diff entre el último commit con la base al
-día y `origin/main`:
-- si toca `deploy/rutas-ingesta.txt`: no reextrae (fallaría: `extraer` pide la ingesta con la configuración vigente)
-  y marca `falta_ingestar` (§7);
-- si toca `deploy/rutas-extraccion.txt`: corre `docker compose run --rm tareas oversaight extraer --all --force`
-  (puede tardar varias horas), que reaplica las propuestas del LLM guardadas sin llamarlo. La interfaz nueva queda
-  arriba mientras tanto;
-- si no: `no_hace_falta`.
+El deploy actualiza el código y no los datos: no reextrae ni ingesta. Al arrancar, el servicio `catalogo` aplica
+las migraciones pendientes; si hay alguna, antes copia la base a `oversaight.sqlite.antes-v<N>` (`N` es la versión
+previa) y borra la copia anterior: queda solo la de antes de la última migración. Si la copia falla, no migra,
+Compose no levanta la web nueva y el timer reintenta. Cualquier comando que migre (la web, `extraer`, `cargar`,
+`completar`) hace la misma copia.
 
-El primer deploy con este script, aunque no haya commit nuevo, solo escribe el registro con `no_hace_falta`
-(la base se dejó al día en §5). El estado queda en `/srv/oversaight-datos/runs/despliegue.json` (rama, commit, título, fechas, `commit_base` y
-`reextraccion` con `estado`, `inicio` y `fin`), y la barra lateral de la interfaz lo muestra. El timer no reintenta
-una reextracción fallida: la reintenta el deploy siguiente, o `reextraer` (§7). El deploy y `reextraer` no corren a
-la vez: el segundo espera al primero (`flock` sobre `runs/.desplegar.lock`).
+El registro queda en `/srv/oversaight-datos/runs/despliegue.json` (rama, commit, título, fecha del commit y del
+deploy), y la barra lateral muestra el commit y la versión de la base, que lee de la base misma. Un registro del
+formato anterior (con `commit_base` y `reextraccion`) se sigue leyendo; el deploy que trae este script lo corre
+todavía el script anterior, así que ese registro sale en el formato anterior, con `no_hace_falta`. Dos deploys no corren a la vez (`flock`
+sobre `runs/.desplegar.lock`).
 
 ```bash
 cat /srv/oversaight-datos/runs/despliegue.json
@@ -177,13 +174,36 @@ corta en el tope por corrida de `config/sistema/agentes/completado.yaml` (lo que
 haya fallado en algún informe, y la corrida termina con error si alguno falló. `monitorear` no está incluido: llama
 al LLM y tiene costo.
 
-Reextraer a mano sobre el commit desplegado sirve después de una reextracción fallida o cortada (el registro
-queda `fallida` o `en_curso`) o de un `falta_ingestar`. La ingesta no la corre el deploy (son horas): con
-`falta_ingestar`, primero ingestá y después reextraé. Si cambió el código de la ingesta y no `docling.yaml`, ingestá
-con `--force`: sin él, `ingestar` saltea lo que ya está con la configuración vigente. `reextraer` actualiza el
-registro y, si termina bien, deja la base al día.
+## 8. Reextraer y restaurar (a mano)
+
+Reextraer es una acción de testing: el deploy no lo hace. Para un informe, sobre el commit desplegado:
 
 ```bash
-docker compose run --rm tareas oversaight ingestar --all   # solo con falta_ingestar
-bash /srv/oversaight/deploy/desplegar.sh reextraer
+docker compose run --rm tareas oversaight extraer --doc <doc_id> --force
 ```
+
+Con `--all --force` reextrae todo (son horas). Si cambió la ingesta (`docling.yaml` o su código), primero
+`docker compose run --rm tareas oversaight ingestar --all` (con `--force` si cambió el código y no `docling.yaml`).
+
+Para volver a la base de antes de la última migración: primero se paran los timers y la web (si no, el código
+nuevo la vuelve a migrar), se cambia la base por la copia y se revierte el merge en `main`. Se pierde lo que se
+escribió después de la migración (revisiones incluidas): queda en `oversaight.sqlite.fallida`.
+
+```bash
+sudo systemctl stop oversaight-deploy.timer oversaight-tareas.timer
+cd /srv/oversaight
+docker compose stop ui
+cd /srv/oversaight-datos/artifacts/base
+for f in oversaight.sqlite oversaight.sqlite-wal oversaight.sqlite-shm; do [ -e "$f" ] && mv "$f" "${f/oversaight.sqlite/oversaight.sqlite.fallida}"; done
+cp oversaight.sqlite.antes-v<N> oversaight.sqlite
+```
+
+Revertí el merge en `main` y, con el CI en verde, volvé a encender `oversaight-deploy.timer`: despliega el commit
+anterior y levanta la web sobre la copia (ese código no conoce la migración nueva, así que no migra). Recién
+después, `oversaight-tareas.timer`, si estaba encendido.
+
+Una spec que cambia el esquema y pide reextraer (por ejemplo, la base de métricas versionadas) se aplica así:
+1. apagar `oversaight-tareas.timer`;
+2. mergear: el deploy copia la base, migra y levanta la web nueva;
+3. reextraer una vez con `docker compose run --rm tareas oversaight extraer --all`;
+4. volver a encender el timer. Si algo falla, restaurar la copia como arriba.

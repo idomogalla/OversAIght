@@ -17,7 +17,8 @@ del último título real de nivel 1 cuya franja horizontal se superpone con la s
 la subsección, o si su sección es texto fijo (`TEXTO_FIJO`: la caja de la portada de Moody's), toma la
 categoría de su sección. Un párrafo con rótulo abre un fragmento nuevo con ese `rotulo`
 (que también sigue en el texto); los párrafos que lo siguen en la misma sección van en ese fragmento, salvo
-que se parta por `MAXIMO`: la continuación no lleva rótulo.
+que se parta por `MAXIMO`: la continuación no lleva rótulo. Si una regla de `secciones` reconoce el rótulo,
+el fragmento toma esa categoría en vez de la de su sección.
 
 Los párrafos, ítems de lista y notas al pie se juntan hasta `MAXIMO` caracteres; una sección más larga se
 parte en el límite de un ítem, nunca a mitad de uno. Las tablas no son ítems de texto y los pies de tabla
@@ -61,11 +62,12 @@ class Fragmento:
         return [item.bloque_ref for item in self.items]
 
 
-def _abrir(titulo: Titulo | None, rotulo: str | None, sin_titulo: str) -> Fragmento:
+def _abrir(titulo: Titulo | None, rotulo: str | None, categoria: str | None) -> Fragmento:
+    """`categoria`: la del texto sin título, o la que una regla le da al rótulo (manda sobre la sección)."""
     if titulo is None:
-        return Fragmento(None, sin_titulo, rotulo=rotulo)
-    return Fragmento(titulo.texto, titulo.categoria, seccion_padre=titulo.padre and titulo.padre.texto,
-                     rotulo=rotulo)
+        return Fragmento(None, categoria, rotulo=rotulo)
+    return Fragmento(titulo.texto, categoria or titulo.categoria,
+                     seccion_padre=titulo.padre and titulo.padre.texto, rotulo=rotulo)
 
 
 def armar(documento: Documento, reglas: Secciones, calificadora: str | None = None) -> list[Fragmento]:
@@ -84,7 +86,8 @@ def armar(documento: Documento, reglas: Secciones, calificadora: str | None = No
         largo = actual.items and len(actual.texto) + len(item.texto) > MAXIMO
         if titulo is not de_actual or item.rotulo or largo:
             fragmentos.append(actual)
-            actual = _abrir(titulo, item.rotulo, sin_titulo)
+            por_rotulo = item.rotulo and reglas.categoria_rotulo(calificadora, item.rotulo)
+            actual = _abrir(titulo, item.rotulo, por_rotulo or (sin_titulo if titulo is None else None))
             de_actual = titulo
         actual.items.append(item)
     fragmentos.append(actual)

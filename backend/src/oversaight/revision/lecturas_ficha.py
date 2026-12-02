@@ -8,7 +8,8 @@ from pathlib import Path
 
 from oversaight import rutas
 from oversaight.base import catalogo, leer
-from oversaight.revision.modelos import ConsultaTextoInforme
+from oversaight.revision.consultas import listar_informes
+from oversaight.revision.modelos import ConsultaTextoInforme, FiltroInformes
 from oversaight.secciones import TEXTO_FIJO
 
 _FACTORES_ESCALA = {
@@ -37,37 +38,40 @@ _LISTAR_DOC = """SELECT orden, doc_id, seccion, seccion_padre, categoria, rotulo
       AND (:incluir_fijo = 1 OR categoria NOT IN (SELECT value FROM json_each(:fijo)))
       AND (:pagina IS NULL OR (pagina_desde <= :pagina AND pagina_hasta >= :pagina))
     ORDER BY orden LIMIT :limite"""
-_EMISOR_DOCS = """SELECT * FROM v_informe_estado
-    WHERE cuit_efectivo = :cuit AND vigente = 1
+# Los informes extraídos del emisor; `pendiente`, si alguno de sus datos espera con `informe_pendiente`.
+_EMISOR_DOCS = """SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, c.fecha_impresa,
+           COALESCE(em.nombre, c.razon_social) AS nombre,
+           CASE WHEN EXISTS (SELECT 1 FROM v_bandeja b WHERE b.doc_id = c.doc_id
+                             AND b.motivo = 'informe_pendiente')
+                THEN 'pendiente' ELSE 'aprobado' END AS estado
+    FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.cuit = :cuit AND c.extraccion_id IS NOT NULL
+      AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+      AND (:calificadora IS NULL OR c.calificadora = :calificadora)
+    ORDER BY c.fecha, c.doc_id"""
+_NOTAS_EMISOR = """SELECT * FROM v_calificacion_vigente
+    WHERE cuit = :cuit AND estado IN ('aprobado', 'revisado') AND nota IS NOT NULL
       AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
       AND (:calificadora IS NULL OR calificadora = :calificadora)
-    ORDER BY fecha_efectiva, doc_id"""
-_NOTAS_EMISOR = """SELECT n.*, i.cuit_efectivo AS cuit, i.calificadora,
-           i.fecha_efectiva AS fecha_publicacion
-    FROM v_nota_vigente n JOIN v_informe_estado i USING (doc_id)
-    WHERE i.cuit_efectivo = :cuit AND i.vigente = 1
-      AND i.doc_id NOT IN (SELECT value FROM json_each(:holdout))
-      AND (:calificadora IS NULL OR i.calificadora = :calificadora)
-    ORDER BY i.fecha_efectiva, n.instrumento, n.clave"""
-_HECHOS_EMISOR = """SELECT h.*, i.cuit_efectivo AS cuit, i.calificadora,
-           i.fecha_efectiva AS fecha_publicacion
-    FROM v_hecho_vigente h JOIN v_informe_estado i USING (doc_id)
-    WHERE i.cuit_efectivo = :cuit AND i.vigente = 1
-      AND i.doc_id NOT IN (SELECT value FROM json_each(:holdout))
-      AND (:calificadora IS NULL OR i.calificadora = :calificadora)
-    ORDER BY i.fecha_efectiva, h.concepto, h.fecha_cierre, h.clave"""
-_EMISORES_OPC = """SELECT cuit_efectivo AS cuit, MAX(nombre_efectivo) AS nombre, SUM(vigente) AS vigentes
-    FROM v_informe_estado
-    WHERE cuit_efectivo IS NOT NULL AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
-    GROUP BY cuit_efectivo ORDER BY COALESCE(MAX(nombre_efectivo), cuit_efectivo), cuit_efectivo"""
-_CALS_OPC = """SELECT DISTINCT calificadora FROM v_informe_estado
-    WHERE calificadora IS NOT NULL AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    ORDER BY fecha_publicacion, instrumento, ruta"""
+_HECHOS_EMISOR = """SELECT * FROM v_metrica_vigente
+    WHERE cuit = :cuit AND estado IN ('aprobado', 'revisado') AND valor_literal IS NOT NULL
+      AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
+      AND (:calificadora IS NULL OR calificadora = :calificadora)
+    ORDER BY fecha_publicacion, concepto, fecha_cierre, ruta"""
+_EMISORES_OPC = """SELECT c.cuit, MAX(COALESCE(em.nombre, c.razon_social)) AS nombre, COUNT(*) AS vigentes
+    FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.cuit IS NOT NULL AND c.extraccion_id IS NOT NULL
+      AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    GROUP BY c.cuit ORDER BY COALESCE(MAX(COALESCE(em.nombre, c.razon_social)), c.cuit), c.cuit"""
+_CALS_OPC = """SELECT DISTINCT calificadora FROM catalogo
+    WHERE calificadora IS NOT NULL AND extraccion_id IS NOT NULL
+      AND doc_id NOT IN (SELECT value FROM json_each(:holdout))
     ORDER BY calificadora"""
-_SENALES_INF_OPC = """SELECT DISTINCT s.value AS senal FROM informe i, json_each(i.senales) s
-    WHERE i.doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
-_SENALES_DAT_OPC = """SELECT DISTINCT s.value AS senal FROM pendiente p, json_each(p.senales) s
-    WHERE p.tipo_dato != 'informe' AND p.doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
-
+_SENALES_DAT_OPC = """SELECT DISTINCT s.value AS senal FROM v_bandeja b, json_each(b.senales) s
+    WHERE b.doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
+_MOTIVOS_OPC = """SELECT DISTINCT motivo FROM v_bandeja
+    WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout)) ORDER BY 1"""
 
 def _consulta_fts(texto: str) -> str:
     return " ".join('"' + palabra.replace('"', '""') + '"' for palabra in texto.split())
@@ -135,8 +139,7 @@ def ficha_emisor(
 ) -> dict:
     """Devuelve calificaciones, ratios, montos intra-informe y reexpresiones del emisor (sin `holdout`)."""
     params = {"cuit": cuit, "calificadora": calificadora, "holdout": catalogo.ocultos_json(conexion)}
-    informes = [dict(r) | {"senales": json.loads(r["senales"])}
-                for r in conexion.execute(_EMISOR_DOCS, params)]
+    informes = [dict(r) for r in conexion.execute(_EMISOR_DOCS, params)]
     notas = [dict(r) for r in conexion.execute(_NOTAS_EMISOR, params)]
     hechos = [dict(r) | {"valor": _decimal(r["valor"])} for r in conexion.execute(_HECHOS_EMISOR, params)]
     ratios = [h for h in hechos if h["tipo"] in ("times", "percent")]
@@ -144,7 +147,7 @@ def ficha_emisor(
     montos_por_informe: dict[str, list[dict]] = defaultdict(list)
     for m in montos:
         montos_por_informe[m["doc_id"]].append(m)
-    nombre = next((i["nombre_efectivo"] for i in reversed(informes) if i["nombre_efectivo"]), None)
+    nombre = next((i["nombre"] for i in reversed(informes) if i["nombre"]), None)
     return {
         "cuit": cuit, "nombre": nombre, "informes": informes, "calificaciones": notas,
         "ratios": ratios, "montos_por_informe": dict(montos_por_informe),
@@ -173,7 +176,7 @@ def tablas_ingesta_locales(
 
 
 def opciones_filtros(conexion: sqlite3.Connection) -> dict:
-    """Devuelve listas acotadas de calificadoras, emisores y señales (excluyendo `holdout`)."""
+    """Devuelve listas acotadas de calificadoras, emisores, señales y motivos (excluyendo `holdout`)."""
     param = {"holdout": catalogo.ocultos_json(conexion)}
     return {
         "calificadoras": [r["calificadora"] for r in conexion.execute(_CALS_OPC, param)],
@@ -181,6 +184,8 @@ def opciones_filtros(conexion: sqlite3.Connection) -> dict:
             {"cuit": r["cuit"], "nombre": r["nombre"], "vigentes": r["vigentes"] or 0}
             for r in conexion.execute(_EMISORES_OPC, param)
         ],
-        "senales_informe": [r["senal"] for r in conexion.execute(_SENALES_INF_OPC, param)],
+        "senales_informe": sorted({s for i in listar_informes(conexion, FiltroInformes(estado="pendiente"))
+                                   for s in i["senales"]}),
         "senales_datos": [r["senal"] for r in conexion.execute(_SENALES_DAT_OPC, param)],
+        "motivos": [r["motivo"] for r in conexion.execute(_MOTIVOS_OPC, param)],
     }
