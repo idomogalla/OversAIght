@@ -46,7 +46,8 @@ def importar() -> dict:
                 for fila in _leer_csv(carpeta / "manifest.csv", {"doc_id", "file_name", "sha256", "split"}):
                     datos = {nombre: fila.get(col) or None for col, nombre in COLUMNAS.items()}
                     escribir.alta_catalogo(con, datos | {"fuentes": (fila.get("source") or "").split()})
-                for fila in _leer_csv(carpeta / "cnv_salteadas.csv", {"url", "motivo", "fecha"}):
+                salteadas = carpeta / "cnv_salteadas.csv"  # nace con la primera salteada: puede faltar
+                for fila in _leer_csv(salteadas, {"url", "motivo", "fecha"}) if salteadas.is_file() else ():
                     escribir.salteada(con, fila["url"], fila["motivo"], fila["fecha"])
             except sqlite3.IntegrityError as error:
                 raise base.CatalogoError(f"respaldo del catálogo inválido: {error}") from error

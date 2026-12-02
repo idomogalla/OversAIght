@@ -99,4 +99,4 @@ def render_visor_informe(
             )
         for t in tablas:
             st.caption(t["archivo"])
-            st.dataframe(t["filas"], width="stretch")
+            st.dataframe(t["filas"], use_container_width=True)

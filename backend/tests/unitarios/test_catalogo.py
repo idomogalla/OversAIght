@@ -48,6 +48,12 @@ def test_respaldo_restaura_las_dos_tablas_y_rechaza_segunda_carga(repo, monkeypa
     assert respaldo.importar() == conteos and _estado() == antes
 
 
+def test_sin_csv_de_salteadas_carga_el_catalogo_sin_salteadas(repo):
+    _respaldo(repo, [FILA])
+    (repo / "data/corpus/cnv_salteadas.csv").unlink()
+    assert respaldo.importar() == {"informes": 1, "salteadas": 0, "holdout": 1}
+
+
 @pytest.mark.parametrize("columna", ["doc_id", "file_name", "sha256", "split"])
 def test_csv_invalido_deshace_la_carga(repo, columna):
     fila = ["b", "b.pdf", "hash-b", *FILA[3:]]

@@ -3,6 +3,7 @@
 """
 import json
 import logging
+import os
 from contextlib import closing
 from datetime import datetime
 from enum import StrEnum
@@ -49,8 +50,8 @@ class Comandos(TyperGroup):
             raise typer.Exit(1) from None
 
 
-app = typer.Typer(cls=Comandos, help="Extracción, historial y alertas de calificación crediticia.",
-                  no_args_is_help=True)
+app = typer.Typer(cls=Comandos, no_args_is_help=True,
+                  help="Sistema de extracción, historial y alertas para informes de calificación crediticia.")
 log = logging.getLogger(__name__)
 
 
@@ -90,10 +91,13 @@ def descargar(
                 guardados += "archivo" in fin
             except Exception:  # el error ya quedó en eventos.jsonl; sigue la presentación siguiente
                 fallidos.append(presentacion)
-        with corrida.etapa("catalogo", "exportar") as fin:
-            fin.update(respaldo.exportar())
+        if not os.getenv("OVERSAIGHT_BASE"):  # una base aparte no pisa el respaldo del repo
+            with corrida.etapa("catalogo", "exportar") as fin:
+                fin.update(respaldo.exportar())
     typer.echo(f"{len(nuevas)} presentación(es) sin ver, {guardados} guardada(s), {len(fallidos)} con error. "
                f"Log: {corrida.carpeta}")
+    if os.getenv("OVERSAIGHT_BASE"):
+        typer.echo("OVERSAIGHT_BASE apunta a otra base: no se regeneraron los CSV de data/corpus/.")
     if fallidos:
         raise typer.Exit(1)
 
@@ -314,7 +318,9 @@ def evaluar(
         raise typer.BadParameter(f"la corrida {run} no tiene predictions/")
     try:
         salida = evaluacion.evaluar(carpeta, split.value, {p.agencia for p in perfiles.cargar()})
-    except (FileNotFoundError, ValueError) as error:  # sin ground truth, catálogo o fila inválida
+    except base.CatalogoError:  # lo presenta `Comandos`, con la indicación de recuperación
+        raise
+    except (FileNotFoundError, ValueError) as error:  # sin ground truth o fila inválida
         raise typer.BadParameter(str(error)) from None
     typer.echo(f"Reporte: {salida / 'reporte.md'}")
 

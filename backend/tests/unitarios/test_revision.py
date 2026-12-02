@@ -361,8 +361,7 @@ def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, co
     carpeta_ajena = repo / "artifacts/ingesta/otro/c0nf1g/tablas"
     carpeta_ajena.mkdir(parents=True)
     (carpeta_ajena / "t1.csv").write_text("dato\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="no está en el catálogo"):
-        tablas_ingesta_locales("otro", "c0nf1g", conexion)
+    assert tablas_ingesta_locales("otro", "c0nf1g", conexion) == []
 
     assert catalogo.ocultos(conexion) == {doc_hold}
     monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")

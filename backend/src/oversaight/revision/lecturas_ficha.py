@@ -156,8 +156,9 @@ def tablas_ingesta_locales(
     doc_id: str, config_hash: str, conexion: sqlite3.Connection,
 ) -> list[dict]:
     """Lee tablas CSV locales de `artifacts/ingesta/<doc_id>/<config_hash[:12]>/tablas/` (sin `holdout`)."""
-    catalogo.fila(conexion, doc_id)
-    if doc_id in catalogo.ocultos(conexion):
+    catalogo.exigir(conexion)
+    if doc_id in catalogo.ocultos(conexion) or not conexion.execute(
+            "SELECT 1 FROM catalogo WHERE doc_id = ?", (doc_id,)).fetchone():
         return []
     carpeta = rutas.carpeta_ingesta() / doc_id / config_hash[:12] / "tablas"
     if not carpeta.is_dir():

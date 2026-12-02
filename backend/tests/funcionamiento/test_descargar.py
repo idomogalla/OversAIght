@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+import shutil
 
 import pytest
 from base_falsa import fila_catalogo, sembrar
@@ -9,6 +10,7 @@ from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
 from typer.testing import CliRunner
 
 from oversaight import cli, descarga
+from oversaight.base import catalogo
 
 VIEJO = f"{CUIT_A}_2024-1-10_UNO_SA.pdf"
 
@@ -46,6 +48,18 @@ def _fines(repo):
     carpeta = max((repo / "runs").iterdir(), key=lambda c: c.stat().st_mtime_ns)
     lineas = (carpeta / "eventos.jsonl").read_text(encoding="utf-8").splitlines()
     return [e for e in map(json.loads, lineas) if e["etapa"] == "descarga" and e["evento"] != "inicio"]
+
+
+def test_con_otra_base_no_regenera_el_respaldo_del_repo(corpus, monkeypatch):
+    otra = corpus / "otra.sqlite"
+    shutil.copy(corpus / "artifacts/base/oversaight.sqlite", otra)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(otra))
+    _sitio(monkeypatch, [("21/5/2026", "FIX SCR S.A.", url(1), CUIT_B, "Dos S.A.")], {guid(1): PDF})
+    resultado = _descargar()
+    assert resultado.exit_code == 0
+    assert "no se regeneraron los CSV" in resultado.output
+    assert not (corpus / "data/corpus/manifest.csv").exists()
+    assert len(catalogo.filas()) == 2
 
 
 def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
