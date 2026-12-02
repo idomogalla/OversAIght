@@ -2,8 +2,9 @@
 
 - **Archivos:** `backend/src/oversaight/alertas.py`, `backend/src/oversaight/narrativa.py`, umbrales en `config/`,
   tests unitarios y de funcionamiento, `ARCHITECTURE.md` y `SPECS.md`.
-- **Depende de:** D11 (historial), D10 (ratios), D07 (base), D01b (`llm.py`, para la redacción).
-- **Va después de:** 12-D11.
+- **Depende de:** D11 (historial), D10 (ratios), D07 (base), D01b (`llm.py`, para la redacción), D0m (12b:
+  `evaluar-monitoreo` y su ground truth).
+- **Va después de:** 12b-D0m.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -85,6 +86,8 @@ Decisiones de la persona:
 2. Cálculos con D10, sin repetir fórmulas.
 3. Redacción con plantilla siempre y LLM opcional, con el control de cifras y páginas.
 4. Persistir las alertas con su evidencia.
+5. Extender `evaluar-monitoreo` y `gt_alertas.csv` (12b-D0m) a los tipos nuevos. Las alertas de nota y de
+   perspectiva se calculan del ground truth de notas si tiene esos datos, en lugar de anotarse a mano.
 
 ## Criterios de aceptación
 

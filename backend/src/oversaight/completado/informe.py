@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from oversaight import confianza, documento, ingesta, perfiles, rutas
 from oversaight.base import escribir, propuestas
-from oversaight.completado.aplicar import reaplicar
+from oversaight.completado.aplicar import nulos_llm, reaplicar
 from oversaight.completado.lecturas import Contexto, Lectura
 from oversaight.completado.marcas import Propuesta, combinar
 from oversaight.completado.pedidos import VERIFICADA, Pedido, armar, grupos
@@ -128,8 +128,10 @@ def _parte(llamadas: list[dict], pedidos: int) -> dict:
     """La parte de tokens, costo y duración de las llamadas de un grupo que le toca a cada pedido."""
     partes = {c: _repartir(llamadas, c, pedidos) for c in ("tokens_entrada", "tokens_salida", "duracion_ms")}
     costo_ = _repartir(llamadas, "costo_usd", pedidos)
+    modelos = sorted({ll["modelo_respondio"] for ll in llamadas if ll.get("modelo_respondio")})
     return {**{k: None if v is None else round(v) for k, v in partes.items()},
-            "costo_usd": None if costo_ is None else str(costo_)}
+            "costo_usd": None if costo_ is None else str(costo_),
+            "modelo_respondio": ",".join(modelos) if modelos else None}
 
 
 def pagar(entorno: Entorno, doc_id: str, lecturas: list[Lectura]) -> None:
@@ -235,8 +237,13 @@ def cerrar(entorno: Entorno, informe: Informe) -> dict:
         "extraction": extraccion and extraccion.model_dump(mode="json")})
     salida.escribir_confianza(entorno.corrida, doc_id, reporte_conf)
     _completado(entorno, informe, extraccion, origenes)
-    escribir.guardar(entorno.conexion, entorno.corrida.run_id, doc_id,
-                     escribir.Paquete(extraccion, informe.leido, reporte_conf))
+    nulos = nulos_llm(entorno.conexion, doc_id, resultado, informe.leido)
+    guardado = escribir.guardar(
+        entorno.conexion, entorno.corrida.run_id, doc_id,
+        escribir.Paquete(extraccion, informe.leido, reporte_conf, contextos, nulos),
+        salida_router=salida.ruta_router(entorno.corrida, doc_id),
+    )
     marcas = [fila["marca"] for fila in informe.filas]
     return {"perfil": resultado.perfil, "pedidos": len(informe.pedidos), "preguntados": len(informe.filas),
+            "router_decisiones": guardado["router_decisiones"], "router_motivos": guardado["router_motivos"],
             **{marca: marcas.count(marca) for marca in dict.fromkeys(marcas)}}

@@ -31,9 +31,10 @@ _ULTIMA_DEC = (
 )
 _ALTA_DECISION = """INSERT INTO decision
     (doc_id, clave, decision, valor_corregido, campos_corregidos, valor_extraido, snapshot_extraido,
-     senales_vistas, revisor, revisado_en, duracion_seg, notas)
+     senales_vistas, motivo, grupo, version, revisor, revisado_en, duracion_seg, notas)
     VALUES (:doc_id, :clave, :decision, :valor_corregido, :campos_corregidos, :valor_extraido,
-            :snapshot_extraido, :senales_vistas, :revisor, :revisado_en, :duracion_seg, :notas)"""
+            :snapshot_extraido, :senales_vistas, :motivo, :grupo, :version, :revisor, :revisado_en,
+            :duracion_seg, :notas)"""
 _ALTA_EMISOR = """INSERT INTO emisor (cuit, nombre) VALUES (?, ?)
     ON CONFLICT (cuit) DO UPDATE SET nombre = COALESCE(excluded.nombre, emisor.nombre)"""
 
@@ -44,6 +45,9 @@ class _Contexto:
     senales: list[str]
     valor_extraido: str | None
     emisor_nuevo: tuple[str, str | None] | None = None
+    motivo: str | None = None
+    grupo: str | None = None
+    version: str | None = None
 
 
 def _combinar_correccion(previa: sqlite3.Row | None, solicitud: SolicitudRevision):
@@ -120,7 +124,10 @@ def _ctx_informe(conexion: sqlite3.Connection, solicitud: SolicitudRevision, cor
     if solicitud.accion == "confirmar" and (not cuit_eff or not cuit_valido(cuit_eff) or not fecha_eff):
         raise ValueError("el informe requiere corregir CUIT o fecha válidos antes de confirmar")
     emisor_nuevo = (corr.cuit, corr.nombre_impreso or fila["nombre_impreso"]) if corr and corr.cuit else None
-    return _Contexto(snapshot, senales, fila["fecha_publicacion"], emisor_nuevo)
+    motivo = pend["motivo"] if pend else None
+    grupo = pend["grupo"] if pend else None
+    version = pend["version"] if pend else None
+    return _Contexto(snapshot, senales, fila["fecha_publicacion"], emisor_nuevo, motivo, grupo, version)
 
 
 def _snapshot_metrica(fila: sqlite3.Row, de_pendiente: bool) -> tuple[dict, str | None, int | None, bool]:
@@ -207,10 +214,14 @@ def _ctx_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision, corr_f
         corr_final.validar_tipo(snap["tipo"])
     if narr and corr_final is not None:
         _validar_evidencia_narrativa(conexion, solicitud.doc_id, pag_orig, corr_final)
+    motivo = pendientes[0]["motivo"] if pendientes else None
+    grupo = pendientes[0]["grupo"] if pendientes else None
+    version = pendientes[0]["version"] if pendientes else None
     if es_dup:
         candidatos = sorted(_firma_candidato(solicitud.tipo_dato, json.loads(p["dato"])) for p in pendientes)
-        return _Contexto({"candidatos": candidatos, "tipo": snap.get("tipo")}, senales, None)
-    return _Contexto(snap, senales, val_ext)
+        return _Contexto({"candidatos": candidatos, "tipo": snap.get("tipo")}, senales, None,
+                         motivo=motivo, grupo=grupo, version=version)
+    return _Contexto(snap, senales, val_ext, motivo=motivo, grupo=grupo, version=version)
 
 
 def registrar_revision(
@@ -218,7 +229,7 @@ def registrar_revision(
 ) -> ResultadoRevision:
     """Valida, captura snapshot y persiste la decisión humana en `decision` atómicamente."""
     particion.exigir_no_holdout(solicitud.doc_id)
-    if base.version(conexion) < 10:
+    if base.version(conexion) < 11:
         base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")
@@ -239,6 +250,7 @@ def registrar_revision(
             "valor_extraido": ctx.valor_extraido,
             "snapshot_extraido": json.dumps(ctx.snapshot, ensure_ascii=False, sort_keys=True),
             "senales_vistas": json.dumps(ctx.senales, ensure_ascii=False),
+            "motivo": ctx.motivo, "grupo": ctx.grupo, "version": ctx.version,
             "revisor": solicitud.revisor, "revisado_en": ahora,
             "duracion_seg": solicitud.duracion_seg, "notas": solicitud.notas,
         }).lastrowid

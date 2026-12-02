@@ -19,7 +19,7 @@ import sqlite3
 from decimal import Decimal
 from pathlib import Path
 
-from oversaight import ratios
+from oversaight import ratios, router
 from oversaight.base import propuestas
 from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
 from oversaight.confianza import ContextoLLM
@@ -144,7 +144,10 @@ def _paginar(pedido: Pedido, propuesta: dict) -> dict:
 def _ctx_llm(pedido: Pedido, propuesta: dict, item_factor: dict | None = None) -> ContextoLLM:
     lecturas = tuple(propuesta.get("lecturas") or ())
     lf = tuple(item_factor.get("lecturas") or ()) if item_factor else ()
-    return ContextoLLM(pedido.origen, pedido.tipo, pedido.fragmento, lecturas, lf)
+    version = router.version_dato(
+        propuesta.get("version"), propuesta.get("perfil_hash"), propuesta.get("modelo_respondio"),
+    )
+    return ContextoLLM(pedido.origen, pedido.tipo, pedido.fragmento, lecturas, lf, version)
 
 
 def aplicar(
@@ -215,3 +218,33 @@ def reaplicar_corrida(
         )
     aplicada, _, contextos = reaplicar(conexion, prediccion.stem, resultado, documento)
     return aplicada, {}, resultado, contextos
+
+
+_TIPO_DATO = {
+    "metricas": "metrica",
+    "notas": "nota",
+    "atributos": "nota",
+    "informe": "informe",
+    "factores": "factor",
+}
+
+
+def nulos_llm(
+    conexion: sqlite3.Connection, doc_id: str, resultado: Resultado, documento: Documento,
+) -> tuple[router.EntradaNull, ...]:
+    """Pedidos `null` resueltos como `null_confirmado` o `llm_agotado` para el router (D03)."""
+    if resultado.extraccion is None:
+        return ()
+    pedidos = armar(resultado, documento)
+    vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
+    agencia = resultado.extraccion.report.agency
+    salida: list[router.EntradaNull] = []
+    for p in pedidos:
+        prop = vigentes.get(p.clave)
+        if not prop or p.origen != "null" or prop["marca"] not in ("null_confirmado", "llm_agotado"):
+            continue
+        ver = router.version_dato(prop.get("version"), prop.get("perfil_hash"), prop.get("modelo_respondio"))
+        salida.append(router.EntradaNull(
+            p.clave, p.tipo, _TIPO_DATO[p.tipo], p.campo, prop["marca"], agencia, ver,
+        ))
+    return tuple(salida)

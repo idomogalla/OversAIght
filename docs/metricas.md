@@ -14,7 +14,7 @@ El seguimiento del sistema se divide en tres bloques con objetivos distintos:
 |---|---|---|---|
 | **1. Resultado** | ¿Qué tanto acierta, qué deja afuera y cuánto cuesta? | [`evaluacion/`](../backend/src/oversaight/evaluacion/) (`oversaight evaluar`) y eventos en `runs/` | **Solo en desarrollo**, donde existe ground truth (`dev` / `test`). |
 | **2. Confianza** | ¿Qué tan creíble es cada dato individual sin mirar el ground truth? | [`validacion.py`](../backend/src/oversaight/validacion.py), [`confianza.py`](../backend/src/oversaight/confianza.py) y [`confianza.yaml`](../config/sistema/confianza.yaml) | En cada informe (`extraer` y `completar`), tanto en desarrollo como en producción. |
-| **3. Alarmas** | ¿Algo empezó a fallar por un cambio en los PDF, en las reglas o en el LLM? | **Alarma A:** `dev` (`evaluar`); **B y C:** diseño en specs pendientes (`08`, `10`, `10b`) | **A:** antes de integrar cambios; **B y C:** operación continua en producción. |
+| **3. Alarmas** | ¿Algo empezó a fallar por un cambio en los PDF, en las reglas o en el LLM? | **Alarma A:** `dev` (`evaluar`); **B y C:** [`vigilancia.py`](../backend/src/oversaight/vigilancia.py) (`oversaight autonomia`, `autonomia_baja`; tableros históricos en `10b`) | **A:** antes de integrar cambios; **B y C:** operación continua en producción. |
 
 > [!IMPORTANT]
 > **El ground truth sirve solo mientras se desarrolla.** En producción llegan informes nuevos que nadie anotó todavía: ahí no existen *recall* ni F1 automáticos. Por eso la confiabilidad operativa descansa en señales comprobables sobre cada extracción (**bloque 2**) y en alarmas sobre proporciones sin etiquetas más auditoría aleatoria (**bloque 3**). En desarrollo se analiza en detalle únicamente `dev`; de `test` se observa solo el agregado global, y `holdout` permanece cerrado hasta la medición final.
@@ -91,7 +91,7 @@ La confianza de un dato **solo cambia** si cambia alguna de las entradas comprob
 
 En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredicto contra el ground truth:
 - **`evaluacion/etiquetas.jsonl`:** una línea por ítem principal extraído de `dev` con `doc_id`, `clave`, `variable`, `tipo_dato`, `veredicto`, `calificadora`, `metodo`, `origen`, `senales` y `cerrado_candidato`. Sirve para calibrar pesos de `confianza.yaml` o proponer nuevas reglas de cierre en specs futuras sin contaminar `test`.
-- **Sección «¿Las señales sirven?» en `reporte.md`:** muestra para cada señal su tasa de acierto **con señal** frente a **sin señal** (si la diferencia es mínima o negativa, esa señal no discrimina y conviene quitarle peso o revisarla), más el rendimiento de `cerrado_candidato` agrupado por `calificadora · tipo_dato · origen` (cuántos candidatos propone cada grupo y cuántos aciertan de verdad).
+- **Sección «¿Las señales sirven?» en `reporte.md`:** muestra para cada señal su tasa de acierto **con señal** frente a **sin señal** (si la diferencia es mínima o negativa, esa señal no discrimina y conviene quitarle peso o revisarla), más el rendimiento de `cerrado_candidato` agrupado por `calificadora · tipo_dato · origen` (cuántos candidatos propone cada grupo, cuántos aciertan de verdad, su cota superior unilateral Clopper-Pearson al 95 % y si habilitaría el gate).
 
 ---
 
@@ -100,8 +100,8 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 | Alarma | Ámbito | Qué la dispara | Qué hacer antes de seguir |
 |---|---|---|---|
 | **A · Regresión medida** | Desarrollo (`dev`) | `evaluar` muestra caída de precisión/*recall*/F1, caída en la separación «con vs sin señal», o error > **2 %** en `cerrado_candidato` de un grupo. | No hacer *merge*. Inspeccionar los errores en `dev`, ubicar el módulo responsable y corregir antes de re-medir. |
-| **B · Deriva sin etiquetas** | Producción (por corrida) | Suben de golpe respecto de corridas previas: informes con `extraction: null`, tasa de `pendiente`, errores `bloquea`/`revision`, `llm_agotado`, desacuerdos regla–LLM, `literal_ambiguo`, o cae `lecturas_unanimes`. *(Automatización y tableros: `03o` / `10b`)* | Pausar eventual cierre automático del grupo afectado y muestrear ~10–20 informes recientes para inspección humana del PDF. |
-| **C · Auditoría aleatoria a ciegas** | Producción (continua) | Sobre una muestra aleatoria (5 %–10 %) de ítems aprobados o `cerrado_candidato` revisada **sin ver sus señales**, la tasa de error medida supera la cota tolerada (**2 %**). *(Implementación: `10b`)* | Desactivar autonomía del grupo en el router (`D03`), registrar el caso en desarrollo (`dev` + GT si hace falta) y recalibrar reglas o señales. |
+| **B · Deriva sin etiquetas** | Producción (al cierre de `extraer`, `completar` y `cargar`) | En un grupo `autonomous` con `n ≥ 30` datos en la corrida, alguno de sus cinco indicadores (% pedidos del grupo, % `cerrado_candidato`, % `difiere_reglas_llm`, % lecturas no unánimes, % `llm_agotado`) se duplica o cae a la mitad respecto de su `linea_base` en `autonomia.yaml` (piso 1 % si la base es < 1 %, y entonces solo cuenta la subida). | Baja automática en `autonomia_baja` y `eventos.jsonl`. Muestrear ~10–20 informes recientes para inspección humana del PDF y revisar perfiles/prompt antes de volver a soltar con `fecha` posterior. |
+| **C · Auditoría aleatoria** | Producción (al inicio de `extraer`, `completar` y `cargar`) | Sobre la ventana llena de las últimas **150** decisiones `auditoria_azar` del grupo y versión (sin `holdout`; desde la nueva `fecha` si ya se volvió a soltar tras una bajada), la cota superior Clopper-Pearson al 95 % supera **2 %** (1 error en 150 ya dispara). | Baja automática en `autonomia_baja` y `eventos.jsonl`; revisar casos fallidos, recalibrar señales o reglas en `dev` y volver a soltar con `fecha` posterior en `autonomia.yaml`. |
 
 ### Guía rápida: qué falla → qué revisar
 
@@ -117,13 +117,12 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 
 ## 5. Qué está hoy vs. qué falta en otras specs
 
-- **Hoy (D02 cerrado):** `validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, migración `0010` en `pendiente`, vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, copia a `decision.senales_vistas`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» en `evaluar` (solo `dev`).
+- **Hoy (D03b):** `validacion.py`, `confianza.py`, `router.py`, `vigilancia.py`, `config/sistema/confianza.yaml`, `config/sistema/autonomia.yaml`, `runs/<run_id>/confianza/<doc_id>.json`, `runs/<run_id>/router/<doc_id>.json`, migraciones `0011` (`motivo`, `grupo`, `version` en `pendiente` y `decision`; `modelo_respondio` en `propuesta_llm`) y `0012` (`autonomia_baja` solo-alta para bajadas automáticas por alarmas B y C), `oversaight autonomia` (gate Clopper-Pearson ≤ 2 % con `n ≥ 150` por grupo y versión, modo del yaml y efectivo, los cinco indicadores contra línea de base, ventana de 150 `auditoria_azar` y bajadas, sin `holdout`), vista de señales y faltantes (sin puntaje) en `frontend/paginas/bandeja_hitl.py`, y salida `evaluacion/etiquetas.jsonl` + «¿Las señales sirven?» (con cota al 95 %) en `evaluar` (solo `dev`).
 - **Pendiente en specs siguientes:**
-  - **`03o · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
-  - **`08 · D03` (Router de decisiones):** usará `validacion.py` y `cerrado_candidato` para enrutar entre `bloqueado`, `automatico` y `pendiente`, con motivos (`duda_router`, `candidato_en_calibracion`, `auditoria_azar` 5 %, `muestra_null` 10 %, `llm_agotado`) y cota de error <= 2 % por grupo y versión.
+  - **`12b · D0m` (Ground truth y evaluación del monitoreo):** medirá el monitoreo aparte y renombrará `evaluar` a `evaluar-extractor` conservando `etiquetas.jsonl` y «¿Las señales sirven?».
+  - **`08c · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, creará las filas `null` muestreadas en `pendiente` y aplicará la auditoría a ciegas en la UI.
   - **`09 · D07` (Base de datos: hechos y texto):** consolida consultas sobre hechos y texto validado sobre SQLite.
-  - **`10 · D05` (Staging de lo pendiente):** ordenará la cola por `puntaje`, guardará el motivo de llegada en `decision`, implementará la auditoría a ciegas y separará qué etiquetas miden error real y cuáles no.
-  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará las corridas en SQLite, la **Alarma B** sobre proporciones sin etiquetas y la **Alarma C** con evolución de la auditoría aleatoria.
+  - **`10b · D13` (Seguimiento de la calidad en el tiempo):** implementará tableros de evolución de calidad, alarma B y alarma C.
   - **`13 · D12` (Motor de alertas):** alertas crediticias completas entre informes del mismo emisor.
 
 ---
@@ -133,3 +132,5 @@ En `dev`, `oversaight evaluar` cruza `confianza/<doc_id>.json` con cada veredict
 > Toda spec que agregue, renombre o modifique métricas de resultado, señales de confianza, condiciones de `cerrado_candidato` o alarmas debe añadir una línea acá al cerrarse.
 
 - **2026-12-01 (D02):** creación inicial del documento con los tres bloques (resultado, confianza y alarmas), señales deterministas, `cerrado_candidato`, `etiquetas.jsonl` y «¿Las señales sirven?» en `dev`.
+- **2026-12-01 (D03):** suma `router.py`, `config/sistema/autonomia.yaml`, `oversaight autonomia` (gate Clopper-Pearson unilateral al 95 % ≤ 2 % con `n ≥ 150` por grupo y versión), copia de `motivo`, `grupo` y `version` a `decision`, y columna `Cota 95 %` / `Habilitaría` en `evaluar` (`dev`).
+- **2026-12-01 (D03b):** suma `vigilancia.py` y `0012_vigilancia.sql` (`autonomia_baja`): alarmas B (bandas doble/mitad con mínimo 30 datos y piso 1 % sobre cinco indicadores sin etiquetas) y C (ventana de 150 `auditoria_azar` con cota > 2 %), integradas en `extraer`, `completar`, `cargar`, `router.decidir` y `oversaight autonomia`.

@@ -9,19 +9,26 @@ import json
 import sqlite3
 
 _ALTA = """INSERT INTO propuesta_llm
-    (doc_id, clave, huella, version, perfil_hash, origen, tipo, campo, marca, datos, lecturas, motivo,
-     tokens_entrada, tokens_salida, costo_usd, duracion_ms, run_id, creado_en)
-    VALUES (:doc_id, :clave, :huella, :version, :perfil_hash, :origen, :tipo, :campo, :marca, :datos,
-     :lecturas, :motivo, :tokens_entrada, :tokens_salida, :costo_usd, :duracion_ms, :run_id, :creado_en)"""
+    (doc_id, clave, huella, version, perfil_hash, modelo_respondio, origen, tipo, campo, marca, datos,
+     lecturas, motivo, tokens_entrada, tokens_salida, costo_usd, duracion_ms, run_id, creado_en)
+    VALUES (:doc_id, :clave, :huella, :version, :perfil_hash, :modelo_respondio, :origen, :tipo, :campo,
+     :marca, :datos, :lecturas, :motivo, :tokens_entrada, :tokens_salida, :costo_usd, :duracion_ms,
+     :run_id, :creado_en)"""
 
 
 def guardar(conexion: sqlite3.Connection, filas: list[dict]) -> None:
     """Agrega las propuestas (`datos` y `lecturas` como listas); si algo falla, no queda ninguna."""
     conexion.execute("BEGIN IMMEDIATE")
     try:
-        conexion.executemany(_ALTA, [{**fila, "datos": json.dumps(fila["datos"], ensure_ascii=False),
-                                      "lecturas": json.dumps(fila["lecturas"], ensure_ascii=False)}
-                                     for fila in filas])
+        conexion.executemany(
+            _ALTA,
+            [{
+                **fila,
+                "modelo_respondio": fila.get("modelo_respondio"),
+                "datos": json.dumps(fila["datos"], ensure_ascii=False),
+                "lecturas": json.dumps(fila["lecturas"], ensure_ascii=False),
+            } for fila in filas],
+        )
     except BaseException:
         if conexion.in_transaction:
             conexion.execute("ROLLBACK")
@@ -45,10 +52,13 @@ def respondidas(conexion: sqlite3.Connection, doc_id: str, version: str) -> set[
 
 
 def vigentes(conexion: sqlite3.Connection, doc_id: str, huellas: dict[str, str]) -> dict[str, dict]:
-    """La última propuesta (marca y datos) de cada pedido `clave → huella` cuya huella sigue siendo esa. Un
-    agotado por falla del proveedor no reemplaza una respuesta anterior: vale solo si no hay otra."""
-    filas = conexion.execute("SELECT clave, huella, marca, datos, lecturas FROM propuesta_llm "
-                             "WHERE doc_id = ? ORDER BY id", (doc_id,))
+    """La última propuesta (marca, datos y versión) de cada pedido `clave → huella` cuya huella sigue siendo
+    esa. Un agotado por falla del proveedor no reemplaza una respuesta anterior: vale solo si no hay otra."""
+    filas = conexion.execute(
+        "SELECT clave, huella, version, perfil_hash, modelo_respondio, marca, datos, lecturas "
+        "FROM propuesta_llm WHERE doc_id = ? ORDER BY id",
+        (doc_id,),
+    )
     respondidas, por_falla = {}, {}
     for fila in filas:
         if huellas.get(fila["clave"]) == fila["huella"]:
@@ -57,5 +67,8 @@ def vigentes(conexion: sqlite3.Connection, doc_id: str, huellas: dict[str, str])
                 "marca": fila["marca"],
                 "datos": json.loads(fila["datos"]),
                 "lecturas": json.loads(fila["lecturas"]),
+                "version": fila["version"],
+                "perfil_hash": fila["perfil_hash"],
+                "modelo_respondio": fila["modelo_respondio"],
             }
     return {**por_falla, **respondidas}

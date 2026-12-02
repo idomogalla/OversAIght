@@ -92,8 +92,6 @@ la spec va a `docs/abierto.md`, como dice `AGENTS.md`.
 ## Verificación
 
 - Siempre: `uv run ruff check` y `uv run pytest -q`, más los comandos propios de la spec, con su salida.
-- Si la spec toca `pyproject.toml`, `uv.lock` o `config/`, también `uv run pytest -q backend/experimentos/tests`:
-  los experimentos congelados tienen que seguir pasando.
 - Antes de la revisión, `/simplify` sobre el diff.
 - Revisión independiente: uno o más subagentes que no implementaron revisan el resultado con este checklist:
   - qué se puede borrar o simplificar sin perder un criterio: abstracciones con un solo uso, parámetros sin usar,

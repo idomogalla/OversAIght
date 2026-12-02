@@ -18,6 +18,7 @@ from collections import Counter
 from dataclasses import asdict
 from pathlib import Path
 
+from oversaight import router
 from oversaight.catalog import METRIC_IDS, POR_ID
 from oversaight.evaluacion.dataset import ATRIBUTOS_NOTA, DATOS
 from oversaight.evaluacion.factores import CLASE
@@ -252,18 +253,23 @@ def resumen_confianza(
     }
     grupos = _por(
         principales,
-        lambda d: f"{calificadoras.get(d.doc_id) or '—'} · {_tipo_dato(d.variable)} · {d.origen or 'regla'}",
+        lambda d: router.nombre_grupo(calificadoras.get(d.doc_id), _tipo_dato(d.variable), d.origen),
     )
+    cfg = router.cargar_config()
     por_grupo = {}
     for nombre, items in sorted(grupos.items()):
         cands = [d for d in items if d.cerrado_candidato]
         bien = sum(d.correcto for d in cands)
+        errores = len(cands) - bien
         por_grupo[nombre] = {
             "total": len(items),
             "candidatos": len(cands),
             "candidatos_bien": bien,
+            "errores": errores,
             "precision": bien / len(cands) if cands else None,
             "cobertura": len(cands) / len(items) if items else None,
+            "cota": router.cota_error(len(cands), errores),
+            "habilitaria": router.habilita(len(cands), errores, cfg.tope_error, cfg.minimo_etiquetas),
         }
     return {"por_senal": por_senal, "por_grupo": por_grupo}
 
@@ -281,12 +287,15 @@ def markdown_confianza(conf: dict) -> list[str]:
             f"{c['sin']['total']} | {_pct(c['sin']['precision'])} |"
         )
     lineas += [
-        "", "| Grupo | Extraídos | Candidatos | Bien | Precisión candidatos | Cobertura |",
-        "|---|---|---|---|---|---|",
+        "",
+        "| Grupo | Extraídos | Candidatos | Bien | Precisión candidatos | Cobertura | "
+        "Cota 95 % | Habilitaría |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for g, c in conf["por_grupo"].items():
+        hab = "sí" if c["habilitaria"] else "no"
         lineas.append(
             f"| {g} | {c['total']} | {c['candidatos']} | {c['candidatos_bien']} | "
-            f"{_pct(c['precision'])} | {_pct(c['cobertura'])} |"
+            f"{_pct(c['precision'])} | {_pct(c['cobertura'])} | {_pct(c['cota'])} | {hab} |"
         )
     return [*lineas, ""]

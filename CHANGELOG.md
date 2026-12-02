@@ -160,7 +160,7 @@ ficha de `reports/experimentos/`.
   - `construir.py` arma siempre el dato y calcula sus señales (`revision.estado = "pendiente"`, `revision.senales`);
     lo que el contrato no representa queda pendiente con su error, y lo no encontrado, `null` con su fragmento.
 - **Base SQLite** (`base/`, `oversaight cargar --run <run_id>`; `extraer` suma la etapa `base`): un archivo,
-  migraciones `migraciones/0001_registro.sql` a `0009_propuesta_factores.sql` aplicadas por `PRAGMA user_version`; la
+  migraciones `migraciones/0001_registro.sql` a `0012_vigilancia.sql` aplicadas por `PRAGMA user_version`; la
   versión se relee con el lock tomado, así que si otro proceso aplica la misma migración a la vez (la web y
   `extraer` en un deploy), no se repite.
   - Registro final (`emisor`, `informe`, `hecho`, `nota`, `factor`); staging (`pendiente`, y `decision`, solo de
@@ -169,8 +169,8 @@ ficha de `reports/experimentos/`.
     `unicode61 remove_diacritics 2`). Vistas unificadas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`,
     `v_factor_vigente`, `v_informe_estado`, `v_pendiente_estado` (última decisión y `conflicto`) y
     `v_historial_notas`.
-  - `escribir.informe` reemplaza un informe en una transacción: lo que no es `pendiente` de un informe aprobado va
-    al registro final, y lo demás a `pendiente`; un factor sin categoría o polaridad va siempre a `pendiente`.
+  - `escribir.informe` reemplaza un informe en una transacción: el router decide qué va al registro final y qué a
+    `pendiente` (con su motivo); un factor sin categoría o polaridad va siempre a `pendiente`.
   - `claves` da la clave natural y `claves.contenido`, lo que dice: misma clave y mismo contenido son un dato; con
     otro contenido, los dos van a staging con `clave_repetida` (que solo aplica al resolver con `resolver_duplicado`).
     La clave de una nota de emisor es tipo y alcance, sin el texto del instrumento.
@@ -337,6 +337,11 @@ ficha de `reports/experimentos/`.
   - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.
   - Guardado en `runs/<run_id>/confianza/<doc_id>.json` (`extraer` y `completar`) y en `pendiente` (`confianza`, `cerrado_candidato`, `puntaje`, reflejados en `v_pendiente_estado` junto a `cargar`); deduplicación al escribir SQLite de métricas consistentes entre tablas dejando la de mayor precisión sin perder `predictions/` ni `coincide_en_otra_tabla`, y bloqueo de `cerrado_candidato` ante `clave_repetida`.
   - Bandeja HITL muestra «Señales de confianza» (✔/✘) y «No se cierra solo» sin exponer `puntaje`, y suma sus señales a `decision.senales_vistas`; `evaluar` genera `evaluacion/etiquetas.jsonl` y la tabla «¿Las señales sirven?» exclusivamente sobre `dev` (sin `test` ni `holdout`).
+- **Router, vigilancia y autonomía por grupo** (`router.py`, `vigilancia.py`, `config/sistema/autonomia.yaml`, migraciones `0011_router.sql` y `0012_vigilancia.sql`, `base/escribir.py`, `base/propuestas.py`, `completado/`, `revision/`, `evaluacion/score.py`, `cli.py`, `oversaight autonomia`):
+  - Cada dato se aprueba, se revisa o se bloquea en código, con su motivo (`informe_pendiente`, `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`); los `null` del LLM, con `llm_agotado` siempre y una muestra de los `null_confirmado` (`muestra_null`). El sorteo es un hash de la semilla, el `doc_id` y la clave. Un candidato del LLM se aprueba solo si su grupo (calificadora · tipo de dato · origen) está en `autonomous` con la misma versión (pedido, perfil y modelo que respondió) y no tiene una bajada vigente en `autonomia_baja`; si no, va a revisión.
+  - `pendiente` y `decision` guardan `motivo`, `grupo` y `version`, y `propuesta_llm` el modelo que respondió; las vistas `v_*_vigente` no dejan pasar sin decisión lo bloqueado ni lo que está en revisión, y la bandeja lo muestra. Cada corrida deja `runs/<run_id>/router/<doc_id>.json` (con sus conteos y las señales de cada ítem para vigilancia) y cuenta en su log por decisión y motivo.
+  - Vigilancia automática (`vigilancia.py`): la alarma B (al cierre de cada corrida que rutea, con al menos 30 datos del grupo) baja el grupo a `calibration` si alguno de los cinco indicadores sin etiquetas (pedidos del grupo, cerrados candidatos, `difiere_reglas_llm`, lecturas no unánimes o `llm_agotado`) se duplica o cae a la mitad respecto de su línea de base (con piso 1 %); la alarma C (al inicio de cada corrida que rutea) baja el grupo si en la ventana llena de las últimas 150 decisiones `auditoria_azar` (sin `holdout`) la cota Clopper-Pearson al 95 % supera el 2 %. La bajada queda en `autonomia_baja` (solo de alta) y en `eventos.jsonl` sin modificar `config/`, y rige hasta una fecha posterior en `autonomia.yaml`.
+  - `oversaight autonomia` muestra por grupo y versión las etiquetas, la cobertura, la cota de error (Clopper-Pearson al 95 %), el modo del yaml, el modo efectivo, los cinco indicadores contra su línea de base, la ventana de auditoría y las bajadas activas, sin `holdout`; `evaluar` suma la cota a la tabla por grupo (solo `dev`). El pase a `autonomous` lo escribe una persona en el yaml.
 
 ## Código: experimentos (`backend/experimentos/`, congelado)
 
@@ -409,6 +414,9 @@ ficha de `reports/experimentos/`.
     destino `openai`, esfuerzo de razonamiento, semilla, lecturas, reintentos, tiempo de espera, tope por corrida y
     concurrencia).
   - `confianza.yaml`: puntaje `base` y pesos configurables por señal determinística para ordenar la cola HITL.
+  - `autonomia.yaml`: semilla del sorteo, tasas de auditoría y de muestra de `null`, tope de error, mínimo de
+    etiquetas, bandas y ventana de vigilancia (`factor_banda`, `minimo_datos_corrida`, `ventana_auditoria`) y,
+    por grupo, el modo (`calibration` o `autonomous`), versión, fecha y línea de base.
 - **Configuración de experimentos** (`config/experimentos/`, antes en `config/`, sin cambios: el `config_hash` de
   Docling sigue siendo `41803b8a…`): `docling.yaml`, `escalas.yaml` (con vigencia y fuente), `precios.yaml` (antes
   `pricing.json`) y `perfiles/` (FIX, Moody's Local, UNTREF y genérico). Sus 126 artefactos, en

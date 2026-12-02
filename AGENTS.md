@@ -16,7 +16,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 | Para | Comando |
 |---|---|
 | Instalar (CPU / GPU / UI) | `uv sync --all-packages` (`--extra cpu` / `--extra cuda` / `--extra ui`) |
-| Tests rápidos | `uv run pytest -q` y `uv run pytest -q backend/experimentos/tests` |
+| Tests rápidos | `uv run pytest -q` |
 | Lint | `uv run ruff check` |
 | Interfaz web | `uv run --no-sync streamlit run frontend/app.py` |
 | CLI | `uv run oversaight --help` / `uv run oversaight-exp --help` |

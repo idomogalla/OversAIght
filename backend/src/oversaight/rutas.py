@@ -70,6 +70,11 @@ def config_confianza() -> Path:
     return RAIZ / "config/sistema/confianza.yaml"
 
 
+def config_autonomia() -> Path:
+    """Configuración del router y autonomía por grupo (`config/sistema/autonomia.yaml`)."""
+    return RAIZ / "config/sistema/autonomia.yaml"
+
+
 def carpeta_mlflow() -> Path:
     """Trazas y runs de MLflow: `artifacts/mlflow/` (fuera de git: las trazas traen texto de los informes)."""
     return RAIZ / "artifacts/mlflow"
