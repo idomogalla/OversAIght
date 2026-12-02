@@ -10,7 +10,7 @@
   - tests unitarios y de funcionamiento;
   - `ARCHITECTURE.md`, `SPECS.md`, `README.md` (cómo levantar la base) y `AGENTS.md` (comando).
 - **Depende de:** D01 (contrato), D02 y D03 (señales, puntaje y decisión por dato).
-- **Va después de:** 08d-D0l.
+- **Va después de:** 08e-D0n.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
