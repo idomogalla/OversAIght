@@ -78,7 +78,7 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona abre la interfaz sobre una copia migrada de la base del servidor y revisa unos datos:
+La persona abre la interfaz sobre la copia migrada en el ensayo de 09-D07 y revisa unos datos:
 ```powershell
 uv run --no-sync streamlit run frontend/app.py
 ```

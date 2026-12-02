@@ -4,12 +4,11 @@
   - `backend/src/oversaight/base/`: una migración nueva, `escribir.py`, `leer.py`, `claves.py` y `README.md`;
   - `backend/src/oversaight/router.py`, `config/sistema/autonomia.yaml`, `backend/src/oversaight/cli.py` y
     `backend/src/oversaight/completado/` (cada etapa escribe su versión);
-  - `deploy/desplegar.sh`, `deploy/README.md`, `deploy/rutas-extraccion.txt` y `deploy/rutas-ingesta.txt`;
   - tests unitarios y de funcionamiento;
   - `AGENTS.md`, `ARCHITECTURE.md`, `SPECS.md` y `DISTANCIA.md`.
-- **Depende de:** D07a (base SQLite), D0l (catálogo en la base), D01b (completado), D02 (confianza), D03 (router)
-  y D05 (staging).
-- **Va después de:** 08d-D0l. **Se mergea junto con 09b-D07e:** entre las dos, la revisión humana no funciona.
+- **Depende de:** D07a (base SQLite), D0l (catálogo en la base), D0n (deploy sin reextracción y con respaldo),
+  D01b (completado), D02 (confianza), D03 (router) y D05 (staging).
+- **Va después de:** 08e-D0n. **Se mergea junto con 09b-D07e:** entre las dos, la revisión humana no funciona.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
@@ -36,7 +35,7 @@ Esta spec da a cada dato una **identidad propia** y guarda su **recorrido comple
   `informe_pendiente`. La bandeja es una vista. La decisión de la persona es la columna `decision` (`confirmar`,
   `corregir`, `no_esta`), que no choca con `accion`, la acción de la calificadora.
 - **Sin vínculo entre ejecuciones.** Reextraer es manual y de testing: crea UUID nuevos, y sus revisiones se hacen
-  de nuevo. Lo vigente de un informe es lo de su última ejecución de `extraer`. El deploy no reextrae.
+  de nuevo. Lo vigente de un informe es lo de su última ejecución de `extraer`. El deploy ya no reextrae (08e-D0n).
 - **Duplicados por columnas.** Dos métricas de la misma ejecución con igual concepto, período, meses, tipo y
   moneda son la misma cifra leída dos veces: si el valor coincide se aprueba una; si no, las dos van a revisión.
 - **Router corto, sin autonomía por grupo.** Lo que toca el LLM lo ve una persona. El código de grupos, autonomía
@@ -50,13 +49,12 @@ Resultado esperado a primera vista:
 ## Revisión previa
 
 Qué consultar: `backend/src/oversaight/base/README.md`, `escribir.guardar`, las vistas `v_*_vigente`,
-`router.decidir`, `vigilancia.py`, `completado/aplicar.py` y `deploy/README.md` (§6).
+`router.decidir`, `vigilancia.py`, `completado/aplicar.py` y `deploy/README.md`.
 
 Decisiones respondidas (2026-12-02):
 1. **Identidad:** un UUID por dato al insertarlo, más `ejecucion_id`. Sin vínculo con ejecuciones anteriores.
 2. **Una tabla por tipo de dato, versionada.** No hay tabla aparte de cambios ni de decisiones.
-3. **El deploy no reextrae ni marca «falta ingestar».** Se borran las dos listas de `deploy/` y la regla de
-   `AGENTS.md` que las nombra.
+3. **El deploy no reextrae y respalda la base antes de migrar:** lo hace 08e-D0n, desplegada antes que esta.
 4. **Autonomía desactivada:** `autonomia.yaml` lleva `activa: false`, el router no consulta grupos y la CLI no
    llama a la vigilancia. `vigilancia.py`, el gate y el comando `autonomia` quedan sin cambios, y sus tests se
    saltean con el motivo «autonomía desactivada (D07)». Para reactivarla hay que adaptarlos al esquema nuevo.
@@ -90,8 +88,7 @@ Preguntas para la persona:
    `llm`; se mantienen `informe_pendiente`, `bloqueado`, `duplicado`, `duda_router` y `llm_agotado`. Una métrica
    no derivada sin `period_end` es `incompleto`.
 5. `leer`: lecturas por emisor y fecha de corte sobre las vistas nuevas, y `leer.historia(tipo, id)`.
-6. Deploy: `desplegar.sh` deja de reextraer y de marcar `falta_ingestar`; se borran las dos listas.
-7. Regla de `secciones.yaml` para las definiciones de notas, y aviso en las specs pendientes que nombran
+6. Regla de `secciones.yaml` para las definiciones de notas, y aviso en las specs pendientes que nombran
    `informe`, `pendiente`, `decision`, grupos o autonomía.
 
 ## Criterios de aceptación
@@ -117,10 +114,20 @@ El agente corre:
 uv run ruff check
 uv run pytest -q
 ```
-La persona migra una copia de la base del servidor y la compara con la original antes de desplegar:
-```powershell
-uv run oversaight cargar --run <run_id>
-```
+La persona aplica el cambio al servidor en este orden:
+1. **Antes:** comprueba que el servidor tenga desplegada 08e-D0n y la base en la versión anterior a esta migración.
+2. **Ensayo:** baja la base con «Descargar base» de la web, la migra en local con la rama de D07 y D07e
+   (`cargar --catalogo` aplica solo las migraciones pendientes) y compara la bandeja y lo vigente con la
+   original:
+   ```powershell
+   $env:OVERSAIGHT_BASE = "<ruta de la copia>"
+   uv run oversaight cargar --catalogo
+   ```
+3. **Merge:** D07 y D07e en un solo PR, en un horario sin revisiones y con `oversaight-tareas.timer` apagado. El
+   deploy copia la base a `oversaight.sqlite.antes-v<N>`, migra y levanta la web nueva.
+4. **Control:** la bandeja muestra lo mismo que en el ensayo, y `despliegue.json` no registra reextracción.
+5. **Si algo falla:** restaurar la copia `antes-v<N>` (`deploy/README.md`) y revertir el merge en `main`.
+
 Revisión independiente con subagentes (checklist de `specs/README.md`), con foco en la migración, SQL
 parametrizado y que ninguna lectura devuelva una versión que no es la vigente.
 
