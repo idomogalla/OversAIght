@@ -43,11 +43,12 @@ def _exigir(texto: str | None, en: str, que: str, donde: str, entero: bool = Fal
         raise NoVerificaError(f"{que} «{texto}» no está {'entero ' if entero else ''}en {donde}")
 
 
-def _evidencia(pedido: Pedido, cita: str, **extra: str | None) -> dict:
+def _evidencia(pedido: Pedido, cita: str, valor: str | None = None, **extra: str | None) -> dict:
     _exigir(cita, pedido.fragmento, "la cita", "el fragmento")
     if len(cita) > TOPE_CITA:
         raise NoVerificaError(f"la cita tiene más de {TOPE_CITA} caracteres: acortala")
-    evidencia = {"page": pedido.pagina_de(cita), "quote": cita, "bloque_ref": pedido.bloque_ref, **extra}
+    pagina = pedido.pagina_de(cita, valor)
+    evidencia = {"page": pagina, "quote": cita, "bloque_ref": pedido.bloque_ref, **extra}
     _contrato(Evidence, evidencia)  # los atributos y los datos del informe no pasan por otro modelo
     return evidencia
 
@@ -62,7 +63,7 @@ def _contrato[M: BaseModel](modelo: type[M], datos: dict) -> M:
 
 def _metrica(pedido: Pedido, valor: ValorLeido) -> MetricObservation:
     periodo = pedido.periodo or valor.periodo  # el del pedido lo armaron las reglas con este fragmento
-    evidencia = _evidencia(pedido, valor.cita, row=valor.rotulo, column=periodo)
+    evidencia = _evidencia(pedido, valor.cita, valor.valor, row=valor.rotulo, column=periodo)
     _exigir(valor.valor, valor.cita, "el valor", "su cita", entero=True)
     _exigir(valor.rotulo, pedido.fragmento, "el rótulo", "el fragmento")
     if pedido.periodo is None:  # el pedido con período lo trae de las filas del encabezado, unidas
@@ -79,7 +80,7 @@ def _metrica(pedido: Pedido, valor: ValorLeido) -> MetricObservation:
 
 
 def _nota(pedido: Pedido, nota: NotaPropuesta) -> RatingObservation:
-    evidencia = _evidencia(pedido, nota.cita)
+    evidencia = _evidencia(pedido, nota.cita, nota.nota)
     _exigir(nota.nota, nota.cita, "la nota", "su cita", entero=True)
     _exigir(nota.instrumento, pedido.fragmento, "el instrumento", "el fragmento")
     _exigir(nota.nota_anterior, pedido.fragmento, "la nota anterior", "el fragmento", entero=True)

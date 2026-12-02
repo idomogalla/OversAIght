@@ -386,7 +386,8 @@ def _lecturas_unanimes(dato: DatoContrato, ctx_llm: ContextoLLM | None) -> bool:
     return len(canon) == 1
 
 
-_NOTA_COMPARADA = ("instrumento", "nota", "tipo_instrumento", "alcance")
+# La perspectiva también: si las lecturas no coinciden en ella, el dato no es unánime.
+_NOTA_COMPARADA = ("instrumento", "nota", "tipo_instrumento", "alcance", "perspectiva")
 
 
 def _respuesta_de(dato: DatoContrato, lectura: dict) -> dict | None:

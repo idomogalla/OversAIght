@@ -127,14 +127,15 @@ def _paginar(pedido: Pedido, propuesta: dict) -> dict:
     if not pedido.filas or not propuesta.get("datos"):
         return propuesta
 
-    def corregida(evidencia):
+    def corregida(evidencia, valor: str | None):
         if not isinstance(evidencia, dict) or evidencia.get("bloque_ref") != pedido.bloque_ref:
             return evidencia
-        return {**evidencia, "page": pedido.pagina_de(evidencia["quote"])}
+        return {**evidencia, "page": pedido.pagina_de(evidencia["quote"], valor)}
 
     def dato(propuesto: dict) -> dict:
-        evidencia = propuesto.get("evidence")
-        nueva = [corregida(e) for e in evidencia] if isinstance(evidencia, list) else corregida(evidencia)
+        evidencia, valor = propuesto.get("evidence"), propuesto.get("value_raw") or propuesto.get("rating")
+        nueva = ([corregida(e, valor) for e in evidencia] if isinstance(evidencia, list)
+                 else corregida(evidencia, valor))
         return {**propuesto, "evidence": nueva} if "evidence" in propuesto else propuesto
 
     return {**propuesta, "datos": [dato(d) for d in propuesta["datos"]]}

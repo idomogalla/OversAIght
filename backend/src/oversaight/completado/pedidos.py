@@ -31,7 +31,7 @@ from oversaight.documento import Documento, Item
 from oversaight.extraccion import ubicar
 from oversaight.extraccion.crudos import Nulo, Resultado
 from oversaight.extraccion.tablas import fragmento as texto_tabla
-from oversaight.numbers import plano
+from oversaight.numbers import plano, token
 from oversaight.schema import MetricObservation, RatingObservation, ReportExtraction
 
 VERIFICADA, NULL_CONFIRMADO, AGOTADO = "llm_propuesta_verificada", "null_confirmado", "llm_agotado"
@@ -67,18 +67,24 @@ class Pedido:
         texto = "\x1f".join(partes)
         return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
-    def pagina_de(self, cita: str) -> int | None:
-        """La página de una cita del fragmento: en una tabla, la de la fila donde termina su primera aparición
-        (si abarca varias filas, la última, la del valor); si no, o sin página, la del pedido."""
+    def pagina_de(self, cita: str, valor: str | None = None) -> int | None:
+        """La página de una cita del fragmento: en una tabla, la de la última fila de su primera aparición que
+        tiene el valor (si abarca varias filas, la del valor aunque la cita siga en la página siguiente); sin
+        valor o si ninguna fila lo tiene, la de la fila donde termina. Si no, o sin página, la del pedido."""
         buscada = plano(cita)
         inicio = plano("\n".join(texto for texto, _ in self.filas)).find(buscada) if buscada else -1
         if inicio < 0:
             return self.pagina
-        fin, previas = inicio + len(buscada), []
+        fin, previas, abarcadas = inicio + len(buscada), [], []
         for texto, pagina in self.filas:
             previas.append(texto)
-            if len(plano("\n".join(previas))) >= fin:
-                return pagina if pagina is not None else self.pagina
+            largo = len(plano("\n".join(previas)))
+            if largo > inicio:
+                abarcadas.append((texto, pagina))
+            if largo >= fin:
+                con_valor = [p for t, p in abarcadas if valor and token(valor, t)]
+                elegida = con_valor[-1] if con_valor else pagina
+                return elegida if elegida is not None else self.pagina
         return self.pagina
 
 

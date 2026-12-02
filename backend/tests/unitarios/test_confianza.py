@@ -390,9 +390,9 @@ def test_criterio_4_notas_unanimes_con_varias_notas_por_lectura_y_citas_distinta
         evidence=[Evidence(page=1, quote="Emisor de Largo Plazo: AA(arg)", bloque_ref="#/texts/1")],
     )
 
-    def _lectura(i, cita, tipo="issuer_long_term"):
+    def _lectura(i, cita, tipo="issuer_long_term", perspectiva="estable"):
         propia = {"nota": "AA(arg)", "instrumento": "Emisor de Largo Plazo", "tipo_instrumento": tipo,
-                  "alcance": "local", "cita": cita}
+                  "alcance": "local", "perspectiva": perspectiva, "cita": cita}
         otra = {"nota": "A1(arg)", "instrumento": "Emisor de Corto Plazo",
                 "tipo_instrumento": "issuer_short_term", "alcance": "local", "cita": "Corto Plazo: A1(arg)"}
         return {"lectura": i, "fallo": None,
@@ -407,6 +407,10 @@ def test_criterio_4_notas_unanimes_con_varias_notas_por_lectura_y_citas_distinta
     assert "lecturas_unanimes" in _senales(_lectura(0, "Largo Plazo: AA(arg)"), _lectura(1, "AA(arg)"))
     otro_tipo = _lectura(1, "AA(arg)", "debt_instrument")
     assert "lecturas_unanimes" not in _senales(_lectura(0, "AA(arg)"), otro_tipo)
+    # Misma nota con otra perspectiva en una lectura: no es unánime.
+    otra_perspectiva = _lectura(1, "AA(arg)", perspectiva="negativa")
+    tres = (_lectura(0, "AA(arg)"), otra_perspectiva, _lectura(2, "AA(arg)"))
+    assert "lecturas_unanimes" not in _senales(*tres)
 
 
 def test_criterio_4_lecturas_unanimes_en_factores():

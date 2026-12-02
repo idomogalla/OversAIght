@@ -415,12 +415,14 @@ def test_d01d_1_lo_que_el_llm_cita_de_la_continuacion_lleva_la_pagina_de_su_fila
     assert esperadas <= set(evaluado.senales)
 
 
-@pytest.mark.parametrize(("cita", "pagina"), [
-    ("Deuda Fin. Total Ajustada | 500 | 400", 2),
-    ("EBITDA | 41.208 | 30.115\nDeuda Fin. Total Ajustada | 500 | 400", 2),  # varias filas: dónde termina
-    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", 3),  # termina en la continuación
-], ids=["una_fila", "dos_filas", "cruza_la_pagina"])
-def test_d01d_1_la_pagina_de_la_cita_es_la_de_la_fila_donde_termina(sistema, pdf, cita, pagina):
+@pytest.mark.parametrize(("cita", "valor", "pagina"), [
+    ("Deuda Fin. Total Ajustada | 500 | 400", None, 2),
+    ("EBITDA | 41.208 | 30.115\nDeuda Fin. Total Ajustada | 500 | 400", None, 2),  # varias filas: el final
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", None, 3),  # termina en la continuación
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", "500", 2),  # la fila del valor
+    ("Deuda Fin. Total Ajustada | 500 | 400\nResultado Neto | 9.100", "9.100", 3),
+], ids=["una_fila", "dos_filas", "cruza_la_pagina", "cruza_con_el_valor_antes", "cruza_con_el_valor_despues"])
+def test_d01d_1_la_pagina_de_la_cita_es_la_de_la_fila_donde_termina(sistema, pdf, cita, valor, pagina):
     primera = [*_RESUMEN, ["Deuda Fin. Total Ajustada", "500", "400"]]  # sin alias: `null` para el LLM
     segunda = [["Resultado Neto", "9.100", "7.300"], ["", "", ""], ["Total", "", ""], _SIGUE[1]]
     leido, resultado = _extraer(pdf, lambda: fix_tabla_que_sigue(primera, segunda))
@@ -428,7 +430,7 @@ def test_d01d_1_la_pagina_de_la_cita_es_la_de_la_fila_donde_termina(sistema, pdf
     pedido = next(p for p in armar(resultado, leido)
                   if p.campo == "metrics.deuda_total" and p.origen == "null")
 
-    assert pedido.pagina_de(cita) == pagina  # las filas vacías o cortas de la continuación no cuentan
+    assert pedido.pagina_de(cita, valor) == pagina  # las filas vacías o cortas de la continuación no cuentan
 
 
 @pytest.mark.parametrize("construir", [
