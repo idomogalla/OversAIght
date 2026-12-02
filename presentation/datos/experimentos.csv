@@ -1,0 +1,40 @@
+sistema,lee,llm,medida,valor,fuente
+Reglas,Docling,no,precision_metricas,96.0,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,recall_metricas,26.7,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,f1_metricas,41.8,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,f1_calificaciones,53.4,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,evidencia_verificada,100,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,costo_usd_informe,0,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,precision_metricas,95.0,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,recall_metricas,92.5,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,f1_metricas,93.7,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,f1_calificaciones,92.4,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,f1_factores,96.8,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,evidencia_verificada,99.3,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,costo_usd_informe,0.0071,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,tiempo_total_s,82,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,precision_metricas,95.4,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,recall_metricas,94.9,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,f1_metricas,95.1,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,f1_calificaciones,85.6,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,f1_factores,97.2,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,evidencia_verificada,91.6,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,costo_usd_informe,0.0111,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,tiempo_total_s,76,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,precision_metricas,95.4,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,recall_metricas,95.3,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,f1_metricas,95.4,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,f1_calificaciones,99.3,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,f1_factores,97.1,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,evidencia_verificada,99.9,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,costo_usd_informe,0.0052,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,tiempo_total_s,53,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,aprobadas_incorrectas_pct,3.8,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,f1_metricas_ic_inf,34,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Reglas,Docling,no,f1_metricas_ic_sup,49,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,f1_metricas_ic_inf,90,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Un pedido,Docling,si,f1_metricas_ic_sup,97,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,f1_metricas_ic_inf,92,reports/experimentos/exp-003_corpus-126_parsers/README.md
+Agente,Docling,si,f1_metricas_ic_sup,98,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,f1_metricas_ic_inf,92,reports/experimentos/exp-003_corpus-126_parsers/README.md
+PDF al LLM,PDF,si,f1_metricas_ic_sup,98,reports/experimentos/exp-003_corpus-126_parsers/README.md

@@ -1,0 +1,41 @@
+# Lo que no hay que repetir en la presentación
+
+Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las reglas generales están en
+[`AGENTS.md`](AGENTS.md).
+
+## Contenido (correcciones de la persona)
+- Cifras que no cerraban entre sí (0,19 s por informe, «USD 15 · 3 h» del catálogo, 2.102 informes): parecían
+  contradecirse. Ahora una tabla por paso con tiempo y costo, y el total del catálogo sale de multiplicarla.
+- «Hoy ninguno lo logró», minutos de revisión no medidos: mostraban lo que falta. Lo pendiente va a próximos pasos.
+- «Lo que propusimos / lo que construimos» como dos listas parecía un recorte. Ahora cada idea con su decisión, y
+  aparte lo que sumamos.
+- «Con LLM» en el gráfico de EXP-003 se leía como reglas + LLM y era el agente solo. Cada sistema se nombra y se
+  dice qué hace; ningún experimento se describe como algo que no corrió.
+- «Categoría», «polaridad», «3 de 3 iguales», «el resto»: rótulos sin explicar. Ahora un factor real de ejemplo, un
+  título que dice qué mide el gráfico y una línea que dice qué concluir.
+- La precisión de las reglas (73,0 %) en la slide de las tres lecturas confundía el mensaje: pasó a las notas.
+- «Un router que decide qué se publica»: jerga. Ahora «un control en código que aprueba, manda a revisar o bloquea
+  cada dato».
+- «Alerta ante un cambio de calificación»: el código alerta solo la baja (`monitoreo/deteccion.py`); las subas van
+  en próximos pasos.
+- Títulos que sonaban a IA («Las áreas de la materia, en el núcleo del diseño»): se escriben como los diría una
+  persona del grupo.
+- Commits y herramientas usadas en una slide: no hacía falta; van en las notas.
+- Aprendizajes escritos como dato suelto («Docling ~100 s: PyMuPDF»): cada uno dice qué vimos y qué decidimos.
+- Gráfico de porcentajes sin el 100 %: parecía perfecto. Siempre la pista o la línea hasta el 100 %.
+
+## Gráficos y maquetado
+- Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Dos paneles con el mismo estilo.
+- Línea que unía los puntos de sistemas distintos: sugería una serie que no existe. Sin línea.
+- Glifos que Inter no trae en matplotlib (→) salen como cuadro: texto sin flechas en los gráficos.
+- Rótulos de puntos pegados al borde o al eje: se corren con `xytext` y se mira la captura.
+- Una columna cargada y la otra vacía: se reparte el contenido (cifra y ejemplo a la izquierda, gráfico a la derecha).
+
+## Técnica
+- `###` dentro de una slide crea slides verticales y decktape se traba: `[Rótulo]{.cabeza}`.
+- Chrome con `--print-to-pdf` da un PDF roto: el PDF sale con decktape.
+- El `img` de matplotlib venía con alto fijo y se deformaba: `auto-stretch: false` e `img { height: auto }`.
+- ` ` escrito fuera de una celda Python sale literal; dentro de una expresión en línea de una tabla también se
+  escapa: en la tabla, espacio común.
+- Los espacios no separables del `.qmd` hacen fallar los reemplazos exactos: se edita con búsquedas que los toleran.
+- PPTX: pandoc no aplica el CSS y no se parece al PDF; se sacó.

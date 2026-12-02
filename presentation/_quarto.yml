@@ -1,0 +1,32 @@
+project:
+  type: default
+  output-dir: _salida
+  render:
+    - index.qmd
+
+lang: es
+
+execute:
+  echo: false
+  warning: false
+jupyter: python3
+
+format:
+  revealjs:
+    output-file: oversaight.html
+    theme: [default, estilos.scss]
+    css: fuentes/fuentes.css
+    width: 1280
+    height: 720
+    margin: 0.05
+    center: false
+    auto-stretch: false
+    embed-resources: true
+    slide-number: c/t
+    show-slide-number: all
+    hash: true
+    controls: false
+    progress: true
+    transition: none
+    background-transition: none
+    fig-dpi: 200

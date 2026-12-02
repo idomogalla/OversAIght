@@ -1,0 +1,46 @@
+name: Presentación
+
+on:
+  push:
+    branches: [main]
+    paths: [presentation/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  presentacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v6
+      - name: Preparar uv
+        uses: astral-sh/setup-uv@v10.3.1
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Instalar Python del proyecto
+        run: uv python install
+      # Solo el grupo de la presentación: sin el proyecto ni Docling.
+      - name: Instalar dependencias de la presentación
+        run: uv sync --frozen --only-group presentacion
+      - name: Preparar Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.11.9
+      - name: Generar el HTML
+        run: uv run --no-sync quarto render presentation
+      - name: Generar PDF desde el HTML
+        run: >
+          npx -y decktape@3 reveal --chrome-path "$(which google-chrome)" --chrome-arg=--no-sandbox
+          --size 1280x720 presentation/_salida/oversaight.html presentation/_salida/oversaight.pdf
+      - name: Guardar el HTML y el PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: presentacion
+          path: |
+            presentation/_salida/oversaight.html
+            presentation/_salida/oversaight.pdf

@@ -1,0 +1,387 @@
+/*-- scss:defaults --*/
+
+// Paleta (fuente de verdad junto con AGENTS.md)
+$noche: #092A43;
+$fondo: #F5F7FA;
+$turquesa: #16B8C4;
+$texto: #5E7180;
+$gris: #64748B;
+$claro: #D5E3EB;
+$niebla: #9CB6C5;
+$azul-fondo: #DDEAF6;
+$azul-borde: #2E75B5;
+$rojo-fondo: #FFF8F8;
+$rojo-borde: #D95D5D;
+$ambar-fondo: #FFFBF3;
+$ambar-borde: #E9A23B;
+
+$body-bg: $fondo;
+$body-color: $texto;
+$link-color: $azul-borde;
+$presentation-heading-color: $noche;
+$presentation-heading-font: "Source Serif 4", Georgia, serif;
+$presentation-heading-font-weight: 600;
+$presentation-heading-text-transform: none;
+$presentation-h2-font-size: 1.4em;
+$presentation-font-size-root: 32px;
+$font-family-sans-serif: "Inter", Arial, sans-serif;
+$presentation-line-height: 1.35;
+$code-color: $noche;
+
+/*-- scss:rules --*/
+
+// Las @font-face van en fuentes/fuentes.css: desde acá la ruta se resolvería contra la carpeta del tema.
+
+// Barra turquesa arriba, salvo en las slides oscuras
+.reveal::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 10px;
+  background: $turquesa;
+  z-index: 30;
+}
+.reveal.has-dark-background::before { display: none; }
+
+.reveal .slides section { padding-top: 54px; }
+
+.reveal h2 {
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+  margin-bottom: 0.7em;
+  max-width: 92%;
+}
+
+.reveal .slide-number {
+  background: transparent;
+  color: $gris;
+  font-size: 14px;
+}
+
+// Etiqueta chica sobre el título: la sección de la charla
+.reveal .eyebrow {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  color: $turquesa;
+  font-weight: 600;
+  font-size: 0.55em;
+  letter-spacing: 0.04em;
+  p { margin: 0; }
+}
+
+.reveal .fuente {
+  position: absolute;
+  top: 640px;
+  left: 0;
+  font-size: 0.45em;
+  color: $gris;
+}
+
+.reveal strong { color: $noche; font-weight: 600; }
+
+.chico { font-size: 0.75em; }
+
+// Slides oscuras: portada, cierre
+.reveal.has-dark-background {
+  h1, h2, h3, strong { color: #FFFFFF; }
+  color: $claro;
+  .eyebrow { color: $turquesa; }
+  .slide-number { color: $niebla; }
+}
+
+// Portada: el bloque de título de Quarto, a la izquierda de la imagen
+.reveal #title-slide {
+  text-align: left;
+  .title {
+    font-size: 2.6em;
+    color: #FFFFFF;
+    margin: 90px 0 0.35em;
+  }
+  .subtitle {
+    font-family: $font-family-sans-serif;
+    font-weight: 400;
+    font-size: 0.95em;
+    line-height: 1.35;
+    color: $claro;
+    max-width: 44%;
+  }
+  .quarto-title-authors {
+    position: absolute;
+    top: 520px;
+    max-width: 44%;
+    justify-content: flex-start;
+    font-size: 0.55em;
+    line-height: 1.5;
+    color: $niebla;
+  }
+  .quarto-title-author { padding: 0; display: flex; flex-direction: column-reverse; }
+  .quarto-title-author-name { color: $niebla; margin: 0; }
+  .quarto-title-affiliation, .institute { color: #FFFFFF; font-weight: 600; font-size: 1em; margin: 0 0 4px; }
+  .quarto-title-affiliation:last-of-type { color: $turquesa; margin-bottom: 10px; }
+}
+
+// Tarjetas (necesidad, problema, usuario)
+.tarjetas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+}
+.tarjeta {
+  border: 1.5px solid;
+  border-radius: 10px;
+  padding: 24px 26px;
+  min-height: 330px;
+  font-size: 0.72em;
+  .cabeza {
+    display: block;
+    font-size: 1.05em;
+    font-weight: 700;
+    color: $noche;
+    margin-bottom: 0.6em;
+  }
+  ul { margin: 0; padding-left: 1em; }
+  li { margin-bottom: 0.35em; }
+  p { margin: 0 0 0.6em 0; }
+}
+.tarjeta.azul { background: $azul-fondo; border-color: $azul-borde; }
+.tarjeta.roja { background: $rojo-fondo; border-color: $rojo-borde; }
+.tarjeta.ambar { background: $ambar-fondo; border-color: $ambar-borde; }
+
+// Dos columnas: antes y después
+.comparar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 56px;
+  font-size: 0.85em;
+  .cabeza {
+    display: block;
+    font-size: 0.8em;
+    font-weight: 600;
+    color: $gris;
+    margin-bottom: 0.5em;
+  }
+  ul { margin: 0; padding-left: 1em; }
+  li { margin-bottom: 0.45em; }
+  .despues .cabeza { color: $turquesa; }
+}
+
+// Pipeline: quién hace cada paso
+.pipeline {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 12px;
+  margin-top: 0.4em;
+}
+.paso {
+  border-radius: 10px;
+  padding: 14px 14px 16px;
+  min-height: 300px;
+  font-size: 0.52em;
+  line-height: 1.35;
+  background: #E6EEF5;
+  color: $texto;
+  .quien {
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: $noche;
+  }
+  .nombre {
+    display: block;
+    font-family: $presentation-heading-font;
+    font-size: 1.5em;
+    font-weight: 600;
+    color: $noche;
+    margin: 0.25em 0 0.45em;
+    line-height: 1.1;
+  }
+}
+.paso.persona { background: $ambar-fondo; border: 1.5px solid $ambar-borde; }
+.paso.llm { background: $turquesa; color: $noche; .quien, .nombre { color: $noche; } }
+
+.leyenda {
+  margin-top: 0.9em;
+  font-size: 0.5em;
+  color: $gris;
+  span { margin-right: 2em; }
+  span::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    margin-right: 8px;
+    vertical-align: -2px;
+    background: #E6EEF5;
+  }
+  .l-persona::before { background: $ambar-fondo; border: 1.5px solid $ambar-borde; }
+  .l-llm::before { background: $turquesa; }
+}
+
+// Cifras grandes
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  margin-top: 0.5em;
+}
+.cifra {
+  border-top: 3px solid $turquesa;
+  padding-top: 12px;
+  .numero {
+    display: block;
+    font-family: $presentation-heading-font;
+    font-size: 2.1em;
+    font-weight: 600;
+    color: $noche;
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .rotulo { display: block; font-size: 0.62em; margin-top: 0.4em; }
+}
+
+// Ficha de un dato con su evidencia
+.dato {
+  background: #FFFFFF;
+  border: 1.5px solid #D5DEE6;
+  border-left: 6px solid $turquesa;
+  border-radius: 10px;
+  padding: 20px 26px;
+  font-size: 0.66em;
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 7px 8px; border: none !important; vertical-align: top; }
+  td:first-child { color: $gris; width: 34%; }
+  td:last-child { color: $noche; }
+}
+
+// Decisiones del router
+.decisiones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  font-size: 0.6em;
+  margin-top: 0;
+  div { border-radius: 8px; padding: 12px 16px; border: 1.5px solid; }
+  .aprobar { background: $azul-fondo; border-color: $azul-borde; }
+  .revisar { background: $ambar-fondo; border-color: $ambar-borde; }
+  .bloquear { background: $rojo-fondo; border-color: $rojo-borde; }
+  strong { display: block; font-size: 1.15em; margin-bottom: 0.2em; }
+}
+
+// Línea de contexto bajo el pipeline
+.corpus {
+  margin-top: 1.4em;
+  padding-top: 0.7em;
+  border-top: 1px solid #D5DEE6;
+  font-size: 0.6em;
+}
+
+.reveal .slides section .fragment { transition: opacity 0.2s ease; }
+
+// Más aire entre columnas de Quarto
+.reveal .columns { gap: 40px; }
+.reveal .columns .column { min-width: 0; }
+
+// Cierre oscuro: la lista un poco más grande
+.reveal .demo ol { font-size: 0.95em; margin-top: 0.6em; }
+.reveal .demo li { margin-bottom: 0.5em; }
+// Los gráficos traen width y height en píxeles: que la altura siga al ancho
+.reveal .slides img { height: auto; max-width: 100%; }
+
+// Tablas de cifras
+.reveal .tabla table {
+  width: 100%;
+  font-size: 0.7em;
+  border-collapse: collapse;
+  th { color: $gris; font-weight: 600; text-align: left; border-bottom: 2px solid $turquesa !important; }
+  td { color: $noche; padding: 12px 10px; border-bottom: 1px solid #D5DEE6 !important; }
+  tr:last-child td { border-bottom: none !important; background: #E6EEF5; }
+  th:not(:first-child), td:not(:first-child) { text-align: right; white-space: nowrap; }
+}
+
+// Alternativas frente a OversAIght, y lo que el sistema junta de cada una
+.aporta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  font-size: 0.62em;
+  .opcion { border-top: 3px solid $niebla; padding-top: 12px; color: $gris; }
+  .cabeza { display: block; font-weight: 600; color: $noche; font-size: 1.1em; margin-bottom: 0.3em; }
+  p { margin: 0.35em 0; }
+  .rol { display: block; font-size: 0.75em; font-weight: 600; color: $turquesa; text-transform: none; }
+  .rol.falta { color: #D95D5D; }
+}
+.junta {
+  margin-top: 30px;
+  background: $noche;
+  border-radius: 10px;
+  padding: 16px 24px 18px;
+  font-size: 0.6em;
+  .cabeza { display: block; font-weight: 600; color: $turquesa; margin-bottom: 0.4em; }
+  p { margin: 0; }
+  .pieza { display: inline-block; color: #FFFFFF; margin: 4px 22px 4px 0; }
+  .pieza::before { content: "✓ "; color: $turquesa; }
+}
+
+// Áreas de profundización: las principales con el acento
+.areas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px 28px;
+  font-size: 0.66em;
+  .area { border: 1.5px solid #D5DEE6; border-radius: 10px; padding: 18px 22px; background: #FFFFFF; min-height: 170px; }
+  .principal { border-color: $turquesa; border-width: 2.5px; }
+  .cabeza { display: block; font-weight: 600; color: $noche; margin-bottom: 0.3em; }
+}
+
+.cifra .numero.medio { font-size: 1.3em; }
+// Un ejemplo real que explica los rótulos de un gráfico
+.ejemplo {
+  background: #FFFFFF;
+  border-left: 4px solid $turquesa;
+  border-radius: 6px;
+  padding: 12px 18px;
+  font-size: 0.56em;
+  color: $noche;
+  p { margin: 0.2em 0; }
+  .cabeza { display: block; font-size: 0.85em; color: $gris; font-weight: 600; }
+  .par { display: inline-block; margin-right: 1.6em; color: $gris; }
+}
+
+// Qué significa cada color de barra en la slide de lecturas
+.leyenda-lecturas {
+  font-size: 0.5em;
+  margin: 2px 0 0;
+  color: $gris;
+  p { margin: 0; }
+  .turquesa, .gris { font-weight: 600; padding: 1px 8px; border-radius: 4px; color: #FFFFFF; }
+  .turquesa { background: $turquesa; }
+  .gris { background: #9EB5C4; }
+}
+
+// Propuesta y decisión, fila por fila
+.filas {
+  font-size: 0.68em;
+  .fila {
+    padding: 7px 0;
+    border-bottom: 1px solid #D5DEE6;
+  }
+  .fila p { display: grid; grid-template-columns: 1fr 1.8fr; gap: 28px; margin: 0; }
+  .antes { color: $gris; }
+  .despues { color: $noche; }
+  .despues::before { content: "→  "; color: $turquesa; font-weight: 600; }
+  .encabezado { border-bottom: 2px solid $turquesa; font-weight: 600; font-size: 0.9em; }
+  .encabezado .despues::before { content: ""; }
+}
+.filas + .junta { margin-top: 22px; }
+
+.titulo-grafico { font-size: 0.56em; font-weight: 600; color: $noche; margin-bottom: 4px; }
+.ejemplo .par { display: block; }
+
+// Tabla de sistemas: el nombre con una línea que dice qué hace
+.reveal .tabla.sistemas table { font-size: 0.6em; }
+.reveal .tabla.sistemas td { padding: 8px 8px; vertical-align: middle; }
+.reveal .tabla.sistemas tr:last-child td { background: #E6EEF5; }
+.reveal .tabla .que { display: block; font-size: 0.72em; color: $gris; font-weight: 400; white-space: normal; }
+.reveal .chico.lectura { font-size: 0.52em; margin-top: 22px; }
