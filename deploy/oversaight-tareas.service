@@ -1,5 +1,5 @@
 [Unit]
-Description=OversAIght: descargar, ingestar y extraer los informes nuevos
+Description=OversAIght: procesar informes nuevos y pendientes hasta sus alertas
 After=network-online.target docker.service
 Wants=network-online.target
 

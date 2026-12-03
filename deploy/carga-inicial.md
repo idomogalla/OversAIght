@@ -1,0 +1,460 @@
+# Carga inicial desde v16
+
+Ejecutá los bloques en orden. Los de VM usan Bash como root (`sudo -i`), con Git y GitHub CLI bajo la cuenta
+`oversaight`. Los de PC usan una misma sesión de PowerShell 5.1. La persona corre Docker, GPU, CNV y LLM.
+Reservá espacio en la PC y en el disco de la VM para el corpus, las dos generaciones de artefactos, el paquete
+y las copias SQLite. Mantené cerrados los procesos manuales que escriben y coordiná que nadie revise informes
+desde el primer bloque hasta habilitar la nueva instalación.
+
+## 1. VM antes del merge
+
+El deploy de `8faa670` puede reextraer al ver un cambio en main. Este bloque deshabilita los timers también
+ante un reinicio. Espera los servicios en curso antes de parar la web. El directorio privado `carga-09e`
+conserva el estado anterior. Si ya existe, retomá desde el último paso comprobado.
+
+```bash
+set -euo pipefail
+cd /srv/oversaight
+d=/srv/oversaight-datos
+s=$d/carga-09e
+g() { sudo -Hu oversaight git -C /srv/oversaight "$@"; }
+test "$(sed -n 's/^OVERSAIGHT_DATOS=//p' .env | tail -1)" = "$d"
+test -z "$(g status --porcelain --untracked-files=no)"
+test ! -e "$s"
+mkdir -m 700 "$s"
+mkdir -m 700 "$s/antes"
+for nombre in deploy tareas respaldo; do
+  u=oversaight-$nombre
+  if systemctl cat "$u.timer" >/dev/null 2>&1; then
+    systemctl is-enabled "$u.timer" > "$s/antes/$nombre.estado" || true
+    systemctl disable --now "$u.timer"
+    while [[ $(systemctl show -p ActiveState --value "$u.service") != @(inactive|failed) ]]; do sleep 2; done
+  fi
+done
+docker compose stop cloudflared ui
+g rev-parse HEAD > "$s/antes/commit"
+docker image tag "$(docker inspect -f '{{.Image}}' "$(docker compose ps -aq ui)")" oversaight-ui:antes-09e
+cp -p .env "$s/antes/env"
+cp -p "$d/runs/despliegue.json" "$s/antes/despliegue.json"
+mkdir "$s/antes/unidades"
+for unidad in /etc/systemd/system/oversaight-{deploy,tareas,respaldo}.{service,timer}; do
+  if [[ -e "$unidad" || -L "$unidad" ]]; then cp -a "$unidad" "$s/antes/unidades/"; fi
+done
+jq '{commit, estado, reextraccion}' "$s/antes/despliegue.json"
+df -h "$d"
+docker compose run --rm --no-deps tareas oversaight exportar --catalogo
+python3 - "$d/artifacts/base/oversaight.sqlite" "$s/antes/ensayo.sqlite" <<'PY'
+import sqlite3, sys
+from pathlib import Path
+from contextlib import closing
+with closing(sqlite3.connect(Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True)) as con:
+    assert con.execute("pragma user_version").fetchone() == (16,), "revisar transición desde la versión real"
+    with closing(sqlite3.connect(sys.argv[2])) as copia:
+        con.backup(copia)
+    for tabla in ("decision", "propuesta_llm", "monitoreo"):
+        n = con.execute("select count(*) from " + tabla).fetchone()[0]
+        print(tabla, n)
+        if n:
+            sys.exit("Hay historia fuera del catálogo. Conservar la copia y acordar su incorporación antes del corte.")
+PY
+install -d -o oversaight -g oversaight -m 700 "$s/intercambio"
+# El usuario SSH necesita atravesar el padre, pero solo él y root acceden a las copias.
+chmod 711 "$s"
+install -o oversaight -g oversaight -m 600 "$s/antes/ensayo.sqlite" "$s/intercambio/ensayo.sqlite"
+tar -cf "$s/intercambio/corpus.tar" -C "$d/data" corpus
+chown oversaight: "$s/intercambio/corpus.tar"
+chmod 600 "$s/intercambio/corpus.tar"
+```
+
+## 2. Desarrollo y PC antes del merge
+
+**Clon de desarrollo, PowerShell.** Revisá los archivos y armá el commit en la rama de trabajo.
+Todo lo que lista `git status` es de esta spec, así que `git add -A` lo toma entero. El mensaje va en un
+archivo de texto UTF-8, fuera del repo.
+El SHA impreso se usa en ambas computadoras. El push de la rama permite iniciar el CI del PR.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+function Bien { if ($LASTEXITCODE -ne 0) { throw "Falló el comando anterior ($LASTEXITCODE)" } }
+$rama = git branch --show-current; Bien
+if (-not $rama -or $rama -eq 'main') { throw 'Elegí la rama de implementación' }
+$mensaje = (Resolve-Path (Read-Host 'Archivo con el mensaje de commit')).Path
+git status --short; Bien
+git add -A; Bien
+git diff --cached --stat; Bien
+git commit -s -F $mensaje; Bien
+if (git status --porcelain) { throw 'Quedaron cambios sin commit' }
+$revision = git rev-parse HEAD; Bien
+git push -u origin $rama; Bien
+$pr = gh pr list --base main --head $rama --state open --json number --jq '.[0].number // empty'; Bien
+if (-not $pr) {
+    gh pr create --base main --head $rama --title 'Carga inicial y procesamiento diario de informes' --body 'Prepara la carga con GPU y el traspaso a producción. La verificación de la instalación se hará en la VM.'; Bien
+    $pr = gh pr view $rama --json number --jq '.number'; Bien
+}
+"Rama $rama | SHA $revision | PR $pr"
+```
+
+**PC con GPU, PowerShell.** Partí de un clon del mismo repo. Si la PC es nueva, `gh repo clone
+idomogalla/OversAIght` lo descarga y `Set-Location OversAIght` te deja en su raíz. El worktree comparte los
+objetos Git y tiene sus propias carpetas de datos, artefactos y corridas.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+function Bien { if ($LASTEXITCODE -ne 0) { throw "Falló el comando anterior ($LASTEXITCODE)" } }
+$vm = 'oversaight@' + (Read-Host 'IP o nombre SSH de la VM')
+$OutputEncoding = New-Object Text.UTF8Encoding($false)
+$pc = Read-Host 'Ruta absoluta NUEVA para la carga (ej. F:\carga-09e)'
+$gt = (Resolve-Path (Read-Host 'Carpeta con los cuatro gt_*.csv del sistema')).Path
+if (Test-Path -LiteralPath $pc) { throw 'Elegí una carpeta nueva' }
+if (git status --porcelain --untracked-files=no) { throw 'La implementación tiene cambios sin commit' }
+$rama = Read-Host 'Rama publicada desde desarrollo'
+$revision = Read-Host 'SHA completo publicado desde desarrollo'
+git fetch origin $rama; Bien
+if ((git rev-parse FETCH_HEAD) -ne $revision) { throw 'La rama publicada tiene otro SHA' }
+git worktree add --detach "$pc" "$revision"; Bien
+Set-Location -LiteralPath $pc
+$arbol = git rev-parse 'HEAD^{tree}'; Bien
+"SHA de la carga: $revision | Árbol: $arbol"
+$intercambio = '/srv/oversaight-datos/carga-09e/intercambio'
+New-Item -ItemType Directory -Path 'artifacts/transferencia','data' -Force | Out-Null
+scp "${vm}:$intercambio/corpus.tar" "${vm}:$intercambio/ensayo.sqlite" artifacts/transferencia/; Bien
+tar -xf artifacts/transferencia/corpus.tar -C data; Bien
+$destinoGT = New-Item -ItemType Directory -Force data/sistema/ground_truth
+'gt_informes','gt_observaciones','gt_ratings','gt_factores' | ForEach-Object {
+    Copy-Item -LiteralPath (Join-Path $gt "$_.csv") -Destination $destinoGT
+}
+$env:OVERSAIGHT_DATA_DIR = Join-Path $pc 'data/corpus/pdf'
+$env:OVERSAIGHT_RUNS_DIR = Join-Path $pc 'artifacts/transferencia/runs-ensayo'
+$env:OVERSAIGHT_BASE = Join-Path $pc 'artifacts/transferencia/ensayo.sqlite'
+$env:OVERSAIGHT_ENTORNO = 'desarrollo'
+Remove-Item Env:OVERSAIGHT_COMMIT -ErrorAction SilentlyContinue
+uv run --all-packages --extra cuda python -c "import torch; assert torch.cuda.is_available(), 'CUDA no disponible'; print(torch.cuda.get_device_name())"; Bien
+uv run --no-sync python -c "from oversaight import base; c=base.escritura(); print('Esquema ensayo:',base.migrar(c)); c.close()"; Bien
+uv run --no-sync oversaight monitorear --all --tope-usd 0.01; Bien
+uv run --no-sync oversaight completar --pendientes --tope-usd 0.01; Bien
+```
+
+El ensayo sobre la copia v16 tiene que llegar a v19. La migración v17 deja las extracciones vacías en esa copia.
+Verificá que ambas corridas encuentren cero informes. Conservá el archivo `ensayo.sqlite.antes-v16`
+para volver al esquema previo.
+
+**Clon de desarrollo, misma sesión del PR.** Con el ensayo aprobado, esperá los checks del PR. Si GitHub
+todavía no los registró, repetí `gh pr checks` cuando figuren. La PC puede empezar el punto 3 en paralelo.
+Durante el traspaso reservá main para ese árbol de fuentes. La VM verificará su identidad antes de instalar.
+
+```powershell
+gh pr checks $pr --watch; Bien
+gh pr merge $pr --merge --match-head-commit $revision; Bien
+git fetch origin main; Bien
+git diff --name-only $revision origin/main; Bien
+```
+
+## 3. PC con GPU
+
+Los presupuestos del servidor son por corrida. La carga local usa `--sin-tope` en ambas etapas. El bloque
+imprime una estimación orientativa antes de usar GPU. Toma USD 0,0039 por informe de FIX y Moody’s para
+métricas y atributos, y USD 0,0019 para factores. El monitoreo se contabiliza aparte y depende de las bajas
+detectadas. [Piloto de completado](../reports/experimentos/exp-004b_completado-llm/README.md) ·
+[Piloto de factores](../reports/experimentos/exp-005_factores/README.md)
+
+```powershell
+if (-not $env:OPENROUTER_API_KEY) {
+    $clave = Get-Credential -UserName 'OpenRouter' -Message 'Pegá la clave en el campo contraseña'
+    $env:OPENROUTER_API_KEY = $clave.GetNetworkCredential().Password
+    Remove-Variable clave
+}
+$env:OVERSAIGHT_ENTORNO = 'produccion'
+$env:OVERSAIGHT_BASE = Join-Path $pc 'artifacts/base/inicial.sqlite'
+$env:OVERSAIGHT_RUNS_DIR = Join-Path $pc 'runs'
+if (Test-Path -LiteralPath $env:OVERSAIGHT_BASE) { throw 'La base existe. Retomá por la etapa pendiente.' }
+uv run --no-sync oversaight cargar --catalogo; Bien
+@'
+from hashlib import file_digest
+from pathlib import Path
+import csv
+from oversaight import perfiles
+with Path("data/corpus/manifest.csv").open(encoding="utf-8-sig", newline="") as f:
+    filas = list(csv.DictReader(f))
+for fila in filas:
+    with (Path("data/corpus/pdf") / fila["file_name"]).open("rb") as pdf:
+        assert file_digest(pdf, "sha256").hexdigest() == fila["sha256"], "PDF distinto del catálogo"
+print("PDF verificados:", len(filas))
+agencias = {nombre for p in perfiles.cargar() for nombre in (p.nombre, p.agencia)}
+cantidad = sum(f["agency"] in agencias for f in filas)
+print(f"Informes con perfil: {cantidad}. Estimacion de completado: USD {cantidad * (0.0039 + 0.0019):.2f}")
+'@ | uv run --no-sync python -; Bien
+uv run --no-sync oversaight ingestar --all --force; Bien
+uv run --no-sync oversaight extraer --all; Bien
+uv run --no-sync oversaight completar --all --sin-tope; Bien
+uv run --no-sync oversaight monitorear --all --sin-tope; Bien
+```
+
+Si una etapa falla, corregí la causa y repetila con la misma base. Para continuar ingesta, usá
+`uv run --no-sync oversaight ingestar --all`; extraer y monitorear saltean lo terminado. Si una escritura de
+monitoreo falló después de generar su JSON, recuperalo con el `oversaight cargar --run` indicado en consola
+antes de reintentar. Conservá las trazas MLflow en esta PC; la interfaz de la VM lee SQLite y los JSON.
+Si el control de cobertura encuentra completados pendientes, corregí el fallo y volvé a ejecutar
+`uv run --no-sync oversaight completar --all --sin-tope`. Reutiliza las respuestas guardadas y deja una
+corrida con predicción de todos los informes para evaluar. Luego repetí el monitoreo y los controles.
+
+## 4. PC, controles y transferencia
+
+Evaluá la corrida completa de completado con el ground truth de dev. Los conteos por partición tienen que
+coincidir con el catálogo exportado, con cero extracciones, completados o monitoreos pendientes.
+
+```powershell
+$ult = (Get-ChildItem $env:OVERSAIGHT_RUNS_DIR -Directory -Filter '*-completado-*' |
+        Sort-Object LastWriteTime | Select-Object -Last 1).Name
+Get-ChildItem "$env:OVERSAIGHT_RUNS_DIR/*/meta.json" | ForEach-Object {
+    $m = Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json
+    if ($m.PSObject.Properties['tope_usd']) {
+        [pscustomobject]@{ corrida = $_.Directory.Name; tope_usd = $m.tope_usd; costo_usd = $m.costo_usd } | ConvertTo-Json -Compress
+    }
+}
+uv run --no-sync oversaight evaluar --run $ult --split dev; Bien
+@'
+from collections import Counter
+from contextlib import closing
+from pathlib import Path
+import csv
+import json
+from oversaight import base, ingesta, registro
+with Path("data/corpus/manifest.csv").open(encoding="utf-8-sig", newline="") as f:
+    catalogo = list(csv.DictReader(f))
+esperado = Counter(r["split"] for r in catalogo)
+config = ingesta.hash_config(ingesta.cargar_config())
+dispositivos = Counter()
+for r in catalogo:
+    ruta = ingesta.carpeta(r["doc_id"], config) / "manifest.json"
+    m = json.loads(ruta.read_text(encoding="utf-8"))
+    assert (m["sha256"], m["config_hash"]) == (r["sha256"], config)
+    dispositivos[m["dispositivo"]] += 1
+print("Dispositivos de ingesta:", dict(dispositivos))
+assert all(d.startswith("cuda") for d in dispositivos)
+with closing(base.lectura()) as con:
+    assert base.version(con) == 19 and con.execute("pragma quick_check").fetchone()[0] == "ok"
+    assert con.execute("pragma foreign_key_check").fetchone() is None
+    sql = """select split,count(*),count(extraccion_id),sum(completado_id=extraccion_id),
+             sum(exists(select 1 from monitoreo m where m.doc_id=c.doc_id and m.extraccion_id=c.extraccion_id))
+             from catalogo c group by split"""
+    filas = list(con.execute(sql))
+    assert dict((r[0], r[1]) for r in filas) == esperado and esperado["holdout"] == 39
+    for split, n, extraidos, completados, monitoreados in filas:
+        print(split, n, extraidos, completados, monitoreados)
+        assert (n, n, n) == (extraidos, completados, monitoreados)
+    # Cada tarea vuelve a detectar los ya monitoreados: si una revisión cambia el resultado, se monitorean.
+    print("Motivos:", dict(con.execute("select motivo,count(*) from v_ultimo_monitoreo group by motivo")))
+    assert not con.execute("select 1 from ejecucion where fin is null").fetchone()
+ultimas = {}
+for r in registro.corridas(100000):
+    ultimas.setdefault(r["comando"], r)
+for nombre in ("ingesta", "extraccion", "completado", "monitoreo"):
+    r = ultimas[nombre]
+    print(r["run_id"], r["estado"], r["errores"])
+    assert r["estado"] == "completa" and r["errores"] == 0
+'@ | uv run --no-sync python -; Bien
+$env:OVERSAIGHT_RESPALDOS = Join-Path $pc 'artifacts/transferencia/respaldo'
+if (Test-Path "$env:OVERSAIGHT_RESPALDOS/oversaight-inicial.sqlite") { throw 'La copia de entrega ya existe; comprobá su procedencia antes de reutilizarla.' }
+uv run --no-sync oversaight respaldar --inicial; Bien
+Set-Content -LiteralPath artifacts/transferencia/arbol -Encoding ascii -Value $arbol
+tar -cf artifacts/transferencia/carga.tar artifacts/ingesta runs -C artifacts/transferencia/respaldo oversaight-inicial.sqlite; Bien
+$hash = (Get-FileHash artifacts/transferencia/carga.tar -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath artifacts/transferencia/SHA256 -Encoding ascii -Value "$hash  carga.tar"
+scp artifacts/transferencia/carga.tar artifacts/transferencia/SHA256 artifacts/transferencia/arbol "${vm}:$intercambio/"; Bien
+```
+
+## 5. VM, instalación con la web parada
+
+Volvé a Bash como root. Esperá CI verde en main. Si el árbol cambió por otra modificación de código, revisá
+esa diferencia antes del corte. Los cambios exclusivos a documentación humana listada abajo permiten reutilizar
+la carga. Hasta terminar la verificación web, mantené congeladas las revisiones. El comando
+de despliegue reconstruye la imagen y aplica el catálogo. Verificá el SHA servido incluso si el script sale con cero.
+
+```bash
+set -euo pipefail
+cd /srv/oversaight
+d=/srv/oversaight-datos
+s=$d/carga-09e
+g() { sudo -Hu oversaight git -C /srv/oversaight "$@"; }
+g fetch origin main
+nuevo=$(g rev-parse origin/main)
+arbol=$(tr -d '\r\n' < "$s/intercambio/arbol")
+if [[ $(g rev-parse 'origin/main^{tree}') != "$arbol" ]]; then
+  diferencias=$(g diff --name-only "$arbol" 'origin/main^{tree}')
+  printf '%s\n' "$diferencias"
+  while IFS= read -r archivo; do
+    case "$archivo" in README.md|AGENTS.md|ARCHITECTURE.md|SPECS.md|DISTANCIA.md|CHANGELOG.md|deploy/*.md|specs/*.md|docs/*.md) ;;
+      *) echo "Cambió un archivo ajeno a la documentación operativa: revisar $archivo"; exit 1 ;;
+    esac
+  done <<< "$diferencias"
+fi
+ci=$(sudo -Hu oversaight gh run list --branch main --event push --workflow CI --limit 20 --json headSha,conclusion |
+     jq -r --arg sha "$nuevo" 'map(select(.headSha==$sha))[0].conclusion // empty')
+test "$ci" = success
+(cd "$s/intercambio"; tr -d '\r' < SHA256 | sha256sum -c -)
+mkdir "$s/nueva"
+tar -xf "$s/intercambio/carga.tar" -C "$s/nueva"
+python3 - "$s/nueva/oversaight-inicial.sqlite" <<'PY'
+import sqlite3, sys
+from pathlib import Path
+with sqlite3.connect(Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True) as con:
+    assert con.execute("pragma user_version").fetchone() == (19,)
+    assert con.execute("pragma quick_check").fetchall() == [("ok",)]
+    assert con.execute("pragma foreign_key_check").fetchone() is None
+    print("Paquete válido, informes:", con.execute("select count(*) from catalogo").fetchone()[0])
+PY
+# Impide colisiones con corridas ya publicadas.
+for run in "$s/nueva/runs"/*; do test ! -e "$d/runs/${run##*/}"; done
+find "$s/nueva/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' > "$s/corridas-entrega"
+g checkout --detach "$nuevo"
+cp deploy/oversaight-*.service deploy/oversaight-*.timer /etc/systemd/system/
+systemctl daemon-reload
+# Actualizar únicamente las rutas de esta instalación. La clave existente nunca sale por consola.
+sed -i '/^OVERSAIGHT_BASE_PRUEBAS=/d; /^OVERSAIGHT_RESPALDOS=/d' .env
+printf '\nOVERSAIGHT_BASE_PRUEBAS=/app/artifacts/base/pruebas.sqlite\nOVERSAIGHT_RESPALDOS=%s/respaldos\n' "$d" >> .env
+chmod 600 .env
+if ! docker compose run --rm --no-deps --entrypoint sh tareas -c 'test -n "$OPENROUTER_API_KEY"'; then
+  read -rsp 'Clave de OpenRouter: ' clave; echo
+  test -n "$clave"
+  sed -i '/^OPENROUTER_API_KEY=/d' .env
+  printf '\nOPENROUTER_API_KEY=%s\n' "$clave" >> .env
+  unset clave
+fi
+# Apartar también Testing, los diarios SQLite, .cierres, antes-v y respaldos de la generación anterior.
+# La imagen nueva y la anterior permanecen referenciadas por etiquetas Docker distintas.
+for carpeta in artifacts/base artifacts/ingesta respaldos; do
+  mkdir -p "$s/antes/$(dirname "$carpeta")"
+  if [[ -d "$d/$carpeta" ]]; then mv -T "$d/$carpeta" "$s/antes/$carpeta"; else touch "$s/antes/${carpeta##*/}.ausente"; fi
+done
+install -d -o oversaight -g oversaight "$d/artifacts/base" "$d/respaldos"
+install -m 600 "$s/nueva/oversaight-inicial.sqlite" "$d/artifacts/base/oversaight.sqlite"
+mv -T "$s/nueva/artifacts/ingesta" "$d/artifacts/ingesta"
+mv "$s/nueva/runs/"* "$d/runs/"
+sudo -Hu oversaight bash deploy/desplegar.sh --reintentar
+jq -e --arg sha "$nuevo" '.commit==$sha and .estado=="desplegado"' "$d/runs/despliegue.json"
+test "$(docker compose exec -T ui cat /app/COMMIT_IMAGEN)" = "$nuevo"
+test "$(docker compose run --rm --no-deps tareas cat /app/COMMIT_IMAGEN)" = "$nuevo"
+docker compose ps
+docker compose run --rm --no-deps tareas oversaight respaldar --inicial
+docker compose run --rm --no-deps tareas oversaight respaldar --pruebas
+python3 - "$d" <<'PY'
+from contextlib import closing
+from pathlib import Path
+import sqlite3, sys
+d = Path(sys.argv[1])
+rutas = ["artifacts/base/oversaight.sqlite", "respaldos/oversaight-inicial.sqlite", "artifacts/base/pruebas.sqlite"]
+contar = "select (select count(*) from catalogo),(select count(*) from propuesta_llm),(select count(*) from monitoreo),(select count(*) from v_alerta)"
+previa = None
+for ruta in rutas:
+    with closing(sqlite3.connect((d / ruta).as_uri()+"?mode=ro", uri=True)) as con:
+        assert con.execute("pragma user_version").fetchone() == (19,)
+        assert con.execute("pragma quick_check").fetchall() == [("ok",)]
+        conteos = con.execute(contar).fetchone()
+        assert previa in (None, conteos)
+        print(ruta, "v19", conteos)
+        previa = conteos
+PY
+```
+
+Abrí la web. Comprobá el SHA y v19 en la barra lateral, las dos pestañas, la bandeja y las alertas. En
+Producción se ven las cuatro particiones y Testing oculta el holdout, aunque ambas copias contienen todas
+las filas. Anotá el resultado antes de habilitar el procesamiento.
+
+## 6. VM, primer ciclo y cierre
+
+```bash
+set -euo pipefail
+cd /srv/oversaight
+d=/srv/oversaight-datos
+sha=$(sudo -Hu oversaight git rev-parse HEAD)
+jq -e --arg sha "$sha" '.estado=="desplegado" and .commit==$sha' "$d/runs/despliegue.json"
+inicio_fichero=$(mktemp "$d/carga-09e/ciclo.XXXXXX")
+inicio=$(date -Iseconds)
+systemctl enable --now oversaight-deploy.timer oversaight-respaldo.timer oversaight-tareas.timer
+systemctl list-timers --all 'oversaight-*'
+# Persistent=true puede disparar una corrida inmediatamente si se perdió el horario.
+# Si todavía no empezó ninguna desde la activación, ejecutá ahora la primera.
+ultimo=$(systemctl show -p ExecMainStartTimestamp --value oversaight-tareas.service)
+if [[ -z "$ultimo" || $(date -d "$ultimo" +%s) -lt $(date -d "$inicio" +%s) ]]; then
+  systemctl start oversaight-tareas.service
+fi
+while [[ $(systemctl show -p ActiveState --value oversaight-tareas.service) == @(activating|active) ]]; do sleep 2; done
+systemctl show -p Result -p ExecMainStatus -p ExecMainStartTimestamp -p ExecMainExitTimestamp oversaight-tareas.service
+test "$(systemctl show -p Result --value oversaight-tareas.service)" = success
+jq -e --arg sha "$sha" '.estado=="desplegado" and .commit==$sha' "$d/runs/despliegue.json"
+for etapa in descarga ingesta extraccion completado monitoreo; do
+  run=$(find "$d/runs" -mindepth 1 -maxdepth 1 -type d -name "*-$etapa-*" -newer "$inicio_fichero" | sort | tail -1)
+  test -n "$run"
+  echo "${run##*/}"
+  tail -1 "$run/eventos.jsonl" | jq -e '.etapa=="corrida" and .estado=="completa"'
+  case "$etapa" in
+    completado) jq '{run_id,tope_usd,costo_usd}' "$run/meta.json" ;;
+    monitoreo) jq '{run_id,tope_usd,costo_usd,terminados,esperando_antecedentes:(.esperando_antecedentes|length)}' "$run/meta.json" ;;
+  esac
+done
+```
+
+Devolvé el SHA de la carga y del deploy, los conteos por partición y etapa, los motivos del monitoreo, los identificadores de corridas,
+el tope y gasto de sus `meta.json`, los tres controles v19, el control web y la salida de estado y timers.
+Compartí resúmenes agregados. Conservá localmente los PDF, los JSON por informe, las trazas y las claves.
+Para diagnosticar un error en la VM, consultá `journalctl -u oversaight-tareas.service --since "$inicio"`.
+La spec queda pendiente hasta verificar estas salidas.
+
+## Vuelta atrás durante el corte
+
+Si falla el primer bloque antes de guardar la imagen y el commit antiguos, recuperá la web directamente
+desde el clon v16 con `cd /srv/oversaight` y `docker compose up -d --no-deps --no-build ui cloudflared`.
+Los timers deben seguir apagados mientras main tenga un despliegue pendiente. Si ya hay una imagen etiquetada
+y el commit, el entorno y el registro en `antes/`, la base vieja sigue disponible. Si empezó el intercambio,
+el siguiente bloque recupera lo apartado, incluso tras un intercambio parcial. Sirve **antes de reabrir
+revisiones o procesar informes nuevos**. Si ya hubo escrituras nuevas, conservá ambas generaciones y resolvé
+su incorporación antes de volver a servir la vieja.
+
+```bash
+set -euo pipefail
+cd /srv/oversaight
+d=/srv/oversaight-datos
+s=$d/carga-09e
+for nombre in deploy tareas respaldo; do
+  if systemctl cat "oversaight-$nombre.timer" >/dev/null 2>&1; then
+    systemctl disable --now "oversaight-$nombre.timer"
+    while [[ $(systemctl show -p ActiveState --value "oversaight-$nombre.service") != @(inactive|failed) ]]; do sleep 2; done
+  fi
+done
+docker compose stop cloudflared ui
+fallida=$(mktemp -d "$s/fallida.XXXXXX")
+for carpeta in artifacts/base artifacts/ingesta respaldos; do
+  if [[ -e "$s/antes/$carpeta" || -e "$s/antes/${carpeta##*/}.ausente" ]]; then
+    mkdir -p "$fallida/$(dirname "$carpeta")"
+    if [[ -e "$d/$carpeta" ]]; then mv -T "$d/$carpeta" "$fallida/$carpeta"; fi
+    if [[ -e "$s/antes/$carpeta" ]]; then mv -T "$s/antes/$carpeta" "$d/$carpeta"; fi
+  fi
+done
+if [[ -f "$s/corridas-entrega" ]]; then
+  mkdir "$fallida/runs"
+  while IFS= read -r nombre; do
+    if [[ -d "$d/runs/$nombre" ]]; then mv -T "$d/runs/$nombre" "$fallida/runs/$nombre"; fi
+  done < "$s/corridas-entrega"
+  mv "$s/corridas-entrega" "$fallida/"
+fi
+if [[ -d "$s/nueva" ]]; then mv -T "$s/nueva" "$fallida/entrega"; fi
+cp -p "$d/runs/despliegue.json" "$fallida/despliegue.json"
+cp -p "$s/antes/despliegue.json" "$d/runs/despliegue.json"
+cp -p "$s/antes/env" .env
+mkdir "$fallida/unidades"
+for unidad in /etc/systemd/system/oversaight-{deploy,tareas,respaldo}.{service,timer}; do
+  if [[ -e "$unidad" || -L "$unidad" ]]; then mv "$unidad" "$fallida/unidades/"; fi
+done
+cp -a "$s/antes/unidades/." /etc/systemd/system/
+systemctl daemon-reload
+sudo -Hu oversaight git checkout --detach "$(cat "$s/antes/commit")"
+docker image tag oversaight-ui:antes-09e oversaight-ui
+docker compose up -d --no-deps --no-build --force-recreate ui cloudflared
+docker compose ps
+```
+
+La web vuelve a servir la base antigua con su propia imagen. Los timers quedan detenidos hasta que se corrija
+el fallo. Para reintentar con la misma entrega y el catálogo aún congelado, detené otra vez las escrituras
+con `docker compose stop cloudflared ui` y repetí desde el punto 5. Si hubo nuevas revisiones o descargas,
+reconciliá esas escrituras antes de reutilizar el paquete. El clon limpio puede quedar en el commit anterior con HEAD
+separado; el próximo despliegue explícito vuelve a seleccionar el commit aprobado.

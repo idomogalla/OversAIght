@@ -1,8 +1,8 @@
 # Servidor
 
 Esta guía deja el sistema funcionando en una VM: la interfaz HITL en `https://oversaight.domogalla.me`, detrás de
-Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. La cadena de informes nuevos
-(descargar → ingestar → extraer) queda instalada y apagada. No incluye experimentos.
+Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. Después de la carga inicial,
+la tarea diaria descarga, ingiere, extrae, completa y monitorea los informes nuevos.
 
 ```
 /srv/oversaight/          clon del repo: lo actualiza desplegar.sh, no se edita a mano
@@ -20,7 +20,7 @@ Cloudflare Access, y cada commit de `main` con el CI en verde desplegado solo. L
 | `preparar_catalogo.py` | El servicio `catalogo` termina la carga inicial y la migración antes de que Compose arranque la web |
 | `desplegar.sh` | Prepara la imagen y el catálogo del commit aprobado por CI antes de sustituir la web (§6) |
 | `oversaight-deploy.*` | Corre `desplegar.sh` cada 5 minutos |
-| `oversaight-tareas.*` | Corre `tareas` todos los días a las 3:00. Se instala sin activar |
+| `oversaight-tareas.*` | Corre `tareas` todos los días a las 3:00. Se activa al verificar la carga inicial |
 | `oversaight-respaldo.*` | Respalda producción todos los días a las 02:30 desde la carga inicial |
 
 ## 1. La VM (Proxmox)
@@ -114,7 +114,7 @@ grupo a `/srv/oversaight-datos/data/sistema/ground_truth/` (con `scp -r`, como a
 
 ## 5. Arrancar
 
-Para el servidor que todavía está en v16, seguí la transición de §8 antes de arrancar la web o habilitar los
+Para el servidor que todavía está en v16, seguí la [carga inicial](carga-inicial.md) antes de arrancar la web o habilitar los
 timers. Los comandos de arranque suponen que la base ya está preparada para la imagen.
 
 `/srv/oversaight/.env` (ignorado por git, `chmod 600`):
@@ -125,7 +125,7 @@ OVERSAIGHT_BASE_PRUEBAS=/app/artifacts/base/pruebas.sqlite
 OVERSAIGHT_RESPALDOS=/srv/oversaight-datos/respaldos
 TUNNEL_TOKEN=<token del túnel>
 OVERSAIGHT_PROCESOS=2   # tareas tiene 3 CPU disponibles y el principal escribe en SQLite
-OPENROUTER_API_KEY=<clave de OpenRouter>   # solo para `completar` en `tareas`; tiene costo
+OPENROUTER_API_KEY=<clave de OpenRouter>   # para completar y monitorear en tareas, con costo
 ```
 
 ```bash
@@ -191,18 +191,17 @@ cd /srv/oversaight
 bash deploy/desplegar.sh --reintentar
 ```
 
-## 7. Informes nuevos (apagado)
+## 7. Carga inicial e informes nuevos
 
-El timer queda apagado hasta que la persona lo active. Los informes nuevos desde el corte se incorporan a
-`produccion` y aparecen en la interfaz del servidor.
+Para pasar del servidor v16 a la nueva base, seguí los bloques de [carga inicial](carga-inicial.md).
+El primero se ejecuta **antes del merge**. La guía incluye el ensayo previo, GPU y LLM en la PC, controles,
+traspaso, vuelta atrás y primera ejecución del servicio.
 
-Una corrida a mano: `sudo systemctl start oversaight-tareas`. Para que corra todos los días:
-`sudo systemctl enable --now oversaight-tareas.timer`. Tiene un tope de 3 CPU para no dejar sin procesador a la
-interfaz. Al final corre `completar --all`, que llama al LLM y tiene costo: pregunta solo los pedidos sin respuesta y
-corta en el tope por corrida de `config/sistema/agentes/completado.yaml` (lo que falta sigue al día siguiente). Sin
-`OPENROUTER_API_KEY` en el `.env`, `completar` falla y lo anterior queda hecho. Cada paso corre aunque el anterior
-haya fallado en algún informe, y la corrida termina con error si alguno falló. `monitorear` no está incluido: llama
-al LLM y tiene costo.
+El timer de las 03:00 (hora de la VM) corre el servicio con hasta 3 CPU. Descarga de la CNV y continúa con
+ingesta, extracción, completado y monitoreo de pendientes. Cada paso puede seguir con los informes elegibles
+aunque el anterior registre un error. La salida del servicio refleja los errores. El completado y el monitoreo
+tienen presupuestos separados de USD 5 por corrida. Los informes nuevos reciben las alertas de baja que muestra
+la web. Para ver el resultado, usá `journalctl -u oversaight-tareas.service`.
 
 ## 8. Reextraer y restaurar (a mano)
 
@@ -282,8 +281,4 @@ Conservá los cambios del deploy sin reextracción y de producción/testing. Pub
 `main`. Cuando pase CI, volvé a encender `oversaight-deploy.timer`. Comprobá el commit y la versión en
 la web antes de reactivar el respaldo diario y, si estaba activo, el timer de tareas.
 
-**Transición al esquema v17.** El cambio de deploy, las métricas versionadas y la revisión llegaron juntos en
-el PR #40. La migración 17 crea tablas de extracción vacías y se detiene si encuentra decisiones humanas o
-propuestas del LLM en v16. Para esta transición, ambos timers quedan apagados hasta la carga inicial: se prepara
-la base completa en local, se sube al servidor, se trae el script nuevo antes de desplegar y se comprueban el
-commit y la versión en la web. El timer de tareas se activa cuando lo decida la persona.
+La transición desde v16 se realiza con el [procedimiento de carga inicial](carga-inicial.md).

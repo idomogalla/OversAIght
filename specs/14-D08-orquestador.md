@@ -12,7 +12,7 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`). `monitorear --all` (09e) ya recorre lo que falta: el orquestador lo puede sumar a `tareas`.
+*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`). `tareas` ya corre `monitorear --pendientes` (09e) después de completar: el orquestador lo reemplaza o lo amplía.
 
 El paso 7 ocurre dentro de `oversaight extraer` (etapa `base`). Para importar la primera extracción de un informe desde una corrida se usa `oversaight cargar --run`. El completado y la revisión se trasladan con el archivo SQLite.
 

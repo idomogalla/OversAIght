@@ -62,6 +62,7 @@ class Paquete:
     reglas: ReportExtraction | None = None  # sin ella, la extracción misma
     comando: Comando = "extraer"  # `completar` escribe sobre la extracción vigente
     pedidos_llm: Mapping[str, tuple[str, int | None]] | None = None  # clave → huella e id aplicado al cerrar
+    terminado: bool = False  # todos los pedidos del informe tienen respuesta en la versión solicitada
 
 
 Dato = MetricObservation | RatingObservation | QualitativeFactor
@@ -732,6 +733,8 @@ def _escribir(conexion: sqlite3.Connection, informe: "FilasInforme", actualizar_
                  "creado_en": datetime.now().isoformat(timespec="seconds")}
         if comando == "completar":
             cantidad = _completar_versiones(conexion, informe, vinculados, comun)
+            conexion.execute("UPDATE catalogo SET completado_id = ? WHERE doc_id = ?",
+                             (extraccion_id if cabecera["terminado"] else None, doc_id))
         else:
             cantidad = _guardar_versiones(conexion, vinculados, comun)
         conexion.execute("COMMIT")
@@ -808,6 +811,7 @@ def preparar(conexion: sqlite3.Connection, run_id: str, doc_id: str, paquete: Pa
         cabecera["estado_preparado"] = _estado_para_completar(fila, resuelto)
         cabecera["reglas"] = _lectura_original(reglas)
         cabecera["pedidos_llm"] = paquete.pedidos_llm
+        cabecera["terminado"] = paquete.terminado
     else:
         prediccion = paquete.extraccion.model_dump(mode="json") if paquete.extraccion else None
         canonica = json.dumps(prediccion, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

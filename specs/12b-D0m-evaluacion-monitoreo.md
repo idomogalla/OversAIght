@@ -158,16 +158,15 @@ Incongruencias a revisar:
    entrada del tema, y las filas cerradas de `specs/CHANGELOG.md` son historia y no se tocan. `test_docs.py` no
    alcanza para comprobarlo: lo comprueba el `git grep` de la Verificación.
 7. **Revisar antes del plan: el holdout en los previos.** Desde D0l, `extraer --all` recorre las cuatro
-   particiones. Fuera de producción, `leer.informes_previos` excluye el holdout antes de elegir los previos
+   particiones. Fuera de producción, `leer.informes_previos` excluye holdout y test (09e) antes de elegir los previos
    de la detección y las herramientas del analista. En producción se usa el historial completo. La evaluación
    debe decidir cómo puntuar una ejecución de producción que ya usó un previo del holdout. Comprobarlo con
    un previo de fixture y revisar la entrada «Revisión del PR #14» de `docs/abierto.md` sobre decisiones
    humanas y vigencia del informe.
 8. **Revisar antes del plan: cómo llegan las ejecuciones del monitoreo a la base del servidor.** Esta spec mide
-   desde los JSON de `runs/` locales y no lo necesita. Pero la web del servidor no muestra ninguna ejecución:
-   `tareas` no corre `monitorear` (llama al LLM) y los `runs/` locales no llegan al servidor (`cargar --run` los
-   cargaría, pero solo en la base de quien los tiene). Que los casos que se corran acá se vean en la web depende de
-   la entrada de `docs/abierto.md` sobre las ejecuciones en el servidor. No se resuelve en esta spec,
+   desde los JSON de `runs/` locales y no lo necesita. Desde 09e, la carga inicial sube las ejecuciones y `tareas`
+   corre `monitorear --pendientes` en el servidor; los `runs/` locales posteriores siguen sin llegar (`cargar --run`
+   los carga solo en la base de quien los tiene). No se resuelve en esta spec,
    pero conviene confirmar antes del plan que no cambia nada de lo que guarda `casos.json` ni de la escritura en la
    base de `recorrido.guardar`.
 
@@ -315,7 +314,7 @@ Revisión independiente con subagentes (checklist de `specs/README.md`), con foc
 
 - Otros disparadores del monitoreo (perspectiva, Rating Watch, retiro, ratios).
 - Guardar la evaluación en la base (03l guarda las ejecuciones, no su evaluación).
-- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, `docs/abierto.md`).
+- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, la resuelve 09e).
 - Casos fuera de los 126 anotados.
 - Anotar `gt_alertas.csv` y `gt_causas.csv`: lo hace la persona desde el PDF, fuera de la implementación.
 - Renombrar el paquete `evaluacion/` del extractor: cambia solo el nombre del comando.

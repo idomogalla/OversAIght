@@ -6,7 +6,9 @@ import logging
 import os
 import sqlite3
 from contextlib import closing, contextmanager, suppress
+from dataclasses import replace
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Annotated
 
@@ -30,7 +32,7 @@ from oversaight.completado import corrida as completado
 from oversaight.extraccion import salida
 from oversaight.ingesta import Ingesta, cargar_config, hash_config
 from oversaight.ingesta.conversion import convertir
-from oversaight.monitoreo import recorrido
+from oversaight.monitoreo import lote as monitoreo
 from oversaight.registro import Corrida, commit
 
 
@@ -58,6 +60,35 @@ def _principal() -> None:
 
 DocOpcion = Annotated[list[str] | None, typer.Option(help="doc_id del catálogo (se puede repetir)")]
 TodosOpcion = Annotated[bool, typer.Option("--all", help="Todos los documentos del catálogo")]
+PendientesOpcion = Annotated[bool, typer.Option("--pendientes", help="Informes pendientes de esta etapa")]
+TopeOpcion = Annotated[str | None, typer.Option("--tope-usd", help="Presupuesto en USD para esta corrida")]
+SinTopeOpcion = Annotated[bool, typer.Option("--sin-tope", help="Procesar sin límite de gasto en USD")]
+
+
+def _con_tope(config, tope_usd: str | None, sin_tope: bool):
+    if tope_usd is None:
+        return config.model_copy(update={"tope_usd": None}) if sin_tope else config
+    if sin_tope:
+        raise typer.BadParameter("--tope-usd y --sin-tope son excluyentes")
+    try:
+        tope = Decimal(tope_usd)
+    except InvalidOperation:
+        tope = Decimal("NaN")
+    if not tope.is_finite() or tope <= 0:
+        raise typer.BadParameter("--tope-usd debe ser un número finito mayor que cero")
+    return config.model_copy(update={"tope_usd": tope})
+
+
+def _seleccion(doc, todos, pendientes, etapa="extraccion"):
+    if pendientes and (todos or doc):
+        raise typer.BadParameter("elegí una opción: --doc, --all o --pendientes")
+    if pendientes:
+        # Estos comandos se pueden ejecutar directamente sobre una copia anterior al deploy.
+        with closing(base.escritura()) as con:
+            catalogo.exigir(con)
+            base.migrar(con)
+    pdfs = catalogo.pdfs(etapa if pendientes else None)
+    return _documentos(doc, todos or pendientes, pdfs), pdfs
 
 
 def _documentos(docs: list[str] | None, todos: bool, disponibles: dict) -> list[str]:
@@ -123,10 +154,10 @@ def ingestar(
     doc: DocOpcion = None,
     todos: TodosOpcion = False,
     force: Annotated[bool, typer.Option(help="Reconvierte y relee la tipografía aunque esté al día")] = False,
+    pendientes: PendientesOpcion = False,
 ) -> None:
     """Convierte PDF del catálogo con Docling y lee su tipografía (artifacts/ingesta/<doc_id>/)."""
-    pdfs = catalogo.pdfs()
-    doc_ids = _documentos(doc, todos, pdfs)
+    doc_ids, pdfs = _seleccion(doc, todos, pendientes)
     fallidos = []
     with Corrida("ingesta") as corrida:
         ingesta = Ingesta(cargar_config(), corrida, convertir)
@@ -157,10 +188,12 @@ def extraer(
     todos: TodosOpcion = False,
     force: Annotated[bool, typer.Option(help="Reextrae los informes que ya están en la base")] = False,
     procesos: ProcesosOpcion = None,
+    pendientes: PendientesOpcion = False,
 ) -> None:
     """Extrae con las reglas lo ya ingerido y escribe en la base cada informe que no está (todos con
     `--force`, que hace falta tras cambiar reglas, perfiles o escalas); log en runs/<run_id>/."""
-    doc_ids, inicio = _documentos(doc, todos, catalogo.pdfs()), datetime.now()
+    doc_ids, _ = _seleccion(doc, todos, pendientes)
+    inicio = datetime.now()
     config_hash, leidos, tabla_escalas = hash_config(cargar_config()), perfiles.cargar(), escalas.cargar()
     perfiles.comprobar_escalas(leidos, set(tabla_escalas))
     with Corrida("extraccion") as corrida, _ejecucion(corrida, "extraer", config_hash) as conexion:
@@ -293,17 +326,23 @@ def _cargar_ejecucion(conexion, run: str, ruta) -> dict:  # una ejecución del m
 
 
 @app.command()
-def completar(doc: DocOpcion = None, todos: TodosOpcion = False) -> None:
+def completar(doc: DocOpcion = None, todos: TodosOpcion = False, pendientes: PendientesOpcion = False,
+              tope_usd: TopeOpcion = None, sin_tope: SinTopeOpcion = False) -> None:
     """Completa con un LLM (tiene costo) lo `null` o con incidencia de las reglas, sin aprobar nada; pide solo
     lo nuevo. Log en runs/<run_id>/; modelo, lecturas y tope en config/sistema/agentes/completado.yaml."""
-    doc_ids = _documentos(doc, todos, catalogo.pdfs())
-    corrida, fallidos, entorno = completado.ejecutar(doc_ids, completado.contexto())
+    contexto = completado.contexto()
+    contexto = replace(contexto, config=_con_tope(contexto.config, tope_usd, sin_tope))
+    doc_ids, _ = _seleccion(doc, todos, pendientes, "completado")
+    corrida, fallidos, entorno = completado.ejecutar(doc_ids, contexto)
     tope = f", tope alcanzado en {len(entorno.sin_tope)} informe(s)" if entorno.sin_tope else ""
-    typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error, USD {entorno.gastado:.4f}{tope}. "
+    costo = "costo desconocido" if entorno.gastado is None else f"USD {entorno.gastado:.4f}"
+    typer.echo(f"{len(doc_ids)} documento(s), {len(fallidos)} con error, {costo}{tope}. "
                f"Salida y log: {corrida.carpeta}")
     if entorno.aviso_cierre:
         typer.echo(entorno.aviso_cierre, err=True)
-    if fallidos or entorno.aviso_cierre:
+    if entorno.sin_respuesta:
+        typer.echo(f"{len(entorno.sin_respuesta)} informe(s) pendientes por falla del proveedor.", err=True)
+    if fallidos or entorno.aviso_cierre or ((pendientes or sin_tope) and entorno.sin_respuesta):
         raise typer.Exit(1)
 
 
@@ -337,28 +376,35 @@ def evaluar(
 
 
 @app.command()
-def monitorear(doc: Annotated[str, typer.Option(help="doc_id ya extraído, visible en este entorno")]) -> None:
-    """Detecta un downgrade del informe contra el anterior y, si lo hay, explica sus causas con un LLM (tiene
-    costo); JSON en runs/<run_id>/alertas/, la ejecución en la base y traza en artifacts/mlflow/."""
+def monitorear(doc: Annotated[str | None, typer.Option(help="Un informe ya extraído")] = None,
+               todos: TodosOpcion = False, pendientes: PendientesOpcion = False,
+               tope_usd: TopeOpcion = None, sin_tope: SinTopeOpcion = False) -> None:
+    """Detecta bajas de nota y analiza sus causas con un LLM. --all omite extracciones ya monitoreadas, salvo
+    si una revisión cambió su detección; --pendientes toma las ya completadas. JSON en
+    runs/<run_id>/alertas/ y trazas en artifacts/mlflow/."""
+    if sum([doc is not None, todos, pendientes]) != 1:
+        raise typer.BadParameter("indicá una opción: --doc, --all o --pendientes")
     with closing(base.lectura()) as conexion:
-        fila = catalogo.fila(conexion, doc)
-        if doc in catalogo.ocultos(conexion):
-            raise typer.BadParameter(f"{doc} es del holdout, oculto en este entorno (docs/particion.md)")
-        if fila["split"] == "test" and not rutas.produccion():  # del benchmark se mira solo el número
-            raise typer.BadParameter(f"{doc} es del benchmark (test): en desarrollo el monitoreo no corre "
-                                     "sobre él (docs/particion.md)")
-        if not leer.escrito(conexion, doc):
-            raise typer.BadParameter(f"{doc} no está en la base: corré antes `oversaight extraer`")
-        with Corrida("monitoreo") as corrida, _ejecucion(corrida, "monitorear") as escritura:
-            config = llm.cargar_config("monitoreo")
-            corrida.documento(doc, 1, 1)
-            datos = recorrido.ejecutar(corrida, conexion, doc, config, lambda: llm.modelo(config))
-            if not recorrido.guardar(corrida, escritura, datos):
-                typer.echo(f"{doc}: el JSON quedó en {corrida.carpeta}. Cuando la base admita escrituras, "
-                           f"ejecutá oversaight cargar --run {corrida.run_id}", err=True)
-                raise typer.Exit(1)
-    estado = f"{len(datos['causas'])} causa(s)" if datos["alerta"] else f"sin alerta, {datos['motivo']}"
-    typer.echo(f"{doc}: {estado}. Salida y log: {corrida.carpeta}")
+        if doc is None:
+            catalogo.exigir(conexion)
+        else:
+            try:
+                monitoreo.comprobar(conexion, doc)
+            except ValueError as error:
+                raise typer.BadParameter(str(error)) from None
+    config = _con_tope(llm.cargar_config("monitoreo"), tope_usd, sin_tope)
+    with Corrida("monitoreo") as corrida, _ejecucion(corrida, "monitorear") as escritura:
+        resultado = monitoreo.ejecutar(corrida, escritura, config, doc, pendientes)
+        if resultado.recuperar:
+            typer.echo(f"Para recuperar los JSON que no se guardaron, ejecutá oversaight cargar --run "
+                       f"{corrida.run_id}", err=True)
+        if resultado.presupuesto.gastado is None:
+            typer.echo("Costo total desconocido: falta el costo de al menos una llamada.", err=True)
+        detalle = f"{doc}: {resultado.detalle}. " if doc and resultado.detalle else ""
+        typer.echo(f"{detalle}{resultado.terminados} informe(s), {len(resultado.fallidos)} con error, "
+                   f"{len(resultado.por_tope)} pendiente(s) por tope. Salida y log: {corrida.carpeta}")
+        if resultado.fallidos:
+            raise typer.Exit(1)
 
 
 @app.command()

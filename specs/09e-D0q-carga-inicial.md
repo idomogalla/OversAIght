@@ -1,147 +1,87 @@
 # D0q · Carga inicial de la base de producción
 
-- **Archivos:**
-  - `backend/src/oversaight/cli.py` (`completar --tope-usd`, `monitorear --all`) y `completado/corrida.py`;
-  - tests unitarios;
-  - `deploy/README.md` (cómo se hizo la carga, para repetirla si hiciera falta), `SPECS.md` y `README.md`.
-- **Depende de:** D07f (base y completado), D07g (calculadora, interfaz y trazabilidad), D0p (dos bases y
-  respaldo), D01b (completado) y D0h (monitoreo).
+- **Archivos:** CLI, completado, monitoreo, base SQLite, Compose, pruebas y guía de despliegue.
+- **Depende de:** D07f, D07g, D0p, D01b y D0h.
 - **Va después de:** 09d-D0p.
-- **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
-  `cerrada`. Gran parte de la Verificación la corre la persona (GPU, LLM, servidor).
+- **Aviso:** conservar esta spec hasta completar la verificación y marcar su fila cerrada.
 
 ## Objetivo
 
-La persona decidió (2026-12-02) armar **una sola vez** la base de producción en una PC potente y subirla al
-servidor como punto de partida:
-- **Qué se rehace:** todo. Ingesta con GPU, `extraer`, `completar` con LLM y `monitorear`.
-- **Qué se sube:** el archivo SQLite entero, los `runs/` de la carga y `artifacts/ingesta/`.
-- **Después:** el servidor no reconstruye ni reprocesa. Los informes nuevos los procesa `tareas`, y la base se
-  respalda todos los días (09d).
-
-**Excepción única al holdout** (decisión de la persona, 2026-12-02). La carga corre en local con
-`OVERSAIGHT_ENTORNO=produccion` y procesa los 39 informes del holdout. En producción se ven y forman parte de las
-alertas. La excepción vale solo para esta carga:
-- no se mide el holdout;
-- `evaluar` corre solo sobre `dev`;
-- nadie mira sus datos para ajustar nada.
-
-Por qué el archivo y no `cargar --run`: una corrida de `completar` no se puede cargar en otra base (09c), y la
-base guarda `propuesta_llm`, las versiones `llm` y `ruteo` y el monitoreo, que no se pueden regenerar sin volver
-a pagar.
-
-Resultado esperado a primera vista:
-- el servidor muestra la base nueva en Producción, con datos, propuestas del LLM y alertas;
-- Testing es igual;
-- `oversaight-inicial.sqlite` queda en los respaldos.
+Construir una vez en la PC con GPU la base completa de producción. Transferir SQLite, las corridas y los
+artefactos de ingesta a la VM. Dejar Producción, su copia de Testing, el respaldo inicial y la tarea diaria.
+La excepción de 09e permite procesar los 39 informes de holdout en producción. La evaluación se limita a dev.
 
 ## Revisión previa
 
-Qué consultar:
-- `cli.completar`, `completado/corrida.py` (el tope de `completado.yaml`) y `cli.monitorear` (hoy solo `--doc`);
-- `deploy/README.md` §3 y §8;
-- el estado del servidor el 2026-12-02: 8faa670 (D0l, v16), «falta ingestar».
+Decisiones aprobadas por la persona, tras revisión independiente (2026-12-02):
 
-Decisiones respondidas (2026-12-02):
-1. **Local con GPU** e incluye el holdout (excepción de arriba).
-2. **Tope del LLM.** `completar --tope-usd N` reemplaza el de `completado.yaml` solo en esa corrida y queda en su
-   `meta.json`. La persona fija `N` después de ver la estimación.
-3. **`monitorear` también.** `monitorear --all` recorre los informes extraídos que no tienen monitoreo de su
-   extracción vigente, por emisor y en orden de fecha. Después lo usará `tareas` (D12, D08).
-4. **Tope de gasto del monitoreo** (2026-12-02). `monitorear` lleva un tope por corrida (`tope_usd` en
-   `config/sistema/agentes/monitoreo.yaml`, como el de `completado.yaml`): al alcanzarlo no llama más y la corrida
-   siguiente sigue desde ahí. Para la carga inicial se sube con `monitorear --all --tope-usd N`, igual que en
-   `completar`. Hoy el monitoreo solo tiene `max_pasos` por ejecución.
+- La carga local corre sin tope monetario en ambas etapas. El servidor usa USD 5 por corrida de completado y
+  otros USD 5 por corrida de monitoreo. Se conserva el límite de pasos por informe.
+- La tarea diaria procesa lo nuevo y retoma pendientes por tope o error. Publica las alertas de baja de la
+  calificación de emisor de largo plazo que ya soporta la web.
+- La extracción vigente se identifica por su ejecución. Los monitoreos anteriores sin ese identificador se
+  conservan. Un análisis cortado por presupuesto queda pendiente y vuelve a empezar en la siguiente corrida.
+- Congelar escrituras antes del merge. La PC y CI pueden trabajar en paralelo. La instalación espera la copia
+  verificada y CI exitoso para el código de la carga. El servidor documentado estaba en 8faa670 (v16).
 
 ## Cambios
 
-1. `completar --tope-usd N`, con el valor en `meta.json`.
-2. `monitorear --all`, que saltea los informes con monitoreo de su extracción vigente y respeta los ocultos del
-   entorno. `tope_usd` en `monitoreo.yaml` y `--tope-usd N` para reemplazarlo en una corrida, con el valor en
-   `meta.json`.
-3. `deploy/README.md`: la carga inicial como procedimiento (los pasos de la Verificación) y `scp` de la base, los
-   `runs/` y `artifacts/ingesta/`.
+1. Aceptar `--tope-usd N` y `--sin-tope` en completar y monitorear. Registrar tope efectivo o null en meta.json.
+2. Monitorear en lote por emisor y fecha, con selección de extracción pendiente y filtro de entorno. Volver a
+   detectar en código las ya monitoreadas y monitorear las que una revisión humana cambió.
+3. Registrar completado íntegro por extracción incluso si no tiene pedidos. La tarea procesa únicamente las
+   etapas pendientes y monitorea las extracciones ya completadas cuando están listos sus antecedentes.
+4. Documentar exportación, carga sin tope, instalación, respaldo inicial, Testing, activación y vuelta atrás.
 
 ## Criterios de aceptación
 
-1. `completar --tope-usd` y `monitorear --tope-usd` cortan en ese tope y no en el de su YAML, y lo registran en
-   `meta.json`; sin la opción, `monitorear --all` corta en el tope de `monitoreo.yaml`.
-2. `monitorear --all` procesa una vez cada informe sin monitoreo y, corrido de nuevo, no llama al LLM.
-3. `monitorear --all` en desarrollo no procesa el holdout ni `test`; con `OVERSAIGHT_ENTORNO=produccion` sí.
+1. Cada comando respeta YAML, reemplazo y modo sin tope. Las llamadas ya lanzadas pueden terminar.
+2. Repetir monitorear --all saltea las extracciones ya monitoreadas. Vuelven a entrar una extracción nueva y
+   un informe cuya detección cambió por una revisión (motivo, anterior o notas comparadas).
+3. En desarrollo, el monitoreo excluye holdout y test, incluidos sus antecedentes. En producción los incluye.
+4. La tarea llega hasta alertas, espera los antecedentes del informe, retoma lo pendiente y conserva las
+   extracciones históricas terminadas.
+5. El operador verifica catálogo y cobertura, corridas, integridad, SHA, Producción, Testing, copias y timer.
 
 ## Verificación
 
-El agente corre `uv run ruff check` y `uv run pytest -q`. La persona sigue estos pasos.
+El agente corre `uv run ruff check` y `uv run pytest -q`, simplifica el diff y pide revisión independiente.
+Antes del merge se ensaya la migración sobre una copia de la base del servidor (v16). Los comandos de GPU,
+LLM, Docker y servidor los corre
+la persona según la guía de carga inicial de [deploy/carga-inicial.md](../deploy/carga-inicial.md). Se devuelven los controles agregados.
+Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pendiente hasta recibir las salidas.
 
-**0. Servidor, antes.**
-```bash
-sudo systemctl stop oversaight-deploy.timer oversaight-tareas.timer
-if systemctl cat oversaight-respaldo.timer >/dev/null 2>&1; then sudo systemctl stop oversaight-respaldo.timer; fi
-jq . /srv/oversaight-datos/runs/despliegue.json; ls -la /srv/oversaight-datos/artifacts/base/
-```
-Antes de exportar o mover datos, esperar todo deploy, tarea o respaldo en curso como en §8 de `deploy/README.md`.
-En `/srv/oversaight` ejecutar `docker compose run --rm tareas oversaight exportar --catalogo`.
-Después, `scp` de `data/corpus/manifest.csv` y `cnv_salteadas.csv` del servidor a la PC (y de los PDF que falten):
-el catálogo local tiene que ser el del servidor.
+### Estado al 2026-12-02: parate operativo
 
-**1 a 5. Local, sobre `main` con 09c, 09c2, 09d y esta spec mergeadas.**
-```powershell
-$env:OVERSAIGHT_BASE = "F:\carga\inicial.sqlite"; $env:OVERSAIGHT_ENTORNO = "produccion"
-uv run oversaight cargar --catalogo
-uv run --all-packages --extra cuda oversaight ingestar --all --force
-uv run --no-sync oversaight extraer --all
-uv run --no-sync oversaight completar --all --tope-usd <N>   # repetir hasta que no queden pedidos
-uv run --no-sync oversaight monitorear --all --tope-usd <M>   # repetir hasta que no queden informes
-```
-Antes de `completar`, la estimación de costo: pedidos pendientes × costo medio por pedido de EXP-004b.
+- **Hecho:** los cuatro Cambios, en la rama `base-datos`. Ruff pasa y la suite da 654 aprobadas y 16 omitidas.
+  Una revisión independiente sumó tres cosas, ya incorporadas:
+  - re-detección en código de todo lo ya monitoreado, con o sin una nota que esperaba aprobación;
+  - `por_tope` sin los informes que se iban a saltear;
+  - `esperando_antecedentes` en meta.json.
 
-**6. Controles locales.**
-- `PRAGMA user_version` igual a la última migración.
-- Informes por partición contra el catálogo.
-- Corridas `completa` sin errores (barra lateral).
-- `evaluar` solo con `dev`.
-
-**7. Subir.** Con la web parada (`docker compose stop ui` en `/srv/oversaight`):
-```powershell
-scp F:\carga\inicial.sqlite oversaight@<ip-vm>:/srv/oversaight-datos/artifacts/base/oversaight.sqlite.nueva
-scp -r runs/<corridas de la carga> oversaight@<ip-vm>:/srv/oversaight-datos/runs/
-scp -r artifacts/ingesta oversaight@<ip-vm>:/srv/oversaight-datos/artifacts/
-```
-En el servidor:
-- se aparta la base vieja junto con sus `-wal`, `-shm`, su directorio `.cierres` y su
-  `oversaight.sqlite.antes-v<N>`, que no es de la base nueva y §8 lo ofrecería para restaurar;
-- `.nueva` pasa a `oversaight.sqlite`;
-- `.env` suma `OVERSAIGHT_BASE_PRUEBAS` y `OVERSAIGHT_RESPALDOS`.
-
-El `config_hash` de la ingesta no depende del dispositivo (`device: auto`), así que el servidor reusa los
-artefactos.
-
-**8. Servidor, después.**
-```bash
-(
-set -e
-cd /srv/oversaight; git fetch origin main; git reset --hard origin/main   # el script nuevo, no el de 8faa670
-sudo cp deploy/oversaight-*.service deploy/oversaight-*.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-bash deploy/desplegar.sh --reintentar
-jq -e --arg sha "$(git rev-parse HEAD)" '.commit == $sha and (.estado // "desplegado") == "desplegado"' /srv/oversaight-datos/runs/despliegue.json || exit 1
-docker compose up -d --no-build ui cloudflared
-docker compose ps
-docker compose run --rm tareas oversaight respaldar --inicial
-docker compose run --rm tareas oversaight respaldar --pruebas
-sudo systemctl enable --now oversaight-deploy.timer oversaight-respaldo.timer
-)
-```
-Ninguna migración corre, porque la base ya está en la última versión.
-
-**9. Control en la web.** El selector, el holdout visible solo en Producción, la bandeja y las alertas en las dos
-bases, y la versión de la base en la barra lateral. `tareas` se prende cuando lo decida la persona.
-
-Al cerrar esta spec queda hecha también la verificación en el servidor de 08f-D0o, 09-D07 y 09b-D07e.
+  El evento `saltado` del monitoreo se quitó: un informe sin cambios no deja eventos. Se borraron dos
+  entradas resueltas de `docs/abierto.md`.
+- **Lo hace la persona, en este orden** (bloques de `deploy/carga-inicial.md`):
+  1. §1 en la VM: congela y exporta.
+  2. §2, clon de desarrollo: commit `feat(monitoreo): carga inicial y tarea diaria hasta las alertas (D0q)`, push y PR.
+  3. §2, PC con GPU: ensayo, que tiene que llegar a v19 con 0 informes.
+  4. §2: merge con CI verde.
+  5. §3, PC: carga con `--sin-tope`.
+  6. §4, PC: controles y `scp` del paquete.
+  7. §5, VM: instalación, con CI de `main` verde.
+  8. Control web.
+  9. §6, VM: timers y primer ciclo.
+- **Al volver, la persona trae:**
+  - el SHA de la carga y el desplegado;
+  - la salida de §4: gastos, `evaluar` dev, dispositivos `cuda`, conteos por partición y motivos del monitoreo;
+  - las tres líneas v19 de §5;
+  - el control web;
+  - la salida de §6: corridas `completa`, tope, gasto y `esperando_antecedentes`.
+- **Para cerrar:** contrastar esas salidas con los Criterios 1 a 5. Si cierran, cerrar la spec según
+  [`README.md`](README.md): fila `cerrada` en `CHANGELOG.md` y entrada en `historial.md`. Si algo falló,
+  diagnosticar desde la salida y la «Vuelta atrás» de la guía, sin reconstruir producción.
 
 ## Fuera de alcance
 
-- Repetir la carga: desde acá, la base de producción solo cambia por `tareas`, revisiones y migraciones que
-  conservan los datos.
-- Medir el holdout.
-- Prender `tareas` o sumarle `monitorear` (D12, D08).
+Medir el holdout, reconstruir producción en posteriores despliegues, los demás tipos de alerta (D12)
+y el orquestador general (D08).

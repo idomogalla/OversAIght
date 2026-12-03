@@ -51,6 +51,10 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
 y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
 El catálogo del sistema vive en la base SQLite del servidor. Una copia local contiene las mismas particiones.
+La [guía de carga inicial](deploy/carga-inicial.md) reúne los comandos para la PC con GPU y la VM. La PC usa
+`completar --all --sin-tope` y `monitorear --all --sin-tope`. La tarea diaria continúa los informes pendientes
+con un presupuesto de USD 5 por etapa de LLM y corrida.
+
 La CLI usa `OVERSAIGHT_ENTORNO=produccion` para ver todos los informes. En la web del servidor, Producción muestra
 todos los informes y Testing oculta el holdout. En la PC, todas las pestañas lo ocultan.
 Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.

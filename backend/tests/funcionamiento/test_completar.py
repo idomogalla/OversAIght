@@ -67,19 +67,44 @@ def _caido(pedido: str) -> dict:
     raise llm.error_falso("conexion")
 
 
-def _completar(monkeypatch, costo: float = 0.001, respuestas: dict = RESPUESTAS, **cambios):
+def _completar(monkeypatch, costo: float = 0.001, respuestas: dict = RESPUESTAS,
+               opciones=("--all",), **cambios):
     """Corre `completar --all` con el falso; devuelve la carpeta de la corrida y el falso."""
     falso = LLMSegunPedido(respuestas=respuestas, costo=costo)
     contexto = Contexto(config(**cambios), cargar_prompt(), lambda lectura: falso,
                         cargar_prompt(PROMPT_FACTORES))
     monkeypatch.setattr(cli.completado, "contexto", lambda: contexto)
-    resultado = CliRunner().invoke(cli.app, ["completar", "--all"])
+    resultado = CliRunner().invoke(cli.app, ["completar", *opciones])
     assert resultado.exit_code == 0, resultado.output
     return _ultima("completado"), falso
 
 
 def _ultima(nombre: str):
     return max(rutas.carpeta_corridas().glob(f"*-{nombre}-*"), key=lambda c: c.stat().st_mtime_ns)
+
+
+def test_tarea_retoma_pendientes_y_deja_quieto_el_historico(extraido, monkeypatch):
+    corrida, parcial = _completar(monkeypatch, opciones=["--pendientes", "--tope-usd", "0.0005"],
+                                  concurrencia=1)
+    assert len(parcial.llamadas) == 3 and _leer(corrida / "meta.json")["tope_usd"] == "0.0005"
+    corrida, resto = _completar(monkeypatch, opciones=["--pendientes", "--sin-tope"],
+                                tope_usd=Decimal("0.0005"), concurrencia=1)
+    meta = _leer(corrida / "meta.json")
+    assert resto.llamadas and meta["tope_usd"] is None and not meta["sin_preguntar_por_tope"]
+    for etapa in ("ingestar", "extraer", "completar"):
+        resultado = CliRunner().invoke(cli.app, [etapa, "--pendientes"])
+        assert resultado.exit_code == 0 and "0 documento(s)" in resultado.output
+    assert CliRunner().invoke(cli.app, ["extraer", "--doc", "FIX", "--force"]).exit_code == 0
+    corrida, _ = _completar(monkeypatch, opciones=["--pendientes"])
+    assert [p.stem for p in (corrida / "predictions").glob("*.json")] == ["FIX"]
+
+
+def test_presupuesto_con_respuestas_sin_precio(extraido, monkeypatch):
+    monkeypatch.setattr(llm, "costo", lambda modelo, respuesta: None)
+    corrida, parcial = _completar(monkeypatch, concurrencia=1)
+    assert _leer(corrida / "meta.json")["costo_usd"] is None and len(parcial.llamadas) == 3
+    corrida, resto = _completar(monkeypatch, opciones=["--pendientes", "--sin-tope"])
+    assert resto.llamadas and not _leer(corrida / "meta.json")["sin_preguntar_por_tope"]
 
 
 def test_d07f_4_cambio_en_reglas_falla_antes_de_pagar(extraido, monkeypatch):
@@ -243,7 +268,7 @@ def test_15_un_grupo_que_falla_no_pierde_lo_ya_respondido_del_informe(extraido, 
 
 def test_15_la_misma_huella_y_version_no_vuelve_a_preguntar(extraido, monkeypatch):
     _, caido = _completar(monkeypatch, respuestas=dict.fromkeys(RESPUESTAS, _caido), reintentos_conexion=0)
-    _, primero = _completar(monkeypatch)
+    _, primero = _completar(monkeypatch, opciones=["--pendientes"])
     _, segundo = _completar(monkeypatch)
     _, otra_version = _completar(monkeypatch, seed=7)
 

@@ -158,7 +158,7 @@ oversaight descargar [--desde AAAA-MM-DD]
 El paquete del sistema (`backend/src/oversaight/`) tiene su propia entrada, sin nada de experimentos:
 
 ```
-oversaight ingestar --doc <doc_id> | --all [--force]
+oversaight ingestar --doc <doc_id> | --all | --pendientes [--force]
     → hash del PDF y de config/sistema/docling.yaml (con la versión de ingesta)
     → artefacto al día: se reutiliza (evento «saltado») | si no: Docling convierte
     → artifacts/ingesta/<doc_id>/<config_hash[:12]>/
@@ -207,7 +207,7 @@ Con Ctrl+C se cancelan los trabajos que lo admiten y se terminan de escribir los
 motivo), que la barra lateral de la web muestra.
 
 ```
-oversaight extraer --doc <doc_id> | --all [--force]
+oversaight extraer --doc <doc_id> | --all | --pendientes [--force]
     → saltea el informe que ya está en la base, salvo --force (hace falta tras cambiar reglas, perfiles o escalas)
     → artefacto vigente de la ingesta (sin él, error «sin ingerir»; no hace falta el PDF)
     → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
@@ -344,7 +344,7 @@ oversaight cargar --run <run_id>
 ## Sistema: completado con LLM
 
 ```
-oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: tiene costo)
+oversaight completar (--doc <doc_id> [--doc …] | --all | --pendientes) [--tope-usd N | --sin-tope]        (llama al LLM: tiene costo)
     → las reglas en memoria sobre el artefacto vigente (sin él, error «sin ingerir»)
     → pedidos: los `null` y, a ciegas, los datos con incidencia, cada uno con su fragmento
     → saltea los pedidos que `propuesta_llm` ya respondió con la misma huella y la misma versión
@@ -434,9 +434,9 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   informes se preparan en orden, sus grupos se lanzan mientras haya lugar y se solapan: la etapa `completado`
   de cada uno mide su latencia, y en una corrida concurrente la suma de las etapas pasa el tiempo de reloj
   (`started_at` y `finished_at` de `runs/<run_id>/meta.json`). Con `concurrencia: 1`, grupo por grupo e informe por informe.
-- **Tope:** `tope_usd` por corrida. Antes de lanzar cada grupo se mira lo gastado, con lo de las lecturas ya
-  terminadas (un grupo puede pasarlo por sus propias lecturas, y también lo que ya estaba en vuelo; una llamada
-  sin costo informado no suma); alcanzado, no se lanza nada más,
+- **Tope:** USD 5 por corrida en el YAML. `--tope-usd N` reemplaza el valor y `--sin-tope` deja `tope_usd: null` en el registro de la carga inicial. Antes de lanzar cada grupo se mira lo gastado, con lo de las lecturas ya
+  terminadas. Un grupo y las lecturas en vuelo pueden superar el umbral. Si falta el costo de una respuesta y
+  tampoco se puede calcular, el gasto total queda en null. Con presupuesto, esa condición también corta el lote.
   `runs/<run_id>/meta.json` lista los informes que quedaron sin preguntar y la corrida siguiente sigue desde ahí.
 - **Registro:** un evento `llm` por llamada con el tipo de pedido (`tipo`), el modelo pedido y el que respondió, la
   versión del prompt usado (`prompt`), tokens, costo, duración y los reintentos por límite y por conexión
@@ -445,7 +445,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   `completado/<doc_id>.json` con ambas versiones, los pedidos, la marca vigente de cada uno, las propuestas nuevas con
   sus lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no corresponde
   a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por qué un pedido se
-  agotó). Lo corre el servidor al final de `tareas`, después de `extraer`, sobre todas las particiones.
+  agotó). En el servidor, `tareas` completa las extracciones pendientes de todas las particiones. Al terminar los pedidos de una extracción registra su identificador en `catalogo.completado_id`, también si las reglas no generaron pedidos. Una falla del proveedor o el tope dejan el informe pendiente.
 - **Factores cualitativos** (`completado/factores.py`, `completado/prompt_factores.md`):
   - un pedido por informe con extracción (`origen = "null"`, `tipo = "factores"`, `campo = "factores"`, clave
     `null|factores|factores||`), leído `lecturas` veces (3, semilla `seed + i`), con prompt y versión propios
@@ -783,7 +783,7 @@ Corre después de `extraer`, con el informe nuevo ya en la base. Por ahora, el �
 nota de emisor de largo plazo.
 
 ```
-oversaight monitorear --doc <doc_id>
+oversaight monitorear (--doc <doc_id> | --all | --pendientes) [--tope-usd N | --sin-tope]
     → busca el doc_id en el catálogo y, fuera de producción, rechaza los 39 holdout y los test
     → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
       (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
@@ -802,6 +802,15 @@ oversaight monitorear --doc <doc_id>
   siempre, aunque el informe esté pendiente. El
   analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
   más: con otro `doc_id`, `leer_informe` devuelve un error.
+- **Lote.** `--all` recorre por emisor y fecha las extracciones vigentes sin monitoreo. Con `--pendientes`,
+  el servidor espera el completado del informe y de sus antecedentes. La carga local usa `--sin-tope`.
+  En el servidor hay USD 5 por corrida, adicionales al completado. Si el presupuesto se agota durante un
+  análisis, se registra el gasto y el próximo lote vuelve a empezar ese informe. Una revisión humana no
+  cambia la extracción: cada lote repite en código la detección de las extracciones ya monitoreadas y vuelve a
+  monitorear las que cambiaron de motivo, de informe anterior o de notas comparadas (aprobar la nota que se
+  esperaba o corregir una aprobada). Sin cambios no escribe ni deja eventos. Con `--pendientes`,
+  `runs/<run_id>/meta.json` lista en `esperando_antecedentes` los extraídos que esperan su completado o el de
+  sus antecedentes.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
 - **Motivos sin alerta** (para auditar): `sin_cambio`, `upgrade`, `sin_anterior`, `anterior_sin_nota_aprobada`,
   `nota_nueva_sin_aprobar` (la nota de emisor de largo plazo existe pero no está vigente), `sin_nota_de_emisor`
@@ -948,7 +957,7 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
 - **Visibilidad del holdout:** producción (`OVERSAIGHT_ENTORNO=produccion`) usa el catálogo entero en revisión,
   monitoreo y router. Fuera de producción, `base.catalogo` entrega los 39 `doc_id` con `split = holdout`
   para excluirlos de esas lecturas y de las decisiones humanas; `monitorear` rechaza además los `test` (del
-  benchmark se mira solo el número). `ingestar --all` y `extraer --all` procesan
+  benchmark se mira solo el número) y, como antecedentes, excluye `test` y holdout. `ingestar --all` y `extraer --all` procesan
   las cuatro particiones en ambos entornos. Las lecturas requieren una base migrada con catálogo cargado.
 - **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
   título, «desplegado hace X») y la versión del esquema de la base, que lee de la base misma.

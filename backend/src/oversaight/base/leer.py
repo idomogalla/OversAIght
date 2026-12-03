@@ -16,6 +16,7 @@ import json
 import sqlite3
 from decimal import Decimal
 
+from oversaight import rutas
 from oversaight.base import catalogo
 from oversaight.secciones import TEXTO_FIJO
 
@@ -51,13 +52,13 @@ ESTADO_INFORME = """CASE WHEN EXISTS (SELECT 1 FROM v_bandeja v WHERE v.doc_id =
                      AND NOT EXISTS (SELECT 1 FROM v_factor_vigente v WHERE v.doc_id = c.doc_id
                                        AND v.estado != 'retirado')
                 THEN 'pendiente' ELSE 'aprobado' END"""
-_CABECERA = f"""SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, e.config_hash,
-           {ESTADO_INFORME} AS estado
+_CABECERA = f"""SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion,
+           c.extraccion_id, e.config_hash, {ESTADO_INFORME} AS estado
     FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id"""  # noqa: S608
 _INFORME = _CABECERA + " WHERE c.doc_id = :doc_id"  # noqa: S608
 _PREVIOS = _CABECERA + (  # noqa: S608
     """ WHERE c.cuit = :cuit AND c.calificadora = :calificadora AND c.fecha < :corte
-      AND c.doc_id NOT IN (SELECT value FROM json_each(:ocultos))
+      AND (:produccion OR c.split NOT IN ('holdout','test'))
     ORDER BY c.fecha DESC, c.doc_id DESC LIMIT :n""")
 _NOTAS = """SELECT * FROM v_calificacion_vigente
     WHERE doc_id = :doc_id AND estado IN ('aprobado', 'revisado') AND nota IS NOT NULL
@@ -96,8 +97,8 @@ def informes_previos(conexion: sqlite3.Connection, cuit: str, calificadora: str,
                      n: int) -> list[dict]:
     """Los `n` últimos informes del emisor y la calificadora publicados antes del corte, del más nuevo al más
     viejo, de cualquier estado: su texto parseado vale aunque sus datos estén pendientes."""
-    parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n}
-    parametros["ocultos"] = catalogo.ocultos_json(conexion)
+    parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n,
+                  "produccion": getattr(conexion, "produccion", rutas.produccion())}
     return [dict(fila) for fila in conexion.execute(_PREVIOS, parametros)]
 
 

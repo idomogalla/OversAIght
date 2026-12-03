@@ -260,6 +260,12 @@ Convenciones: los decimales van en `TEXT` (el `Decimal` canónico, nunca `REAL`)
 fechas, en ISO; `NULL` es «el informe no lo dice», nunca cero. Los JSON van en `TEXT`. Los valores con lista
 cerrada tienen su `CHECK`, con el vocabulario del contrato del sistema (`backend/src/oversaight/schema.py`).
 
+Desde v19, `catalogo.completado_id` identifica la extracción cuyos pedidos terminaron. Se escribe junto con
+las versiones de completado. Un informe nuevo o con pedidos pendientes vuelve a entrar en la tarea diaria.
+Al cambiar la extracción, el identificador anterior deja de coincidir. Con `monitoreo.extraccion_id`, el lote
+vuelve a detectar lo ya monitoreado (`ejecuciones.monitoreadas`) y monitorea solo si una revisión cambió el
+resultado.
+
 ### `emisor`
 
 | Columna | Tipo | Qué guarda |
@@ -435,6 +441,7 @@ detección, porque el informe puede cambiar al reprocesarlo. `alerta` no es colu
 |---|---|---|
 | `id` | INTEGER PK | |
 | `run_id` | TEXT NOT NULL | La corrida de `monitorear` |
+| `extraccion_id` | TEXT | Extracción que leyó el monitoreo. NULL en resultados históricos sin esa identidad |
 | `ejecutado_en` | TEXT | Inicio de la ejecución (ISO, segundos, en UTC con `+00:00`, para que ordenen igual las corridas del servidor y de una notebook); `NULL` en corridas anteriores a D0j |
 | `mlflow_run_id` | TEXT | El run de MLflow; ídem |
 | `doc_id` | TEXT NOT NULL | El informe monitoreado (sin clave foránea) |

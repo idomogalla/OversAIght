@@ -72,9 +72,9 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
 
     base.migrar(conexion, hasta=15)
     escribir.alta_catalogo(conexion, fila_catalogo("DOC"))
-    assert base.migrar(conexion) == 18
+    assert base.migrar(conexion) == 19
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 18
+    assert base.migrar(conexion) == 19
     assert _filas(conexion, esquema) == antes
     assert {"ejecucion", "metrica", "calificacion", "factor", "fragmento_fts", "v_metrica_vigente",
             "v_bandeja"} <= {n for _, n, _ in antes}

@@ -44,21 +44,29 @@ services:
     depends_on:
       - ui
 
-  # descargar (CNV, usa red) → ingestar (Docling en CPU, solo lo que falta) → extraer (solo lo que no está en la
-  # base) → completar (LLM, con costo: solo los pedidos sin respuesta, hasta el tope de completado.yaml). Lo
-  # dispara deploy/oversaight-tareas.timer, que queda instalado y apagado. Cada paso corre aunque el anterior
-  # haya fallado en algún informe (`extraer --all` sale con 1 por uno solo); la corrida sale con 1 si alguno falló.
+  # Cada etapa selecciona sus pendientes. Un informe fallido se retoma en la próxima tarea.
+  # Completado y monitoreo tienen presupuestos independientes por ejecución.
   tareas:
     image: oversaight-ui
     profiles: [tareas]
     cpus: 3
-    command: ["sh", "-c", "f=0; oversaight descargar || f=1; oversaight ingestar --all || f=1; oversaight extraer --all || f=1; oversaight completar --all || f=1; exit $$f"]
+    command:
+      - sh
+      - -c
+      - |
+        f=0
+        oversaight descargar || f=1
+        oversaight ingestar --pendientes || f=1
+        oversaight extraer --pendientes || f=1
+        oversaight completar --pendientes || f=1
+        oversaight monitorear --pendientes || f=1
+        exit $$f
     environment:
       OVERSAIGHT_ENTORNO: produccion
       OVERSAIGHT_PROCESOS: ${OVERSAIGHT_PROCESOS:-2}
       OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
       OVERSAIGHT_RESPALDOS: /app/respaldos
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` falla y lo anterior queda hecho
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` y el análisis de `monitorear` fallan; lo anterior queda hecho
     volumes:
       - ${OVERSAIGHT_DATOS}/data:/app/data
       - ${OVERSAIGHT_RESPALDOS:-${OVERSAIGHT_DATOS}/respaldos}:/app/respaldos

@@ -139,7 +139,7 @@ def test_d07f_migra_desde_v17_con_todas_las_versiones_y_respeta_el_nombre_correg
                              (DOC, DOC, DOC))  # noqa: S608
             anteriores[tabla] = list(conexion.execute(f"SELECT * FROM {tabla} ORDER BY version"))  # noqa: S608
 
-        assert base.migrar(conexion) == 18
+        assert base.migrar(conexion, hasta=18) == 18
         assert tuple(conexion.execute("SELECT nombre, nombre_corregido FROM emisor").fetchone()) == (
             "Nombre previo", 0)
         assert not conexion.execute("PRAGMA foreign_key_check").fetchall()
