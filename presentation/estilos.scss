@@ -294,69 +294,36 @@ $code-color: $noche;
 .medicion.ancha p { grid-template-columns: 1fr 1fr 1.5fr; }
 .reveal .tabla.sistemas td { padding-top: 7px; padding-bottom: 7px; }
 
-// ---------- 1 · El problema ----------
-.problema {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 40px;
-  align-items: stretch;
-}
-.panel-oscuro {
+// ---------- 1 · El problema y por qué agéntico ----------
+// Una franja oscura con el problema arriba; debajo, las tres opciones y lo que junta OversAIght.
+.problema-fila {
   background: $noche;
   border-radius: 16px;
-  padding: 32px 38px 18px;
+  padding: 16px 26px 14px;
+  margin-bottom: 18px;
   color: $claro;
-  .cabeza { color: $turquesa; font-size: 17px; letter-spacing: 0.03em; margin-bottom: 14px; }
+  .cabeza { color: $turquesa; font-size: 15px; letter-spacing: 0.03em; margin-bottom: 8px; }
+  p { margin: 0; }
+  p:nth-of-type(2) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+  .pf { display: block; }
+  .t { display: block; font-size: 19px; font-weight: 600; color: #FFFFFF; margin-bottom: 2px; }
+  .d { display: block; font-size: 15px; line-height: 1.35; color: $claro; }
+  .usuarios { display: block; margin-top: 10px; font-size: 14px; color: $niebla; }
 }
-.punto p {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  row-gap: 2px;
-  padding: 24px 0;
-  border-top: 1px solid rgba($niebla, 0.28);
-  .n { grid-row: span 2; font-family: $serif; font-size: 44px; line-height: 1; color: $turquesa; font-weight: 600; }
-  .t { font-size: 25px; font-weight: 600; color: #FFFFFF; }
-  .d { font-size: 19px; line-height: 1.4; color: $claro; }
+.aporta.compacta {
+  gap: 20px;
+  .opcion { padding: 14px 20px 6px; }
+  .opcion .cabeza { font-size: 22px; margin-bottom: 8px; }
+  .opcion .linea { font-size: 15.5px; line-height: 1.35; margin-bottom: 8px; padding-left: 32px; }
+  .opcion .linea::before { width: 22px; height: 22px; line-height: 22px; font-size: 12px; }
+  .opcion .rol { font-size: 11.5px; }
 }
-.punto:first-of-type p { border-top: none; padding-top: 4px; }
-.lado-claro {
-  padding: 8px 4px;
-  .cabeza { font-size: 17px; color: $turquesa-texto; letter-spacing: 0.03em; margin-bottom: 12px; }
-  ul { list-style: none; margin: 0 0 40px; padding: 0; }
-  li {
-    position: relative;
-    padding: 0 0 0 36px;
-    margin: 0 0 18px;
-    font-size: 24px;
-    line-height: 1.3;
-    color: $noche;
-  }
-  li::before {
-    content: "✓";
-    position: absolute;
-    left: 0;
-    top: 1px;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: $turquesa-suave;
-    color: $turquesa-texto;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 24px;
-    text-align: center;
-  }
-}
-.chips p { display: flex; flex-wrap: wrap; gap: 10px; }
-.chip {
-  display: inline-block;
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: $papel;
-  border: 1.5px solid $linea;
-  font-size: 18px;
-  font-weight: 600;
-  color: $noche;
+.junta.compacta {
+  margin-top: 26px;
+  padding: 14px 24px 16px;
+  .cabeza { font-size: 21px; margin-bottom: 10px; }
+  p { gap: 8px; }
+  .pieza { font-size: 15px; padding: 6px 13px; }
 }
 
 // ---------- 2 · Por qué agéntico ----------
@@ -553,6 +520,35 @@ $code-color: $noche;
 .reveal .recorrido-svg .tramo.fragment.visible { stroke-dashoffset: 0; }
 .reveal .carriles .paso.fragment { transform: translateY(14px); transition: opacity 0.6s ease 0.55s, transform 0.6s ease 0.55s; }
 .reveal .carriles .paso.fragment.visible { transform: none; }
+// ---------- 4 · El grafo del monitoreo (paso 7 por dentro) ----------
+// El SVG mide 1180 × 440; el analista (LLM) en turquesa, el resto es código. Cada clic dibuja sus aristas y después
+// aparecen los nodos, las puntas y los rótulos.
+.grafo-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 44px;
+  text { font-family: "Inter", Arial, sans-serif; }
+  .arista { fill: none; stroke: $noche; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.7s ease-in-out; }
+  .punta { fill: $noche; }
+  path.tope { fill: none; stroke: $rojo; stroke-width: 2.5; stroke-dasharray: 5 5; }
+  .rotulo { font-size: 16px; fill: $noche; paint-order: stroke; stroke: $fondo; stroke-width: 6px; }
+  .loop { fill: $turquesa-suave; stroke: $turquesa; stroke-width: 1.5; stroke-dasharray: 6 5; }
+  .loop-t { font-family: $serif; font-size: 20px; font-weight: 600; fill: $turquesa-texto; }
+  .nodo rect, .nodo circle { fill: $papel; stroke: $niebla; stroke-width: 2; }
+  .nodo .nom { font-size: 19px; font-weight: 700; fill: $noche; }
+  .nodo .sub { font-size: 14.5px; fill: $texto; }
+  .nodo.llm rect { fill: $turquesa; stroke: $turquesa; }
+  .nodo.llm .sub { fill: $noche; }
+  .nodo.fin circle { stroke: $noche; stroke-width: 4; }
+  .nodo.tope rect { stroke: $rojo; stroke-dasharray: 5 5; }
+  .tools text { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14.5px; fill: $texto; }
+  .tools .entrega { fill: $turquesa-texto; font-weight: 700; }
+}
+.reveal .grafo-svg .fragment { transition: opacity 0.2s ease; }
+.reveal .grafo-svg .fragment .aparece { opacity: 0; transition: opacity 0.5s ease 0.55s; }
+.reveal .grafo-svg .fragment.visible .aparece { opacity: 1; }
+.reveal .grafo-svg .fragment.visible .arista { stroke-dashoffset: 0; }
 .corpus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -975,55 +971,27 @@ $code-color: $noche;
   .chico { font-size: 16px; color: $gris; margin-top: 8px; }
 }
 
-// ---------- 10 · Cómo lo desarrollamos ----------
-.ciclo {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 22px;
-  margin-top: 40px;
-  .etapa {
-    position: relative;
+// ---------- 8 · Cómo lo desarrollamos, en una franja ----------
+.ciclo-corto {
+  margin-bottom: 14px;
+  .cabeza { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: $gris; margin-bottom: 8px; }
+  p { margin: 0; }
+  p:nth-of-type(2) { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .c {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     background: $papel;
     border: 1.5px solid $linea;
-    border-radius: 14px;
-    padding: 26px 22px 22px;
-    min-height: 300px;
-    p { margin: 0; }
-    .n { display: block; font-family: $serif; font-size: 58px; line-height: 1; color: $turquesa; font-weight: 700; margin-bottom: 26px; }
-    .t { display: block; font-size: 23px; font-weight: 700; color: $noche; margin-bottom: 8px; line-height: 1.2; }
-    .d { display: block; font-size: 18px; line-height: 1.4; color: $texto; }
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: $noche;
   }
-  .etapa:not(:last-child)::after {
-    content: "→";
-    position: absolute;
-    right: -19px;
-    top: 34px;
-    width: 16px;
-    text-align: center;
-    color: $turquesa;
-    font-weight: 700;
-    font-size: 20px;
-  }
-  .etapa:last-child { background: $noche; border-color: $noche; .t { color: #FFFFFF; } .d { color: $claro; } }
+  .n { flex: none; font-family: $serif; font-size: 26px; line-height: 1; color: $turquesa; font-weight: 700; }
 }
-.vuelta {
-  position: relative;
-  margin: 22px 10% 0;
-  height: 34px;
-  border: 2px dashed $niebla;
-  border-top: none;
-  border-radius: 0 0 16px 16px;
-  &::after {
-    content: "";
-    position: absolute;
-    top: -8px;
-    left: -7px;
-    border: 6px solid transparent;
-    border-bottom: 8px solid $niebla;
-  }
-}
-.vuelta-rotulo { text-align: center; margin-top: 8px; font-size: 15px; color: $gris; }
 
 // ---------- 11 · Aprendizajes ----------
 .comparar {
@@ -1080,6 +1048,14 @@ $code-color: $noche;
   li:last-child { margin-bottom: 0; }
 }
 
+// Versión compacta, debajo de la franja de cómo lo desarrollamos
+.comparar.compacta {
+  .aprendizaje p { padding: 10px 0; font-size: 16.5px; grid-template-columns: 120px 1fr; }
+  .aprendizaje p .n { font-size: 32px; }
+}
+.comparar.compacta .sigue { padding: 20px 24px; }
+.comparar.compacta .sigue li { font-size: 16.5px; margin-bottom: 11px; }
+
 // ---------- 12 · Demo ----------
 .reveal .demo {
   h2 { font-size: 76px; margin-top: 110px; margin-bottom: 60px; }
@@ -1098,3 +1074,4 @@ $code-color: $noche;
     .d { display: block; font-size: 20px; line-height: 1.4; color: $claro; }
   }
 }
+
