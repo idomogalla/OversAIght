@@ -2,7 +2,11 @@
 
 Ejecutá los bloques en orden. Cada bloque de VM se guarda en un archivo y corre como root con
 `sudo bash <archivo>` (por ejemplo `nano ~/bloque1.sh`, pegar y `sudo bash ~/bloque1.sh`): un error corta el
-script y no la sesión SSH. Git y GitHub CLI corren bajo la cuenta `oversaight`. Los de PC usan una misma sesión de PowerShell 5.1. La persona corre Docker, GPU, CNV y LLM.
+script y no la sesión SSH. Git y GitHub CLI corren bajo la cuenta `oversaight`. Los de PC usan una misma
+ventana de PowerShell 5.1: cada bloque se guarda como `.ps1` fuera del repo y se ejecuta con punto, por ejemplo
+`. E:\bloques\2b.ps1`. Así un error frena el bloque entero y sus variables quedan para el siguiente; pegado
+línea por línea, un `throw` corta solo esa línea. Si la política lo impide, antes:
+`Set-ExecutionPolicy -Scope Process Bypass`. La persona corre Docker, GPU, CNV y LLM.
 Reservá espacio en la PC y en el disco de la VM para el corpus, las dos generaciones de artefactos, el paquete
 y las copias SQLite. Mantené cerrados los procesos manuales que escriben y coordiná que nadie revise informes
 desde el primer bloque hasta habilitar la nueva instalación.
@@ -134,9 +138,10 @@ $ErrorActionPreference = 'Stop'
 function Bien { if ($LASTEXITCODE -ne 0) { throw "Falló el comando anterior ($LASTEXITCODE)" } }
 $vm = 'oversaight@' + (Read-Host 'IP o nombre SSH de la VM')
 $OutputEncoding = New-Object Text.UTF8Encoding($false)
-$pc = Read-Host 'Ruta absoluta NUEVA para la carga (ej. F:\carga-09e)'
+$pc = Read-Host 'Ruta de la carga, que todavía no existe: la crea el bloque (ej. E:\carga-09e)'
 $gt = (Resolve-Path (Read-Host 'Carpeta con los cuatro gt_*.csv del sistema')).Path
 if (Test-Path -LiteralPath $pc) { throw 'Elegí una carpeta nueva' }
+if ($pc.StartsWith((Get-Location).Path, [StringComparison]::OrdinalIgnoreCase)) { throw 'La carga va fuera del repo' }
 if (git status --porcelain --untracked-files=no) { throw 'La implementación tiene cambios sin commit' }
 $revision = Read-Host 'SHA completo publicado desde desarrollo'
 if ((git rev-parse HEAD) -ne $revision) { throw 'La copia no está en el SHA publicado' }
