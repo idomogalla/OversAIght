@@ -18,6 +18,7 @@ from componentes.estado import (  # noqa: E402
     BaseWeb,
     contar_pendientes_ui,
     datos_nuevos,
+    error_sqlite,
     informes_nuevos,
     inicializar_base,
     leer_actividad,
@@ -112,7 +113,7 @@ def _abrir(elegida: BaseWeb, entorno: str) -> bool:
     except (base.CatalogoError, base.MigracionError, ValueError, OSError) as error:
         st.error(str(error))
     except sqlite3.OperationalError as error:
-        st.error(_error_sqlite(error))
+        st.error(error_sqlite(error))
     if entorno == "Testing" and st.button("Regenerar Testing", icon=":material/restart_alt:"):
         if error := regenerar_testing():
             st.error(error)
@@ -198,13 +199,7 @@ def main() -> None:
     try:
         st.navigation(paginas, position="top").run()
     except sqlite3.OperationalError as error:
-        st.error(_error_sqlite(error))
-
-
-def _error_sqlite(error: sqlite3.OperationalError) -> str:
-    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-        return "La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura."
-    return f"No se pudo acceder a la base SQLite: {error}"
+        st.error(error_sqlite(error))
 
 
 def _barra_lateral_minima() -> None:

@@ -39,23 +39,26 @@ _GRUPO = """CASE WHEN b.motivo != 'duplicado' THEN b.dato_id
         FROM calificacion c WHERE c.calificacion_id = b.dato_id AND c.version = b.version)
     ELSE b.dato_id END"""
 # De lo que no tiene puntaje a lo de menor puntaje; las lecturas de una cifra, juntas, en el lugar de la
-# primera.
+# primera. Se pagina por fila de la bandeja (las lecturas de una cifra, una sola): `n_fila` las numera.
 _BANDEJA = """SELECT tipo_dato, dato_id, config_hash FROM (
-    SELECT *, MIN(orden) OVER grupo AS orden_grupo, MIN(ruta) OVER grupo AS ruta_grupo FROM (
-        SELECT b.tipo_dato, b.dato_id, b.doc_id, b.ruta, """ + _GRUPO + """ AS grupo,
-               COALESCE(b.puntaje, -1e9) AS orden,
-               (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
-                WHERE c.doc_id = b.doc_id) AS config_hash
-        """ + _FILTRO_BANDEJA + """)
-    WINDOW grupo AS (PARTITION BY doc_id, tipo_dato, grupo))
-    ORDER BY orden_grupo, doc_id, tipo_dato, ruta_grupo, grupo, orden, ruta
-    LIMIT COALESCE(:limite, -1) OFFSET :offset"""  # noqa: S608
+    SELECT *, DENSE_RANK() OVER (ORDER BY orden_grupo, doc_id, tipo_dato, ruta_grupo, grupo) AS n_fila FROM (
+        SELECT *, MIN(orden) OVER grupo AS orden_grupo, MIN(ruta) OVER grupo AS ruta_grupo FROM (
+            SELECT b.tipo_dato, b.dato_id, b.doc_id, b.ruta, """ + _GRUPO + """ AS grupo,
+                   COALESCE(b.puntaje, -1e9) AS orden,
+                   (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
+                    WHERE c.doc_id = b.doc_id) AS config_hash
+            """ + _FILTRO_BANDEJA + """)
+        WINDOW grupo AS (PARTITION BY doc_id, tipo_dato, grupo)))
+    WHERE n_fila > :offset AND (:limite IS NULL OR n_fila <= :offset + :limite)
+    ORDER BY n_fila, orden, ruta"""  # noqa: S608
 _LECTURAS = """WITH g AS (SELECT b.dato_id, """ + _GRUPO + """ AS grupo FROM v_bandeja b
         WHERE b.doc_id = :doc_id AND b.tipo_dato = :tipo AND b.motivo = 'duplicado')
     SELECT o.dato_id FROM g o JOIN g yo
         ON yo.dato_id = :dato_id AND o.grupo = yo.grupo AND o.dato_id != yo.dato_id
     ORDER BY o.dato_id"""  # noqa: S608
 _CONTAR = "SELECT COUNT(*) " + _FILTRO_BANDEJA  # noqa: S608
+_CONTAR_FILAS = ("SELECT COUNT(DISTINCT json_array(b.doc_id, b.tipo_dato, " + _GRUPO + ")) "  # noqa: S608
+                 + _FILTRO_BANDEJA)
 # Cuántos datos esperan por cada motivo del router; los de `duda_router`, por cada señal (un dato con dos
 # señales cuenta en las dos).
 _POR_MOTIVO = ("SELECT b.motivo, NULL AS senal, COUNT(*) AS total " + _FILTRO_BANDEJA  # noqa: S608
@@ -141,6 +144,12 @@ def contar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | N
     """Cuántos datos hay en la bandeja con esos filtros."""
     params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
     return conexion.execute(_CONTAR, params).fetchone()[0]
+
+
+def contar_filas(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> int:
+    """Cuántas filas muestra la bandeja con esos filtros (las lecturas de una cifra son una): para paginar."""
+    params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
+    return conexion.execute(_CONTAR_FILAS, params).fetchone()[0]
 
 
 def _periodo(op) -> str:

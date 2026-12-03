@@ -571,15 +571,18 @@ def motivos_legibles(motivo: str, metodo: str | None, senales: Iterable[str],
                      ilegible: bool = False, vacio: bool = False) -> list[tuple[str, str]]:
     """Todos los motivos de revisión de un dato, en palabras simples y con su clase (`ilegible`, `bloqueado`,
     `duplicado`, `informe`, `llm` o `senal`): «Valor ilegible» (el literal no se lee como número),
-    «Bloqueada», «Leída dos veces», «Espera al informe», lo que hizo la IA («Encontrado con IA», «Validado con
-    IA», «Corregido con IA»…; `vacio` es un dato sin valor) y cada señal conocida («Falta el cierre»…). Sin
-    ninguno, el nombre de su primera señal o «Para revisar»."""
+    «Bloqueada», «Leída dos veces», «Revisiones distintas», «Espera al informe», lo que hizo la IA
+    («La IA no lo verificó» con `llm_agotado`; si no, «Encontrado con IA», «Validado con IA», «Corregido con
+    IA»…, con `vacio` un dato sin valor, o «Pasó por la IA» con `llm`) y cada señal conocida («Falta el
+    cierre»…). Sin ninguno, el nombre de su primera señal o «Para revisar»."""
     senales = list(senales)
     motivos = [("Valor ilegible", "ilegible")] if ilegible else []
     motivos += [m for m, si in ((("Bloqueada", "bloqueado"), motivo == "bloqueado"),
                                 (("Leída dos veces", "duplicado"), motivo == "duplicado"),
+                                (("Revisiones distintas", "duplicado"), motivo == "conflicto_humano"),
                                 (("Espera al informe", "informe"), motivo == "informe_pendiente")) if si]
-    if ia := _por_ia(metodo, senales, vacio):
+    agotado = "La IA no lo verificó" if motivo == "llm_agotado" else None
+    if ia := agotado or _por_ia(metodo, senales, vacio) or ("Pasó por la IA" if motivo == "llm" else None):
         motivos.append((ia, "llm"))
     motivos += [(_MOTIVO_SENAL[s], "senal") for s in senales if s in _MOTIVO_SENAL]
     if not motivos:

@@ -25,6 +25,7 @@ from oversaight.revision import (
     avisos_periodo,
     buscar,
     buscar_en_emisor,
+    contar_filas,
     contar_pendientes,
     ficha_emisor,
     historial,
@@ -149,14 +150,23 @@ def mostrar_aviso_sin_base(ruta: Path, testing: bool = False) -> None:
                    "definí `OVERSAIGHT_BASE` con la ruta de un `.sqlite` existente.")
 
 
-def guardar_revision(ruta_str: BaseWeb | str, solicitud: SolicitudRevision) -> ResultadoRevision:
-    """Guarda una revisión (una versión nueva del dato) y vacía solo las lecturas que cambian con ella: los
-    totales se recalculan recién cuando una página los pide, y los recortes van por versión."""
+def error_sqlite(error: sqlite3.OperationalError) -> str:
+    """Un error de SQLite en palabras: la base bloqueada por una escritura, o el error tal cual."""
+    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return "La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura."
+    return f"No se pudo acceder a la base SQLite: {error}"
+
+
+def guardar_revision(ruta_str: BaseWeb | str, solicitud: SolicitudRevision,
+                     *otras: SolicitudRevision) -> ResultadoRevision:
+    """Guarda una revisión (una versión nueva del dato), y las de `otras` lecturas de la misma cifra en la
+    misma transacción, y vacía solo las lecturas que cambian con ella: los totales se recalculan recién
+    cuando una página los pide, y los recortes van por versión."""
     with closing(_abrir(ruta_str, escritura=True)) as conexion:
-        resultado = registrar_revision(conexion, solicitud)
-    cambian = [leer_resumen, leer_informes, contar_pendientes_ui, leer_pendientes, leer_por_motivo,
-               leer_ficha_emisor, leer_historial, leer_alertas, leer_actividad, leer_avisos_periodo,
-               leer_dato_revisado]
+        resultado = registrar_revision(conexion, solicitud, *otras)
+    cambian = [leer_resumen, leer_informes, contar_pendientes_ui, contar_filas_ui, leer_pendientes,
+               leer_por_motivo, leer_ficha_emisor, leer_historial, leer_alertas, leer_actividad,
+               leer_avisos_periodo, leer_dato_revisado]
     if solicitud.tipo_dato == "informe":  # puede cambiar el CUIT o el nombre del emisor
         cambian += [leer_emisores, leer_buscar]
     for lectura in cambian:
@@ -193,6 +203,15 @@ def contar_pendientes_ui(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str 
     filtro = FiltroPendientes(doc_id=doc_id, cuit=cuit, motivo=motivo, senal=senal)
     with closing(_abrir(ruta_str)) as conexion:
         return contar_pendientes(conexion, filtro)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def contar_filas_ui(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None, motivo: str | None,
+                    senal: str | None) -> int:
+    """Cuántas filas tiene la bandeja (las lecturas de una cifra son una), para paginar."""
+    filtro = FiltroPendientes(doc_id=doc_id, cuit=cuit, motivo=motivo, senal=senal)
+    with closing(_abrir(ruta_str)) as conexion:
+        return contar_filas(conexion, filtro)
 
 
 @st.cache_data(ttl=600, show_spinner=False)

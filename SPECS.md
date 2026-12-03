@@ -961,12 +961,14 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
 - **Bandeja:** una lista de tareas en dos pestañas, filtrables por emisor o informe con el buscador. «Informes
   por revisar»: los pendientes, de a diez; desplegado, sus señales, CUIT, fecha y emisor con «✓ Está bien» y
   «Corregir», y al lado su PDF página por página desde la portada (`revision.pagina_pdf`). «Datos por revisar»: `v_bandeja` (lo que el router mandó a revisión sin decisión de
-  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25, con cuántos datos
+  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25 filas (las lecturas de
+  una cifra son una fila y van en la misma página, `revision.contar_filas`), con cuántos datos
   esperan por motivo (cada motivo del router; los de `duda_router`, por señal, `revision.por_motivo`) como
   barras proporcionales, las seis mayores a la vista y el resto en «N motivos más»; tocar una filtra la lista
   (y otra vez, la suelta). Cada dato es una fila plegada: emisor · dato · valor ·
   período · motivo en un badge de color («Valor ilegible» si el literal de un monto o ratio no se lee como
-  número, «Falta el cierre», «Falta la escala», «Leída dos veces»,
+  número, «Falta el cierre», «Falta la escala», «Leída dos veces», «Revisiones distintas» (`conflicto_humano`),
+  «Pasó por la IA» (`llm`, sin otra etiqueta de la IA), «La IA no lo verificó» (`llm_agotado`),
   «Encontrado con IA» (las reglas no lo leyeron y el LLM sí, con cita verificada), «Validado con IA» (el LLM
   coincidió con las reglas), «Corregido con IA» (coincidió y completó campos que faltaban, como la escala), «La
   IA leyó otro valor», «No encontrado» (la IA lo buscó y tampoco estaba), «Espera al informe»…). Un dato vacío sin cita dice que no hay
@@ -975,17 +977,20 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   juegan en contra («A revisar: margen inconsistente…», sin el `puntaje`) y dos botones; a la derecha, el
   recorte del PDF con su página y su cita, y el PDF entero para bajar. **✓** dice «Confirmar» y guarda
   `confirmar`; al cambiar un campo pasa a «Guardar corrección» y guarda `corregir` solo con lo cambiado (en una
-  fila `null`, sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No está** guarda
-  `no_esta`. Al guardar, un
-  aviso y el dato sale de la lista. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
+  fila `null` o con «Valor ilegible», sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No
+  está** guarda `no_esta`. Al guardar, un aviso y el dato sale de la lista; con la base bloqueada por una
+  escritura, lo avisa y el dato sigue. La pestaña abierta sigue abierta aunque cambie su total. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
   clave natural) es una sola fila con los valores de cada lectura; desplegada, las lecturas son opciones («38,5%
   · pág. 3») más «Otro valor…», que abre los campos, y el recorte de cada lectura va en su pestaña. «✓ Guardar» confirma la
-  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas.
+  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas. Las revisiones de
+  las lecturas van en una transacción (todas o ninguna) y el tiempo de la revisión, solo en la primera; una
+  lectura ilegible no se puede elegir como correcta.
 - **Alertas:** pastillas con cuántas alertas lanzó el monitoreo y cuántas subas, bajas y retiros hay; las
   alertas del monitoreo como avisos rojos con sus causas y citas, y los últimos cambios de nota de los informes
   vigentes (emisor, nota y flecha), filtrables por tipo (`revision.listar_alertas`).
 - **Recorte del PDF (`revision.recorte`):** PNG del bloque de la cita en su página, con PyMuPDF: la tabla entera
-  (su caja sale del documento de Docling que dejó la ingesta) con una franja resaltada a la altura de la celda de
+  (su caja sale del documento de Docling que dejó la ingesta: la unión de sus fragmentos en esa página, y siempre
+  incluye el renglón de la evidencia) con una franja resaltada a la altura de la celda de
   la evidencia y un borde en la celda, o el párrafo, resaltado entero. Sin caja (un dato del LLM), la página
   entera reducida. Sin el PDF en `OVERSAIGHT_DATA_DIR` (o `data/corpus/pdf/`), lo avisa. No lee un informe del
   holdout fuera de producción.

@@ -2,6 +2,7 @@
 período · motivo); desplegada, los campos del dato y el recorte del PDF, con ✓ (confirma sin cambios o guarda
 la corrección) y ✗ (no está en el informe). «Informes»: los pendientes por CUIT o fecha. Cada revisión es una
 versión nueva del dato. Solo se dibuja la fila abierta, y escribir en ella no vuelve a dibujar la página."""
+import sqlite3
 import time
 from contextlib import nullcontext
 
@@ -10,8 +11,10 @@ from componentes import tarjetas
 from componentes.buscador import buscador
 from componentes.estado import (
     BaseWeb,
+    contar_filas_ui,
     contar_pendientes_ui,
     datos_nuevos,
+    error_sqlite,
     exigir_revisor,
     guardar_revision,
     leer_avisos_periodo,
@@ -93,13 +96,16 @@ def _duracion(clave: str) -> int:
 
 def _guardar(ruta_str: BaseWeb | str, clave: str, solicitud: SolicitudRevision,
              *otras: SolicitudRevision) -> None:
-    """Guarda la revisión (y las de las otras lecturas de la cifra), avisa (el aviso sobrevive a la recarga) y
-    vuelve a dibujar la página sin el dato."""
+    """Guarda la revisión (y las de las otras lecturas de la cifra, todas o ninguna), avisa (el aviso
+    sobrevive a la recarga) y vuelve a dibujar la página sin el dato. Un botón de un fragmento queda fuera del
+    `try` de `app.main`: la base bloqueada se avisa acá."""
     try:
-        for cada in (solicitud, *otras):
-            guardar_revision(ruta_str, cada)
+        guardar_revision(ruta_str, solicitud, *otras)
     except (ValueError, LookupError) as error:
         st.error(f"No se pudo guardar: {error}")
+        return
+    except sqlite3.OperationalError as error:
+        st.error(error_sqlite(error))
         return
     st.session_state.pop(f"t_{clave}", None)
     st.toast(f"Guardado: {solicitud.accion}", icon="✅")
@@ -273,8 +279,10 @@ def _botones(ruta_str: BaseWeb | str, item: dict, correccion, pendiente: bool) -
     pendiente, los dos esperan."""
     dato_id = item["dato_id"]
     etiqueta = "✓ Confirmar" if correccion is None else "✓ Guardar corrección"
-    # Un `null` sin corregir no tiene valor que confirmar, y un cambio ilegible no se guarda.
-    no_se_guarda = pendiente or correccion is INVALIDO or (correccion is None and item["es_null"])
+    # Un `null` o un valor ilegible sin corregir no tienen valor que confirmar, y un cambio ilegible no se
+    # guarda.
+    no_se_guarda = pendiente or correccion is INVALIDO or (correccion is None
+                                                           and (item["es_null"] or _ilegible(item)))
     b1, b2 = st.columns(2)
     if b1.button(etiqueta, key=f"ok_{dato_id}", type="primary", width="stretch", disabled=no_se_guarda):
         accion = "confirmar" if correccion is None else "corregir"
@@ -296,19 +304,25 @@ def _lecturas(ruta_str: BaseWeb | str, item: dict, pendiente: bool) -> None:
             format_func=lambda i: "Otro valor…" if i == otro else
             f"{_partes(lecturas[i])[1]} · pág. {_pagina(lecturas[i])}")
         correccion = _formulario(item) if elegida == otro else None
+        # Una lectura ilegible no se elige como correcta: con «Otro valor…» se escribe el número.
+        ilegible = elegida != otro and _ilegible(lecturas[elegida])
+        if ilegible:
+            st.caption(f"«{lecturas[elegida]['dato']['value_raw']}» no se lee como un número: elegí «Otro "
+                       "valor…» y escribí solo el valor.")
         if contra := senales_en_contra(item.get("confianza") or {}):
             st.markdown("A revisar: " + " ".join(f":orange-badge[{s}]" for s in contra))
         b1, b2 = st.columns(2)
         if b1.button("✓ Guardar", key=f"ok_{dato_id}", type="primary", width="stretch",
-                     disabled=pendiente or (elegida == otro and correccion in (None, INVALIDO)),
+                     disabled=pendiente or ilegible or (elegida == otro and correccion in (None, INVALIDO)),
                      help="Las demás lecturas quedan como «no está en el informe»."):
             correcta = item if elegida == otro else lecturas[elegida]
             accion = "corregir" if elegida == otro else "confirmar"
             _guardar(ruta_str, dato_id, _solicitud(correcta, accion, correccion, _duracion(dato_id)),
                      *(_solicitud(lectura, "no_esta") for lectura in lecturas if lectura is not correcta))
         if b2.button("✗ Ninguna está", key=f"no_{dato_id}", width="stretch", disabled=pendiente):
-            _guardar(ruta_str, dato_id, *(_solicitud(lectura, "no_esta", duracion=_duracion(dato_id))
-                                          for lectura in lecturas))
+            duracion = _duracion(dato_id)  # el tiempo de la revisión, una sola vez: en la primera lectura
+            _guardar(ruta_str, dato_id, *(_solicitud(lectura, "no_esta", duracion=None if i else duracion)
+                                          for i, lectura in enumerate(lecturas)))
     with der:  # el recorte de cada lectura, en su pestaña
         for pestana, lectura in zip(st.tabs([f"{_partes(lectura)[1]} · pág. {_pagina(lectura)}"
                                               for lectura in lecturas]), lecturas, strict=True):
@@ -418,7 +432,7 @@ def datos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None,
     resumen de «En vivo») se omiten los que la IA buscó y tampoco encontró; `excluir`, los que ya se
     mostraron arriba como nuevos."""
     motivo, senal = _filtro_motivo(ruta_str, doc_id, cuit)
-    total = contar_pendientes_ui(ruta_str, doc_id, cuit, motivo, senal)
+    total = contar_filas_ui(ruta_str, doc_id, cuit, motivo, senal)  # se pagina por fila, no por dato
     if not total:
         st.caption("No hay datos para revisar.")
         return
@@ -446,6 +460,12 @@ def render(ruta_str: BaseWeb | str) -> None:
     informes = leer_informes(ruta_str, (elegido or {}).get("cuit"))
     total = contar_pendientes_ui(ruta_str, doc_id, cuit)
     etiquetas = [f"Datos por revisar ({total})", f"Informes por revisar ({len(informes)})"]
+    # La pestaña se recuerda por su etiqueta, que lleva el total: si el total cambió (se guardó algo o se
+    # filtró), sigue abierta la misma pestaña con el número nuevo.
+    abierta = st.session_state.get("ba_tab")
+    if abierta and abierta not in etiquetas:
+        st.session_state["ba_tab"] = next(
+            (e for e in etiquetas if e.split(" (")[0] == abierta.split(" (")[0]), etiquetas[0])
     if destino := st.session_state.pop("ba_ir_informe", None):
         st.session_state["ba_tab"] = etiquetas[1]
     tab_datos, tab_informes = st.tabs(etiquetas, key="ba_tab", on_change="rerun")

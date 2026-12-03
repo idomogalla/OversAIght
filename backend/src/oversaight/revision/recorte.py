@@ -35,9 +35,16 @@ def ruta_pdf(conexion: sqlite3.Connection, doc_id: str) -> Path | None:
 
 
 @lru_cache(maxsize=16)
-def _cajas_de_tablas(carpeta: Path) -> dict[str, tuple]:
-    """La caja de cada tabla del artefacto de la ingesta, por página: se lee una vez por informe."""
-    return {t.bloque_ref: dict(t.procedencia) for t in documento.leer(carpeta).tablas}
+def _cajas_de_tablas(carpeta: Path) -> dict[str, dict[int, tuple]]:
+    """La caja de cada tabla del artefacto de la ingesta, por página (la unión de sus fragmentos en esa
+    página): se lee una vez por informe."""
+    cajas = {}
+    for tabla in documento.leer(carpeta).tablas:
+        por_pagina = cajas.setdefault(tabla.bloque_ref, {})
+        for pagina, (izq, arriba, der, abajo) in tabla.procedencia:
+            i, a, d, b = por_pagina.get(pagina, (izq, arriba, der, abajo))
+            por_pagina[pagina] = (min(i, izq), max(a, arriba), max(d, der), min(b, abajo))
+    return cajas
 
 
 def _caja_de_tabla(conexion: sqlite3.Connection, doc_id: str, ref: str, pagina: int) -> tuple | None:
@@ -74,7 +81,7 @@ def recorte(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> bytes | No
         renglon = rect(evidencia["bbox"])
         ref = evidencia.get("bloque_ref") or ""
         tabla = _caja_de_tabla(conexion, dato["doc_id"], ref, pagina) if ref.startswith("#/tables/") else None
-        bloque = rect(tabla) if tabla else renglon
+        bloque = rect(tabla) | renglon if tabla else renglon  # el renglón, siempre dentro del recorte
         hoja.draw_rect(pymupdf.Rect(bloque.x0, renglon.y0, bloque.x1, renglon.y1), color=None,
                        fill=_RESALTADO, fill_opacity=0.4)
         if renglon != bloque:  # en una tabla, además, la celda de la cita

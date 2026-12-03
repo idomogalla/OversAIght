@@ -106,15 +106,18 @@ def _decisiones(grupo, columna, revisado_en):
     revisados = [f for copias in grupo.values() for f in copias if f["decision"]]
     conflicto = sum(any(f["decision"] for f in copias) for copias in grupo.values()) > 1
     ultima = max(revisados, key=lambda f: revisado_en[f[columna]])[columna] if conflicto else None
+    # Cada UUID, con la copia que queda de su contenido: `reemplazado_por` apunta a la que no se retira.
+    ganador_de = {f[columna]: min(copias, key=_prioridad)[columna]
+                  for copias in grupo.values() for f in copias}
     decisiones = {}
     for copias in grupo.values():
-        ganador = min(copias, key=_prioridad)[columna]
+        ganador = ganador_de[copias[0][columna]]
         gana = any(f[columna] == ultima for f in copias)
         for f in copias:
             identidad = f[columna]
             if conflicto and f["decision"] and not gana:
                 decisiones[identidad] = _decision("retirar", "conflicto_resuelto",
-                                                  {"reemplazado_por": ultima})
+                                                  {"reemplazado_por": ganador_de[ultima]})
             elif identidad != ganador:
                 decisiones[identidad] = _decision("retirar", "repetido", {"igual_a": ganador})
     return decisiones

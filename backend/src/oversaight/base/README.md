@@ -233,8 +233,10 @@ La copia conserva su historia y recibe un ruteo `retirar`, motivo `repetido`, co
 
 Una revisión humana alcanza. Si las revisiones humanas discrepan para la misma clave, queda la más reciente (la
 de mayor `rowid`) y las otras reciben un ruteo `retirar`, motivo `conflicto_resuelto`, con
-`confianza.reemplazado_por`. Una base anterior puede tener filas `conflicto_humano` (v18 y v19 suspendían ambas
-y pedían una tercera persona): se resuelven igual la próxima vez que se concilia el informe.
+`confianza.reemplazado_por`: la copia que queda del contenido de la más reciente, nunca una que se retira como
+`repetido`. Una base anterior puede tener filas `conflicto_humano` (v18 y v19 suspendían ambas y pedían una
+tercera persona): se resuelven igual la próxima vez que se concilia el informe. Revisar una de ellas le devuelve
+el `ruteo`, el `motivo` y la `confianza` de su última revisión, y recalcula los derivados que salen de ella.
 
 Si una respuesta vigente para la huella actual deja de proponer un dato que nació del LLM, se retira con
 `sin_propuesta` salvo que tenga una decisión humana. Un `null` retirado señala `confianza.reemplazado_por`
