@@ -428,6 +428,18 @@ Anotá el resultado antes de habilitar el procesamiento.
 
 ## 6. VM, primer ciclo y cierre
 
+Este bloque deja todo funcionando:
+- la web y el túnel;
+- el deploy, que se revisa cada 5 minutos;
+- el respaldo diario;
+- la tarea diaria de las 3:00, que hace en orden la descarga de la CNV (`oversaight descargar`), la ingesta,
+  la extracción, el completado y el monitoreo de lo nuevo y lo pendiente.
+
+Habilita los tres timers, corre en el momento el primer ciclo completo y comprueba que cada etapa haya
+dejado su corrida `completa`. Se puede repetir tal cual: por ejemplo, para retomar después de pausar la tarea
+diaria (`systemctl disable --now oversaight-tareas.timer`). Solo revisa las corridas del ciclo nuevo. Para la CNV, informa cuántas presentaciones vio y cuántas guardó. Al final
+exige que los timers estén habilitados y activos, y que `ui` y `cloudflared` estén corriendo.
+
 ```bash
 set -euo pipefail
 cd /srv/oversaight
@@ -454,14 +466,27 @@ for etapa in descarga ingesta extraccion completado monitoreo; do
   echo "${run##*/}"
   tail -1 "$run/eventos.jsonl" | jq -e '.etapa=="corrida" and .estado=="completa"'
   case "$etapa" in
+    descarga) jq -s 'map(select(.etapa=="descarga" and .evento=="fin")) |
+                     {vistas: length, guardadas: map(select(.archivo != null)) | length}' "$run/eventos.jsonl" ;;
     completado) jq '{run_id,tope_usd,costo_usd}' "$run/meta.json" ;;
     monitoreo) jq '{run_id,tope_usd,costo_usd,terminados,esperando_antecedentes:(.esperando_antecedentes|length)}' "$run/meta.json" ;;
   esac
 done
+# Queda todo levantado: los timers habilitados (también tras un reinicio) y en espera, y la web con su túnel.
+for nombre in deploy respaldo tareas; do
+  test "$(systemctl is-enabled "oversaight-$nombre.timer")" = enabled
+  test "$(systemctl is-active "oversaight-$nombre.timer")" = active
+done
+systemctl list-timers --all 'oversaight-*'
+corriendo=$(docker compose ps --status running --services)
+grep -qx ui <<< "$corriendo"
+grep -qx cloudflared <<< "$corriendo"
+echo "Todo levantado: web, túnel, deploy, respaldo y tarea diaria con descarga de la CNV."
 ```
 
 Devolvé el SHA de la carga y del deploy, los conteos por partición y etapa, los motivos del monitoreo, los identificadores de corridas,
-el tope y gasto de sus `meta.json`, los tres controles v19, el control web y la salida de estado y timers.
+el tope y gasto de sus `meta.json`, las presentaciones de la CNV vistas y guardadas, los tres controles v19,
+el control web y la salida de estado y timers.
 Compartí resúmenes agregados. Conservá localmente los PDF, los JSON por informe, las trazas y las claves.
 Para diagnosticar un error en la VM, consultá `journalctl -u oversaight-tareas.service --since "$inicio"`.
 La spec queda pendiente hasta verificar estas salidas.

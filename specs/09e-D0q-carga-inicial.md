@@ -131,8 +131,41 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
   no construye la imagen. Se arregla con `!.streamlit/**` y un test que exige que cada `COPY` del Dockerfile
   esté habilitado. Con el arreglo en main y CI verde, un bloque aparte retoma §5 desde el despliegue, sin
   volver a mover datos.
-- **Orden que sigue:** PR de `base-datos` → merge con CI verde → §4 en el clon → §5 en la VM → control web →
-  §6.
+- **2026-12-03, `bloque5b.sh` y control web:**
+  - `29b2000` quedó desplegado, con `COMMIT_IMAGEN` correcto en `ui` y en `tareas`;
+  - las tres copias están en v19 con los mismos conteos: 2672 informes, 62440 propuestas, 2672 monitoreos y
+    81 alertas, que coinciden con los 81 `downgrade`;
+  - en la web, Testing muestra 2633 informes (holdout oculto), 246 pendientes, 72.274 datos en la bandeja y
+    0 revisiones;
+  - el horario: los contenedores corrían en UTC («Revisando desde las 15:30» a las 12:30), lo que mezclaba
+    las horas de Argentina de la carga con horas UTC del servidor. Se arregla con `TZ: "<-03>3"` en
+    `catalogo`, `ui` y `tareas`, y un test. Lo despliega el timer cuando llega a main. Lo que el servidor
+    escribió antes, como el respaldo `oversaight-20261203-152810-…`, conserva la hora UTC.
+- **2026-12-03, §6, frenado a propósito:**
+  - se habilitaron los tres timers y arrancó el primer ciclo;
+  - la descarga de la CNV (`20261203-153300-descarga-931783`) vio 12 presentaciones y guardó 11, con 0 errores;
+  - la persona frenó el ciclo durante la ingesta (`20261203-153441-ingesta-608612`), para conservar informes
+    nuevos para la demo en vivo de 09g: deshabilitó `oversaight-tareas.timer` y detuvo el contenedor y el
+    servicio, que quedó `failed`;
+  - los 11 informes descargados quedan en el catálogo, pendientes de ingesta;
+  - el deploy (cada 5 minutos) y el respaldo (02:30) están activos. El deploy que esperaba el bloqueo terminó
+    bien, y `despliegue.json` sigue en `29b2000`, `desplegado`;
+  - `ui` y `cloudflared` están `Up`;
+  - no corrieron los controles del final de §6.
+
+  **Para retomar**, cuando la persona lo decida: `sudo systemctl enable --now oversaight-tareas.timer`, y,
+  para empezar en el momento, `sudo systemctl start oversaight-tareas.service`. Procesa los pendientes con
+  `--pendientes`.
+- **Lo que queda** (decidido el 2026-12-03: la spec sigue abierta hasta el primer ciclo completo):
+  1. La persona hace el commit y el merge del arreglo de `TZ`. Lo despliega el timer de deploy. Comprobar en la
+     web que «Revisando desde las» muestre la hora de Argentina y que Estado muestre el SHA nuevo.
+  2. 09g, en una conversación aparte. La tarea diaria sigue pausada durante la demo.
+  3. Después de la demo, **repetir §6 tal como está en la guía**: habilita los tres timers (si ya están
+     habilitados, no cambia nada), corre un ciclo completo y hace todos los controles del final. Procesa los
+     11 informes que quedaron pendientes y lo nuevo de la CNV. Las corridas que revisa son las de ese ciclo,
+     no la cortada del 2026-12-03.
+  4. Con esa salida, contrastar los criterios 4 (la tarea llega hasta las alertas en el servidor) y 5 (el
+     timer de tareas). Si cierran, cerrar la spec según [`README.md`](README.md).
 - **Al volver, la persona trae:**
   - el SHA de la carga y el desplegado;
   - la salida de §4: gastos, `evaluar` dev, dispositivos `cuda`, conteos por partición y motivos del monitoreo;

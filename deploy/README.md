@@ -143,6 +143,8 @@ contexto, pasá el argumento explícito como en el comando de arriba.
 La carga inicial procesa todos los informes una vez y sube la base SQLite completa, con sus extracciones,
 propuestas del LLM y revisiones. En los arranques siguientes, `catalogo` prepara esa misma base antes de que
 arranque la web. La página Estado muestra el último intento de deploy y la versión de la base elegida.
+Los contenedores usan la hora de Argentina (`TZ: "<-03>3"` en `compose.yaml`, UTC−3 sin horario de verano):
+sin eso corren en UTC, y las horas sin zona de las corridas, los respaldos y la web quedan 3 h adelantadas.
 La ruta de Testing es interna al contenedor y queda en el volumen de artefactos. La de respaldos es una
 carpeta del host que `tareas` monta en `/app/respaldos`. La base se elige al entrar (para cambiarla, se sale y
 se vuelve a entrar): Producción muestra todos los informes y Testing oculta el holdout. La barra lateral

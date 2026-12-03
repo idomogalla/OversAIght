@@ -64,6 +64,19 @@ def test_cada_copy_del_dockerfile_esta_en_el_contexto():
                 assert origen in habilitados, f"agregá !{origen} (o !{origen}/**) a .dockerignore"
 
 
+def test_los_contenedores_usan_la_hora_de_argentina():
+    """Sin `TZ`, el contenedor corre en UTC y las horas sin zona (corridas, respaldos, la sesión de la web)
+    quedan 3 h adelantadas respecto de la carga hecha en la PC."""
+    servicios = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]
+    zonas = {servicios[nombre]["environment"]["TZ"] for nombre in ("catalogo", "ui", "tareas")}
+    assert zonas == {"<-03>3"}
+    if sys.platform != "win32":  # el formato POSIX lo interpreta la libc de Linux, sin archivos de zona
+        codigo = "from datetime import datetime; print(datetime.now().astimezone().utcoffset())"
+        salida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, check=True,
+                                env={"TZ": zonas.pop()}).stdout.strip()
+        assert salida == "-1 day, 21:00:00"
+
+
 def test_deploy_prepara_catalogo_antes_de_arrancar_ui(repo):
     servicios = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]
     assert servicios["ui"]["depends_on"]["catalogo"]["condition"] == "service_completed_successfully"
