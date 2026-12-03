@@ -176,6 +176,11 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
        el nombre de la calificadora (con `nombre_corregido = 1`) y regenera Testing. Se espera «46 de 46» y,
        como pendientes, solo los dos CUIT de arriba. Después, sacar el `emisor` de Agroempresa Colón de
        `config/sistema/demo.yaml`.
+     - **Hecho en la VM el 2026-12-03,** con `cde9309` desplegado a las 14:45 (Estado, en hora de Argentina): respaldo `oversaight-20261203-175331-340201`
+       (nombre en UTC), «46 de 46» y pendientes `33711316839` y `30708329122`; Testing regenerada. Control de
+       las dos bases, iguales: 190 emisores, 2 con el nombre de la calificadora, 46 corregidos, catálogo 2683
+       (11 de la CNV sin ingestar), 2672 monitoreos, 81 alertas. Falta: el `emisor` de `demo.yaml`, después
+       de la demo.
   4. Después de la demo, **repetir §6 tal como está en la guía**: habilita los tres timers (si ya están
      habilitados, no cambia nada), corre un ciclo completo y hace todos los controles del final. Procesa los
      11 informes que quedaron pendientes y lo nuevo de la CNV. Las corridas que revisa son las de ese ciclo,
