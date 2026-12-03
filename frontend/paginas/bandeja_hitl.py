@@ -1,265 +1,405 @@
-"""Bandeja HITL: informes pendientes y datos que el router mandó a revisión. Cada revisión es una versión
-nueva del dato."""
+"""Bandeja: una lista de tareas en dos pestañas. «Datos»: una fila por dato pendiente (emisor · dato · valor ·
+período · motivo); desplegada, los campos del dato y el recorte del PDF, con ✓ (confirma sin cambios o guarda
+la corrección) y ✗ (no está en el informe). «Informes»: los pendientes por CUIT o fecha. Cada revisión es una
+versión nueva del dato. Solo se dibuja la fila abierta, y escribir en ella no vuelve a dibujar la página."""
+import time
+
 import streamlit as st
+from componentes import tarjetas
+from componentes.buscador import buscador
 from componentes.estado import (
     BaseWeb,
     contar_pendientes_ui,
     exigir_revisor,
+    guardar_revision,
     leer_avisos_periodo,
-    leer_historial,
+    leer_emisores,
     leer_informes,
-    leer_opciones,
+    leer_pagina,
+    leer_pdf,
     leer_pendientes,
+    leer_por_motivo,
+    leer_recorte,
 )
-from componentes.revision_dato import avisar_sin_revisor, formulario_dato, guardar, iniciar_formulario
-from componentes.visor_texto import render_visor_informe
+from componentes.formularios import campos_factor, campos_metrica, campos_nota
 
-from oversaight.confianza import formatear_bandeja
-from oversaight.revision import ResultadoRevision
+from oversaight.confianza import motivo_legible, motivos_legibles, senales_en_contra
+from oversaight.revision import ResolucionInforme, SolicitudRevision
 
 TAM_PAGINA = 25
+TAM_INFORMES = 10
+VALOR_EN_LA_FILA = 40  # caracteres del valor en la fila cerrada; completo, al abrirla
+MOTIVOS_A_LA_VISTA = 6  # los demás, en «N motivos más»
+INVALIDO = object()  # hay cambios, pero no se pueden leer
+_FORMULARIOS = {"metrica": campos_metrica, "nota": campos_nota, "factor": campos_factor}
+# El color del badge de cada clase de motivo (verde no: es de ✓).
+_COLOR = {"ilegible": "red", "duplicado": "violet", "informe": "gray", "llm": "blue", "senal": "orange"}
 
 
-def _texto(valor: str | None) -> str:
-    return (valor or "").strip()
+def _ilegible(item: dict) -> bool:
+    """Un monto o ratio cuyo literal no se lee como número (por ejemplo, «12 meses 6.484»)."""
+    dato = item["dato"]
+    return item["tipo_dato"] == "metrica" and not item["es_null"] and dato["value"] is None \
+        and bool(dato["value_raw"])
 
 
-def _confirmar_guardado(ruta_str: BaseWeb | str, resultado: ResultadoRevision | None) -> None:
-    if resultado is None:
+def _motivo(item: dict, primero: str | None = None) -> str:
+    """Los motivos del dato como badges (hasta tres), con el del filtro elegido (`primero`) adelante."""
+    motivos = motivos_legibles(item["motivo"], item["metodo_extraccion"], item["senales"], _ilegible(item))
+    motivos.sort(key=lambda m: m[0] != primero)
+    return " ".join(f":{_COLOR[clase]}-badge[{texto}]" for texto, clase in motivos[:3])
+
+
+def _partes(item: dict) -> tuple[str, str, str | None]:
+    """Qué dato es, qué valor tiene y de qué período."""
+    dato = item["dato"]
+    if item["es_null"]:
+        return dato["campo"], "vacío", None
+    if item["tipo_dato"] == "metrica":
+        periodo = dato["period_end"] or dato["period_raw"]
+        return dato["label_original"] or dato["metric"], dato["value_raw"], periodo
+    if item["tipo_dato"] == "nota":
+        return dato["instrument"] or "Nota", dato["rating"], None
+    return "Factor", (dato["statement"] or "")[:50], None
+
+
+def _pagina(item: dict) -> int | None:
+    return ((item["dato"].get("evidence") or [{}])[0]).get("page") or item["pagina"]
+
+
+def _fila(item: dict, emisores: dict[str, str], primero: str | None = None, pendiente: bool = False) -> str:
+    """Dos renglones: el emisor en gris; debajo el dato en violeta y negrita, su valor (o los de cada lectura
+    de la cifra, cortado si es largo), el período en gris y los motivos; con el catálogo pendiente, un
+    candado."""
+    nombre, _, periodo = _partes(item)
+    valor = " / ".join(str(_partes(lectura)[1]) for lectura in (item, *item["otras"]))
+    if len(valor) > VALOR_EN_LA_FILA:
+        valor = valor[:VALOR_EN_LA_FILA - 1].rstrip() + "…"
+    emisor = emisores.get(item["cuit"]) or item["cuit"] or item["doc_id"]
+    candado = " :gray-badge[:material/lock: catálogo pendiente]" if pendiente else ""
+    periodo = f" :gray[({periodo})]" if periodo else ""
+    return f":gray[{emisor}]  \n:violet[**{nombre}**] · {valor}{periodo} {_motivo(item, primero)}{candado}"
+
+
+def _duracion(clave: str) -> int:
+    ahora = time.monotonic()
+    return max(0, round(ahora - st.session_state.setdefault(f"t_{clave}", ahora)))
+
+
+def _guardar(ruta_str: BaseWeb | str, clave: str, solicitud: SolicitudRevision,
+             *otras: SolicitudRevision) -> None:
+    """Guarda la revisión (y las de las otras lecturas de la cifra), avisa (el aviso sobrevive a la recarga) y
+    vuelve a dibujar la página sin el dato."""
+    try:
+        for cada in (solicitud, *otras):
+            guardar_revision(ruta_str, cada)
+    except (ValueError, LookupError) as error:
+        st.error(f"No se pudo guardar: {error}")
         return
-    clave = "hi" if resultado.tipo_dato == "informe" else "hd"
-    st.session_state[f"{clave}_recibo"] = (ruta_str, resultado)
-    st.session_state[f"{clave}_seq"] = st.session_state.get(f"{clave}_seq", 0) + 1
+    st.session_state.pop(f"t_{clave}", None)
+    st.toast(f"Guardado: {solicitud.accion}", icon="✅")
     st.rerun()
 
 
-def _recibo(ruta_str: BaseWeb | str, clave: str) -> ResultadoRevision | None:
-    origen, resultado = st.session_state.get(clave, (None, None))
-    if origen == ruta_str:
-        return resultado
-    st.session_state.pop(clave, None)
-    return None
-
-
-def _form_informe(ruta_str: BaseWeb | str, inf: dict) -> None:
-    doc_id = inf["doc_id"]
-    st.markdown(f"**Señales:** {', '.join(f'`{s}`' for s in inf['senales']) or 'Ninguna'} · "
-                f"**Datos que esperan:** {inf['datos_pendientes']}")
-    st.caption(f"Calificadora: {inf['calificadora'] or '—'} · Fecha impresa: {inf['fecha_impresa'] or '—'} · "
-               f"Fecha del catálogo: {inf['fecha_publicacion'] or '—'}")
-    if inf["estado"] == "pendiente" and not inf["datos_pendientes"]:
-        st.info("La extracción no dejó datos para revisar.")
-    cabecera = (inf["extraccion_id"], inf["cuit"], inf["fecha_publicacion"], inf["nombre"])
-    clave = f"{doc_id}_{cabecera!r}"
-    clave_notas = f"inf_notas_{clave}"
-    iniciar_formulario(clave_notas)
-    cuit_i, fec_i = inf["cuit"] or "", inf["fecha_publicacion"] or ""
-    nom_i = inf["nombre"] or inf["razon_social"] or ""
-    fijo = inf["estado"] != "pendiente"
-    if fijo:
-        st.caption("El informe está aprobado: el CUIT y la fecha se corrigen solo en un informe pendiente.")
-    c1, c2, c3 = st.columns(3)
-    cuit_v = c1.text_input("CUIT (11 dígitos)", value=cuit_i, key=f"inf_cuit_{clave}", disabled=fijo)
-    fecha_v = c2.text_input("Fecha de publicación (YYYY-MM-DD)", value=fec_i, key=f"inf_fec_{clave}",
-                            disabled=fijo)
-    nom_v = c3.text_input("Razón social / emisor", value=nom_i, key=f"inf_nom_{clave}")
-    notas = _texto(st.text_area("Notas de revisión", key=clave_notas, height=68)) or None
-    revisor = exigir_revisor()
-    avisar_sin_revisor(revisor)
-    cambios = {k: v for k, v, o in (
-        ("cuit", _texto(cuit_v) or None, _texto(cuit_i) or None),
-        ("fecha_publicacion", _texto(fecha_v) or None, _texto(fec_i) or None),
-        ("nombre_impreso", _texto(nom_v) or None, _texto(nom_i) or None),
-    ) if v != o}
-    comun = {"doc_id": doc_id, "tipo_dato": "informe", "revisor": revisor, "notas": notas,
-             "cabecera_vista": cabecera}
-    b1, b2 = st.columns(2)
-    se_puede_confirmar = inf["estado"] == "pendiente" and inf["datos_pendientes"]
-    confirmar = se_puede_confirmar and b1.form_submit_button("Confirmar el catálogo", disabled=not revisor,
-                                                             key=f"inf_ok_{clave}", width="stretch")
-    etiqueta = "Guardar y resolver el informe" if se_puede_confirmar else "Guardar corrección"
-    corregir = b2.form_submit_button(etiqueta, disabled=not revisor, key=f"inf_fix_{clave}", width="stretch")
-    if confirmar and cambios:
-        st.warning(f"Hay cambios en la cabecera. Usá «{etiqueta}» para registrarlos.")
-    elif confirmar:
-        _confirmar_guardado(ruta_str, guardar(ruta_str, **comun, accion="confirmar"))
-    elif corregir:
-        if not cambios:
-            st.warning("Editá al menos un campo de la cabecera.")
-        elif None in cambios.values():
-            st.warning("Ingresá un valor para cada campo de la cabecera que modificaste.")
-        else:
-            _confirmar_guardado(ruta_str, guardar(ruta_str, **comun, accion="corregir", correccion=cambios))
-
-
-def _paginar(key: str, etiqueta: str, hay_mas: bool) -> int:
-    pag = st.session_state.setdefault(key, 0)
-    p1, p2, p3 = st.columns([1, 3, 1])
-    if p1.button("Anterior", disabled=pag == 0, key=f"{key}_prev"):
-        st.session_state[key] = max(0, pag - 1)
+def _paginar(key: str, pag: int, paginas: int) -> None:
+    if paginas <= 1:
+        return
+    p1, p2, p3 = st.columns([1, 6, 1], vertical_alignment="center")
+    if p1.button("Anterior", disabled=pag == 0, key=f"{key}_prev", icon=":material/chevron_left:",
+                 type="tertiary"):
+        st.session_state[key] = pag - 1
         st.rerun()
-    p2.caption(etiqueta)
-    if p3.button("Siguiente", disabled=not hay_mas, key=f"{key}_next"):
+    p2.caption(f"Página {pag + 1} de {paginas}")
+    if p3.button("Siguiente", disabled=pag + 1 >= paginas, key=f"{key}_next", icon=":material/chevron_right:",
+                 icon_position="right", type="tertiary"):
         st.session_state[key] = pag + 1
         st.rerun()
-    return pag
 
 
-def _elegir_informe_pendiente(ruta_str: BaseWeb | str, ops: dict) -> dict | None:
-    f1, f2 = st.columns(2)
-    senal = f1.selectbox("Señal", ["Todas", *ops["senales_informe"]], key="hi_sen")
-    cal = f2.selectbox("Calificadora", ["Todas", *ops["calificadoras"]], key="hi_cal")
-    pag = st.session_state.setdefault("hi_pag", 0)
-    informes = leer_informes(ruta_str, "pendiente", None if cal == "Todas" else cal, None,
-                             None if senal == "Todas" else senal, TAM_PAGINA + 1, pag * TAM_PAGINA)
-    if pag and not informes:
-        st.session_state["hi_pag"] = 0
-        st.rerun()
-    hay_mas = len(informes) > TAM_PAGINA
-    informes = informes[:TAM_PAGINA]
-    _paginar("hi_pag", f"Página {pag + 1} · {len(informes)} informe(s)", hay_mas)
+# --- Informes ---
+
+@st.fragment
+def _informe(ruta_str: BaseWeb | str, inf: dict) -> None:
+    """Un informe pendiente: el catálogo a la izquierda y su PDF a la derecha, página por página."""
+    izq, der = st.columns([1, 1.2], gap="medium")
+    with izq:
+        _catalogo(ruta_str, inf)
+    with der:
+        _pdf(ruta_str, inf["doc_id"])
+
+
+def _catalogo(ruta_str: BaseWeb | str, inf: dict) -> None:
+    """✓ confirma el catálogo; con CUIT, fecha o nombre cambiados, «Corregir» los guarda."""
+    doc_id = inf["doc_id"]
+    _duracion(doc_id)
+    st.markdown(" ".join(f":orange-badge[{s.replace('_', ' ')}]" for s in inf["senales"]) or "Sin señales")
+    st.caption(f"{inf['datos_pendientes']} dato(s) esperan · fecha impresa {inf['fecha_impresa'] or '—'}")
+    nombre = inf["nombre"] or inf["razon_social"] or ""
+    iniciales = (inf["cuit"] or "", inf["fecha_publicacion"] or "", nombre)
+    c1, c2 = st.columns(2)
+    nuevos = (c1.text_input("CUIT", value=iniciales[0], key=f"inf_cuit_{doc_id}", live=True),
+              c2.text_input("Fecha", value=iniciales[1], key=f"inf_fec_{doc_id}", help="AAAA-MM-DD",
+                            live=True),
+              st.text_input("Emisor", value=iniciales[2], key=f"inf_nom_{doc_id}", live=True))
+    cambios = {campo: nuevo.strip() for campo, nuevo, inicial in zip(
+        ("cuit", "fecha_publicacion", "nombre_impreso"), nuevos, iniciales, strict=True)
+        if nuevo.strip() and nuevo.strip() != inicial}
+    # La cabecera tal como se ve: si otra persona la cambió mientras tanto, guardar no la pisa.
+    comun = {"doc_id": doc_id, "tipo_dato": "informe", "revisor": exigir_revisor(),
+             "cabecera_vista": (inf["extraccion_id"], inf["cuit"], inf["fecha_publicacion"], inf["nombre"])}
+    b1, b2 = st.columns(2)
+    if b1.button("✓ Está bien", key=f"inf_ok_{doc_id}", type="primary", disabled=bool(cambios),
+                 width="stretch", help="El catálogo está bien: CUIT, fecha y emisor"):
+        solicitud = SolicitudRevision(**comun, accion="confirmar", duracion_seg=_duracion(doc_id))
+        _guardar(ruta_str, doc_id, solicitud)
+    if b2.button("Corregir", key=f"inf_fix_{doc_id}", disabled=not cambios, width="stretch"):
+        try:
+            solicitud = SolicitudRevision(**comun, accion="corregir", correccion=ResolucionInforme(**cambios),
+                                          duracion_seg=_duracion(doc_id))
+        except ValueError as error:
+            st.error(str(error))
+            return
+        _guardar(ruta_str, doc_id, solicitud)
+
+
+def _pdf(ruta_str: BaseWeb | str, doc_id: str) -> None:
+    """El PDF del informe, una página por vez, desde la portada (donde están la fecha y el emisor)."""
+    clave = f"pdfpag_{doc_id}"
+    numero = st.session_state.setdefault(clave, 1)
+    pagina = leer_pagina(ruta_str, doc_id, numero)
+    if pagina is None:
+        st.caption("El PDF de este informe no está en esta máquina.")
+        return
+    imagen, total = pagina
+    st.image(imagen, width="stretch")
+    p1, p2, p3 = st.columns([1, 2, 1], vertical_alignment="center")
+    if p1.button("", key=f"{clave}_prev", icon=":material/chevron_left:", disabled=numero == 1,
+                 type="tertiary"):
+        st.session_state[clave] = numero - 1
+        st.rerun(scope="fragment")
+    p2.caption(f"Página {numero} de {total}")
+    if p3.button("", key=f"{clave}_next", icon=":material/chevron_right:", disabled=numero == total,
+                 type="tertiary"):
+        st.session_state[clave] = numero + 1
+        st.rerun(scope="fragment")
+
+
+def _informes(ruta_str: BaseWeb | str, informes: list[dict], destino: str | None) -> None:
+    """Los informes pendientes; `destino` (lo pidió un dato con el catálogo pendiente), primero y abierto."""
     if not informes:
-        st.info("No hay informes pendientes con esos filtros.")
-        return None
-    return st.selectbox(
-        "Seleccionar informe", informes,
-        format_func=lambda inf: f"{inf['doc_id']} · {', '.join(inf['senales']) or 'ok'}",
-        key=f"hi_sel_{st.session_state.get('hi_seq', 0)}",
-    )
-
-
-def _tab_informes(ruta_str: BaseWeb | str, ops: dict) -> None:
-    if recibo := _recibo(ruta_str, "hi_recibo"):
-        st.success(f"Informe guardado ({recibo.accion}) · {recibo.doc_id}")
-        if st.button("Volver a los informes", key="hi_continuar"):
-            del st.session_state["hi_recibo"]
-            st.session_state.pop("hitl_informe_abierto", None)  # vuelve a la cola, no al informe resuelto
-            st.rerun()
+        st.caption("No hay informes por revisar.")
         return
-    if doc_id := st.session_state.get("hitl_informe_abierto"):
-        st.markdown(f"**Informe abierto desde el resumen:** `{doc_id}`")
-        if st.button("Volver a la lista de informes pendientes"):
-            st.session_state.pop("hitl_informe_abierto")
-            st.rerun()
-        filas = leer_informes(ruta_str, None, None, None, None, 1, 0, doc_id)
-        if not filas:
-            st.info("El informe elegido ya no está disponible.")
-            return
-        inf = filas[0]
-    else:
-        inf = _elegir_informe_pendiente(ruta_str, ops)
-        if inf is None:
-            return
-    col_izq, col_der = st.columns([1.15, 1])
-    with col_izq:
-        with st.form(f"cabecera_{inf['doc_id']}_{inf['extraccion_id']}", enter_to_submit=False):
-            _form_informe(ruta_str, inf)
-    with col_der:
-        render_visor_informe(ruta_str, inf["doc_id"], inf["config_hash"], {"page": 1}, key_pref="vis_inf")
+    if destino:
+        informes = sorted(informes, key=lambda inf: inf["doc_id"] != destino)
+        st.session_state["inf_pag"] = 0
+        for inf in informes[:1]:
+            st.session_state[f"inf_{inf['doc_id']}_{inf['extraccion_id']}"] = inf["doc_id"] == destino
+    paginas = (len(informes) - 1) // TAM_INFORMES + 1
+    pag = min(st.session_state.setdefault("inf_pag", 0), paginas - 1)
+    for inf in informes[pag * TAM_INFORMES:(pag + 1) * TAM_INFORMES]:
+        nombre = inf["nombre"] or inf["razon_social"] or inf["cuit"] or "Sin emisor"
+        etiqueta = (f"{nombre} · {inf['calificadora'] or '—'} · {inf['fecha_publicacion'] or 'sin fecha'} · "
+                    f":gray[{inf['doc_id']}]")
+        fila = st.expander(etiqueta, key=f"inf_{inf['doc_id']}_{inf['extraccion_id']}", on_change="rerun")
+        if fila.open:
+            with fila:
+                _informe(ruta_str, inf)
+    _paginar("inf_pag", pag, paginas)
 
 
-def _form_dato(ruta_str: BaseWeb | str, item: dict) -> None:
-    tipo_dato, dato = item["tipo_dato"], item["dato"]
-    senales = ", ".join(f"`{s}`" for s in item["senales"]) or "Ninguna"
-    st.markdown(f"**Motivo:** `{item['motivo']}` · **Señales:** {senales}")
-    renglon_conf, no_cand = formatear_bandeja(item.get("confianza") or {}, item.get("cerrado_candidato"))
-    st.markdown(f"**Señales de confianza:** {renglon_conf}")
-    if no_cand:
-        st.markdown(f"**No se cierra solo:** {no_cand}")
-    if item["motivo"] == "duplicado":
-        st.caption("La misma cifra se leyó dos veces con valores distintos: confirmá la correcta y marcá "
-                   "«No está» la otra.")
-    if alternativas := item["conflicto"]:
-        st.info("Estas revisiones discrepan. Una tercera persona puede elegir la lectura seleccionada "
-                "y retirar las otras, o corregir el dato para que se vuelvan a comparar.")
-        st.dataframe([{"Lectura": a["ruta"], "Dato": a["dato_id"], "Revisor": a["revisor"],
-                       "Página": a["pagina"], "Cita": a["cita"],
-                       **{k: v for k, v in a["dato"].items() if k != "evidence"}}
-                      for a in alternativas], hide_index=True, width="stretch")
-    if item["es_null"]:
-        st.caption(f"Sin dato en el informe para **{dato.get('campo')}**: si figura, corregilo con página "
-                   "y cita.")
-    elif tipo_dato == "metrica":
-        for aviso in leer_avisos_periodo(ruta_str, item["doc_id"]):
-            if item["dato_id"] in aviso["operandos"]:
-                st.warning(aviso["mensaje"])
-        st.caption(f"Rótulo: **{dato.get('label_original')}** · Literal: `{dato.get('value_raw')}` · "
-                   f"Período: `{dato.get('period_raw')}`")
+# --- Datos ---
+
+def _formulario(item: dict):
+    """La corrección del formulario; `None` si no hay cambios y `INVALIDO` si lo cambiado no se lee."""
+    try:
+        return _FORMULARIOS[item["tipo_dato"]](item, f"frm_{item['dato_id']}")
+    except ValueError as error:
+        st.error(str(error))
+        return INVALIDO
+
+
+def revisar(ruta_str: BaseWeb | str, item: dict) -> None:
+    """El formulario de un dato con su recorte, para volver a revisarlo desde otra página."""
+    _dato(ruta_str, item | {"otras": []}, False)
+
+
+@st.fragment
+def _dato(ruta_str: BaseWeb | str, item: dict, pendiente: bool) -> None:
+    """Los campos del dato a la izquierda y el recorte del PDF a la derecha. Mientras el informe esté
+    pendiente, sus datos se ven pero no se revisan: primero va el catálogo."""
+    dato_id, dato = item["dato_id"], item["dato"]
+    _duracion(dato_id)
+    if pendiente and st.button("Resolver catálogo", key=f"cat_{dato_id}", icon=":material/lock_open:",
+                               icon_position="right", help="Abre este informe en «Informes por revisar»"):
+        st.session_state["ba_ir_informe"] = item["doc_id"]
+        st.rerun(scope="app")
+    if item["otras"]:
+        _lecturas(ruta_str, item, pendiente)
+        return
+    izq, der = st.columns([1, 1.3], gap="medium")
+    with izq:
+        if item["tipo_dato"] == "metrica":
+            for aviso in leer_avisos_periodo(ruta_str, item["doc_id"]):
+                if dato_id in aviso["operandos"]:
+                    st.warning(aviso["mensaje"])
+        if item["es_null"]:
+            st.caption(f"El informe no trae **{dato['campo']}**: si figura, completalo con página y cita.")
+        if _ilegible(item):
+            st.caption(f"«{dato['value_raw']}» no se lee como un número: escribí solo el valor.")
         if item.get("autor") == "calculadora":
-            st.warning(f"Valor recalculado: **{dato.get('value_raw')}** (cambió un dato del que sale).")
-    elif tipo_dato == "nota":
-        st.caption(f"Instrumento: **{dato.get('instrument') or '—'}** · Nota: `{dato.get('rating')}`")
-    _confirmar_guardado(ruta_str, formulario_dato(ruta_str, item))
+            st.caption(f"Valor recalculado: **{dato.get('value_raw')}** (cambió un dato del que sale).")
+        correccion = _formulario(item)
+        if contra := senales_en_contra(item.get("confianza") or {}):
+            st.markdown("A revisar: " + " ".join(f":orange-badge[{s}]" for s in contra))
+        _botones(ruta_str, item, correccion, pendiente)
+    with der:
+        _recorte(ruta_str, item)
 
 
-def _etiqueta(item: dict) -> str:
-    dato = item["dato"]
-    nombre = dato.get("metric") or dato.get("rating") or dato.get("statement") or dato.get("campo") or "—"
-    detalle = dato.get("value_raw") or dato.get("instrument") or ""
-    return f"{item['doc_id']} · {str(nombre)[:60]} {detalle} ({item['motivo']}) · {item['ruta']}"
+def _solicitud(item: dict, accion: str, correccion=None, duracion: int | None = None) -> SolicitudRevision:
+    """La revisión de la versión que se ve: si cambió mientras tanto, no se guarda."""
+    return SolicitudRevision(doc_id=item["doc_id"], tipo_dato=item["tipo_dato"], dato_id=item["dato_id"],
+                             revisor=exigir_revisor(), accion=accion, correccion=correccion,
+                             duracion_seg=duracion, version_vista=item["version"])
 
 
-def _tab_datos(ruta_str: BaseWeb | str, ops: dict) -> None:
-    if recibo := _recibo(ruta_str, "hd_recibo"):
-        st.success(f"Revisión guardada · {recibo.accion}")
-        st.text(f"{recibo.doc_id} · {recibo.dato_id} · versión {recibo.version}")
-        historia = leer_historial(ruta_str, recibo.tipo_dato, recibo.dato_id)
-        for fila in historia:
-            if fila["version"] == recibo.version:
-                campo = {"metrica": "valor_literal", "nota": "nota", "factor": "enunciado"}[recibo.tipo_dato]
-                st.text(f"{fila['ruta']}\n{fila.get(campo) or 'Sin valor'}\n"
-                        f"{fila['autor']} · {fila['creado_en']}")
-                if fila["notas"]:
-                    st.text(fila["notas"])
-                break
-        if st.button("Revisar otro dato", key="hd_continuar"):
-            del st.session_state["hd_recibo"]
+def _botones(ruta_str: BaseWeb | str, item: dict, correccion, pendiente: bool) -> None:
+    """✓ confirma sin cambios o guarda la corrección; ✗ dice que no está en el informe. Con el catálogo
+    pendiente, los dos esperan."""
+    dato_id = item["dato_id"]
+    etiqueta = "✓ Confirmar" if correccion is None else "✓ Guardar corrección"
+    # Un `null` sin corregir no tiene valor que confirmar, y un cambio ilegible no se guarda.
+    no_se_guarda = pendiente or correccion is INVALIDO or (correccion is None and item["es_null"])
+    b1, b2 = st.columns(2)
+    if b1.button(etiqueta, key=f"ok_{dato_id}", type="primary", width="stretch", disabled=no_se_guarda):
+        accion = "confirmar" if correccion is None else "corregir"
+        _guardar(ruta_str, dato_id, _solicitud(item, accion, correccion, _duracion(dato_id)))
+    if b2.button("✗ No está", key=f"no_{dato_id}", width="stretch", disabled=pendiente,
+                 help="No está en el informe"):
+        _guardar(ruta_str, dato_id, _solicitud(item, "no_esta", duracion=_duracion(dato_id)))
+
+
+def _lecturas(ruta_str: BaseWeb | str, item: dict, pendiente: bool) -> None:
+    """Una cifra leída más de una vez: se elige la lectura correcta (las demás quedan «no está») o se carga
+    otro valor; el recorte es el de la lectura elegida."""
+    dato_id, lecturas = item["dato_id"], [item, *item["otras"]]
+    otro = len(lecturas)
+    izq, der = st.columns([1, 1.4], gap="medium")
+    with izq:
+        elegida = st.radio(
+            "¿Cuál es la lectura correcta?", range(otro + 1), key=f"lect_{dato_id}",
+            format_func=lambda i: "Otro valor…" if i == otro else
+            f"{_partes(lecturas[i])[1]} · pág. {_pagina(lecturas[i])}")
+        correccion = _formulario(item) if elegida == otro else None
+        if contra := senales_en_contra(item.get("confianza") or {}):
+            st.markdown("A revisar: " + " ".join(f":orange-badge[{s}]" for s in contra))
+        b1, b2 = st.columns(2)
+        if b1.button("✓ Guardar", key=f"ok_{dato_id}", type="primary", width="stretch",
+                     disabled=pendiente or (elegida == otro and correccion in (None, INVALIDO)),
+                     help="Las demás lecturas quedan como «no está en el informe»."):
+            correcta = item if elegida == otro else lecturas[elegida]
+            accion = "corregir" if elegida == otro else "confirmar"
+            _guardar(ruta_str, dato_id, _solicitud(correcta, accion, correccion, _duracion(dato_id)),
+                     *(_solicitud(lectura, "no_esta") for lectura in lecturas if lectura is not correcta))
+        if b2.button("✗ Ninguna está", key=f"no_{dato_id}", width="stretch", disabled=pendiente):
+            _guardar(ruta_str, dato_id, *(_solicitud(lectura, "no_esta", duracion=_duracion(dato_id))
+                                          for lectura in lecturas))
+    with der:  # el recorte de cada lectura, en su pestaña
+        for pestana, lectura in zip(st.tabs([f"{_partes(lectura)[1]} · pág. {_pagina(lectura)}"
+                                              for lectura in lecturas]), lecturas, strict=True):
+            with pestana:
+                _recorte(ruta_str, lectura)
+
+
+def _recorte(ruta_str: BaseWeb | str, item: dict) -> None:
+    imagen = leer_recorte(ruta_str, item["tipo_dato"], item["dato_id"], item["version"])
+    if imagen is None:
+        st.caption("El PDF de este informe no está en esta máquina.")
+        return
+    st.image(imagen, width="stretch")
+    cita = ((item["dato"].get("evidence") or [{}])[0]).get("quote")
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.caption(f"Página {_pagina(item)}" + (f" · «{cita}»" if cita else ""))
+    c2.download_button("PDF", data=lambda: leer_pdf(ruta_str, item["doc_id"]),
+                       file_name=f"{item['doc_id']}.pdf", mime="application/pdf", on_click="ignore",
+                       key=f"pdf_{item['dato_id']}", icon=":material/download:", type="tertiary")
+
+
+def _barra_motivo(i: int, clave: str, g: dict, maximo: int) -> None:
+    """Un renglón: el motivo (tocarlo filtra o, si ya está elegido, lo suelta), una barra proporcional a
+    cuántos datos esperan y el número."""
+    elegido = st.session_state.get("ba_motivo") == clave
+    texto, _ = motivo_legible(g["motivo"], None, [g["senal"]] if g["senal"] else [])
+    with st.container(key=f"motivo_{'sel' if elegido else 'fila'}_{i}"):
+        c1, c2, c3 = st.columns([2.2, 5, 1], vertical_alignment="center", gap="small")
+        if c1.button(texto, key=f"mot_{i}", type="tertiary"):
+            st.session_state["ba_motivo"] = None if elegido else clave
+            st.session_state["ba_pag"] = 0
             st.rerun()
+        with c2:
+            tarjetas.mostrar(tarjetas.barra(g["total"] / maximo, elegido))
+        with c3:
+            tarjetas.mostrar(f'<div class="ov-cuenta">{g["total"]:,}</div>'.replace(",", "."))
+
+
+def _filtro_motivo(ruta_str: BaseWeb | str, doc_id: str | None,
+                   cuit: str | None) -> tuple[str | None, str | None]:
+    """Los motivos como barras (cuántos datos esperan por cada uno), de mayor a menor; tocar uno filtra la
+    lista. Devuelve `(motivo, señal)` del elegido."""
+    filas = leer_por_motivo(ruta_str, doc_id, cuit)
+    grupos = {f"{g['motivo']}|{g['senal'] or ''}": g for g in filas}
+    if not grupos:
+        return None, None
+    maximo = max(g["total"] for g in filas)
+    claves = list(grupos)
+    with st.container(border=True, key="motivos"):
+        for i, clave in enumerate(claves[:MOTIVOS_A_LA_VISTA]):
+            _barra_motivo(i, clave, grupos[clave], maximo)
+        if len(claves) > MOTIVOS_A_LA_VISTA:
+            with st.expander(f"{len(claves) - MOTIVOS_A_LA_VISTA} motivos más"):
+                for i, clave in enumerate(claves[MOTIVOS_A_LA_VISTA:], start=MOTIVOS_A_LA_VISTA):
+                    _barra_motivo(i, clave, grupos[clave], maximo)
+    elegido = grupos.get(st.session_state.get("ba_motivo") or "")
+    return (elegido["motivo"], elegido["senal"]) if elegido else (None, None)
+
+
+def _datos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None) -> None:
+    motivo, senal = _filtro_motivo(ruta_str, doc_id, cuit)
+    total = contar_pendientes_ui(ruta_str, doc_id, cuit, motivo, senal)
+    if not total:
+        st.caption("No hay datos para revisar.")
         return
-    f1, f2, f3, f4, f5 = st.columns([1.1, 1.3, 1.3, 1.3, 1.5])
-    tipo = f1.selectbox("Tipo de dato", ["Todos", "metrica", "nota", "factor"], key="hd_tipo")
-    motivo = f2.selectbox("Motivo", ["Todos", *ops["motivos"]], key="hd_mot")
-    senal = f3.selectbox("Señal", ["Todas", *ops["senales_datos"]], key="hd_sen")
-    cal = f4.selectbox("Calificadora", ["Todas", *ops["calificadoras"]], key="hd_cal")
-    doc_txt = f5.text_input("Filtrar por doc_id exacto", value=st.session_state.get("hitl_doc_filtro", ""),
-                            key="hd_doc")
-    st.session_state["hitl_doc_filtro"] = doc_txt
-    filtros = (_texto(doc_txt) or None, None if tipo == "Todos" else tipo,
-               None if motivo == "Todos" else motivo, None if senal == "Todas" else senal,
-               None if cal == "Todas" else cal)
-    total = contar_pendientes_ui(ruta_str, *filtros)
-    max_pag = max(0, (total - 1) // TAM_PAGINA)
-    pag = st.session_state.get("hd_pag", 0)
-    if pag > max_pag:
-        pag = st.session_state["hd_pag"] = 0
-    _paginar("hd_pag", f"Total en la bandeja: **{total}** · Página {pag + 1} de {max_pag + 1}", pag < max_pag)
-    items = leer_pendientes(ruta_str, *filtros, TAM_PAGINA, pag * TAM_PAGINA)
-    if not items:
-        st.info("No hay datos en la bandeja con los filtros actuales.")
-        return
-    sel = st.selectbox("Seleccionar dato", range(len(items)), format_func=lambda i: _etiqueta(items[i]),
-                       key=f"hd_sel_{st.session_state.get('hd_seq', 0)}")
-    item = items[sel]
-    ev_list = item["dato"].get("evidence") or []
-    ev0 = ev_list[0] if ev_list else {"page": item["pagina"], "bloque_ref": item["bloque_ref"]}
-    col_izq, col_der = st.columns([1.15, 1])
-    with col_izq:
-        _form_dato(ruta_str, item)
-        with st.expander("Historia del dato"):
-            st.dataframe(leer_historial(ruta_str, item["tipo_dato"], item["dato_id"]), width="stretch",
-                         hide_index=True)
-    with col_der:
-        render_visor_informe(ruta_str, item["doc_id"], item.get("config_hash"), ev0, key_pref="vis_dat")
+    paginas = (total - 1) // TAM_PAGINA + 1
+    pag = min(st.session_state.setdefault("ba_pag", 0), paginas - 1)
+    emisores, vistas = leer_emisores(ruta_str), set()
+    pendientes = {inf["doc_id"] for inf in leer_informes(ruta_str, cuit)}
+    # el badge del motivo elegido va primero: el mismo texto que su barra
+    primero = motivo_legible(motivo, None, [senal] if senal else [])[0] if motivo else None
+    for item in leer_pendientes(ruta_str, doc_id, cuit, motivo, senal, TAM_PAGINA, pag * TAM_PAGINA):
+        if item["dato_id"] in vistas:  # otra lectura de una cifra que ya tiene su fila
+            continue
+        vistas |= {o["dato_id"] for o in item["otras"]}
+        pendiente = item["doc_id"] in pendientes
+        fila = st.expander(_fila(item, emisores, primero, pendiente), key=f"fila_{item['dato_id']}",
+                           on_change="rerun")
+        if fila.open:
+            with fila:
+                _dato(ruta_str, item, pendiente)
+    _paginar("ba_pag", pag, paginas)
 
 
 def render(ruta_str: BaseWeb | str) -> None:
-    """Dibuja la Bandeja HITL."""
-    st.title("Bandeja de revisión humana (HITL)")
-    ops = leer_opciones(ruta_str)
-    st.session_state.setdefault("panel_revision", "Informes pendientes")  # el Resumen también lo fija
-    panel = st.segmented_control("Bandeja", ["Informes pendientes", "Datos en revisión"],
-                                 key="panel_revision")
-    if panel == "Informes pendientes":
-        _tab_informes(ruta_str, ops)
-    elif panel == "Datos en revisión":
-        _tab_datos(ruta_str, ops)
+    """Dibuja el buscador y las dos pestañas, filtradas por lo que se eligió."""
+    elegido = buscador(ruta_str, "ba", "Filtrar por emisor, CUIT o informe")
+    cuit = elegido["cuit"] if elegido and elegido["tipo"] == "emisor" else None
+    doc_id = elegido["doc_id"] if elegido and elegido["tipo"] == "informe" else None
+    informes = leer_informes(ruta_str, (elegido or {}).get("cuit"))
+    total = contar_pendientes_ui(ruta_str, doc_id, cuit)
+    etiquetas = [f"Datos por revisar ({total})", f"Informes por revisar ({len(informes)})"]
+    if destino := st.session_state.pop("ba_ir_informe", None):
+        st.session_state["ba_tab"] = etiquetas[1]
+    tab_datos, tab_informes = st.tabs(etiquetas, key="ba_tab", on_change="rerun")
+    with tab_datos:
+        _datos(ruta_str, doc_id, cuit)
+    with tab_informes:
+        _informes(ruta_str, informes, destino)

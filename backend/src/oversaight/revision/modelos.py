@@ -167,7 +167,6 @@ class SolicitudRevision(_Estricto):
     tipo_dato: TipoDatoRevision
     dato_id: str | None = None  # el UUID del dato; `None` en el informe
     version_vista: int | None = Field(default=None, ge=1)
-    conflicto_visto: dict[str, int] | None = None  # UUID y versión de cada alternativa que vio el tercero
     cabecera_vista: tuple[str, str | None, str | None, str | None] | None = None
     accion: AccionRevision
     revisor: str = Field(min_length=1, max_length=120)
@@ -195,8 +194,7 @@ class SolicitudRevision(_Estricto):
     def _validar_accion(self) -> "SolicitudRevision":
         if (self.tipo_dato == "informe") != (self.dato_id is None):
             raise ValueError("un dato se revisa por su dato_id; el informe, sin dato_id")
-        dato_visto = self.version_vista is not None or self.conflicto_visto is not None
-        if (dato_visto and self.tipo_dato == "informe"
+        if (self.version_vista is not None and self.tipo_dato == "informe"
                 or self.cabecera_vista is not None and self.tipo_dato != "informe"):
             raise ValueError("indicá la versión del dato o la cabecera del informe que revisaste")
         if self.tipo_dato == "informe" and self.accion == "no_esta":
@@ -240,16 +238,6 @@ class FiltroPendientes(_Estricto):
     cuit: str | None = None
     limite: int | None = Field(default=None, ge=1)
     offset: int = Field(default=0, ge=0)
-
-
-class ConsultaTextoInforme(_Estricto):
-    """Parámetros de lectura o búsqueda FTS5 acotada a un informe."""
-    doc_id: str = Field(min_length=1)
-    texto: str = ""
-    pagina: int | None = Field(default=None, ge=1)
-    categoria: str | None = None
-    incluir_texto_fijo: bool = True
-    limite: int = Field(default=30, ge=1, le=200)
 
 
 class FiltroAlertas(_Estricto):

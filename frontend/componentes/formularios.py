@@ -1,4 +1,5 @@
-"""Formularios de corrección HITL con parsing argentino y envíos diff-only."""
+"""Formularios de corrección HITL con parsing argentino y envíos diff-only. Cada uno devuelve la corrección,
+`None` si nada cambió, o lanza `ValueError` si lo cambiado no se puede leer."""
 import streamlit as st
 
 from oversaight import catalog, escalas
@@ -23,11 +24,11 @@ def _sel(col, etiqueta: str, opciones: list[str], centinela: str, inicial: str |
 
 def _evidencia_opcional(key_base: str) -> tuple[int | None, str | None, int | None, str]:
     pag_i, cita_i = None, ""
-    with st.expander("Evidencia opcional (página / cita corregida)"):
+    with st.expander("Corregir página o cita"):
         e1, e2 = st.columns([1, 2.5])
-        pag_num = e1.number_input("Página (0 = mantener)", min_value=0, value=int(pag_i or 0), step=1,
+        pag_num = e1.number_input("Página", min_value=0, value=int(pag_i or 0), step=1,
                                   key=f"{key_base}_epag")
-        cita_txt = e2.text_input("Cita literal nueva", value=cita_i, key=f"{key_base}_ecita")
+        cita_txt = e2.text_input("Cita literal nueva", value=cita_i, key=f"{key_base}_ecita", live=True)
     return (int(pag_num) if pag_num > 0 else None), _texto(cita_txt) or None, pag_i, cita_i
 
 
@@ -45,26 +46,27 @@ def campos_metrica(item: dict, key_base: str) -> CorreccionMetrica | None:
     mes_i, tp_i = dato.get("period_months"), dato.get("period_type")
 
     c1, c2, c3 = st.columns(3)
-    val_limpio = _texto(c1.text_input("Valor (convención AR)", value=val_i, key=f"{key_base}_v"))
+    val_limpio = _texto(c1.text_input("Valor", value=val_i, help="Como en el informe: 1.234 o 1.234,5",
+                                      key=f"{key_base}_v", live=True))
     escala_sel = _sel(c2, "Escala", ["unidades", "miles", "millones", "miles_de_millones"],
-                      "(sin escala)", esc_i, f"{key_base}_esc") if tipo == "currency" else None
+                      "—", esc_i, f"{key_base}_esc") if tipo == "currency" else None
     if tipo != "currency":
-        c2.selectbox("Escala", ["(no aplica)"], disabled=True, key=f"{key_base}_esc_na")
-    mon_sel = _sel(c3, "Moneda", ["ARS", "USD"], "(sin moneda)", mon_i, f"{key_base}_mon")
+        c2.selectbox("Escala", ["—"], disabled=True, key=f"{key_base}_esc_na")
+    mon_sel = _sel(c3, "Moneda", ["ARS", "USD"], "—", mon_i, f"{key_base}_mon")
 
     p1, p2, p3 = st.columns(3)
-    cierre_limpio = _texto(p1.text_input("Cierre (YYYY-MM)", value=cie_i or "",
-                                         key=f"{key_base}_cie")) or None
-    meses_num = p2.number_input("Meses (0 = vacío)", min_value=0, max_value=12, value=int(mes_i or 0),
+    cierre_limpio = _texto(p1.text_input("Cierre", value=cie_i or "", help="AAAA-MM",
+                                         key=f"{key_base}_cie", live=True)) or None
+    meses_num = p2.number_input("Meses", min_value=0, max_value=12, value=int(mes_i or 0),
                                 key=f"{key_base}_mes")
     tp_sel = _sel(p3, "Tipo período", ["fiscal_year", "interim", "ltm"],
-                  "(sin tipo)", tp_i, f"{key_base}_tp")
+                  "—", tp_i, f"{key_base}_tp")
     periodo_i = dato.get("period_raw")
     periodo = _texto(st.text_input("Período tal como figura", value=periodo_i or "",
-                                   key=f"{key_base}_per")) or None
+                                   key=f"{key_base}_per", live=True)) or None
     base_i = dato.get("currency_basis")
     base_mon = _texto(st.text_input("Base monetaria", value=base_i or "",
-                                    key=f"{key_base}_base")) or None
+                                    key=f"{key_base}_base", live=True)) or None
 
     pag_n, cita_n, pag_i, cita_i = _evidencia_opcional(key_base)
     if val_limpio != _texto(val_i):
@@ -92,24 +94,24 @@ def campos_nota(item: dict, key_base: str) -> CorreccionNota | None:
     ti_i, am_i = dato.get("instrument_type"), dato.get("currency_scope")
 
     c1, c2 = st.columns(2)
-    nota_limpia = _texto(c1.text_input("Nota", value=nota_i, key=f"{key_base}_n"))
-    inst_limpio = _texto(c2.text_input("Instrumento", value=inst_i, key=f"{key_base}_inst"))
+    nota_limpia = _texto(c1.text_input("Nota", value=nota_i, key=f"{key_base}_n", live=True))
+    inst_limpio = _texto(c2.text_input("Instrumento", value=inst_i, key=f"{key_base}_inst", live=True))
     p1, p2 = st.columns(2)
     persp_sel = _sel(p1, "Perspectiva", ["estable", "positiva", "negativa", "en_desarrollo"],
-                     "(ninguna)", persp_i, f"{key_base}_pe")
+                     "—", persp_i, f"{key_base}_pe")
     watch_i = dato.get("rating_watch")
-    watch = _sel(p1, "Rating Watch", ["positiva", "negativa", "en_desarrollo"], "(ninguno)",
+    watch = _sel(p1, "Rating Watch", ["positiva", "negativa", "en_desarrollo"], "—",
                  watch_i, f"{key_base}_watch")
     acc_sel = _sel(
         p2, "Acción", ["assigned", "affirmed", "upgraded", "downgraded", "withdrawn", "not_stated"],
-        "(sin especificar)", acc_i, f"{key_base}_ac",
+        "—", acc_i, f"{key_base}_ac",
     )
     t1, t2 = st.columns(2)
-    ti_sel = _sel(t1, "Tipo instrumento",
+    ti_sel = _sel(t1, "Tipo",
                   ["issuer_long_term", "issuer_short_term", "debt_instrument", "equity", "other"],
-                  "(sin tipo)", ti_i, f"{key_base}_ti")
-    am_sel = _sel(t2, "Alcance moneda", ["local", "foreign", "unspecified"],
-                  "(sin alcance)", am_i, f"{key_base}_am")
+                  "—", ti_i, f"{key_base}_ti")
+    am_sel = _sel(t2, "Moneda", ["local", "foreign", "unspecified"],
+                  "—", am_i, f"{key_base}_am")
 
     if nota_limpia and nota_limpia != _texto(nota_i):
         escala_ok = any(
@@ -140,10 +142,10 @@ def campos_factor(item: dict, key_base: str) -> CorreccionFactor | None:
 
     c1, c2, c3 = st.columns(3)
     tipo_sel = _sel(c1, "Tipo", ["rating_driver", "upgrade_trigger", "downgrade_trigger"],
-                    "(sin especificar)", t_i, f"{key_base}_ft")
-    cat_sel = _sel(c2, "Categoría", list(catalog.FACTOR_CATEGORIES), "(sin especificar)", c_i,
+                    "—", t_i, f"{key_base}_ft")
+    cat_sel = _sel(c2, "Categoría", list(catalog.FACTOR_CATEGORIES), "—", c_i,
                    f"{key_base}_fc")
-    pol_sel = _sel(c3, "Polaridad", ["positive", "negative", "mixed"], "(sin especificar)", p_i,
+    pol_sel = _sel(c3, "Polaridad", ["positive", "negative", "mixed"], "—", p_i,
                    f"{key_base}_fp")
     enun_limpio = _texto(st.text_area("Enunciado", value=enun_i, key=f"{key_base}_fe"))
     pag_n, cita_n, pag_i, cita_i = _evidencia_opcional(key_base)

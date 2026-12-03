@@ -1,0 +1,131 @@
+/* Lo que el tema de Streamlit no alcanza: una web más compacta. Solo espacios y tamaños, sobre los
+   `data-testid` de Streamlit (estables entre versiones); los colores salen de `.streamlit/config.toml`. */
+
+/* Menos aire arriba y entre elementos. */
+[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; padding-bottom: 2rem; }
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] { gap: 0.6rem; }
+
+/* Filas de la bandeja: una línea baja, con separación mínima entre filas. */
+[data-testid="stExpander"] details summary { padding: 0.35rem 0.8rem; min-height: 0; }
+[data-testid="stExpander"] details summary p { font-size: 0.92rem; }
+[data-testid="stExpander"] details { border-radius: 0.5rem; }
+[data-testid="stExpanderDetails"] { padding: 0.6rem 0.9rem 0.9rem; }
+
+/* Campos y botones más bajos. */
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+[data-baseweb="select"] > div { min-height: 2.1rem; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-secondary"] { min-height: 2.1rem; padding: 0.2rem 0.8rem; }
+[data-testid="stWidgetLabel"] p { font-size: 0.8rem; }
+
+/* Totales: tarjetas bajas. */
+[data-testid="stMetric"] { padding: 0.5rem 0.75rem; }
+[data-testid="stMetricLabel"] p { font-size: 0.78rem; }
+
+/* Barra lateral: el perfil y las novedades en letra chica. */
+[data-testid="stSidebarUserContent"] { padding-top: 0.5rem; }
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { font-size: 0.82rem; line-height: 1.35; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.45rem; }
+
+/* Índigo: la barra superior en azul noche, con las páginas en blanco. */
+[data-testid="stHeader"] { background: #26215C; }
+[data-testid="stTopNavLink"] p, [data-testid="stTopNavLink"] span { color: #E8E6FA; }
+[data-testid="stTopNavLink"]:hover { background: #3C3489; }
+[data-testid="stToolbar"] button { color: #E8E6FA; }
+/* El botón para volver a abrir la barra lateral, que si no queda oscuro sobre el azul noche. */
+[data-testid="stExpandSidebarButton"], [data-testid="stExpandSidebarButton"] * { color: #E8E6FA !important; }
+
+/* --- Tarjetas propias (`componentes/tarjetas.py`), paleta Índigo --- */
+.ov-titulo { font-weight: 600; color: #1f1d3a; font-size: 0.9rem; line-height: 1.3; }
+.ov-detalle { color: #6b6a80; font-size: 0.8rem; line-height: 1.35; }
+
+.ov-pastillas { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ov-pastilla { display: inline-flex; align-items: center; padding: 0.15rem 0.6rem; border-radius: 999px;
+  font-size: 0.8rem; font-weight: 500; line-height: 1.5; white-space: nowrap; }
+.ov-pastilla.indigo { background: #EEEDFE; color: #3C3489; }
+.ov-pastilla.ok { background: #E1F5EE; color: #085041; }
+.ov-pastilla.aviso { background: #FAEEDA; color: #633806; }
+.ov-pastilla.error { background: #FCEBEB; color: #791F1F; }
+.ov-pastilla.gris { background: #F1EFE8; color: #444441; }
+
+.ov-avisos { display: flex; flex-direction: column; gap: 0.4rem; }
+.ov-aviso { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.5rem 0.6rem; border-radius: 0.55rem; }
+.ov-aviso.ok { background: #E1F5EE; } .ov-aviso.aviso { background: #FAEEDA; }
+.ov-aviso.error { background: #FCEBEB; } .ov-aviso.gris, .ov-aviso.indigo { background: #ffffff; border: 1px solid #e3e3f0; }
+.ov-simbolo { flex: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 0.7rem; font-weight: 700; color: #fff; margin-top: 0.05rem; }
+.ov-aviso.ok .ov-simbolo { background: #0F6E56; } .ov-aviso.aviso .ov-simbolo { background: #BA7517; }
+.ov-aviso.error .ov-simbolo { background: #A32D2D; } .ov-aviso.gris .ov-simbolo, .ov-aviso.indigo .ov-simbolo { background: #888780; }
+
+.ov-perfil { display: flex; align-items: center; gap: 0.7rem; background: #fff; border: 1px solid #e3e3f0;
+  border-radius: 0.75rem; padding: 0.7rem 0.8rem; }
+.ov-avatar { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: #534AB7; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem; }
+
+.ov-ajustes { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem; overflow: hidden; }
+.ov-renglon { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.7rem 1rem; border-bottom: 1px solid #ecebf5; }
+.ov-renglon:last-child { border-bottom: none; }
+.ov-nombre { font-weight: 500; color: #1f1d3a; font-size: 0.9rem; }
+.ov-valor { color: #4a4960; font-size: 0.85rem; text-align: right; display: flex; align-items: center; gap: 0.4rem; }
+.ov-valor code { background: #f4f5fb; padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-size: 0.78rem; }
+
+.ov-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #26215C;
+  border-radius: 0.9rem; padding: 1rem 1.25rem; }
+.ov-cabecera .ov-detalle { color: #CECBF6; }
+.ov-nombre-emisor { color: #fff; font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+.ov-nota { background: #fff; border-radius: 0.7rem; padding: 0.45rem 0.9rem; text-align: center; min-width: 7rem; }
+.ov-nota-valor { color: #26215C; font-size: 1.2rem; font-weight: 700; line-height: 1.3; }
+.ov-nota .ov-detalle { color: #534AB7; }
+
+.ov-notas { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 0.45rem 0.6rem; }
+.ov-notas > span:nth-child(4n) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-sube { color: #0F6E56; font-weight: 700; } .ov-baja { color: #A32D2D; font-weight: 700; }
+
+.ov-pasos { display: flex; align-items: stretch; gap: 0.4rem; flex-wrap: wrap; }
+.ov-paso { background: #f4f5fb; border: 1px solid #e3e3f0; border-radius: 0.6rem; padding: 0.45rem 0.7rem; min-width: 7rem; }
+.ov-flecha { align-self: center; color: #7F77DD; font-weight: 700; }
+.ov-cambios { display: grid; grid-template-columns: auto minmax(0, 1.4fr) auto 1rem minmax(0, 1fr);
+  align-items: center; gap: 0.5rem 0.75rem; background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem;
+  padding: 0.8rem 1rem; }
+.ov-cambios > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Motivos de la bandeja como barras: el renglón elegido, con fondo índigo claro. */
+.st-key-motivos [data-testid="stVerticalBlock"] { gap: 0.1rem; }
+[class*="st-key-motivo_"] { border-radius: 0.5rem; padding: 0 0.4rem; }
+[class*="st-key-motivo_sel_"] { background: #EEEDFE; }
+[class*="st-key-motivo_"] button p { font-size: 0.85rem; text-align: left; }
+[class*="st-key-motivo_sel_"] button p { color: #3C3489; font-weight: 600; }
+.ov-pista { height: 0.55rem; background: #f0eff8; border-radius: 999px; overflow: hidden; }
+.ov-barra { height: 100%; background: #AFA9EC; border-radius: 999px; }
+.ov-barra.elegida { background: #534AB7; }
+.ov-cuenta { text-align: right; font-weight: 600; font-size: 0.85rem; color: #1f1d3a; }
+
+/* Últimos informes: una lista con avatares del color de la calificadora. */
+.st-key-ultimos [data-testid="stVerticalBlock"] { gap: 0; }
+[class*="st-key-ult_"] { border-bottom: 1px solid #ecebf5; padding: 0.45rem 0; }
+[class*="st-key-ult_"]:last-child { border-bottom: none; }
+/* Toda la fila abre la ficha del emisor (Emisores y Alertas): el botón «›» se estira sobre la fila entera. */
+[class*="st-key-ult_"], [class*="st-key-renglon_"] { position: relative; gap: 0 !important; }
+:is([class*="st-key-ult_"], [class*="st-key-renglon_"]) :is([data-testid="stColumn"],
+  [data-testid="stElementContainer"], .stButton, [data-testid="stTooltipHoverTarget"]) { position: static; }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"]) button {
+  position: absolute; inset: 0; width: 100%; height: 100%; justify-content: flex-end; align-items: center;
+  padding: 0 0.5rem 0 0;
+  border-radius: 8px; }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"]) button:hover {
+  background: rgba(83, 74, 183, 0.05); }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"]) button > div {
+  width: 100%; display: flex; justify-content: flex-end; }
+/* Los cambios de nota: una tarjeta con una fila por cambio, con columnas fijas para que queden alineadas. */
+.st-key-cambios { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem; padding: 0.4rem 0.6rem;
+  gap: 0; }
+.st-key-cambios .ov-cambios { border: none; background: none; padding: 0.35rem 1.8rem 0.35rem 0.4rem;
+  grid-template-columns: 6rem minmax(0, 1.4fr) 7.5rem 1rem minmax(0, 1fr); }
+[class*="st-key-renglon_alerta_"] .ov-aviso { padding-right: 2rem; }
+[class*="st-key-ult_"] .ov-pastilla { margin-right: 2rem; }
+.ov-fila { display: flex; align-items: center; gap: 0.75rem; }
+.ov-texto { flex: 1; min-width: 0; }
+.ov-texto .ov-titulo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-avatar.indigo { background: #534AB7; } .ov-avatar.ok { background: #1D9E75; }
+.ov-avatar.aviso { background: #BA7517; } .ov-avatar.gris { background: #888780; }
+[class*="st-key-motivo_"] button { min-height: 1.7rem; padding: 0.1rem 0.2rem; }

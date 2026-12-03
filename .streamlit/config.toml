@@ -1,0 +1,24 @@
+# Tema de la web de la demo, «Índigo»: fondo lavanda muy claro, acento índigo, barra azul noche (en
+# frontend/estilo.css); verde y rojo solo para ✓, ✗ y alertas.
+# Streamlit lo lee de la carpeta desde donde se corre (la raíz del repo, y /app en la imagen).
+[theme]
+base = "light"
+primaryColor = "#534AB7"
+backgroundColor = "#f4f5fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1f1d3a"
+borderColor = "#e3e3f0"
+showWidgetBorder = true
+baseRadius = "medium"
+baseFontSize = 14
+headingFontSizes = ["1.6rem", "1.2rem", "1.05rem", "1rem"]
+metricValueFontSize = "1.5rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+greenColor = "#1f8a5b"
+redColor = "#c23b3b"
+
+[theme.sidebar]
+backgroundColor = "#ecebf7"
+
+[client]
+toolbarMode = "viewer"  # sin el menú de desarrollo de Streamlit (Deploy, Rerun)
