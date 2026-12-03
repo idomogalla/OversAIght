@@ -4,32 +4,39 @@ La presentación de OversAIght, hecha con Quarto: una sola fuente (`index.qmd`) 
 local sin red) y, desde el HTML, el PDF. Sin PPTX: Quarto lo arma con pandoc sin el CSS y no se parece al PDF.
 Dura unos 15 minutos con demo en vivo, como pide la consigna de la materia (problema y usuarios, hipótesis contra
 un baseline, arquitectura, áreas de profundización, evaluación sobre test, costos, cómo se desarrolló, aprendizajes
-y próximos pasos): 13 slides, una idea por slide. Lo que ya salió mal y no hay que repetir: [`memoria.md`](memoria.md).
+y próximos pasos): 15 slides, una idea por slide. Lo que ya salió mal y no hay que repetir: [`memoria.md`](memoria.md).
 
 ## Archivos
 | Ruta | Qué es |
 |---|---|
 | `index.qmd` | Las slides, las notas del orador y las celdas Python de los gráficos |
 | `_quarto.yml` | Formato `revealjs` y salida en `_salida/` |
-| `estilos.scss` | Tema del HTML: paleta, tipografía y componentes (tarjetas, filas, tablas, cifras, ejemplo) |
+| `estilos.scss` | Tema del HTML: paleta, tipografía y los componentes de cada slide, por sección |
 | `fuentes/` | Inter y Source Serif 4 (OFL, licencias al lado) y su `fuentes.css`; los `.ttf` son para matplotlib |
 | `datos/*.csv` | Cada cifra de las slides, con la columna `fuente` que dice de dónde salió |
-| `imagenes/portada.jpg` | Imagen de la portada |
 | `memoria.md` | Correcciones de la persona y fallos técnicos, para no repetirlos |
 | `_salida/` | Lo generado (HTML y PDF). Se versiona para quien no tenga Quarto |
 
 ## Estilo
-- **Paleta** (la de `estilos.scss`): azul noche `#092A43` (títulos y fondo de portada y cierre), fondo `#F5F7FA`,
-  barra superior turquesa `#16B8C4`, texto `#5E7180`, gris `#64748B`, claro `#D5E3EB`, niebla `#9CB6C5`. Tarjetas:
-  azul `#DDEAF6`/`#2E75B5`, roja `#FFF8F8`/`#D95D5D`, ámbar `#FFFBF3`/`#E9A23B`. En los gráficos el turquesa marca
-  lo del sistema y el gris la referencia; no se suman colores.
+- **Idea visual: cada dato con su cita.** La portada es una página con una cifra resaltada y su cita verificada; en
+  cada título, la palabra que lleva el mensaje va con resaltador (`[palabra]{.resaltar}`, una o dos por título).
+- **Paleta** (la de `estilos.scss`): azul noche `#092A43` (títulos, paneles oscuros, portada y demo), fondo
+  `#F4F6F9`, tarjetas blancas con borde `#DCE4EB`, turquesa `#16B8C4` (lo del sistema y el LLM; `#0B8792` para texto
+  sobre fondo claro), resaltador `#FFD96A` (solo citas y títulos), texto `#4D6072`, niebla `#9CB6C5`. Ámbar
+  `#E9A23B` es la persona y revisar; rojo `#D95D5D`, bloquear y lo que falta. En los gráficos el turquesa marca lo
+  del sistema y el gris la referencia; no se suman colores.
+- **Tipografía:** Source Serif 4 para títulos y cifras grandes; Inter para el resto. Las cifras que importan van
+  grandes en serif, con una línea que dice qué miden.
 - **Título = afirmación, escrita por una persona:** dice la conclusión de la slide en una línea («Las reglas
   aciertan; el LLM encuentra casi todo»), no un rótulo («Resultados») ni una frase de folleto («Las áreas de la
   materia, en el núcleo del diseño»). Arriba va la etiqueta `eyebrow` con la sección.
 - **Poco texto:** una idea por slide, frases cortas, sin mayúsculas sostenidas ni puntuación de más. Lo que se dice
   va en `::: notes`, no en la slide; cada slide tiene notas.
-- **Sin efectos:** sin transiciones ni animaciones. Los builds (`.fragment`) solo cuando el orden cuenta algo (lo
-  que sumamos después de lo que había), y aparecen en su lugar, de arriba o de la izquierda.
+- **Movimiento con sentido:** sin transiciones entre slides. Los builds (`.fragment`) solo cuando el orden cuenta
+  algo (lo que sumamos después de lo que había; el recorrido de un informe en la arquitectura) y aparecen en su
+  lugar, de arriba o de la izquierda. La de trazabilidad es la excepción a propósito: el recorrido de un dato en
+  cuatro clics, con transiciones largas (resaltador sobre la cita, señales una tras otra, decisión del router).
+  Las animaciones no afirman nada que no pasó: en un ejemplo real, solo se tilda lo que aplica a ese dato.
 - **Se entiende sin el orador:** cada cifra dice en palabras qué mide («de los números que leen las reglas son
   correctos»), cada gráfico tiene un título que dice qué se compara y una línea que dice qué concluir, y un rótulo
   técnico (categoría, polaridad) va con un ejemplo real. Sin jerga interna en la slide («router», «publicar»,
@@ -57,13 +64,16 @@ holdout. Si una cifra no está medida, no se muestra ni se estima. Un ejemplo re
 `dev` y se cita con emisor, calificadora y fecha.
 
 ## Agregar o cambiar una slide
-`## Título-afirmación`, después `::: eyebrow`, el contenido con las clases de `estilos.scss` y `::: notes`. Sin
+`## Título-afirmación` (con su `.resaltar`), después `::: eyebrow` con el número de sección (`[05]{.num} Sección`:
+se escribe a mano y se renumeran las siguientes), el contenido con las clases de `estilos.scss` y `::: notes`. Sin
 `###` dentro de una slide: reveal toma las secciones anidadas como slides verticales (usá `[Rótulo]{.cabeza}`).
 Renderizá, sacá la captura de la slide y mirala antes de dar el cambio por bueno: rótulos que se pisan, texto que
 se sale, columnas desparejas.
 
 ## Comandos
-Desde la raíz. En Windows, Quarto necesita `QUARTO_PYTHON` apuntando al Python del entorno.
+Desde la raíz. Quarto necesita `QUARTO_PYTHON` apuntando al Python del entorno. En Mac o Linux:
+`export QUARTO_PYTHON="$PWD/.venv/bin/python"`, `uv run --frozen --group presentacion quarto render presentation` y,
+para el PDF, decktape con `--chrome-path "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`. En Windows:
 
 ```powershell
 $env:QUARTO_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path

@@ -31,13 +31,7 @@ factores_resto_dev,categoria,54.1,%,reports/experimentos/exp-005_factores/README
 factores_resto_dev,polaridad,88.8,%,reports/experimentos/exp-005_factores/README.md
 desarrollo,informes,259,informes,reports/experimentos/exp-004b_completado-llm/README.md
 prueba,informes,46,informes,reports/experimentos/exp-004b_completado-llm/README.md
-montos_todos,precision,69.9,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-montos_todos,recall,72.1,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-ratios_porcentaje_todos,precision,63.4,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-ratios_porcentaje_todos,recall,84.3,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-ratios_veces_todos,precision,68.9,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-ratios_veces_todos,recall,86.8,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-notas_todos,precision,84.6,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-notas_todos,recall,90.2,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-factores_todos,precision,98.6,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
-factores_todos,recall,98.0,%,runs/20261201-012618-completado-ad3f45/evaluacion-dev/reporte.md
+montos_dev,f1,71.7,%,reports/experimentos/exp-004b_completado-llm/README.md
+ratios_porcentaje_dev,f1,72.8,%,reports/experimentos/exp-004b_completado-llm/README.md
+ratios_veces_dev,f1,76.9,%,reports/experimentos/exp-004b_completado-llm/README.md
+notas_dev,f1,88.2,%,reports/experimentos/exp-004b_completado-llm/README.md

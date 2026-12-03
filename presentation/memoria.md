@@ -24,6 +24,13 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
 - Aprendizajes escritos como dato suelto («Docling ~100 s: PyMuPDF»): cada uno dice qué vimos y qué decidimos.
 - Gráfico de porcentajes sin el 100 %: parecía perfecto. Siempre la pista o la línea hasta el 100 %.
 
+- La autonomía ganada (aprobar sola un grupo del LLM tras 150 revisiones) figuraba en las slides y está desactivada
+  desde la migración 17 (`config/sistema/autonomia.yaml`, `activa: false`): hoy el router aprueba solo la lectura
+  limpia de las reglas. Cada afirmación de una slide se coteja con el código de `main`, no con las specs.
+- Las cifras de EXP-003 (126 informes, ground truth de los experimentos, el LLM extrae todo) y las del sistema (305,
+  ground truth del sistema, el LLM solo completa lo que dejan las reglas) no se comparan entre sí: cada una dice de
+  qué medición sale.
+
 ## Gráficos y maquetado
 - Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Dos paneles con el mismo estilo.
 - Línea que unía los puntos de sistemas distintos: sugería una serie que no existe. Sin línea.
@@ -39,3 +46,9 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
   escapa: en la tabla, espacio común.
 - Los espacios no separables del `.qmd` hacen fallar los reemplazos exactos: se edita con búsquedas que los toleran.
 - PPTX: pandoc no aplica el CSS y no se parece al PDF; se sacó.
+- Sin `title` en el encabezado, Quarto toma el primer `##` como título y lo saca de las slides: el `title` queda y la
+  portada de Quarto se oculta con `data-visibility: hidden`; la portada es la primera slide.
+- El número de sección con `counter()` de CSS se repetía: reveal oculta las slides lejanas y no las cuenta. Se
+  escribe en el eyebrow (`[05]{.num}`).
+- Un `+` solo en una línea es una lista de markdown: se escribe `\+`.
+- Una negrita dentro de un panel oscuro salía azul noche sobre azul noche: los paneles oscuros la llevan en blanco.

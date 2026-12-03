@@ -2,27 +2,32 @@
 
 // Paleta (fuente de verdad junto con AGENTS.md)
 $noche: #092A43;
-$fondo: #F5F7FA;
+$noche-2: #103A5C;
+$fondo: #F4F6F9;
+$papel: #FFFFFF;
 $turquesa: #16B8C4;
-$texto: #5E7180;
-$gris: #64748B;
+$turquesa-texto: #0B8792;
+$turquesa-suave: #E3F6F7;
+$texto: #4D6072;
+$gris: #6B7C8C;
+$linea: #DCE4EB;
 $claro: #D5E3EB;
 $niebla: #9CB6C5;
-$azul-fondo: #DDEAF6;
-$azul-borde: #2E75B5;
-$rojo-fondo: #FFF8F8;
-$rojo-borde: #D95D5D;
-$ambar-fondo: #FFFBF3;
-$ambar-borde: #E9A23B;
+$resaltador: #FFD96A;
+$rojo: #D95D5D;
+$rojo-suave: #FDF1F1;
+$ambar: #E9A23B;
+$ambar-suave: #FEF6E8;
+
+$serif: "Source Serif 4", Georgia, serif;
 
 $body-bg: $fondo;
 $body-color: $texto;
-$link-color: $azul-borde;
+$link-color: $turquesa-texto;
 $presentation-heading-color: $noche;
-$presentation-heading-font: "Source Serif 4", Georgia, serif;
+$presentation-heading-font: $serif;
 $presentation-heading-font-weight: 600;
 $presentation-heading-text-transform: none;
-$presentation-h2-font-size: 1.4em;
 $presentation-font-size-root: 32px;
 $font-family-sans-serif: "Inter", Arial, sans-serif;
 $presentation-line-height: 1.35;
@@ -31,357 +36,1065 @@ $code-color: $noche;
 /*-- scss:rules --*/
 
 // Las @font-face van en fuentes/fuentes.css: desde acá la ruta se resolvería contra la carpeta del tema.
+// Todo en px: la slide mide 1280 × 720 y reveal la escala entera.
 
-// Barra turquesa arriba, salvo en las slides oscuras
-.reveal::before {
-  content: "";
-  position: fixed;
-  inset: 0 0 auto 0;
-  height: 10px;
-  background: $turquesa;
-  z-index: 30;
-}
-.reveal.has-dark-background::before { display: none; }
-
-.reveal .slides section { padding-top: 54px; }
+// ---------- Base ----------
+.reveal .slides section { padding: 58px 8px 0; }
+.reveal .slides section > p:empty { display: none; }
 
 .reveal h2 {
-  letter-spacing: -0.01em;
-  line-height: 1.12;
-  margin-bottom: 0.7em;
-  max-width: 92%;
-}
-
-.reveal .slide-number {
-  background: transparent;
-  color: $gris;
-  font-size: 14px;
-}
-
-// Etiqueta chica sobre el título: la sección de la charla
-.reveal .eyebrow {
-  position: absolute;
-  top: 18px;
-  left: 0;
-  color: $turquesa;
+  font-family: $serif;
+  font-size: 46px;
   font-weight: 600;
-  font-size: 0.55em;
-  letter-spacing: 0.04em;
-  p { margin: 0; }
+  letter-spacing: -0.018em;
+  line-height: 1.08;
+  color: $noche;
+  margin: 0 0 30px;
+  max-width: none;
 }
 
-.reveal .fuente {
-  position: absolute;
-  top: 640px;
-  left: 0;
-  font-size: 0.45em;
-  color: $gris;
+// La palabra que lleva el mensaje del título, marcada como en un informe leído
+.resaltar {
+  background: linear-gradient(180deg, transparent 58%, rgba($resaltador, 0.85) 58%, rgba($resaltador, 0.85) 92%, transparent 92%);
+  padding: 0 2px;
 }
 
 .reveal strong { color: $noche; font-weight: 600; }
+.reveal p { margin: 0; }
 
-.chico { font-size: 0.75em; }
-
-// Slides oscuras: portada, cierre
-.reveal.has-dark-background {
-  h1, h2, h3, strong { color: #FFFFFF; }
-  color: $claro;
-  .eyebrow { color: $turquesa; }
-  .slide-number { color: $niebla; }
-}
-
-// Portada: el bloque de título de Quarto, a la izquierda de la imagen
-.reveal #title-slide {
-  text-align: left;
-  .title {
-    font-size: 2.6em;
-    color: #FFFFFF;
-    margin: 90px 0 0.35em;
-  }
-  .subtitle {
-    font-family: $font-family-sans-serif;
-    font-weight: 400;
-    font-size: 0.95em;
-    line-height: 1.35;
-    color: $claro;
-    max-width: 44%;
-  }
-  .quarto-title-authors {
-    position: absolute;
-    top: 520px;
-    max-width: 44%;
-    justify-content: flex-start;
-    font-size: 0.55em;
-    line-height: 1.5;
-    color: $niebla;
-  }
-  .quarto-title-author { padding: 0; display: flex; flex-direction: column-reverse; }
-  .quarto-title-author-name { color: $niebla; margin: 0; }
-  .quarto-title-affiliation, .institute { color: #FFFFFF; font-weight: 600; font-size: 1em; margin: 0 0 4px; }
-  .quarto-title-affiliation:last-of-type { color: $turquesa; margin-bottom: 10px; }
-}
-
-// Tarjetas (necesidad, problema, usuario)
-.tarjetas {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-}
-.tarjeta {
-  border: 1.5px solid;
-  border-radius: 10px;
-  padding: 24px 26px;
-  min-height: 330px;
-  font-size: 0.72em;
-  .cabeza {
-    display: block;
-    font-size: 1.05em;
-    font-weight: 700;
-    color: $noche;
-    margin-bottom: 0.6em;
-  }
-  ul { margin: 0; padding-left: 1em; }
-  li { margin-bottom: 0.35em; }
-  p { margin: 0 0 0.6em 0; }
-}
-.tarjeta.azul { background: $azul-fondo; border-color: $azul-borde; }
-.tarjeta.roja { background: $rojo-fondo; border-color: $rojo-borde; }
-.tarjeta.ambar { background: $ambar-fondo; border-color: $ambar-borde; }
-
-// Dos columnas: antes y después
-.comparar {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 56px;
-  font-size: 0.85em;
-  .cabeza {
-    display: block;
-    font-size: 0.8em;
-    font-weight: 600;
-    color: $gris;
-    margin-bottom: 0.5em;
-  }
-  ul { margin: 0; padding-left: 1em; }
-  li { margin-bottom: 0.45em; }
-  .despues .cabeza { color: $turquesa; }
-}
-
-// Pipeline: quién hace cada paso
-.pipeline {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
+// Sección de la charla, con su número
+.reveal .eyebrow {
+  position: absolute;
+  top: 14px;
+  left: 8px;
+  display: flex;
+  align-items: center;
   gap: 12px;
-  margin-top: 0.4em;
-}
-.paso {
-  border-radius: 10px;
-  padding: 14px 14px 16px;
-  min-height: 300px;
-  font-size: 0.52em;
-  line-height: 1.35;
-  background: #E6EEF5;
-  color: $texto;
-  .quien {
-    font-size: 0.8em;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+  color: $turquesa-texto;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  p { margin: 0; }
+  .num {
+    font-family: $serif;
+    font-size: 17px;
     color: $noche;
-  }
-  .nombre {
-    display: block;
-    font-family: $presentation-heading-font;
-    font-size: 1.5em;
-    font-weight: 600;
-    color: $noche;
-    margin: 0.25em 0 0.45em;
-    line-height: 1.1;
+    padding-right: 12px;
+    margin-right: 12px;
+    border-right: 2px solid $turquesa;
+    line-height: 1;
   }
 }
-.paso.persona { background: $ambar-fondo; border: 1.5px solid $ambar-borde; }
-.paso.llm { background: $turquesa; color: $noche; .quien, .nombre { color: $noche; } }
+.reveal .demo .eyebrow::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: $rojo;
+  box-shadow: 0 0 0 5px rgba($rojo, 0.25);
+}
 
-.leyenda {
-  margin-top: 0.9em;
-  font-size: 0.5em;
+// Pie: marca a la izquierda, número a la derecha
+.reveal::after {
+  content: "OversAIght";
+  position: fixed;
+  left: 3.2%;
+  bottom: 2.2%;
+  font: 600 13px/1 "Inter", sans-serif;
+  letter-spacing: 0.04em;
+  color: $niebla;
+  z-index: 30;
+}
+.reveal .slide-number {
+  background: transparent;
+  color: $niebla;
+  font: 600 13px/1 "Inter", sans-serif;
+  right: 3.2%;
+  bottom: 2.2%;
+}
+.reveal .progress { height: 4px; color: $turquesa; background: transparent; }
+
+.reveal .fuente {
+  position: absolute;
+  top: 652px;
+  left: 8px;
+  right: 120px;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: $gris;
-  span { margin-right: 2em; }
-  span::before {
-    content: "";
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    margin-right: 8px;
-    vertical-align: -2px;
-    background: #E6EEF5;
-  }
-  .l-persona::before { background: $ambar-fondo; border: 1.5px solid $ambar-borde; }
-  .l-llm::before { background: $turquesa; }
+  code { font-size: 12px; color: $gris; background: transparent; }
 }
 
-// Cifras grandes
-.cifras {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  margin-top: 0.5em;
-}
-.cifra {
-  border-top: 3px solid $turquesa;
-  padding-top: 12px;
-  .numero {
-    display: block;
-    font-family: $presentation-heading-font;
-    font-size: 2.1em;
-    font-weight: 600;
-    color: $noche;
-    line-height: 1.05;
-    white-space: nowrap;
-  }
-  .rotulo { display: block; font-size: 0.62em; margin-top: 0.4em; }
-}
+.chico { font-size: 18px; line-height: 1.45; }
 
-// Ficha de un dato con su evidencia
-.dato {
-  background: #FFFFFF;
-  border: 1.5px solid #D5DEE6;
-  border-left: 6px solid $turquesa;
-  border-radius: 10px;
-  padding: 20px 26px;
-  font-size: 0.66em;
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 7px 8px; border: none !important; vertical-align: top; }
-  td:first-child { color: $gris; width: 34%; }
-  td:last-child { color: $noche; }
-}
+.cabeza { display: block; font-weight: 700; color: $noche; }
 
-// Decisiones del router
-.decisiones {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  font-size: 0.6em;
-  margin-top: 0;
-  div { border-radius: 8px; padding: 12px 16px; border: 1.5px solid; }
-  .aprobar { background: $azul-fondo; border-color: $azul-borde; }
-  .revisar { background: $ambar-fondo; border-color: $ambar-borde; }
-  .bloquear { background: $rojo-fondo; border-color: $rojo-borde; }
-  strong { display: block; font-size: 1.15em; margin-bottom: 0.2em; }
-}
-
-// Línea de contexto bajo el pipeline
-.corpus {
-  margin-top: 1.4em;
-  padding-top: 0.7em;
-  border-top: 1px solid #D5DEE6;
-  font-size: 0.6em;
-}
-
-.reveal .slides section .fragment { transition: opacity 0.2s ease; }
-
-// Más aire entre columnas de Quarto
-.reveal .columns { gap: 40px; }
+.reveal .slides section .fragment { transition: opacity 0.4s ease; }
+.reveal .columns { gap: 44px; }
 .reveal .columns .column { min-width: 0; }
-
-// Cierre oscuro: la lista un poco más grande
-.reveal .demo ol { font-size: 0.95em; margin-top: 0.6em; }
-.reveal .demo li { margin-bottom: 0.5em; }
 // Los gráficos traen width y height en píxeles: que la altura siga al ancho
 .reveal .slides img { height: auto; max-width: 100%; }
 
-// Tablas de cifras
-.reveal .tabla table {
-  width: 100%;
-  font-size: 0.7em;
-  border-collapse: collapse;
-  th { color: $gris; font-weight: 600; text-align: left; border-bottom: 2px solid $turquesa !important; }
-  td { color: $noche; padding: 12px 10px; border-bottom: 1px solid #D5DEE6 !important; }
-  tr:last-child td { border-bottom: none !important; background: #E6EEF5; }
-  th:not(:first-child), td:not(:first-child) { text-align: right; white-space: nowrap; }
+// ---------- Slides oscuras ----------
+.reveal.has-dark-background {
+  color: $claro;
+  h2, strong { color: #FFFFFF; }
+  .eyebrow { color: $turquesa; }
+  .slide-number { color: $niebla; }
+  &::after { color: rgba($niebla, 0.7); }
 }
 
-// Alternativas frente a OversAIght, y lo que el sistema junta de cada una
+// Negritas dentro de paneles oscuros
+.panel-oscuro, .junta, .sigue, .areas .principal, .catalogo-oscuro { strong { color: #FFFFFF; } }
+
+// ---------- Portada ----------
+.reveal .portada {
+  padding-top: 0 !important;
+  .eyebrow { top: 70px; color: $turquesa; font-size: 17px; }
+  h2 {
+    position: absolute;
+    top: 118px;
+    left: 8px;
+    font-size: 124px;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    color: #FFFFFF;
+    margin: 0;
+  }
+  .ai { color: $turquesa; }
+}
+.lema {
+  position: absolute;
+  top: 268px;
+  left: 8px;
+  width: 560px;
+  font-size: 27px;
+  line-height: 1.35;
+  color: $claro;
+}
+.equipo {
+  position: absolute;
+  top: 500px;
+  left: 8px;
+  width: 560px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: $niebla;
+  .cabeza { color: #FFFFFF; font-size: 17px; margin-bottom: 6px; }
+}
+// La idea del sistema en una imagen: una página, una cifra resaltada y su cita verificada
+.hoja {
+  position: absolute;
+  top: 92px;
+  left: 726px;
+  width: 400px;
+  height: 500px;
+  background: $papel;
+  border-radius: 6px;
+  transform: rotate(2.5deg);
+  padding: 34px 34px;
+  .renglon { display: block; height: 9px; border-radius: 5px; background: #E4EAF0; margin: 0 0 15px; }
+  .renglon.corto { width: 62%; }
+  .renglon.medio { width: 82%; }
+  .renglon.titulo { height: 15px; width: 55%; background: #C9D5E0; margin-bottom: 26px; }
+  .fila-dato {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 22px -10px 24px;
+    padding: 8px 10px;
+    font-size: 19px;
+    color: $noche;
+    background: rgba($resaltador, 0.75);
+    border-radius: 3px;
+    strong { font-family: $serif; font-size: 26px; font-weight: 700; color: $noche; }
+  }
+  .pagina { position: absolute; bottom: 18px; right: 26px; font-size: 13px; color: $gris; }
+}
+.sello {
+  position: absolute;
+  top: 472px;
+  left: 620px;
+  width: 340px;
+  background: $noche-2;
+  border: 1.5px solid $turquesa;
+  border-radius: 12px;
+  padding: 16px 20px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: $claro;
+  .cabeza { color: $turquesa; font-size: 13px; letter-spacing: 0.04em; margin-bottom: 4px; }
+  strong { font-family: $serif; font-size: 30px; color: #FFFFFF; font-weight: 700; margin-right: 8px; }
+  .ok { color: $turquesa; font-weight: 700; }
+}
+// Otra hoja detrás: profundidad sin sombras difusas, que en el PDF salen como rectángulos
+.hoja-fondo {
+  position: absolute;
+  top: 104px;
+  left: 742px;
+  width: 400px;
+  height: 500px;
+  border-radius: 6px;
+  background: $noche-2;
+  border: 1.5px solid rgba($niebla, 0.3);
+  transform: rotate(7deg);
+}
+
+// Línea que une la cifra de la página con su ficha
+.traza {
+  position: absolute;
+  top: 300px;
+  left: 690px;
+  width: 2px;
+  height: 172px;
+  background: repeating-linear-gradient(180deg, $turquesa 0 7px, transparent 7px 13px);
+  &::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: -5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: $turquesa;
+  }
+}
+.traza-h {
+  position: absolute;
+  top: 300px;
+  left: 690px;
+  width: 58px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, $turquesa 0 7px, transparent 7px 13px);
+}
+
+// Qué se midió, sobre qué y para qué: en cada slide con cifras, bajo el título
+.medicion p {
+  display: grid;
+  grid-template-columns: 1.15fr 1.15fr 0.8fr;
+  gap: 0;
+  margin: -12px 0 18px;
+  border: 1.5px solid $linea;
+  border-radius: 12px;
+  background: $papel;
+  overflow: hidden;
+}
+.medicion .campo {
+  display: block;
+  padding: 8px 14px 9px;
+  font-size: 14.5px;
+  line-height: 1.32;
+  color: $noche;
+  border-left: 1.5px solid $linea;
+  .rot { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; color: $turquesa-texto; margin-bottom: 1px; }
+}
+.medicion .campo:first-child { border-left: none; }
+.medicion.ancha p { grid-template-columns: 1fr 1fr 1.5fr; }
+.reveal .tabla.sistemas td { padding-top: 7px; padding-bottom: 7px; }
+
+// ---------- 1 · El problema ----------
+.problema {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 40px;
+  align-items: stretch;
+}
+.panel-oscuro {
+  background: $noche;
+  border-radius: 16px;
+  padding: 32px 38px 18px;
+  color: $claro;
+  .cabeza { color: $turquesa; font-size: 17px; letter-spacing: 0.03em; margin-bottom: 14px; }
+}
+.punto p {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  row-gap: 2px;
+  padding: 24px 0;
+  border-top: 1px solid rgba($niebla, 0.28);
+  .n { grid-row: span 2; font-family: $serif; font-size: 44px; line-height: 1; color: $turquesa; font-weight: 600; }
+  .t { font-size: 25px; font-weight: 600; color: #FFFFFF; }
+  .d { font-size: 19px; line-height: 1.4; color: $claro; }
+}
+.punto:first-of-type p { border-top: none; padding-top: 4px; }
+.lado-claro {
+  padding: 8px 4px;
+  .cabeza { font-size: 17px; color: $turquesa-texto; letter-spacing: 0.03em; margin-bottom: 12px; }
+  ul { list-style: none; margin: 0 0 40px; padding: 0; }
+  li {
+    position: relative;
+    padding: 0 0 0 36px;
+    margin: 0 0 18px;
+    font-size: 24px;
+    line-height: 1.3;
+    color: $noche;
+  }
+  li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 1px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: $turquesa-suave;
+    color: $turquesa-texto;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+  }
+}
+.chips p { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: $papel;
+  border: 1.5px solid $linea;
+  font-size: 18px;
+  font-weight: 600;
+  color: $noche;
+}
+
+// ---------- 2 · Por qué agéntico ----------
 .aporta {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  font-size: 0.62em;
-  .opcion { border-top: 3px solid $niebla; padding-top: 12px; color: $gris; }
-  .cabeza { display: block; font-weight: 600; color: $noche; font-size: 1.1em; margin-bottom: 0.3em; }
-  p { margin: 0.35em 0; }
-  .rol { display: block; font-size: 0.75em; font-weight: 600; color: $turquesa; text-transform: none; }
-  .rol.falta { color: #D95D5D; }
+  gap: 24px;
+}
+.opcion {
+  background: $papel;
+  border: 1.5px solid $linea;
+  border-radius: 14px;
+  padding: 24px 26px 22px;
+  .cabeza { font-family: $serif; font-size: 27px; font-weight: 600; margin-bottom: 16px; }
+  p { margin: 0; }
+  .linea { display: block; position: relative; padding-left: 36px; margin-bottom: 16px; font-size: 18.5px; line-height: 1.4; color: $texto; }
+  .linea::before { position: absolute; left: 0; top: 2px; font-weight: 700; font-size: 14px; width: 24px; height: 24px; border-radius: 50%; text-align: center; line-height: 24px; }
+  .hace::before { content: "✓"; background: $turquesa-suave; color: $turquesa-texto; }
+  .falta { color: $noche; font-weight: 500; }
+  .falta::before { content: "✕"; background: $rojo-suave; color: $rojo; }
+  .rol { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: $gris; margin-bottom: 2px; }
 }
 .junta {
-  margin-top: 30px;
+  position: relative;
+  margin-top: 34px;
   background: $noche;
-  border-radius: 10px;
-  padding: 16px 24px 18px;
-  font-size: 0.6em;
-  .cabeza { display: block; font-weight: 600; color: $turquesa; margin-bottom: 0.4em; }
-  p { margin: 0; }
-  .pieza { display: inline-block; color: #FFFFFF; margin: 4px 22px 4px 0; }
-  .pieza::before { content: "✓ "; color: $turquesa; }
+  border-radius: 16px;
+  padding: 22px 30px 24px;
+  .cabeza { font-family: $serif; font-size: 26px; color: #FFFFFF; margin-bottom: 14px; }
+  .cabeza .ai { color: $turquesa; }
+  p { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pieza {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba($turquesa, 0.13);
+    border: 1px solid rgba($turquesa, 0.45);
+    color: #FFFFFF;
+    font-size: 17px;
+  }
+  .pieza::before { content: "✓"; color: $turquesa; font-weight: 700; }
+  // Tres muescas que bajan de las columnas: lo que junta
+  &::before {
+    content: "";
+    position: absolute;
+    top: -22px;
+    left: 0;
+    right: 0;
+    height: 22px;
+    background:
+      linear-gradient($turquesa, $turquesa) calc(16.66% - 1px) 0 / 2px 100% no-repeat,
+      linear-gradient($turquesa, $turquesa) calc(50% - 1px) 0 / 2px 100% no-repeat,
+      linear-gradient($turquesa, $turquesa) calc(83.33% - 1px) 0 / 2px 100% no-repeat;
+  }
 }
 
-// Áreas de profundización: las principales con el acento
+// ---------- 3 · De la propuesta al sistema ----------
+.filas {
+  .fila p {
+    display: grid;
+    grid-template-columns: 1fr 52px 1.75fr;
+    align-items: center;
+    margin: 0 0 12px;
+  }
+  .antes { font-size: 19px; line-height: 1.35; color: $gris; padding-right: 10px; }
+  .flecha {
+    justify-self: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: $turquesa;
+    color: #FFFFFF;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 34px;
+    text-align: center;
+  }
+  .despues {
+    background: $papel;
+    border: 1.5px solid $linea;
+    border-left: 5px solid $turquesa;
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 19px;
+    line-height: 1.38;
+    color: $noche;
+  }
+  .encabezado p { margin-bottom: 8px; }
+  .encabezado .antes, .encabezado .despues {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: $gris;
+  }
+  .encabezado .despues { color: $turquesa-texto; padding-left: 4px; }
+}
+.filas + .junta { margin-top: 18px; padding: 16px 26px 18px; }
+.filas + .junta::before { content: none; }
+.filas + .junta .cabeza { font-size: 22px; margin-bottom: 10px; }
+
+// ---------- 4 · Arquitectura en carriles ----------
+// Mide 1264 × 416: el SVG del recorrido usa esas coordenadas.
+.carriles {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px repeat(7, 1fr);
+  grid-template-rows: repeat(3, 132px);
+  column-gap: 12px;
+  row-gap: 10px;
+  .carril {
+    grid-column: 1 / -1;
+    border-radius: 14px;
+    padding: 16px 18px;
+    font-size: 14px;
+    line-height: 1.35;
+    color: $gris;
+    p { max-width: 120px; }
+    .cabeza { font-family: $serif; font-size: 26px; color: $noche; margin-bottom: 2px; }
+  }
+  .carril.c-codigo { grid-row: 1; background: #E6EDF3; }
+  .carril.c-llm { grid-row: 2; background: $turquesa-suave; }
+  .carril.c-persona { grid-row: 3; background: $ambar-suave; }
+  .paso {
+    position: relative;
+    z-index: 1;
+    margin: 6px 0;
+    border-radius: 12px;
+    padding: 11px 12px 10px;
+    background: $papel;
+    border: 1.5px solid $linea;
+    font-size: 13.5px;
+    line-height: 1.3;
+    color: $texto;
+    p { margin: 0; }
+    .n {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: $noche;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 22px;
+      text-align: center;
+    }
+    .nombre { display: block; font-size: 18px; font-weight: 700; color: $noche; margin-bottom: 5px; padding-right: 26px; }
+  }
+  .paso.codigo { grid-row: 1; }
+  .paso.llm { grid-row: 2; background: $turquesa; border-color: $turquesa; color: $noche; .n { background: $papel; color: $noche; } }
+  .paso.persona { grid-row: 3; border: 2px solid $ambar; .n { background: $ambar; } }
+  .paso.ambos {
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    border-color: $turquesa;
+    p { display: flex; flex-direction: column; height: 100%; }
+    .nombre { padding: 11px 38px 0 12px; }
+    .arriba, .abajo { display: block; flex: 1; padding: 6px 12px 10px; }
+    .abajo { background: $turquesa; color: $noche; padding-top: 12px; }
+  }
+  @for $i from 1 through 7 {
+    .col-#{$i} { grid-column: #{$i + 1}; }
+  }
+}
+// El recorrido de un informe, de un paso al siguiente
+.recorrido-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+  .tramo { fill: none; stroke: $noche; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+}
+.reveal .recorrido-svg .tramo.fragment {
+  opacity: 1;
+  visibility: visible;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: none;
+  transition: stroke-dashoffset 0.9s ease-in-out;
+}
+.reveal .recorrido-svg .tramo.fragment.visible { stroke-dashoffset: 0; }
+.reveal .carriles .paso.fragment { transform: translateY(14px); transition: opacity 0.6s ease 0.55s, transform 0.6s ease 0.55s; }
+.reveal .carriles .paso.fragment.visible { transform: none; }
+.corpus {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1.5px solid $linea;
+  p { font-size: 15px; line-height: 1.3; color: $gris; }
+  .b { display: block; font-family: $serif; font-size: 30px; line-height: 1.05; color: $noche; font-weight: 600; margin-bottom: 2px; }
+}
+
+// ---------- 5 · Áreas ----------
 .areas {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 22px 28px;
-  font-size: 0.66em;
-  .area { border: 1.5px solid #D5DEE6; border-radius: 10px; padding: 18px 22px; background: #FFFFFF; min-height: 170px; }
-  .principal { border-color: $turquesa; border-width: 2.5px; }
-  .cabeza { display: block; font-weight: 600; color: $noche; margin-bottom: 0.3em; }
-}
-
-.cifra .numero.medio { font-size: 1.3em; }
-// Un ejemplo real que explica los rótulos de un gráfico
-.ejemplo {
-  background: #FFFFFF;
-  border-left: 4px solid $turquesa;
-  border-radius: 6px;
-  padding: 12px 18px;
-  font-size: 0.56em;
-  color: $noche;
-  p { margin: 0.2em 0; }
-  .cabeza { display: block; font-size: 0.85em; color: $gris; font-weight: 600; }
-  .par { display: inline-block; margin-right: 1.6em; color: $gris; }
-}
-
-// Qué significa cada color de barra en la slide de lecturas
-.leyenda-lecturas {
-  font-size: 0.5em;
-  margin: 2px 0 0;
-  color: $gris;
-  p { margin: 0; }
-  .turquesa, .gris { font-weight: 600; padding: 1px 8px; border-radius: 4px; color: #FFFFFF; }
-  .turquesa { background: $turquesa; }
-  .gris { background: #9EB5C4; }
-}
-
-// Propuesta y decisión, fila por fila
-.filas {
-  font-size: 0.68em;
-  .fila {
-    padding: 7px 0;
-    border-bottom: 1px solid #D5DEE6;
+  gap: 20px;
+  .area {
+    background: $papel;
+    border: 1.5px solid $linea;
+    border-radius: 14px;
+    padding: 18px 22px;
+    font-size: 17px;
+    line-height: 1.42;
+    color: $texto;
+    .cabeza { font-size: 20px; margin-bottom: 6px; }
   }
-  .fila p { display: grid; grid-template-columns: 1fr 1.8fr; gap: 28px; margin: 0; }
-  .antes { color: $gris; }
-  .despues { color: $noche; }
-  .despues::before { content: "→  "; color: $turquesa; font-weight: 600; }
-  .encabezado { border-bottom: 2px solid $turquesa; font-weight: 600; font-size: 0.9em; }
-  .encabezado .despues::before { content: ""; }
+  .principal {
+    background: $noche;
+    border-color: $noche;
+    color: $claro;
+    min-height: 226px;
+    padding: 24px 26px;
+    font-size: 19px;
+    .cabeza { font-family: $serif; font-size: 30px; color: #FFFFFF; margin-bottom: 12px; }
+    .n { display: block; font-family: $serif; font-size: 18px; color: $turquesa; margin-bottom: 18px; font-weight: 600; }
+  }
 }
-.filas + .junta { margin-top: 22px; }
+.areas .area.principal::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 4px;
+  border-radius: 2px;
+  background: $turquesa;
+  margin-top: 18px;
+}
+.apoyo-rotulo { margin: 26px 0 12px; font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: $gris; }
 
-.titulo-grafico { font-size: 0.56em; font-weight: 600; color: $noche; margin-bottom: 4px; }
-.ejemplo .par { display: block; }
+// ---------- 6 · Método ----------
+.hipotesis {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: -8px 0 20px;
+  p { display: flex; align-items: center; gap: 16px; font-size: 21px; color: $noche; }
+  .marca {
+    flex: none;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: $noche;
+    color: $turquesa;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+}
+.titulo-grafico { font-size: 17px; font-weight: 700; color: $noche; margin-bottom: 4px; }
 
-// Tabla de sistemas: el nombre con una línea que dice qué hace
-.reveal .tabla.sistemas table { font-size: 0.6em; }
-.reveal .tabla.sistemas td { padding: 8px 8px; vertical-align: middle; }
-.reveal .tabla.sistemas tr:last-child td { background: #E6EEF5; }
-.reveal .tabla .que { display: block; font-size: 0.72em; color: $gris; font-weight: 400; white-space: normal; }
-.reveal .chico.lectura { font-size: 0.52em; margin-top: 22px; }
+.reveal .tabla table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 19px;
+  th {
+    color: $gris;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: left;
+    padding: 0 12px 10px;
+    border-bottom: 2px solid $noche !important;
+  }
+  td { color: $noche; padding: 13px 12px; border-bottom: 1px solid $linea !important; }
+  th:not(:first-child), td:not(:first-child) { text-align: right; white-space: nowrap; }
+  tr:last-child td { border-bottom: none !important; }
+}
+.reveal .tabla.sistemas table { font-size: 18px; }
+.reveal .tabla.sistemas td { padding: 9px 12px; vertical-align: middle; }
+.reveal .tabla.sistemas tr:last-child td { background: $turquesa-suave; font-weight: 600; }
+.reveal .tabla.sistemas tr:last-child td:first-child { border-radius: 10px 0 0 10px; box-shadow: inset 4px 0 0 $turquesa; }
+.reveal .tabla.sistemas tr:last-child td:last-child { border-radius: 0 10px 10px 0; }
+.reveal .tabla .que { display: block; font-size: 13.5px; color: $gris; font-weight: 400; white-space: normal; margin-top: 1px; }
+.reveal .chico.lectura { font-size: 15.5px; margin-top: 16px; color: $gris; }
+
+// ---------- Resultados del sistema ----------
+.leyenda-barras {
+  font-size: 14px;
+  color: $gris;
+  margin-top: 2px;
+  span { margin-right: 22px; }
+  span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+  .l-reglas::before { background: $noche; }
+  .l-llm::before { background: $turquesa; }
+}
+.quien {
+  background: $papel;
+  border: 1.5px solid $linea;
+  border-radius: 14px;
+  padding: 16px 20px;
+  .cabeza { font-size: 16px; margin-bottom: 12px; }
+  .precision { display: block; font-size: 14.5px; line-height: 1.4; color: $texto; margin-top: 12px; }
+}
+.apilada {
+  display: flex;
+  height: 30px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #E6EEF5;
+  .r { background: $noche; }
+  .l { background: $turquesa; }
+}
+.apilada-rotulos {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 15px;
+  color: $texto;
+  b { font-family: $serif; font-size: 24px; color: $noche; margin-right: 4px; }
+}
+.test {
+  margin-top: 14px;
+  background: $noche;
+  border-radius: 14px;
+  padding: 14px 20px 16px;
+  color: $claro;
+  .cabeza { font-size: 14px; color: $turquesa; margin-bottom: 8px; }
+  p { display: flex; gap: 18px; }
+  .dato-test { flex: 1; font-size: 13.5px; line-height: 1.3; }
+  .b { display: block; font-family: $serif; font-size: 28px; font-weight: 700; color: #FFFFFF; }
+}
+
+// ---------- 7 · Trazabilidad: el recorrido de un dato ----------
+// Transiciones largas a propósito: cada clic muestra un paso del recorrido.
+.trazado {
+  display: grid;
+  grid-template-columns: 1fr 34px 0.92fr 34px 0.92fr 34px 1fr;
+  align-items: stretch;
+  margin-top: 6px;
+}
+.etapa-t {
+  position: relative;
+  background: $papel;
+  border: 1.5px solid $linea;
+  border-radius: 16px;
+  padding: 18px 20px;
+  min-height: 352px;
+  p { margin: 0; }
+  .paso-t {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: $turquesa-texto;
+    margin-bottom: 14px;
+  }
+}
+.conector {
+  align-self: center;
+  justify-self: center;
+  width: 24px;
+  height: 2px;
+  background: $noche;
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: -5px;
+    border: 6px solid transparent;
+    border-left: 8px solid $noche;
+  }
+}
+// 1 · La página
+.t-pagina { background: $fondo; border-style: dashed; }
+.mini-hoja {
+  position: relative;
+  background: $papel;
+  border-radius: 6px;
+  border: 1px solid $linea;
+  padding: 16px 16px 40px;
+  height: 278px;
+  .meta { display: block; font-size: 13px; line-height: 1.4; color: $gris; margin-bottom: 16px; }
+  .renglon { display: block; height: 8px; border-radius: 4px; background: #E4EAF0; margin: 0 0 12px; }
+  .renglon.corto { width: 60%; }
+  .renglon.medio { width: 80%; }
+  .renglon.titulo { width: 50%; height: 12px; background: #C9D5E0; }
+  .fila-cita {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 14px -8px 16px;
+    padding: 7px 8px;
+    border-radius: 3px;
+    font-size: 15px;
+    color: $noche;
+    strong { font-family: $serif; font-size: 21px; }
+  }
+  .pag { position: absolute; bottom: 12px; right: 14px; padding: 3px 9px; border-radius: 6px; background: $noche; color: #FFFFFF; font-size: 12px; font-weight: 700; }
+}
+// El resaltador pasa sobre la fila: el fragmento no se oculta, se pinta
+.reveal .fila-cita.fragment.barrido {
+  opacity: 1;
+  visibility: visible;
+  background: linear-gradient(90deg, rgba($resaltador, 0.85), rgba($resaltador, 0.85)) left / 0% 100% no-repeat;
+  transition: background-size 1s ease-in-out;
+}
+.reveal .fila-cita.fragment.barrido.visible { background-size: 100% 100%; }
+// 2 · El dato
+.t-dato {
+  .valor { display: block; font-family: $serif; font-size: 72px; line-height: 1; font-weight: 700; color: $noche; margin: 4px 0 8px; }
+  .que-mide { display: block; font-size: 18px; font-weight: 600; color: $noche; margin-bottom: 6px; }
+  .periodo { display: block; font-size: 15px; color: $gris; margin-bottom: 18px; }
+  .cita-chica { display: block; padding: 9px 12px; border-left: 3px solid $resaltador; background: $fondo; border-radius: 8px; font-family: $serif; font-style: italic; font-size: 15px; color: $noche; margin-bottom: 14px; }
+  .metodo { display: block; font-size: 15px; color: $gris; }
+}
+// 3 · Las señales, una tras otra
+.t-senales {
+  .sub { display: block; font-size: 15px; line-height: 1.35; color: $gris; margin-bottom: 16px; }
+  .senal {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 11px 12px;
+    border-radius: 10px;
+    background: $fondo;
+    font-size: 16.5px;
+    font-weight: 600;
+    color: $noche;
+    opacity: 0;
+    transform: translateX(-10px);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+  }
+  .senal::before {
+    content: "✓";
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: $turquesa;
+    color: $noche;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+  }
+}
+.reveal .t-senales.visible .senal { opacity: 1; transform: none; }
+// Las que no aplican a este dato (una regla no tiene lecturas del LLM) van sin tilde
+.t-senales .senal.otra { background: transparent; border: 1.5px dashed $linea; color: $gris; font-weight: 500; }
+.t-senales .senal.otra::before { content: "·"; background: $linea; color: $gris; font-size: 18px; }
+@for $i from 1 through 4 {
+  .reveal .t-senales.visible .senal:nth-of-type(#{$i}) { transition-delay: #{0.35 + $i * 0.45}s; }
+}
+// 4 · La decisión: aparecen las tres y queda la que corresponde
+.t-decision {
+  div {
+    position: relative;
+    margin: 0 0 10px;
+    padding: 10px 14px 10px 26px;
+    border-radius: 10px;
+    border: 1.5px solid $linea;
+    background: $papel;
+    font-size: 14.5px;
+    line-height: 1.32;
+    color: $texto;
+    transition: opacity 0.6s ease 1.3s, border-color 0.6s ease 1.3s, background 0.6s ease 1.3s;
+  }
+  div::before { content: ""; position: absolute; left: 10px; top: 12px; bottom: 12px; width: 6px; border-radius: 3px; }
+  strong { display: block; font-family: $serif; font-size: 20px; color: $noche; }
+  .aprobar::before { background: $turquesa; }
+  .revisar::before { background: $ambar; }
+  .bloquear::before { background: $rojo; }
+  .sello-ok {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: $turquesa;
+    color: $noche;
+    font-size: 14px;
+    font-weight: 700;
+    opacity: 0;
+    transform: scale(0.85);
+    transition: opacity 0.5s ease 1.7s, transform 0.5s ease 1.7s;
+  }
+  .sello-ok::before { content: "✓ "; }
+}
+.reveal .t-decision.visible {
+  .revisar, .bloquear { opacity: 0.35; }
+  .aprobar { border-color: $turquesa; background: $turquesa-suave; }
+  .sello-ok { opacity: 1; transform: none; }
+}
+// Etapas y conectores: entran desde la izquierda, más lento que un fragmento común
+.reveal .trazado .etapa-t.fragment, .reveal .trazado .conector.fragment {
+  transform: translateX(-16px);
+  transition: opacity 0.7s ease 0.5s, transform 0.7s ease 0.5s;
+}
+.reveal .trazado .etapa-t.fragment.visible, .reveal .trazado .conector.fragment.visible { transform: none; }
+.hoy {
+  margin-top: 16px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: $noche;
+  color: $claro;
+  font-size: 17px;
+  line-height: 1.4;
+  strong { color: $turquesa; }
+}
+.reveal .hoy.fragment { transform: translateY(12px); transition: opacity 0.6s ease, transform 0.6s ease; }
+.reveal .hoy.fragment.visible { transform: none; }
+
+// ---------- 8 · Factores ----------
+.cifra {
+  .numero {
+    display: block;
+    font-family: $serif;
+    font-size: 120px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: $noche;
+    line-height: 0.95;
+    white-space: nowrap;
+  }
+  .rotulo { display: block; font-size: 21px; line-height: 1.4; margin-top: 14px; color: $texto; }
+}
+.en-test {
+  margin-top: 26px;
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: $turquesa-suave;
+  font-size: 18px;
+  color: $noche;
+  .b { font-family: $serif; font-size: 28px; font-weight: 700; margin-right: 6px; }
+}
+.factor {
+  background: $papel;
+  border: 1.5px solid $linea;
+  border-radius: 16px;
+  padding: 22px 26px;
+  p { margin: 0; }
+  .cabeza { font-size: 14px; color: $gris; font-weight: 600; margin-bottom: 10px; }
+  .frase { display: block; font-family: $serif; font-size: 24px; line-height: 1.35; color: $noche; margin-bottom: 20px; }
+  .frase::before { content: "«"; color: $turquesa-texto; }
+  .frase::after { content: "»"; color: $turquesa-texto; }
+}
+.etiqueta {
+  padding-top: 14px;
+  border-top: 1px solid $linea;
+  margin-top: 14px;
+  .rot { display: block; font-size: 15px; color: $gris; margin-bottom: 10px; }
+  .op { display: inline-block; margin: 0 6px 8px 0; padding: 5px 12px; border-radius: 999px; border: 1.5px solid $linea; font-size: 14.5px; color: $gris; }
+  .op.elegida { background: $noche; border-color: $noche; color: #FFFFFF; font-weight: 600; }
+  .op.elegida::before { content: "✓ "; color: $turquesa; }
+}
+
+// ---------- 9 · Tres lecturas ----------
+.lecturas {
+  .cabeza { font-size: 17px; color: $turquesa-texto; margin-bottom: 4px; }
+  .numero { display: block; font-family: $serif; font-size: 76px; line-height: 1; font-weight: 700; color: $noche; letter-spacing: -0.02em; }
+  .rotulo { display: block; font-size: 18px; color: $texto; margin-top: 6px; }
+}
+.conclusion {
+  margin-top: 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: $papel;
+  border: 1.5px solid $linea;
+  border-left: 5px solid $turquesa;
+  font-size: 16.5px;
+  line-height: 1.42;
+  color: $texto;
+}
+.conclusion.mejora { margin-top: 12px; border-left-color: $ambar; }
+
+// ---------- 9 · Costo: la cuenta a la vista ----------
+.cuenta {
+  display: grid;
+  grid-template-columns: 1fr 36px 1fr 36px 1fr 46px 1.12fr;
+  align-items: stretch;
+  .op { align-self: center; text-align: center; font-family: $serif; font-size: 46px; color: $niebla; font-weight: 600; }
+  .termino {
+    background: $papel;
+    border: 1.5px solid $linea;
+    border-radius: 14px;
+    padding: 20px 22px 18px;
+    min-height: 180px;
+    p { margin: 0; }
+    .paso-nombre { display: block; font-size: 18px; line-height: 1.3; color: $gris; font-weight: 600; min-height: 48px; }
+    .t { display: block; font-family: $serif; font-size: 54px; color: $noche; font-weight: 700; line-height: 1.1; margin-top: 10px; }
+    .c { display: block; font-size: 19px; color: $turquesa-texto; font-weight: 600; margin-top: 8px; }
+  }
+  .total { background: $noche; border-color: $noche; .paso-nombre { color: $turquesa; } .t { color: #FFFFFF; } .c { color: $claro; } }
+}
+.catalogo {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 32px;
+  align-items: center;
+  margin-top: 24px;
+  padding: 22px 32px;
+  border-radius: 16px;
+  background: $turquesa-suave;
+  border: 1.5px solid rgba($turquesa, 0.35);
+  p { margin: 0; }
+  .por { font-size: 18px; color: $turquesa-texto; font-weight: 700; display: block; margin-bottom: 4px; }
+  .numero { display: block; font-family: $serif; font-size: 84px; line-height: 1; font-weight: 700; color: $noche; white-space: nowrap; letter-spacing: -0.02em; }
+  .rotulo { font-size: 24px; line-height: 1.4; color: $noche; }
+  .chico { font-size: 16px; color: $gris; margin-top: 8px; }
+}
+
+// ---------- 10 · Cómo lo desarrollamos ----------
+.ciclo {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 22px;
+  margin-top: 40px;
+  .etapa {
+    position: relative;
+    background: $papel;
+    border: 1.5px solid $linea;
+    border-radius: 14px;
+    padding: 26px 22px 22px;
+    min-height: 300px;
+    p { margin: 0; }
+    .n { display: block; font-family: $serif; font-size: 58px; line-height: 1; color: $turquesa; font-weight: 700; margin-bottom: 26px; }
+    .t { display: block; font-size: 23px; font-weight: 700; color: $noche; margin-bottom: 8px; line-height: 1.2; }
+    .d { display: block; font-size: 18px; line-height: 1.4; color: $texto; }
+  }
+  .etapa:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    right: -19px;
+    top: 34px;
+    width: 16px;
+    text-align: center;
+    color: $turquesa;
+    font-weight: 700;
+    font-size: 20px;
+  }
+  .etapa:last-child { background: $noche; border-color: $noche; .t { color: #FFFFFF; } .d { color: $claro; } }
+}
+.vuelta {
+  position: relative;
+  margin: 22px 10% 0;
+  height: 34px;
+  border: 2px dashed $niebla;
+  border-top: none;
+  border-radius: 0 0 16px 16px;
+  &::after {
+    content: "";
+    position: absolute;
+    top: -8px;
+    left: -7px;
+    border: 6px solid transparent;
+    border-bottom: 8px solid $niebla;
+  }
+}
+.vuelta-rotulo { text-align: center; margin-top: 8px; font-size: 15px; color: $gris; }
+
+// ---------- 11 · Aprendizajes ----------
+.comparar {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 32px;
+  align-items: start;
+  .cabeza { font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: $gris; margin-bottom: 10px; }
+}
+.aprendizaje p {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  column-gap: 20px;
+  align-items: center;
+  padding: 17px 0;
+  border-top: 1px solid $linea;
+  font-size: 18.5px;
+  line-height: 1.38;
+  color: $texto;
+  .n { font-family: $serif; font-size: 40px; font-weight: 700; color: $noche; line-height: 1; white-space: nowrap; letter-spacing: -0.01em; }
+  .n small { font-size: 0.5em; color: $gris; font-weight: 600; letter-spacing: 0; }
+}
+.aprendizaje:first-of-type p { border-top: none; }
+.sigue {
+  background: $noche;
+  border-radius: 16px;
+  padding: 28px 30px;
+  .cabeza { color: $turquesa; }
+  ul { list-style: none; margin: 0; padding: 0; counter-reset: paso; }
+  li {
+    position: relative;
+    counter-increment: paso;
+    padding: 0 0 0 40px;
+    margin: 0 0 20px;
+    font-size: 19px;
+    line-height: 1.38;
+    color: $claro;
+  }
+  li::before {
+    content: counter(paso);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1.5px solid $turquesa;
+    color: $turquesa;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+  }
+  li:last-child { margin-bottom: 0; }
+}
+
+// ---------- 12 · Demo ----------
+.reveal .demo {
+  h2 { font-size: 76px; margin-top: 110px; margin-bottom: 60px; }
+  .ai { color: $turquesa; }
+}
+.recorrido {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  .parada {
+    border-top: 3px solid $turquesa;
+    padding: 20px 4px 0;
+    p { margin: 0; }
+    .n { display: block; font-family: $serif; font-size: 60px; color: $turquesa; font-weight: 700; line-height: 1; margin-bottom: 16px; }
+    .t { display: block; font-family: $serif; font-size: 30px; color: #FFFFFF; font-weight: 600; margin-bottom: 8px; }
+    .d { display: block; font-size: 20px; line-height: 1.4; color: $claro; }
+  }
+}
