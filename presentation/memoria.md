@@ -23,6 +23,7 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
 - Commits y herramientas usadas en una slide: no hacía falta; van en las notas.
 - Aprendizajes escritos como dato suelto («Docling ~100 s: PyMuPDF»): cada uno dice qué vimos y qué decidimos.
 - Gráfico de porcentajes sin el 100 %: parecía perfecto. Siempre la pista o la línea hasta el 100 %.
+- El holdout (39 informes sin anotar, «medición final») se sacó de slides y notas: no se menciona.
 
 - La autonomía ganada (aprobar sola un grupo del LLM tras 150 revisiones) figuraba en las slides y está desactivada
   desde la migración 17 (`config/sistema/autonomia.yaml`, `activa: false`): hoy el router aprueba solo la lectura
@@ -50,6 +51,9 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
 - Texto que se salía de su tarjeta (Control, en la arquitectura): se acorta y se mira la captura con todos los
   clics hechos.
 - Línea que unía los puntos de sistemas distintos: sugería una serie que no existe. Sin línea.
+- Conector de Trazabilidad con triángulo de CSS: la línea asomaba delante de la punta. Las flechas son SVG
+  como las del grafo (`.flecha-svg`, `arista` y `punta`), y en todas la línea termina en la base de la punta,
+  10 px antes del vértice: si llega al vértice, su grosor lo deja romo.
 - Glifos que Inter no trae en matplotlib (→) salen como cuadro: texto sin flechas en los gráficos.
 - Rótulos de puntos pegados al borde o al eje: se corren con `xytext` y se mira la captura.
 - Una columna cargada y la otra vacía: se reparte el contenido (cifra y ejemplo a la izquierda, gráfico a la derecha).

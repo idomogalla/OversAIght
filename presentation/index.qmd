@@ -274,8 +274,10 @@ un emisor le bajan la nota, un analista LLM explica por qué, citando el informe
 
 Defensa ante preguntas del jurado:
 - Todo queda en SQLite (v19, datos inmutables con UUID por etapa); la persona revisa con recorte del PDF.
+- Los siete pasos corren solos cada día sobre lo que es nuevo, y también se pueden correr a mano: desde la web, un
+  informe los recorre en vivo con `oversaight flujo`, en unos 2,5 min en CPU, de la descarga a la alerta.
 - Corpus: `{python} coma(de_sis("carga", "fix"), 0)` informes de FIX y `{python} coma(de_sis("carga", "moodys"), 0)` de Moody's; las otras calificadoras se identifican pero no se extraen.
-- Desarrollo y test se separan por emisor, y hay 39 informes recientes reservados en holdout para la medición final.
+- Desarrollo y test se separan por emisor.
 :::
 
 ## Monitorear por dentro: un loop [ReAct en LangGraph]{.resaltar}
@@ -287,11 +289,11 @@ Defensa ante preguntas del jurado:
 ```{=html}
 <svg class="grafo-svg" viewBox="0 0 1180 440" text-anchor="middle" role="img" aria-label="El paso 7 por dentro: un loop ReAct en LangGraph. El analista (LLM) pide tools y recibe sus resultados; cuando llama a entregar_analisis, el control en código revisa las citas y cifras; con errores y un reintento disponible, corregir se los devuelve; si el analista contesta sin pedir tools, recordar le pide que entregue; el tope de 12 llamadas termina el grafo.">
   <g class="nodo inicio"><circle cx="70" cy="215" r="24"/><text class="sub" x="70" y="264">Downgrade</text><text class="sub" x="70" y="283">detectado</text></g>
-  <g class="fragment" data-fragment-index="1"><g class="aparece"><rect class="loop" x="190" y="146" width="490" height="196" rx="18"/><text class="loop-t" x="666" y="138" text-anchor="end">loop ReAct</text></g><path class="arista" pathLength="1" d="M94 215 H205"/><g class="aparece"><polygon class="punta" points="205.0,215.0 194.0,221.0 194.0,209.0"/></g><g class="nodo llm aparece"><rect x="205" y="183" width="170" height="64" rx="12"/><text class="nom" x="290" y="211">analista</text><text class="sub" x="290" y="233">LLM elige la tool</text></g><path class="arista" pathLength="1" d="M375 200 H485"/><g class="aparece"><polygon class="punta" points="485.0,200.0 474.0,206.0 474.0,194.0"/><text class="rotulo" x="430" y="188">pide tools</text></g><path class="arista" pathLength="1" d="M485 230 H375"/><g class="aparece"><polygon class="punta" points="375.0,230.0 386.0,224.0 386.0,236.0"/><text class="rotulo" x="430" y="254">resultado</text></g><g class="nodo  aparece"><rect x="485" y="183" width="170" height="64" rx="12"/><text class="nom" x="570" y="211">herramientas</text><text class="sub" x="570" y="233">corre la tool</text></g><g class="tools aparece" text-anchor="start"><text x="505" y="276">leer_informe</text><text x="505" y="295">consultar_historial</text><text x="505" y="314">cargar_skill</text><text class="entrega" x="505" y="333">entregar_analisis</text></g></g>
-  <g class="fragment" data-fragment-index="2"><path class="arista" pathLength="1" d="M655 215 H765"/><g class="aparece"><polygon class="punta" points="765.0,215.0 754.0,221.0 754.0,209.0"/><text class="rotulo" x="722" y="203">entregó</text></g><g class="nodo  aparece"><rect x="765" y="183" width="170" height="64" rx="12"/><text class="nom" x="850" y="211">controlar</text><text class="sub" x="850" y="233">citas y cifras</text></g><path class="arista" pathLength="1" d="M935 215 H1056"/><g class="aparece"><polygon class="punta" points="1056.0,215.0 1045.0,221.0 1045.0,209.0"/><text class="rotulo" x="996" y="199">sin errores o</text><text class="rotulo" x="996" y="241">sin reintento</text></g><g class="nodo fin aparece"><circle cx="1080" cy="215" r="24"/><text class="sub" x="1080" y="178">fin</text></g></g>
-  <g class="fragment" data-fragment-index="3"><path class="arista" pathLength="1" d="M850 183 V97"/><g class="aparece"><polygon class="punta" points="850.0,97.0 856.0,108.0 844.0,108.0"/><text class="rotulo" x="864" y="138" text-anchor="start">con errores y</text><text class="rotulo" x="864" y="157" text-anchor="start">queda 1 reintento</text></g><g class="nodo  aparece"><rect x="765" y="33" width="170" height="64" rx="12"/><text class="nom" x="850" y="61">corregir</text><text class="sub" x="850" y="83">devuelve los errores</text></g><path class="arista" pathLength="1" d="M765 65 H290 V183"/><g class="aparece"><polygon class="punta" points="290.0,183.0 284.0,172.0 296.0,172.0"/><text class="rotulo" x="528" y="53">«corregí esto y volvé a entregar»</text></g></g>
-  <g class="fragment" data-fragment-index="4"><path class="arista" pathLength="1" d="M270 247 V354"/><g class="aparece"><polygon class="punta" points="270.0,354.0 264.0,343.0 276.0,343.0"/><text class="rotulo" x="258" y="306" text-anchor="end">no pidió tools</text></g><g class="nodo  aparece"><rect x="205" y="354" width="170" height="64" rx="12"/><text class="nom" x="290" y="382">recordar</text><text class="sub" x="290" y="404">le pide entregar</text></g><path class="arista" pathLength="1" d="M310 354 V247"/><g class="aparece"><polygon class="punta" points="310.0,247.0 316.0,258.0 304.0,258.0"/><text class="rotulo" x="322" y="306" text-anchor="start">«tenés que entregar»</text></g></g>
-  <g class="fragment" data-fragment-index="5"><path class="tope aparece" d="M1080 354 V239"/><g class="aparece"><polygon class="punta" points="1080.0,239.0 1086.0,250.0 1074.0,250.0"/></g><g class="nodo tope aparece"><rect x="1005" y="354" width="150" height="64" rx="12"/><text class="nom" x="1080" y="382">tope</text><text class="sub" x="1080" y="404">12 llamadas al LLM</text></g></g>
+  <g class="fragment" data-fragment-index="1"><g class="aparece"><rect class="loop" x="190" y="146" width="490" height="196" rx="18"/><text class="loop-t" x="666" y="138" text-anchor="end">loop ReAct</text></g><path class="arista" pathLength="1" d="M94 215 H195"/><g class="aparece"><polygon class="punta" points="205.0,215.0 194.0,221.0 194.0,209.0"/></g><g class="nodo llm aparece"><rect x="205" y="183" width="170" height="64" rx="12"/><text class="nom" x="290" y="211">analista</text><text class="sub" x="290" y="233">LLM elige la tool</text></g><path class="arista" pathLength="1" d="M375 200 H475"/><g class="aparece"><polygon class="punta" points="485.0,200.0 474.0,206.0 474.0,194.0"/><text class="rotulo" x="430" y="188">pide tools</text></g><path class="arista" pathLength="1" d="M485 230 H385"/><g class="aparece"><polygon class="punta" points="375.0,230.0 386.0,224.0 386.0,236.0"/><text class="rotulo" x="430" y="254">resultado</text></g><g class="nodo  aparece"><rect x="485" y="183" width="170" height="64" rx="12"/><text class="nom" x="570" y="211">herramientas</text><text class="sub" x="570" y="233">corre la tool</text></g><g class="tools aparece" text-anchor="start"><text x="505" y="276">leer_informe</text><text x="505" y="295">consultar_historial</text><text x="505" y="314">cargar_skill</text><text class="entrega" x="505" y="333">entregar_analisis</text></g></g>
+  <g class="fragment" data-fragment-index="2"><path class="arista" pathLength="1" d="M655 215 H755"/><g class="aparece"><polygon class="punta" points="765.0,215.0 754.0,221.0 754.0,209.0"/><text class="rotulo" x="722" y="203">entregó</text></g><g class="nodo  aparece"><rect x="765" y="183" width="170" height="64" rx="12"/><text class="nom" x="850" y="211">controlar</text><text class="sub" x="850" y="233">citas y cifras</text></g><path class="arista" pathLength="1" d="M935 215 H1046"/><g class="aparece"><polygon class="punta" points="1056.0,215.0 1045.0,221.0 1045.0,209.0"/><text class="rotulo" x="996" y="199">sin errores o</text><text class="rotulo" x="996" y="241">sin reintento</text></g><g class="nodo fin aparece"><circle cx="1080" cy="215" r="24"/><text class="sub" x="1080" y="178">fin</text></g></g>
+  <g class="fragment" data-fragment-index="3"><path class="arista" pathLength="1" d="M850 183 V107"/><g class="aparece"><polygon class="punta" points="850.0,97.0 856.0,108.0 844.0,108.0"/><text class="rotulo" x="864" y="138" text-anchor="start">con errores y</text><text class="rotulo" x="864" y="157" text-anchor="start">queda 1 reintento</text></g><g class="nodo  aparece"><rect x="765" y="33" width="170" height="64" rx="12"/><text class="nom" x="850" y="61">corregir</text><text class="sub" x="850" y="83">devuelve los errores</text></g><path class="arista" pathLength="1" d="M765 65 H290 V173"/><g class="aparece"><polygon class="punta" points="290.0,183.0 284.0,172.0 296.0,172.0"/><text class="rotulo" x="528" y="53">«corregí esto y volvé a entregar»</text></g></g>
+  <g class="fragment" data-fragment-index="4"><path class="arista" pathLength="1" d="M270 247 V344"/><g class="aparece"><polygon class="punta" points="270.0,354.0 264.0,343.0 276.0,343.0"/><text class="rotulo" x="258" y="306" text-anchor="end">no pidió tools</text></g><g class="nodo  aparece"><rect x="205" y="354" width="170" height="64" rx="12"/><text class="nom" x="290" y="382">recordar</text><text class="sub" x="290" y="404">le pide entregar</text></g><path class="arista" pathLength="1" d="M310 354 V257"/><g class="aparece"><polygon class="punta" points="310.0,247.0 316.0,258.0 304.0,258.0"/><text class="rotulo" x="322" y="306" text-anchor="start">«tenés que entregar»</text></g></g>
+  <g class="fragment" data-fragment-index="5"><path class="tope aparece" d="M1080 354 V249"/><g class="aparece"><polygon class="punta" points="1080.0,239.0 1086.0,250.0 1074.0,250.0"/></g><g class="nodo tope aparece"><rect x="1005" y="354" width="150" height="64" rx="12"/><text class="nom" x="1080" y="382">tope</text><text class="sub" x="1080" y="404">12 llamadas al LLM</text></g></g>
 </svg>
 ```
 
@@ -307,6 +309,9 @@ Defensa ante preguntas del jurado:
   redactar la alerta).
 - El control exige citas de al menos 4 palabras, literales en su página, y que cada cifra del resumen tenga fuente.
 - Temperatura 0 y cada ejecución queda con su traza en MLflow.
+- En la carga completa: `{python} int(de_sis("carga_monitoreo", "bajas"))` bajas detectadas en código; el analista propuso
+  `{python} int(de_sis("carga_monitoreo", "causas_propuestas"))` causas y el control aceptó `{python} int(de_sis("carga_monitoreo", "causas_aceptadas"))`. Eso mide que cada cita es literal, no que la
+  causa sea la correcta: el ground truth del monitoreo es un próximo paso.
 :::
 
 ## Lo difícil no fue el LLM, sino [todo lo que lo rodea]{.resaltar}
@@ -357,8 +362,7 @@ Analizar causas y redactar la alerta: el agente las carga cuando las necesita
 :::
 
 ::: notes
-(~40 s.) Lo difícil fue lo que rodea al LLM. Evaluación: 305 informes anotados, partición por emisor y 39 en holdout
-para la medición final. Orquestación: cada respuesta del LLM se verifica en Python y, si falla, vuelve con el motivo
+(~40 s.) Lo difícil fue lo que rodea al LLM. Evaluación: 305 informes anotados y partición por emisor. Orquestación: cada respuesta del LLM se verifica en Python y, si falla, vuelve con el motivo
 una vez. Human in the loop: la bandeja recibe lo que tocó el LLM y lo dudoso. De apoyo: esquema estricto, tope de
 gasto, costo y trazas, y el agente del monitoreo con tools y skills.
 
@@ -499,6 +503,9 @@ Defensa ante preguntas del jurado:
 :::
 
 ::: {.conector .fragment data-fragment-index="1"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
 :::
 
 ::: {.etapa-t .t-dato .fragment data-fragment-index="1"}
@@ -516,6 +523,9 @@ Defensa ante preguntas del jurado:
 :::
 
 ::: {.conector .fragment data-fragment-index="2"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
 :::
 
 ::: {.etapa-t .t-senales .fragment data-fragment-index="2"}
@@ -530,6 +540,9 @@ Defensa ante preguntas del jurado:
 :::
 
 ::: {.conector .fragment data-fragment-index="3"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
 :::
 
 ::: {.etapa-t .t-decision .fragment data-fragment-index="3"}
@@ -640,22 +653,20 @@ print(f'<div class="apilada-rotulos"><span><b>{coma(reglas)}\u00a0%</b> las regl
 ::::
 
 ::: fuente
-Fichas EXP-004b (prompt 4) y EXP-005. La cifra final será la del holdout: 39 informes posteriores al 2026-05-01, reservados y todavía sin anotar.
+Fichas EXP-004b (prompt 4) y EXP-005.
 :::
 
 ::: notes
 (~50 s.) Esta es la medición del sistema que construimos, y no se compara con la de EXP-003: otros informes, otro
 ground truth, y el LLM solo recibe lo difícil. Las reglas hacen casi todo: encuentran el 64,4 % de lo anotado y
 aciertan el 73,0 % de lo que leen. El LLM suma 4,6 puntos completando lo que ellas no leyeron. Donde el LLM rinde
-es en los factores, la narrativa: 98,2 % de F1, 98,8 % en test. Del test se mira solo el total; el holdout se mide
-una vez, al cierre.
+es en los factores, la narrativa: 98,2 % de F1, 98,8 % en test. Del test se mira solo el total.
 
 Defensa ante preguntas del jurado:
 - Los 4,6 puntos del LLM: 2,3 completando lo que las reglas no leyeron (55,7 % de precisión) y 2,3 completando el
   período o la escala de métricas leídas con dudas (40,0 %).
 - Factores y tres lecturas: están en el respaldo, después de la demo. Las tres lecturas coinciden en el 73 % de los
   factores; ahí la categoría es correcta en 83 de cada 100, y cuando alguna difiere, en 54.
-- Holdout: 39 informes posteriores al 2026-05-01, reservados y todavía sin anotar.
 :::
 
 ## Un informe: [segundos]{.resaltar} y [menos de un centavo]{.resaltar}
@@ -755,7 +766,7 @@ n_informes = coma(informes, 0)
 :::
 
 ::: fuente
-Tiempo de reloj de la carga completa (`runs/` del 03/12/2026), con `{python} int(de_sis("carga_llm", "concurrencia"))` pedidos al LLM en paralelo. GPT-6 Luna vía OpenRouter. Incluye los informes de otras calificadoras, que se identifican y no se extraen.
+Tiempo de reloj de la carga completa, con `{python} int(de_sis("carga_llm", "concurrencia"))` pedidos al LLM en paralelo. GPT-6 Luna vía OpenRouter. Incluye los informes de otras calificadoras, que se identifican y no se extraen.
 :::
 
 ::: notes
@@ -819,12 +830,11 @@ Defensa ante preguntas del jurado:
 ::: {.sigue .fragment}
 [Sigue]{.cabeza}
 
-- **LLM como juez** de lo dudoso y de las alertas
+- **Medir el monitoreo:** ground truth de las alertas y un LLM como juez de lo dudoso
 - **Pedido de factores:** categorías que no se pisen, para que las tres lecturas coincidan más
 - **Motor de alertas:** subas, perspectiva y umbrales de ratios
 - **Historial y orquestador** por emisor
 - **Capa de consulta:** SQL y búsqueda global sobre el corpus
-- **Medición final en el holdout:** 39 informes posteriores, anotados de cero
 :::
 :::
 
@@ -833,11 +843,11 @@ Defensa ante preguntas del jurado:
 aprobado antes de editar, un test por criterio y la revisión de otro agente. Cada aprendizaje cambió una decisión:
 las reglas escritas para 9 informes no generalizaban; el mismo prompt cambió el 37 % de las respuestas, por eso
 leemos tres veces; Docling era lento para ubicar secciones y lo reemplazamos por PyMuPDF; y darle herramientas al
-LLM no mejoró los factores. (Clic) Lo que sigue: el LLM como juez de lo dudoso, más disparadores de alertas y la
-medición final en el holdout.
+LLM no mejoró los factores. (Clic) Lo que sigue: medir el monitoreo, más disparadores de alertas y una capa de
+consulta sobre todo el corpus.
 
 Defensa ante preguntas del jurado:
-- Specs de hasta 150 líneas y 8 criterios (36 cerradas); hay tests que fallan si un módulo importa de la capa
+- Specs de hasta 150 líneas y 8 criterios (37 cerradas); hay tests que fallan si un módulo importa de la capa
   equivocada o si la documentación crece de más.
 - Usamos Claude Code y Cursor, y Replit para el primer prototipo. Una pasada borró 410 tests que probaban a Pydantic
   y a los propios tests, y quedó un test por criterio.
@@ -874,15 +884,16 @@ Demo
 
 ::: parada
 [4]{.n}
-[En vivo y estado]{.t}
-[Recorrido de un informe nuevo o trazabilidad de corridas y esquema de la base]{.d}
+[En vivo]{.t}
+[Un informe nuevo de la CNV, paso a paso, de la descarga a la alerta]{.d}
 :::
 :::
 
 ::: notes
 Guion de demo en vivo (~3:30 min):
 - **0:00–1:10 · Bandeja de revisión:** mostrar los motivos priorizados en barras, abrir una fila con su recorte
-  resaltado del PDF (sin salir de la web), mostrar cómo se elige una lectura ante duplicados y guardar una
+  resaltado del PDF (sin salir de la web) y lo que hizo la IA con el dato (Encontrado, Validado o Corregido con IA),
+  mostrar cómo se elige una lectura ante duplicados y guardar una
   corrección (destacar la versión nueva por UUID y el recálculo automático en `Decimal` de ratios derivados).
 - **1:10–2:10 · Ficha de emisor:** abrir el buscador por nombre o CUIT, mostrar la cabecera con la nota vigente,
   la serie de ratios por ejercicio, las notas históricas, la historia de versiones de un dato y una búsqueda FTS5
@@ -890,9 +901,10 @@ Guion de demo en vivo (~3:30 min):
 - **2:10–3:00 · Alertas de monitoreo:** abrir una baja real detectada por código contra el informe anterior del mismo
   emisor y calificadora; mostrar el resumen y las causas verificadas con página y cita literal (aclarar que el
   control determinístico rechaza cualquier cita que no esté literal en la página).
-- **3:00–3:30 · En vivo y estado:** si el flujo en vivo (`09g-D08a`) está operativo, mostrar el disparo y avance por
-  etapas de un informe; si no, cerrar en la página Estado mostrando la versión del esquema (v19), el último deploy y
-  las corridas recientes en `runs/`.
+- **3:00–3:30 · En vivo** (la página de inicio): «Ejecutar» un ejemplo de la demo (CGC, Moody's, baja de AA-.ar a
+  A.ar) y mostrar el avance por pasos con la IA destacada. El flujo completo tarda unos 2,5 min en CPU: si no
+  alcanza el tiempo, se lanza al empezar la demo y se vuelve al final a ver la alerta. Si falla, cerrar en Estado
+  (esquema v19, último deploy y corridas recientes).
 
 **Plan B (si falla red, servidor o API):** volver a la slide 3 (Arquitectura) y recorrer los mismos cuatro puntos
 sobre los carriles con capturas locales o el HTML offline, mostrando cómo cada dato conserva página, cita y versión.

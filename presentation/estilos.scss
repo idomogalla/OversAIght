@@ -525,14 +525,22 @@ $code-color: $noche;
 // ---------- 4 · El grafo del monitoreo (paso 7 por dentro) ----------
 // El SVG mide 1180 × 440; el analista (LLM) en turquesa, el resto es código. Cada clic dibuja sus aristas y después
 // aparecen los nodos, las puntas y los rótulos.
+// Flechas: las del grafo de Monitorear y los conectores de Trazabilidad. La punta mide 11 de largo y la línea
+// termina 10 antes de su vértice, adentro de la base: si llegara al vértice, sus 2,5 de grosor lo dejarían romo.
+// Se dibuja al mostrarse; la punta aparece después.
+.grafo-svg, .flecha-svg {
+  .arista { fill: none; stroke: $noche; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.7s ease-in-out; }
+  .punta { fill: $noche; }
+}
+.reveal .grafo-svg .fragment .aparece, .reveal .conector.fragment .aparece { opacity: 0; transition: opacity 0.5s ease 0.55s; }
+.reveal .grafo-svg .fragment.visible .aparece, .reveal .conector.fragment.visible .aparece { opacity: 1; }
+.reveal .grafo-svg .fragment.visible .arista, .reveal .conector.fragment.visible .arista { stroke-dashoffset: 0; }
 .grafo-svg {
   display: block;
   width: 100%;
   height: auto;
   margin-top: 44px;
   text { font-family: "Inter", Arial, sans-serif; }
-  .arista { fill: none; stroke: $noche; stroke-width: 2.5; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.7s ease-in-out; }
-  .punta { fill: $noche; }
   path.tope { fill: none; stroke: $rojo; stroke-width: 2.5; stroke-dasharray: 5 5; }
   .rotulo { font-size: 16px; fill: $noche; paint-order: stroke; stroke: $fondo; stroke-width: 6px; }
   .loop { fill: $turquesa-suave; stroke: $turquesa; stroke-width: 1.5; stroke-dasharray: 6 5; }
@@ -548,9 +556,6 @@ $code-color: $noche;
   .tools .entrega { fill: $turquesa-texto; font-weight: 700; }
 }
 .reveal .grafo-svg .fragment { transition: opacity 0.2s ease; }
-.reveal .grafo-svg .fragment .aparece { opacity: 0; transition: opacity 0.5s ease 0.55s; }
-.reveal .grafo-svg .fragment.visible .aparece { opacity: 1; }
-.reveal .grafo-svg .fragment.visible .arista { stroke-dashoffset: 0; }
 .corpus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -720,18 +725,8 @@ $code-color: $noche;
 .conector {
   align-self: center;
   justify-self: center;
-  width: 24px;
-  height: 2px;
-  background: $noche;
-  position: relative;
-  &::after {
-    content: "";
-    position: absolute;
-    right: -2px;
-    top: -5px;
-    border: 6px solid transparent;
-    border-left: 8px solid $noche;
-  }
+  p { margin: 0; line-height: 0; }
+  .flecha-svg { display: block; width: 28px; height: 12px; overflow: visible; }
 }
 // 1 · La página
 .t-pagina { background: $fondo; border-style: dashed; }
@@ -855,11 +850,12 @@ $code-color: $noche;
   .sello-ok { opacity: 1; transform: none; }
 }
 // Etapas y conectores: entran desde la izquierda, más lento que un fragmento común
-.reveal .trazado .etapa-t.fragment, .reveal .trazado .conector.fragment {
+.reveal .trazado .etapa-t.fragment {
   transform: translateX(-16px);
   transition: opacity 0.7s ease 0.5s, transform 0.7s ease 0.5s;
 }
-.reveal .trazado .etapa-t.fragment.visible, .reveal .trazado .conector.fragment.visible { transform: none; }
+.reveal .trazado .etapa-t.fragment.visible { transform: none; }
+.reveal .trazado .conector.fragment { transition: opacity 0.2s ease; }
 .hoy {
   margin-top: 16px;
   padding: 12px 20px;
