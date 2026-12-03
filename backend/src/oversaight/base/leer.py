@@ -78,6 +78,8 @@ _ALERTAS = """SELECT a.id, a.run_id, a.ejecutado_en, a.doc_id, COALESCE(a.cuit, 
     ORDER BY a.fecha_publicacion DESC, a.doc_id"""
 _CAUSAS = """SELECT orden, enunciado, doc_id, pagina, cita FROM monitoreo_causa
     WHERE monitoreo_id = :monitoreo_id AND aceptada = 1 ORDER BY orden"""
+_DESCARTADAS = """SELECT orden, enunciado, doc_id, pagina, cita, error FROM monitoreo_causa
+    WHERE monitoreo_id = :monitoreo_id AND aceptada = 0 ORDER BY ronda, posicion, orden"""
 _HECHOS_DE = """SELECT * FROM v_metrica_vigente
     WHERE doc_id = :doc_id AND estado IN ('aprobado', 'revisado') AND valor_literal IS NOT NULL
     ORDER BY concepto, fecha_cierre, ruta"""
@@ -129,6 +131,12 @@ def alertas(conexion: sqlite3.Connection, cuit: str | None = None,
 def causas(conexion: sqlite3.Connection, monitoreo_id: int) -> list[dict]:
     """Las causas aceptadas de una ejecución del monitoreo, en su orden."""
     return [dict(fila) for fila in conexion.execute(_CAUSAS, {"monitoreo_id": monitoreo_id})]
+
+
+def descartadas(conexion: sqlite3.Connection, monitoreo_id: int) -> list[dict]:
+    """Las causas que el control de citas descartó en una ejecución del monitoreo, con su `error`, por
+    ronda."""
+    return [dict(fila) for fila in conexion.execute(_DESCARTADAS, {"monitoreo_id": monitoreo_id})]
 
 
 def escrito(conexion: sqlite3.Connection, doc_id: str) -> bool:

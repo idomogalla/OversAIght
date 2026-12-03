@@ -5,7 +5,7 @@ import re
 import shutil
 import sys
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -724,8 +724,17 @@ def _monitoreo_con_baja(db, doc: str) -> None:
             "previos": [informe | {"doc_id": doc_id("2023-03-15"), "fecha_publicacion": "2023-03-15",
                                    "notas": [nota | {"nota": "AA(arg)"}]}],
             "causas": [{"enunciado": "Subió la deuda", "doc_id": doc, "pagina": 2, "cita": "Deuda 300"}],
-            "causas_descartadas": [], "resumen": {"texto": "Bajó dos escalones.", "origen": "llm"},
+            "causas_descartadas": [{"id": "1-2", "enunciado": "Cayó el <b>EBITDA</b>", "doc_id": doc,
+                                    "pagina": 3, "cita": "EBITDA 10", "error": "cita_no_encontrada"}],
+            "resumen": {"texto": "Bajó dos escalones.", "origen": "llm"},
+            "uso": {"tokens_entrada": 4200, "tokens_salida": 380, "costo_usd": "0.004101"},
             "modelo": {"modelo": "m"}, "versiones": {}})
+
+
+def _trazabilidad(at) -> str:
+    """El HTML del desplegable «Trazabilidad técnica» del monitoreo."""
+    [desplegable] = [e for e in at.expander if e.label == "Trazabilidad técnica"]
+    return "".join(h.proto.body for h in desplegable.get("html"))
 
 
 def test_d08a_criterio_5_al_terminar_muestra_los_datos_a_revisar_y_el_monitoreo(repo, monkeypatch):
@@ -744,6 +753,7 @@ def test_d08a_criterio_5_al_terminar_muestra_los_datos_a_revisar_y_el_monitoreo(
         ("antes", "AA(arg)"), ("", "AA-(arg)"), ("nueva", "A+(arg)")]  # la marca baja dos escalones
     assert "<p>Bajó dos escalones.</p>" in pagina  # el análisis de la IA
     assert "Subió la deuda" in pagina and "«Deuda 300»" in pagina  # la causa, con su cita
+    assert "Cita no encontrada" in _trazabilidad(at)
     assert "No hay datos para revisar." not in [c.value for c in at.caption]
     assert any(e.label.startswith("Ventas") or "ventas" in e.label.lower() for e in at.expander)
 
@@ -778,6 +788,26 @@ def test_alertas_muestra_el_informe_del_monitoreo_con_sus_causas(repo):
     assert "<p>Bajó dos escalones.</p>" in pagina  # el análisis de la IA
     assert '"ov-causa-num">1<' in pagina and "Subió la deuda" in pagina and "«Deuda 300»" in pagina
     assert "Últimos cambios de nota" not in " ".join(m.value for m in at.markdown)  # una vista propia
+    traza = _trazabilidad(at)  # lo técnico, cerrado: lo que hay, y la causa descartada con su motivo
+    assert "<code>4200 de entrada · 380 de salida</code>" in traza
+    assert "<code>USD 0,0042</code>" in traza  # 4 decimales, redondeado hacia arriba, con coma
+    local = datetime(2026, 12, 3, 10, 0, 50, tzinfo=UTC).astimezone()  # se guarda en UTC
+    assert f"<code>3 de diciembre de 2026, {local:%H:%M}</code>" in traza
+    assert "Cayó el &lt;b&gt;EBITDA&lt;/b&gt; · pág. 3" in traza and "Cita no encontrada" in traza
+    assert "Rondas de control" not in traza  # sin dato, no se muestra
+
+
+def test_la_ficha_del_emisor_muestra_sus_alertas_como_en_alertas_y_abre_el_informe(repo):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _monitoreo_con_baja(db, doc)
+    at = _pagina(db, "ficha_emisor", revisor=None)
+    at.session_state["em_elegido"] = {"tipo": "emisor", "cuit": CUIT, "nombre": "Emisor Demo SA"}
+    at.run()
+    assert not at.exception
+    assert '<div class="ov-alerta">' in _html(at) and "AA(arg) → A+(arg)" in _html(at)
+    at.button(key="mon_informe_0").click().run()
+    assert at.session_state["al_informe"] == doc
 
 
 def test_en_alertas_el_cambio_con_alerta_del_monitoreo_abre_su_informe(repo):

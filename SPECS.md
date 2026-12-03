@@ -1006,8 +1006,13 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   azul noche con el nombre, el CUIT, las calificadoras y la nota vigente con su perspectiva; debajo, tarjetas con
   un ratio por ejercicio en barras (el de la publicación más reciente de cada cierre anual), notas por informe,
   montos de a un informe (los pesos no se comparan entre informes); la historia de un
-  dato como fila de pasos; sus alertas del monitoreo y cambios de nota, y la búsqueda FTS5 en el texto de sus
-  informes.
+  dato como fila de pasos; sus alertas del monitoreo (la misma tarjeta roja de «Alertas», que abre el informe
+  del monitoreo) y cambios de nota, y la búsqueda FTS5 en el texto de sus informes.
+- **Trazabilidad técnica del monitoreo:** en el informe del monitoreo («Alertas») y al terminar «En vivo», un
+  desplegable cerrado con lo que la ejecución registró: modelo, tokens, costo (USD con 4 decimales, redondeado hacia
+  arriba), duración (y la del LLM), rondas de control, extracción y hora (la local de la máquina; en el servidor,
+  la `TZ` de `compose.yaml`), y las causas que el control de citas descartó, con su página y su motivo
+  (`revision.ultimo_monitoreo`, que da `causas` y `descartadas`). Lo que falta no se muestra.
 - **Re-auditoría a ciegas:** desactivada para el MVP (sin pestaña, sin segunda ronda ni acuerdo entre
   revisores). La etapa `reauditoria` queda en la base, sin uso; nunca es la vigente.
 - **Filas `null`:** un `null` de un dato entero (métrica, notas o factores) que dejó el LLM es una fila con

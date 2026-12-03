@@ -1,7 +1,9 @@
 """Alertas: las que lanzó el monitoreo (una baja de la nota del emisor, con sus causas y citas) y los últimos
 cambios de nota de los informes (subas, bajas, retiros y Rating Watch), de los más nuevos a los más viejos."""
 import json
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import ROUND_CEILING, Decimal
+from html import escape
 
 import streamlit as st
 from componentes import tarjetas
@@ -57,18 +59,23 @@ def _monitoreo(alertas: list[dict]) -> None:
 def _alertas(alertas: list[dict], desde: int, nueva: bool) -> None:
     """Las alertas como tarjetas enteras clickeables, que abren su informe; las nuevas sin abrir, marcadas."""
     for i, a in enumerate(alertas, start=desde):
-        bajas = " · ".join(dict.fromkeys(  # la misma baja en moneda local y extranjera, una vez
-            f"{b['anterior']['nota']} → {b['nueva']['nota']}" for b in a["bajas"]))
-        escalones = "escalón" if a["notches_max"] == 1 else "escalones"
-        causas = f" · {len(a['causas'])} causas" if a["causas"] else ""
-        with st.container(key=f"renglon_alerta_{i}"):
-            tarjetas.mostrar(tarjetas.alerta(
-                a["nombre"] or a["cuit"] or a["doc_id"], f"bajó {a['notches_max']} {escalones} · {bajas}",
-                f"{a['fecha_publicacion']} · {tarjetas.abreviar(a['resumen'] or '', 240)}",
-                f"Ver el informe{causas}", nueva and not visto(("alerta", a["doc_id"]))))
-            if st.button("", key=f"mon_informe_{i}", type="tertiary", help="Ver el informe del monitoreo"):
-                st.session_state["al_informe"] = a["doc_id"]
-                st.rerun()
+        if renglon_alerta(a, i, nueva):
+            st.session_state["al_informe"] = a["doc_id"]
+            st.rerun()
+
+
+def renglon_alerta(a: dict, i: int, nueva: bool) -> bool:
+    """Una alerta de `listar_alertas` como tarjeta roja entera clickeable; `True` si se la apretó."""
+    bajas = " · ".join(dict.fromkeys(  # la misma baja en moneda local y extranjera, una vez
+        f"{b['anterior']['nota']} → {b['nueva']['nota']}" for b in a["bajas"]))
+    escalones = "escalón" if a["notches_max"] == 1 else "escalones"
+    causas = f" · {len(a['causas'])} causas" if a["causas"] else ""
+    with st.container(key=f"renglon_alerta_{i}"):
+        tarjetas.mostrar(tarjetas.alerta(
+            a["nombre"] or a["cuit"] or a["doc_id"], f"bajó {a['notches_max']} {escalones} · {bajas}",
+            f"{a['fecha_publicacion']} · {tarjetas.abreviar(a['resumen'] or '', 240)}",
+            f"Ver el informe{causas}", nueva and not visto(("alerta", a["doc_id"]))))
+        return st.button("", key=f"mon_informe_{i}", type="tertiary", help="Ver el informe del monitoreo")
 
 
 def _de_la_alerta(a: dict) -> dict:
@@ -166,6 +173,57 @@ def tarjeta_o_aviso(resultado: dict) -> None:
         tarjetas.mostrar(tarjetas.avisos([(tono, titulo, resultado["resumen"] or "")]))
 
 
+def _segundos(ms: int | None) -> str | None:
+    return None if ms is None else f"{ms / 1000:.1f} s".replace(".", ",")
+
+
+def _usd(costo: str | None) -> str | None:
+    """El costo en dólares con 4 decimales, redondeado hacia arriba, y coma decimal."""
+    if costo is None:
+        return None
+    return f"USD {Decimal(costo).quantize(Decimal('0.0001'), rounding=ROUND_CEILING)}".replace(".", ",")
+
+
+def _hora_local(momento_iso: str | None) -> str | None:
+    """Un momento ISO 8601 (sin zona, en UTC) en la hora de la máquina: «3 de diciembre de 2026, 15:35»."""
+    if momento_iso is None:
+        return None
+    momento = datetime.fromisoformat(momento_iso)
+    local = (momento if momento.tzinfo else momento.replace(tzinfo=UTC)).astimezone()
+    return f"{fecha_corta(local.date().isoformat())}, {local:%H:%M}"
+
+
+def trazabilidad(resultado: dict) -> None:
+    """Lo técnico de la ejecución del monitoreo, en un desplegable cerrado: modelo, tokens, costo, tiempos,
+    extracción y las causas que el control de citas descartó, con su motivo. Lo que falta no se muestra."""
+    entrada, salida = resultado["tokens_entrada"], resultado["tokens_salida"]
+    total, llm = _segundos(resultado["duracion_ms"]), _segundos(resultado["duracion_llm_ms"])
+    tokens = None if entrada is None and salida is None else (
+        f"{'—' if entrada is None else entrada} de entrada · {'—' if salida is None else salida} de salida")
+    valores = [
+        ("Modelo", resultado["modelo"]),
+        ("Tokens", tokens),
+        ("Costo", _usd(resultado["costo_usd"])),
+        ("Duración", f"{total} (LLM: {llm})" if total and llm else total),
+        ("Rondas de control", resultado["rondas_de_control"]),
+        ("Extracción", resultado["extraccion_id"]),
+        ("Ejecutado", _hora_local(resultado["ejecutado_en"])),
+    ]
+    renglones = [(nombre, f"<code>{escape(str(valor))}</code>")
+                 for nombre, valor in valores if valor is not None]
+    descartadas = resultado["descartadas"]
+    if not renglones and not descartadas:
+        return
+    with st.expander("Trazabilidad técnica", icon=":material/fact_check:"):
+        if renglones:
+            tarjetas.mostrar(tarjetas.ajustes(renglones))
+        if descartadas:
+            st.markdown(f"**Causas descartadas por el control de citas ({len(descartadas)})**")
+            tarjetas.mostrar(tarjetas.avisos([
+                ("gris", c["enunciado"] + (f" · pág. {c['pagina']}" if c["pagina"] else ""),
+                 c["error"].replace("_", " ").capitalize()) for c in descartadas]))
+
+
 def ir_al_informe(doc_id: str) -> None:
     """Abre en Alertas el informe del monitoreo de ese informe."""
     st.session_state["al_informe"] = doc_id
@@ -206,6 +264,7 @@ def _informe(ruta_str: BaseWeb | str, doc_id: str) -> None:
                     st.image(pagina[0], width="stretch")
                 else:
                     st.caption("El PDF de este informe no está en esta máquina.")
+    trazabilidad(resultado)
     if resultado["cuit"] and st.button("Ver la ficha del emisor", key="al_informe_ficha",
                                        icon=":material/apartment:"):
         ir_a_la_ficha(resultado["cuit"], None)

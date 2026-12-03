@@ -378,8 +378,10 @@ ficha de `reports/experimentos/`.
   un dato de un informe con el catálogo pendiente lleva un candado y «Resolver catálogo» abre el informe, que
   muestra su PDF página por página. Cada revisión exige la versión (y la cabecera) que vio la persona.
   Emisores: los últimos informes, la ficha (sin comparar montos en ARS entre informes) y la historia de un
-  dato (métrica, nota o factor), desde donde se puede revisar de nuevo. Alertas: las del monitoreo
-  (`v_alerta`, con causas, página y cita) y los últimos cambios de nota. Estado: el entorno, la base, el último
+  dato (métrica, nota o factor), desde donde se puede revisar de nuevo; las alertas de la ficha son las mismas
+  tarjetas de Alertas. Alertas: las del monitoreo (`v_alerta`, con causas, página y cita) y los últimos cambios
+  de nota; el informe del monitoreo (y el final de En vivo) suma un desplegable de trazabilidad técnica (modelo,
+  tokens, costo, tiempos y causas descartadas por el control de citas, `revision.ultimo_monitoreo`). Estado: el entorno, la base, el último
   deploy (`rutas.despliegue()`, `revision/despliegue.py`) con su reintento si falló, un botón que baja el
   `.sqlite` entero nombrado con el commit (holdout incluido, con el aviso fuera de Producción del servidor;
   `base.copiar`, API de backup de SQLite) y, en Testing, «Regenerar Testing» desde Producción. La barra lateral

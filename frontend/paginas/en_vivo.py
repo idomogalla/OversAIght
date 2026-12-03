@@ -270,6 +270,7 @@ def _monitoreo(ruta: BaseWeb, doc_id: str) -> None:
     for c in resultado["causas"]:
         tarjetas.mostrar(tarjetas.causa(c["orden"], c["enunciado"], c["cita"], c["pagina"],
                                         c["doc_id"] if c["doc_id"] != doc_id else None))
+    alertas.trazabilidad(resultado)
     etiqueta = "Ver el informe de la alerta" if resultado["alerta"] else "Ver el informe del monitoreo"
     if st.button(etiqueta, key="ev_informe", icon=":material/notifications:", type="primary",
                  width="stretch"):

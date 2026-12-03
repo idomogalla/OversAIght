@@ -312,12 +312,14 @@ def informes(conexion: sqlite3.Connection, doc_ids: list[str]) -> list[dict]:
 
 
 def ultimo_monitoreo(conexion: sqlite3.Connection, doc_id: str) -> dict | None:
-    """La última ejecución del monitoreo de un informe (`v_ultimo_monitoreo`) con sus causas aceptadas, o
-    `None` si no se monitoreó o es del `holdout` oculto."""
+    """La última ejecución del monitoreo de un informe (`v_ultimo_monitoreo`) con sus causas aceptadas
+    (`causas`) y las descartadas por el control de citas (`descartadas`), o `None` si no se monitoreó o es
+    del `holdout` oculto."""
     if doc_id in catalogo.ocultos(conexion):
         return None
     fila = conexion.execute("SELECT * FROM v_ultimo_monitoreo WHERE doc_id = ?", (doc_id,)).fetchone()
-    return dict(fila) | {"causas": leer.causas(conexion, fila["id"])} if fila else None
+    return dict(fila) | {"causas": leer.causas(conexion, fila["id"]),
+                         "descartadas": leer.descartadas(conexion, fila["id"])} if fila else None
 
 
 def listar_emisores(conexion: sqlite3.Connection) -> list[dict]:
