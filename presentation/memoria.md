@@ -34,9 +34,21 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
   página «Estado del corpus» (`resumen.py`) fue reemplazada por Bandeja con recorte PDF, Emisores con FTS5, Alertas,
   En vivo y Estado. Además `presentation/_salida/oversaight.pdf` no se versiona en git (`.gitignore` y
   `test_repo_rules.py` rechazan `.pdf`): sale del artifact de CI o de `decktape` local.
+- 15 slides con notas para unos 17 minutos, y la exposición tenía que durar 7 a 8 para dejar lugar a la demo. Ahora
+  10 slides más la demo: se fusionaron problema y por qué agéntico, y desarrollo con aprendizajes; factores, tres
+  lecturas y decisión medida van al respaldo, después de la demo. Cada nota dice su tiempo y lo que no se dice va
+  en «Defensa ante preguntas del jurado».
+- El zoom al monitoreo (paso 7) no nombraba LangGraph ni el loop ReAct: el título los dice, y el grafo se arma en
+  cinco clics.
 
 ## Gráficos y maquetado
-- Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Dos paneles con el mismo estilo.
+- Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Se pasó a dos paneles (completo y
+  ampliado), y dos paneles también confundían. Ahora un solo gráfico: F1 contra costo separa a los tres con LLM.
+- Gráfico de burbujas (precisión, recall, costo como área, eje cortado y rótulos con líneas guía): no se
+  entendía. Se volvió al gráfico simple con la tabla al lado. Un gráfico nuevo se muestra suelto y se aprueba antes de
+  ponerlo en la slide.
+- Texto que se salía de su tarjeta (Control, en la arquitectura): se acorta y se mira la captura con todos los
+  clics hechos.
 - Línea que unía los puntos de sistemas distintos: sugería una serie que no existe. Sin línea.
 - Glifos que Inter no trae en matplotlib (→) salen como cuadro: texto sin flechas en los gráficos.
 - Rótulos de puntos pegados al borde o al eje: se corren con `xytext` y se mira la captura.

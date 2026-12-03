@@ -2,9 +2,11 @@
 
 La presentación de OversAIght, hecha con Quarto: una sola fuente (`index.qmd`) que genera HTML (reveal.js, se abre
 local sin red) y, desde el HTML, el PDF. Sin PPTX: Quarto lo arma con pandoc sin el CSS y no se parece al PDF.
-Dura unos 15 minutos con demo en vivo, como pide la consigna de la materia (problema y usuarios, hipótesis contra
-un baseline, arquitectura, áreas de profundización, evaluación sobre test, costos, cómo se desarrolló, aprendizajes
-y próximos pasos): 15 slides, una idea por slide. Lo que ya salió mal y no hay que repetir: [`memoria.md`](memoria.md).
+Dura unos 15 minutos con demo en vivo (7 a 8 de exposición y el resto, demo), como pide la consigna de la materia
+(problema y usuarios, hipótesis contra un baseline, arquitectura, áreas de profundización, evaluación sobre test,
+costos, cómo se desarrolló, aprendizajes y próximos pasos): 10 slides más la demo, una idea por slide, y después de
+la demo las slides de respaldo para preguntas (su eyebrow dice «Respaldo»). Lo que ya salió mal y no hay que
+repetir: [`memoria.md`](memoria.md).
 
 ## Archivos
 | Ruta | Qué es |
@@ -50,10 +52,12 @@ y próximos pasos): 15 slides, una idea por slide. Lo que ya salió mal y no hay
   se muestra como decisión medida, no como recorte. Nunca se promete más que el código (hoy alerta solo la baja).
 - **Gráficos:** matplotlib. Barras con el helper `barras` de la primera celda (valor al final, sin grilla ni
   leyenda; `tope=100` dibuja la pista hasta el 100 %). Barras agrupadas o puntos cuando la pregunta lo pide, con
-  leyenda o rótulo directo. Si los puntos quedan pegados, dos paneles con el mismo estilo (completo y ampliado), no
-  un recuadro encima. Sin líneas que unan puntos que no son una serie. Tamaño con `figsize` en `plt.subplots`
+  leyenda o rótulo directo. Un solo gráfico por pregunta, sin panel ampliado ni recuadro encima: si los puntos
+  quedan pegados en un eje, se elige el eje que los separa (el costo, en la del método). Sin líneas que unan puntos
+  que no son una serie. Tamaño con `figsize` en `plt.subplots`
   (Quarto ignora `fig-width` por celda).
-- **Ritmo y Plan B:** cerca de una slide por minuto; la slide de arquitectura sirve para contar la demo si falla.
+- **Ritmo y Plan B:** unos 45 segundos por slide; cada nota empieza con su tiempo y lo que no se dice va en «Defensa
+  ante preguntas del jurado». La slide de arquitectura sirve para contar la demo si falla.
   Se ensaya con alguien que no la vio y se mira en la pantalla donde se va a dar.
 - **Números en español:** coma decimal y espacio no separable antes de `%` (`coma()` en la primera celda).
 
