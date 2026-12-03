@@ -70,12 +70,16 @@ def _cargar(lote: Lote, doc_id: str, res: Resultado) -> None:
     """Las predicciones de la corrida, con la confianza que guardó, como la extracción `<run_id>`."""
     ruta = lote.origen / "predictions" / f"{doc_id}.json"
     prediccion = json.loads(ruta.read_text(encoding="utf-8"))
+    if prediccion["system"] != salida.SISTEMA:
+        raise ValueError("solo se pueden cargar predicciones de extraer")
     leido = documento.leer(ingesta.carpeta(doc_id, prediccion["config_hash"]))
+    if prediccion["doc_id"] != doc_id or prediccion["config_hash"] != leido.config_hash:
+        raise ValueError(f"la predicción no corresponde al informe o a su configuración: {doc_id}")
     extraccion = salida.validar(prediccion["extraction"])
     ruta_conf = lote.origen / "confianza" / ruta.name
     conf = json.loads(ruta_conf.read_text(encoding="utf-8")).get("datos", {}) if ruta_conf.is_file() else {}
     with closing(base.lectura(lote.base)) as con:
-        paquete = escribir.Paquete(extraccion, leido, conf)
+        paquete = escribir.Paquete(extraccion, leido, conf, comando="cargar")
         res.filas = escribir.preparar(con, lote.origen.name, doc_id, paquete)
 
 
@@ -168,10 +172,13 @@ def _guardar(conexion, corrida, filas, posicion, ultimos_nombres) -> dict:
     cabecera = filas.cabecera
     cuit = cabecera["cuit"]
     ultimo = ultimos_nombres.get(cuit, 0)
+    cambios = conexion.total_changes
     conteos = escribir.guardar_filas(conexion, filas, actualizar_nombre=posicion >= ultimo)
-    if cabecera["nombre_impreso"] is not None:
-        ultimos_nombres[cuit] = max(ultimo, posicion)
-    filas.publicar_router(salida.ruta_router(corrida, cabecera["doc_id"]))
+    conteos["escrito"] = conexion.total_changes != cambios
+    if conteos["escrito"]:  # una recarga idéntica no aplicó decisiones del router
+        if cabecera["nombre_impreso"] is not None:
+            ultimos_nombres[cuit] = max(ultimo, posicion)
+        filas.publicar_router(salida.ruta_router(corrida, cabecera["doc_id"]))
     return conteos
 
 
@@ -193,7 +200,10 @@ def ejecutar(lote: Lote, corrida: Corrida, conexion, documentos: Iterable, proce
                 corrida.evento(doc_id, etapa, "error", res.base_ms, **res.error)
             else:
                 conteos = _guardar(conexion, corrida, res.filas, posicion, ultimos_nombres)
-                corrida.fin(doc_id, "base", inicio, **conteos)
+                if conteos["escrito"]:
+                    corrida.fin(doc_id, "base", inicio, **conteos)
+                else:
+                    corrida.evento(doc_id, "base", "saltado", motivo="extracción vigente idéntica")
                 return
         except Exception as error:
             corrida.fallo(doc_id, etapa, inicio, error)

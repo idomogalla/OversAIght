@@ -50,6 +50,7 @@ class Regla(_Estricto):
     categoria: str
     titulos: list[Patron] = []
     rotulos: list[Patron] = []  # el fragmento que abre con este rótulo toma la categoría, no la de su sección
+    en_seccion: Patron | None = None  # título o padre que habilita estos rótulos, incluida la palabra Anexo
 
 
 class Reglas(_Estricto):
@@ -112,11 +113,11 @@ class Secciones(_Estricto):
         return next((regla.categoria for reglas in self._de(calificadora) for regla in reglas.reglas
                      if any(p.match(limpio) for p in regla.titulos)), OTRA)
 
-
-    def categoria_rotulo(self, calificadora: str | None, rotulo: str) -> str | None:
+    def categoria_rotulo(self, calificadora: str | None, rotulo: str, *secciones: str) -> str | None:
         """La categoría de la primera regla que reconoce el rótulo; si ninguna, `None` (la de su sección)."""
         limpio = normalizar(rotulo)
         return next((regla.categoria for reglas in self._de(calificadora) for regla in reglas.reglas
+                     if regla.en_seccion is None or any(regla.en_seccion.match(fold(s)) for s in secciones)
                      if any(p.match(limpio) for p in regla.rotulos)), None)
 
 

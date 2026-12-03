@@ -8,8 +8,8 @@ from oversaight.cli import app
 
 def preparar() -> None:
     with closing(base.escritura()) as conexion:
-        base.migrar(conexion, hasta=base.VERSION_CATALOGO - 1)
-        if conexion.execute("SELECT 1 FROM catalogo LIMIT 1").fetchone():
+        if (base.version(conexion) >= base.VERSION_CATALOGO - 1
+                and conexion.execute("SELECT 1 FROM catalogo LIMIT 1").fetchone()):
             base.migrar(conexion)
             return
     if codigo := app(["cargar", "--catalogo"], standalone_mode=False):

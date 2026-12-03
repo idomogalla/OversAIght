@@ -20,8 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from oversaight import rutas
 from oversaight.base import catalogo
 
-DecisionRouter = Literal["aprobar", "revisar", "bloquear"]
-MotivoRouter = Literal["informe_pendiente", "bloqueado", "duplicado", "duda_router", "llm", "llm_agotado"]
+DecisionRouter = Literal["aprobar", "revisar", "bloquear", "retirar"]
+MotivoRouter = Literal["informe_pendiente", "bloqueado", "duplicado", "duda_router", "llm", "llm_agotado",
+                       "repetido", "sin_propuesta", "conflicto_humano", "conflicto_resuelto"]
 
 _SQL_GATE = """
 SELECT grupo, version,

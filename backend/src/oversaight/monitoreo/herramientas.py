@@ -35,6 +35,7 @@ class Contexto:
     skills: dict[str, Skill]
     usadas: list[str] = field(default_factory=list)
     al_responder: Callable[[AIMessage, float], None] = lambda mensaje, segundos: None  # respuesta y segundos
+    antes_de_llamar: Callable[[], None] = lambda: None
 
     def texto(self, doc_id: str) -> str | None:
         """El `documento.md` del artefacto con el que se extrajo el informe; `None` si no está."""

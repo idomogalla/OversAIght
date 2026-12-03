@@ -72,6 +72,22 @@ la spec va a `docs/abierto.md`, como dice `AGENTS.md`.
 - Si cambia lo que el programa hace, en el mismo cambio se actualizan `SPECS.md` y la fila de `DISTANCIA.md`. La
   arquitectura de `assets/` es la propuesta: no se reescribe para que describa el código.
 
+## Datos de producción
+
+Desde la carga inicial (09e), la base del servidor es la de producción y no se reconstruye. Lo que guarda tiene
+costo: LLM, revisiones y monitoreo. Toda spec:
+- **No reprocesa en el deploy.** El deploy actualiza el código; reextraer o completar es una acción a mano y de
+  testing.
+- **No reextrae en producción un informe con revisiones**, salvo que la spec lo pida y diga qué pasa con ellas.
+  Reextraer crea UUID nuevos: las revisiones quedan en los viejos. Las respuestas del LLM no se pierden, porque
+  `propuesta_llm` va por informe y huella, y `completar` las reusa sin pagar mientras el pedido no cambie.
+- **Migra conservando.** Una migración convierte los datos y nunca borra filas de las tablas con datos (lo controla
+  el test de la 09d). Si la spec no puede convertir algo, lo pregunta en la revisión previa.
+- **Ensaya sobre una copia de producción.** Antes del merge, la migración y los comandos nuevos corren sobre la
+  base de testing (`respaldar --pruebas`, de la 09d) o sobre una copia de «Descargar base», nunca sobre producción.
+- **Deja la vuelta atrás escrita.** Si la spec cambia el esquema, su Verificación dice qué respaldo se restaura
+  (`antes-v<N>` o el del día) y cómo (`deploy/README.md`).
+
 ## Tests
 
 - Uno por criterio de aceptación, y cada uno justificado por el comportamiento que comprueba. Se escribe antes que

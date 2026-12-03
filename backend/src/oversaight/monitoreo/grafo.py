@@ -174,6 +174,7 @@ def armar_grafo(contexto: Contexto, modelo: BaseChatModel, sistema: str, config:
 
     def analista(estado: Estado) -> dict:
         """Una llamada al LLM con el prompt de sistema y la conversación."""
+        contexto.antes_de_llamar()
         inicio = time.perf_counter()
         respuesta = con_tools.invoke([SystemMessage(sistema), *estado["messages"]])
         segundos = time.perf_counter() - inicio

@@ -13,7 +13,6 @@ import time
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import closing
 from datetime import datetime
-from decimal import Decimal
 
 from oversaight import base, escalas, ingesta, llm, perfiles
 from oversaight.base import escribir
@@ -26,9 +25,8 @@ __all__ = ["SISTEMA", "Entorno", "contexto", "ejecutar", "leer"]
 
 
 def contexto() -> Contexto:
-    """El contexto de `config/sistema/agentes/completado.yaml`; sin clave falla acá, no en cada informe."""
+    """El contexto de `config/sistema/agentes/completado.yaml`."""
     config = llm.cargar_config("completado", llm.ConfigCompletado)
-    llm.estructurado(config, 0)
     return Contexto(config, cargar_prompt(), lambda lectura: llm.estructurado(config, lectura),
                     cargar_prompt(PROMPT_FACTORES))
 
@@ -37,11 +35,15 @@ def _futuros(cola: list[Informe]) -> list[Future]:
     return [futuro for actual in cola for _, futuros in actual.lanzados for futuro in futuros]
 
 
-def _visto(entorno: Entorno, cola: list[Informe]) -> Decimal:
-    """Lo gastado más lo de las lecturas terminadas que todavía no se guardaron."""
+def _sin_presupuesto(entorno: Entorno, cola: list[Informe]) -> bool:
+    """Cuenta también las respuestas terminadas que todavía no se guardaron."""
+    tope = entorno.contexto.config.tope_usd
+    if tope is None:
+        return False
     terminadas = [f.result() for f in _futuros(cola)
                   if f.done() and not f.cancelled() and f.exception() is None]
-    return entorno.gastado + informe.costo(terminadas)
+    visto = informe.costo(terminadas, entorno.gastado)
+    return visto is None or visto >= tope
 
 
 def _lanzar(entorno: Entorno, cola: list[Informe], hilos: ThreadPoolExecutor) -> None:
@@ -51,7 +53,7 @@ def _lanzar(entorno: Entorno, cola: list[Informe], hilos: ThreadPoolExecutor) ->
         while actual.pendientes:
             if sum(not f.done() for f in _futuros(cola)) >= config.concurrencia:
                 return
-            if _visto(entorno, cola) >= config.tope_usd:
+            if _sin_presupuesto(entorno, cola):
                 actual.pendientes.clear()
                 entorno.sin_tope.append(actual.doc_id)
                 break
@@ -118,7 +120,9 @@ def _meta(entorno: Entorno, inicio: datetime, documentos: int) -> None:
         "prompt": entorno.contexto.prompt.version,
         "prompt_factores": entorno.contexto.prompt_factores.version,
         "perfiles": perfiles_usados, "config_hash": entorno.reglas[2], "documents": documentos,
-        "costo_usd": str(entorno.gastado), "tope_usd": str(entorno.contexto.config.tope_usd),
+        "costo_usd": None if entorno.gastado is None else str(entorno.gastado),
+        "sin_respuesta": entorno.sin_respuesta,
+        "tope_usd": entorno.contexto.config.model_dump(mode="json")["tope_usd"],
         "concurrencia": entorno.contexto.config.concurrencia,
         "sin_preguntar_por_tope": entorno.sin_tope, "started_at": inicio.isoformat(),
         "finished_at": datetime.now().isoformat()})
@@ -147,6 +151,8 @@ def ejecutar(doc_ids: list[str], contexto: Contexto) -> tuple[Corrida, list[str]
     siguiente. Devuelve la corrida, los que fallaron y el entorno (gasto e informes cortados por el tope).
     Si se interrumpe, no se lanza nada más: lo que estaba en vuelo termina y lo ya guardado no se vuelve a
     pedir en la corrida siguiente."""
+    if doc_ids:
+        contexto.fabricar(0)  # verifica las credenciales antes de empezar el primer informe
     reglas = (perfiles.cargar(), escalas.cargar(), ingesta.hash_config(ingesta.cargar_config()))
     inicio = datetime.now()
     with Corrida("completado") as corrida, closing(base.escritura()) as conexion:
@@ -158,6 +164,6 @@ def ejecutar(doc_ids: list[str], contexto: Contexto) -> tuple[Corrida, list[str]
             fallidos = _recorrer(entorno, doc_ids, hilos)
         finally:  # los hilos solo leen al LLM: lo escrito en la base y en router/ ya está, aunque se corte
             hilos.shutdown(wait=False, cancel_futures=True)
-            escribir.fin_ejecucion(conexion, corrida.run_id)
+            entorno.aviso_cierre = escribir.cerrar_ejecucion(conexion, corrida.run_id)
         _meta(entorno, inicio, len(doc_ids))
     return corrida, fallidos, entorno

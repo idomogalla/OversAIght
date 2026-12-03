@@ -1,7 +1,9 @@
 """Criterio 11 de D07a y 8 de D07b: `extraer` escribe cada informe en la base, con la categoría de cada
 fragmento, y `cargar --run` de la misma corrida la deja igual."""
+import json
 import shutil
 from contextlib import closing
+from datetime import datetime
 
 import pytest
 from base_falsa import fila_catalogo, sembrar
@@ -102,3 +104,28 @@ def test_extraer_escribe_en_la_base_y_cargar_la_reconstruye_igual(ingerido):
     resultado = CliRunner().invoke(cli.app, ["cargar", "--run", corrida])
     assert resultado.exit_code == 0, resultado.output
     assert _volcado() == volcado
+
+
+def test_cargar_en_otra_base_conserva_el_reloj_y_el_commit_de_la_extraccion(ingerido, monkeypatch):
+    monkeypatch.setenv("OVERSAIGHT_COMMIT", "abc123")
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+    corrida = max(ingerido.glob("runs/*-extraccion-*"))
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(ingerido / "otra.sqlite"))
+    monkeypatch.setenv("OVERSAIGHT_COMMIT", "otro")
+    sembrar(*(fila_catalogo(doc_id, archivo=f"{nombre}.pdf", cuit=doc_id.split("-")[0])
+              for doc_id, (nombre, _) in DOCS.items()))
+
+    for _ in range(2):  # la segunda es una recarga idéntica
+        resultado = CliRunner().invoke(cli.app, ["cargar", "--run", corrida.name])
+        assert resultado.exit_code == 0, resultado.output
+
+    meta = json.loads((corrida / "meta.json").read_text(encoding="utf-8"))
+    segundos = [datetime.fromisoformat(meta[c]).isoformat(timespec="seconds")
+                for c in ("started_at", "finished_at")]
+    with closing(base.lectura()) as conexion:
+        fila = conexion.execute("SELECT inicio, fin, commit_git FROM ejecucion WHERE ejecucion_id = ?",
+                                (corrida.name,)).fetchone()
+    assert tuple(fila) == (*segundos, "abc123")
+    # Solo la primera carga publica decisiones del router: la recarga idéntica no aplicó ninguna.
+    routers = [list((c / "router").glob("*.json")) for c in ingerido.glob("runs/*-carga-*")]
+    assert sorted(map(len, routers)) == [0, len(DOCS)]
