@@ -45,8 +45,8 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
 - Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Se pasó a dos paneles (completo y
   ampliado), y dos paneles también confundían. Ahora un solo gráfico: F1 contra costo separa a los tres con LLM.
 - Gráfico de burbujas (precisión, recall, costo como área, eje cortado y rótulos con líneas guía): no se
-  entendía. Se volvió al gráfico simple con la tabla al lado. Un gráfico nuevo se muestra suelto y se aprueba antes de
-  ponerlo en la slide.
+  entendía. Se volvió al gráfico simple con la tabla al lado. Un gráfico nuevo se muestra suelto y se aprueba antes
+  de ponerlo en la slide.
 - Texto que se salía de su tarjeta (Control, en la arquitectura): se acorta y se mira la captura con todos los
   clics hechos.
 - Línea que unía los puntos de sistemas distintos: sugería una serie que no existe. Sin línea.
