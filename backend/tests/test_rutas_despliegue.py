@@ -78,3 +78,10 @@ def test_deploy_prepara_catalogo_antes_de_arrancar_ui(repo):
     with closing(base.lectura()) as con:
         assert base.version(con) == max(int(m.name[:4]) for m in base.MIGRACIONES.glob("[0-9]*.sql"))
         assert con.execute("SELECT doc_id FROM catalogo").fetchone()[0] == "ejemplo"
+
+
+def test_d08a_criterio_6_la_web_escribe_en_data_y_recibe_la_clave_del_llm():
+    ui = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]["ui"]
+    [data] = [v for v in ui["volumes"] if "/data:/app/data" in v]
+    assert not data.endswith(":ro"), "el flujo en vivo descarga y escribe en data/"
+    assert ui["environment"]["OPENROUTER_API_KEY"] == "${OPENROUTER_API_KEY:-}"

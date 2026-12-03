@@ -290,6 +290,27 @@ def listar_alertas(conexion: sqlite3.Connection, filtro: FiltroAlertas | None = 
 
 
 
+def informes(conexion: sqlite3.Connection, doc_ids: list[str]) -> list[dict]:
+    """Los informes del catálogo con esos `doc_id` (sin `holdout`), en ese orden: emisor, calificadora,
+    fecha y cuántos datos esperan en la bandeja."""
+    holdout = catalogo.ocultos(conexion)
+    filas = {r["doc_id"]: dict(r) for r in conexion.execute(
+        """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS nombre, c.calificadora, c.fecha,
+                  (SELECT COUNT(*) FROM v_bandeja b WHERE b.doc_id = c.doc_id) AS pendientes
+           FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
+           WHERE c.doc_id IN (SELECT value FROM json_each(?))""", (json.dumps(doc_ids),))}
+    return [filas[d] for d in doc_ids if d in filas and d not in holdout]
+
+
+def ultimo_monitoreo(conexion: sqlite3.Connection, doc_id: str) -> dict | None:
+    """La última ejecución del monitoreo de un informe (`v_ultimo_monitoreo`) con sus causas aceptadas, o
+    `None` si no se monitoreó o es del `holdout` oculto."""
+    if doc_id in catalogo.ocultos(conexion):
+        return None
+    fila = conexion.execute("SELECT * FROM v_ultimo_monitoreo WHERE doc_id = ?", (doc_id,)).fetchone()
+    return dict(fila) | {"causas": leer.causas(conexion, fila["id"])} if fila else None
+
+
 def listar_emisores(conexion: sqlite3.Connection) -> list[dict]:
     """Los emisores con informes extraídos (`cuit` y `nombre`), sin `holdout`."""
     return [dict(r) for r in conexion.execute(_EMISORES, {"holdout": catalogo.ocultos_json(conexion)})]

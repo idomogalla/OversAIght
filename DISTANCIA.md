@@ -27,8 +27,8 @@ Se toca solo la fila afectada.
 ### Descubrimiento automático (sección 11.7)
 
 - **Objetivo:** un adaptador de una fuente con sus restricciones documentadas; un scheduler llama a la ingesta con jobs idempotentes y reintentos, y un cambio del sitio es una falla de adquisición.
-- **Hoy:** `oversaight descargar` es el adaptador de la CNV (HTTP público, sin API oficial): lee la búsqueda global de calificaciones, registra en la base SQLite del servidor los informes nuevos, sus fuentes y las presentaciones salteadas, regenera ambos CSV de respaldo, con reintentos, y deja cada falla en `eventos.jsonl`. El disparo es un cron del sistema operativo; no encadena `ingestar` ni `extraer`.
-- **Distancia:** falta encadenar la descarga con la ingesta y la extracción, y un scheduler propio si el cron no alcanza.
+- **Hoy:** `oversaight descargar` es el adaptador de la CNV (HTTP público, sin API oficial): lee la búsqueda global de calificaciones, registra en la base SQLite del servidor los informes nuevos, sus fuentes y las presentaciones salteadas, regenera ambos CSV de respaldo, con reintentos, y deja cada falla en `eventos.jsonl`. El disparo es un cron del sistema operativo. `oversaight flujo --url|--doc` encadena para un informe la descarga, la ingesta, la extracción, el completado y el monitoreo, en código y uno a la vez; lo lanza la página «En vivo» de la web.
+- **Distancia:** el encadenamiento es fijo (sin un orquestador que decida, D08) y de a un informe; falta un scheduler propio si el cron no alcanza.
 - **Decisión:** pendiente.
 
 ### Revisión humana (sección 5)

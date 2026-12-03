@@ -129,6 +129,11 @@ def config_confianza() -> Path:
     return RAIZ / "config/sistema/confianza.yaml"
 
 
+def config_demo() -> Path:
+    """Los ejemplos de la página «En vivo» para la demo (`config/sistema/demo.yaml`)."""
+    return RAIZ / "config/sistema/demo.yaml"
+
+
 def config_autonomia() -> Path:
     """Configuración del router y autonomía por grupo (`config/sistema/autonomia.yaml`)."""
     return RAIZ / "config/sistema/autonomia.yaml"

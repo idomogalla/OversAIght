@@ -1,5 +1,5 @@
 """CLI `oversaight`: `descargar`, `ingestar`, `extraer` (escribe en la base), `completar` (con un LLM),
-`cargar`, `evaluar`, `monitorear` y `autonomia`.
+`cargar`, `evaluar`, `monitorear`, `flujo` (los cinco pasos para un informe) y `autonomia`.
 """
 import json
 import logging
@@ -23,6 +23,7 @@ from oversaight import (
     llm,
     lotes,
     perfiles,
+    registro,
     router,
     rutas,
     vigilancia,
@@ -404,6 +405,57 @@ def monitorear(doc: Annotated[str | None, typer.Option(help="Un informe ya extra
                    f"{len(resultado.por_tope)} pendiente(s) por tope. Salida y log: {corrida.carpeta}")
         if resultado.fallidos:
             raise typer.Exit(1)
+
+
+@app.command()
+def flujo(url: Annotated[str | None, typer.Option(help="URL de una presentación nueva de la CNV")] = None,
+          doc: Annotated[str | None, typer.Option(help="Un informe ya descargado")] = None) -> None:
+    """Corre para un informe la descarga, la ingesta, la extracción, el completado con el LLM (tiene costo)
+    y el monitoreo; un paso que falla frena los siguientes. Un flujo a la vez. Log en runs/<run_id>/."""
+    if (url is None) == (doc is None):
+        raise typer.BadParameter("indicá --url o --doc")
+    with registro.candado_flujo() as libre:
+        if not libre:
+            typer.echo("Hay otro flujo en curso: esperá a que termine.", err=True)
+            raise typer.Exit(1)
+        corrida = Corrida("flujo")
+        try:
+            with corrida:
+                with corrida.etapa(doc or url.rsplit("/", 1)[1], "descarga") as fin:
+                    fin.update(_bajar(url) if url else _descargado(doc))
+                doc = fin["informe"]
+                pasos = (("ingesta", ingestar, {"doc": [doc]}), ("extraccion", extraer, {"doc": [doc]}),
+                         ("llm", completar, {"doc": [doc]}), ("monitoreo", monitorear, {"doc": doc}))
+                for nombre, comando, opciones in pasos:
+                    with corrida.etapa(doc, nombre):
+                        _paso(comando, **opciones)
+        except Exception:  # el paso ya registró su error en eventos.jsonl
+            typer.echo(f"El flujo se cortó. Log: {corrida.carpeta}", err=True)
+            raise typer.Exit(1) from None
+    typer.echo(f"{doc}: flujo completo. Log: {corrida.carpeta}")
+
+
+def _bajar(url: str) -> dict:
+    s = descarga.sesion()
+    fin = descarga.Catalogo().guardar(s, descarga.buscar(s, url))
+    if "archivo" not in fin:
+        raise ValueError(f"no se descargó: {fin.get('saltado')}")
+    return fin
+
+
+def _descargado(doc: str) -> dict:
+    if doc not in catalogo.pdfs():
+        raise ValueError(f"no está en el catálogo: {doc}")
+    return {"informe": doc, "saltado": "ya descargado"}
+
+
+def _paso(comando, **opciones) -> None:
+    """Corre un comando de esta CLI; su salida con error se vuelve una excepción con un mensaje legible."""
+    try:
+        comando(**opciones)
+    except typer.Exit as salida:
+        if salida.exit_code:
+            raise RuntimeError("terminó con error: el detalle está en su propia corrida, en runs/") from None
 
 
 @app.command()

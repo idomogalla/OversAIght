@@ -30,8 +30,9 @@ services:
       OVERSAIGHT_ENTORNO: produccion
       OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
       OVERSAIGHT_DATOS: ${OVERSAIGHT_DATOS}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # el flujo en vivo (página En vivo) completa y monitorea con el LLM
     volumes:
-      - ${OVERSAIGHT_DATOS:?definí OVERSAIGHT_DATOS en .env}/data:/app/data:ro
+      - ${OVERSAIGHT_DATOS:?definí OVERSAIGHT_DATOS en .env}/data:/app/data  # el flujo en vivo descarga PDF
       - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
       - ${OVERSAIGHT_DATOS}/runs:/app/runs
 

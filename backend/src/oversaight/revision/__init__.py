@@ -7,6 +7,7 @@ from oversaight.revision.consultas import (
     buscar,
     contar_pendientes,
     historial,
+    informes,
     item,
     listar_alertas,
     listar_emisores,
@@ -14,6 +15,7 @@ from oversaight.revision.consultas import (
     listar_pendientes,
     por_motivo,
     resumen_corpus,
+    ultimo_monitoreo,
     ultimos_informes,
 )
 from oversaight.revision.despliegue import leer_despliegue, pedir_reintento, reintento_pedido
@@ -53,6 +55,7 @@ __all__ = [
     "contar_pendientes",
     "ficha_emisor",
     "historial",
+    "informes",
     "item",
     "leer_despliegue",
     "listar_alertas",
@@ -67,5 +70,6 @@ __all__ = [
     "reintento_pedido",
     "resumen_corpus",
     "ruta_pdf",
+    "ultimo_monitoreo",
     "ultimos_informes",
 ]
