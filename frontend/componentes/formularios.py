@@ -32,17 +32,7 @@ def _evidencia_opcional(key_base: str) -> tuple[int | None, str | None, int | No
 
 
 def _solo_cambios(pares: tuple[tuple[str, object, object], ...]) -> dict:
-    return {k: v for k, v, orig in pares if v is not None and v != orig}
-
-
-def _construir_modelo(cls, cambios: dict):
-    if not cambios:
-        return None
-    try:
-        return cls(**cambios)
-    except Exception as error:
-        st.caption(f"Validación pendiente: {error}")
-        return None
+    return {k: v for k, v, orig in pares if v != orig}
 
 
 def campos_metrica(item: dict, key_base: str) -> CorreccionMetrica | None:
@@ -69,22 +59,29 @@ def campos_metrica(item: dict, key_base: str) -> CorreccionMetrica | None:
                                 key=f"{key_base}_mes")
     tp_sel = _sel(p3, "Tipo período", ["fiscal_year", "interim", "ltm"],
                   "(sin tipo)", tp_i, f"{key_base}_tp")
-
-    if val_limpio and val_limpio != _texto(val_i):
-        leido = parse_value(val_limpio)
-        if leido.value is None:
-            st.error("Valor no legible en convención argentina (ej. `1.234` o `1.234,5`).")
-            return None
-        st.caption(f"Valor interpretado: `{leido.value}`")
+    periodo_i = dato.get("period_raw")
+    periodo = _texto(st.text_input("Período tal como figura", value=periodo_i or "",
+                                   key=f"{key_base}_per")) or None
+    base_i = dato.get("currency_basis")
+    base_mon = _texto(st.text_input("Base monetaria", value=base_i or "",
+                                    key=f"{key_base}_base")) or None
 
     pag_n, cita_n, pag_i, cita_i = _evidencia_opcional(key_base)
+    if val_limpio != _texto(val_i):
+        leido = parse_value(val_limpio)
+        if leido.value is None:
+            raise ValueError("Valor no legible en convención argentina (ej. `1.234` o `1.234,5`).")
+        st.caption(f"Valor interpretado: `{leido.value}`")
+
     cambios = _solo_cambios((
         ("valor_literal", val_limpio or None, _texto(val_i) or None),
         ("escala", escala_sel, esc_i), ("moneda", mon_sel, mon_i),
         ("fecha_cierre", cierre_limpio, cie_i), ("meses", int(meses_num) or None, mes_i),
-        ("tipo_periodo", tp_sel, tp_i), ("pagina", pag_n, pag_i), ("cita", cita_n, _texto(cita_i) or None),
+        ("tipo_periodo", tp_sel, tp_i), ("periodo_original", periodo, periodo_i),
+        ("base_monetaria", base_mon, base_i), ("pagina", pag_n, pag_i),
+        ("cita", cita_n, _texto(cita_i) or None),
     ))
-    return _construir_modelo(CorreccionMetrica, cambios)
+    return CorreccionMetrica(**cambios) if cambios else None
 
 
 def campos_nota(item: dict, key_base: str) -> CorreccionNota | None:
@@ -100,6 +97,9 @@ def campos_nota(item: dict, key_base: str) -> CorreccionNota | None:
     p1, p2 = st.columns(2)
     persp_sel = _sel(p1, "Perspectiva", ["estable", "positiva", "negativa", "en_desarrollo"],
                      "(ninguna)", persp_i, f"{key_base}_pe")
+    watch_i = dato.get("rating_watch")
+    watch = _sel(p1, "Rating Watch", ["positiva", "negativa", "en_desarrollo"], "(ninguno)",
+                 watch_i, f"{key_base}_watch")
     acc_sel = _sel(
         p2, "Acción", ["assigned", "affirmed", "upgraded", "downgraded", "withdrawn", "not_stated"],
         "(sin especificar)", acc_i, f"{key_base}_ac",
@@ -123,11 +123,13 @@ def campos_nota(item: dict, key_base: str) -> CorreccionNota | None:
     cambios = _solo_cambios((
         ("nota", nota_limpia or None, _texto(nota_i) or None),
         ("instrumento", inst_limpio or None, _texto(inst_i) or None),
-        ("perspectiva", persp_sel, persp_i), ("accion", acc_sel, acc_i),
-        ("tipo_instrumento", ti_sel, ti_i), ("alcance_moneda", am_sel, am_i),
+        ("perspectiva", persp_sel, persp_i), ("rating_watch", watch, watch_i),
+        ("accion", acc_sel or ("not_stated" if acc_i is not None else None), acc_i),
+        ("tipo_instrumento", ti_sel, ti_i),
+        ("alcance_moneda", am_sel or ("unspecified" if am_i is not None else None), am_i),
         ("pagina", pag_n, pag_i), ("cita", cita_n, _texto(cita_i) or None),
     ))
-    return _construir_modelo(CorreccionNota, cambios)
+    return CorreccionNota(**cambios) if cambios else None
 
 
 def campos_factor(item: dict, key_base: str) -> CorreccionFactor | None:
@@ -151,5 +153,5 @@ def campos_factor(item: dict, key_base: str) -> CorreccionFactor | None:
         ("enunciado", enun_limpio or None, _texto(enun_i) or None),
         ("pagina", pag_n, pag_i), ("cita", cita_n, _texto(cita_i) or None),
     ))
-    return _construir_modelo(CorreccionFactor, cambios)
+    return CorreccionFactor(**cambios) if cambios else None
 

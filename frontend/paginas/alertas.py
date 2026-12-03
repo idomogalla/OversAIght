@@ -1,7 +1,7 @@
 """Alertas del monitoreo (la última ejecución de cada informe, si alertó) y eventos observables."""
 import pandas as pd
 import streamlit as st
-from componentes.estado import leer_alertas, leer_opciones
+from componentes.estado import BaseWeb, leer_alertas, leer_opciones
 
 _ALCANCE = {"local": "local", "foreign": "extranjera", "unspecified": "sin alcance"}
 
@@ -28,7 +28,7 @@ def _detalle(alerta: dict) -> None:
                     f"`{causa['doc_id']}`, página {causa['pagina']}: «{causa['cita']}»")
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja la tabla de alertas del monitoreo, su detalle y los eventos observables."""
     st.title("Alertas y monitoreo")
     ops = leer_opciones(ruta_str)

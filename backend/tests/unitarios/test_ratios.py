@@ -77,6 +77,10 @@ def test_1_derivados_en_decimal_exacto_y_sin_float_en_ast():
     derivado_chico = next(m for m in chico.metrics if m.origin == "derived")
     assert "e" not in derivado_chico.value_raw.lower()
     assert parse_value(derivado_chico.value_raw).value == Decimal("1") / Decimal("1000000000") * Decimal(100)
+    # El signo no recorta dígitos ni deja un cero negativo, que no coincidiría con lo ya guardado.
+    largo = parse_value("-33333,319547289432625869882860").value
+    assert str(largo) == "-33333.319547289432625869882860"
+    assert str(parse_value("(0)").value) == "0" and str(parse_value("-0,0").value) == "0.0"
 
 
 def test_2_el_informe_manda_en_la_columna_y_entre_tablas():

@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from componentes.estado import leer_informes, leer_opciones, leer_resumen
+from componentes.estado import BaseWeb, leer_informes, leer_opciones, leer_resumen
 
 TAM_PAGINA = 50
 
@@ -37,7 +37,7 @@ def _barras(datos: list[tuple[str, int]], titulo: str, col_nombre: str) -> None:
     st.altair_chart(chart, width='stretch')
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja la vista general del corpus."""
     st.title("Estado del corpus")
     res = leer_resumen(ruta_str)
@@ -117,7 +117,10 @@ def render(ruta_str: str) -> None:
     a1, a2, a3 = st.columns([2.5, 1, 1])
     doc_elegido = a1.selectbox("Ir al informe", [r["doc_id"] for r in filas], key="res_doc_jump")
     if a2.button("Abrir en Bandeja HITL", width='stretch'):
+        st.session_state["hitl_informe_abierto"] = doc_elegido
+        st.session_state["panel_revision"] = "Informes pendientes"
         st.session_state["hitl_doc_filtro"] = doc_elegido
+        st.session_state["hd_pag"] = 0
         st.switch_page(st.session_state["paginas_nav"]["bandeja"])
     cuit_doc = next((r["cuit"] for r in filas if r["doc_id"] == doc_elegido), None)
     if a3.button("Ver Ficha de Emisor", disabled=not cuit_doc, width='stretch'):

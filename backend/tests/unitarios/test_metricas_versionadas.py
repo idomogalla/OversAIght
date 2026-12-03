@@ -1,5 +1,6 @@
 """Criterios 1 a 7 de D07: métricas versionadas con identidad propia. El 8 (funcionamiento: extraer, completar
 con un LLM falso y leer la historia) está en `funcionamiento/test_router_flujo.py`."""
+import json
 import sqlite3
 import uuid
 from dataclasses import replace
@@ -11,7 +12,7 @@ from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 
-from oversaight import base, rutas
+from oversaight import base, ratios, revision, router, rutas
 from oversaight.base import escribir, leer
 from oversaight.confianza import ContextoLLM
 from oversaight.documento import Documento
@@ -71,7 +72,7 @@ def _base_en_v16(ruta):
 def test_criterio_1_la_migracion_deja_el_esquema_nuevo_vacio_y_conserva_el_catalogo(repo):
     conexion = _base_en_v16(repo / "base.sqlite")
 
-    assert base.migrar(conexion) == base.VERSION_METRICAS
+    assert base.migrar(conexion, hasta=base.VERSION_METRICAS) == base.VERSION_METRICAS
 
     tablas = {fila[0] for fila in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert not {"informe", "hecho", "nota", "pendiente", "decision"} & tablas
@@ -217,27 +218,61 @@ def test_criterio_7_las_lecturas_son_parametrizadas_de_solo_lectura_y_sin_el_fut
     lectora.close()
 
 
-def test_criterio_7_buscar_saltea_las_definiciones_de_notas_salvo_que_se_pida_su_categoria(conexion):
-    definicion = replace(_item(2, 'Categoría A(arg): "A" nacional implica una sólida calidad crediticia.'),
-                         rotulo="Categoría A(arg):")
-    texto = [_item(0, "Anexo IV. Dictamen de Calificación", "section_header"),
-             _item(1, "El Consejo de Calificación confirmó la calidad crediticia en A(arg)."), definicion]
+@pytest.mark.parametrize("rotulo", ["Categoría A(arg):", "Rating watch:"])
+def test_buscar_solo_saltea_las_definiciones_de_notas_del_anexo_del_dictamen(conexion, rotulo):
+    texto = [_item(0, "Fundamentos de la calificación", "section_header"),
+             replace(_item(1, f"{rotulo} Calidad crediticia del emisor."), rotulo=rotulo),
+             _item(2, "Anexo IV. Dictamen de Calificación", "section_header"),
+             replace(_item(3, "Escala nacional", "section_header"), nivel=2),
+             replace(_item(4, f"{rotulo} Definición de calidad crediticia."), rotulo=rotulo)]
     _extraer(conexion, _metrica(), items=texto)
 
     def encontrados(**filtro):
-        return [(f["categoria"], f["texto"][:9])
+        return [(f["categoria"], f["texto"])
                 for f in leer.buscar(conexion, "calidad crediticia", CUIT, "2024-01-01", **filtro)]
 
-    assert encontrados() == [("calificaciones", "El Consej")]
-    assert encontrados(categoria="metodologia_glosario") == [("metodologia_glosario", "Categoría")]
+    assert encontrados() == [("fundamentos", texto[1].texto)]
+    assert encontrados(categoria="metodologia_glosario") == [("metodologia_glosario", texto[4].texto)]
 
 
 # --- Lo que encontró la revisión independiente ---
+
+def test_importar_prediccion_antigua_excluye_el_ratio_que_mezclaba_periodos(conexion):
+    def operando(valor, concepto):
+        ev = _evidencia(cita=f"{concepto} {valor}")[0].model_copy(update={"column": "2023"})
+        return _metrica(valor, concepto, evidence=[ev])
+
+    original = ratios.agregar_derivados(_extraccion(operando("300", "ebitda"), operando("1000", "ventas")))
+    ebitda, ventas, margen = original.metrics
+    antigua = original.model_copy(update={"metrics": [
+        ebitda, ventas.model_copy(update={"period_end": "2023-06"}), margen]})
+    corrida = "20261130-120000-extraccion-prueba"
+    paquete = escribir.Paquete(antigua, _documento(), comando="cargar")
+    escribir.guardar(conexion, corrida, DOC, paquete)
+    assert {r["concepto"] for r in leer.hechos_de(conexion, DOC)} == {"ventas", "ebitda"}
+    assert revision.avisos_periodo(conexion, DOC)
+    assert escribir.guardar(conexion, corrida, DOC, paquete)["versiones"] == 0
+    alterada = antigua.model_copy(update={"metrics": antigua.metrics[:-1]})
+    with pytest.raises(ValueError, match="predicción.*cambió"):
+        escribir.guardar(conexion, corrida, DOC, replace(paquete, extraccion=alterada))
 
 def _completar(conexion, *completadas, reglas, contexto=None, ejecucion="completar-1", fecha="2023-03-15"):
     paquete = escribir.Paquete(_extraccion(*completadas, fecha=fecha), _documento(), contextos_llm=contexto,
                                reglas=_extraccion(*reglas, fecha=fecha), comando="completar")
     return escribir.guardar(conexion, ejecucion, DOC, paquete)
+
+
+def test_completar_rechaza_un_cambio_de_las_reglas_aunque_el_llm_complete_el_periodo(conexion):
+    _extraer(conexion, _metrica("100", period_end=None))
+    dato_id = conexion.execute("SELECT metrica_id FROM v_metrica_vigente").fetchone()[0]
+    antes = leer.historia(conexion, "metrica", dato_id)
+    contexto = {"metrics[0]": ContextoLLM("incidencia", "metricas", "Ventas | 200", ())}
+
+    with pytest.raises(ValueError, match="reextraé"):
+        _completar(conexion, _metrica("200"), reglas=[_metrica("200", period_end=None)], contexto=contexto)
+
+    assert leer.historia(conexion, "metrica", dato_id) == antes
+    assert _filas(conexion, "SELECT ejecucion_id FROM ejecucion WHERE comando = 'completar'") == []
 
 
 def test_completar_no_pisa_la_revision_de_una_persona(conexion):
@@ -255,15 +290,160 @@ def test_completar_no_pisa_la_revision_de_una_persona(conexion):
         ("110", "revisado", "revision")]
 
 
-def test_completar_acepta_que_el_llm_vuelva_un_dato_igual_a_otro(conexion):
+def test_d07f_3_completar_separa_lecturas_originalmente_iguales(conexion):
+    a = _metrica("100", period_end=None)
+    b = _metrica("100", period_end=None, evidence=_evidencia(4, "Ventas 100"))
+    _extraer(conexion, a, b)
+    contexto = {"metrics[1]": ContextoLLM("incidencia", "metricas", "Ventas 100", ())}
+    for corrida in ("c1", "c2"):
+        _completar(conexion, a, b.model_copy(update={"period_end": "2023-12"}), reglas=[a, b],
+                   contexto=contexto, ejecucion=corrida)
+    assert _filas(conexion, "SELECT ruta, fecha_cierre FROM v_metrica_vigente ORDER BY ruta") == [
+        ("metrics[0]", None), ("metrics[1]", "2023-12")]
+
+
+@pytest.mark.parametrize("limpia_primero", [True, False])
+def test_d07f_5_retirar_repetido_conserva_la_lectura_limpia(conexion, limpia_primero):
     sin_cierre = _metrica("100", period_raw="dic-23", period_end=None, period_months=None, period_type=None)
-    _extraer(conexion, _metrica("100"), sin_cierre)
+    limpia = _metrica("100")
+    reglas = [limpia, sin_cierre] if limpia_primero else [sin_cierre, limpia]
+    _extraer(conexion, *reglas)
     igual = _metrica("100", period_raw="dic-23", metodo_extraccion="llm")
-    contexto = {"metrics[1]": ContextoLLM("incidencia", "metricas", "Ventas | 100", ())}
+    cambiada = reglas.index(sin_cierre)
+    contexto = {f"metrics[{cambiada}]": ContextoLLM("incidencia", "metricas", "Ventas | 100", ())}
+    completadas = reglas.copy()
+    completadas[cambiada] = igual
+    for corrida in ("c1", "c2"):
+        _completar(conexion, *completadas, reglas=reglas, contexto=contexto, ejecucion=corrida)
+        [hecho] = leer.hechos_de(conexion, DOC)
+        assert hecho["ruta"] == f"metrics[{1 - cambiada}]" and hecho["version"] == 2
+        [retiro] = conexion.execute("SELECT * FROM v_metrica_vigente WHERE estado = 'retirado'")
+        assert (retiro["motivo"], retiro["autor"], retiro["decision"]) == ("repetido", None, None)
+        assert json.loads(retiro["confianza"])["igual_a"] == hecho["metrica_id"]
+        assert not _filas(conexion, "SELECT 1 FROM v_bandeja")
+    assert not _filas(conexion, "SELECT 1 FROM metrica WHERE ejecucion_id = 'c2'")
 
-    _completar(conexion, _metrica("100"), igual, reglas=[_metrica("100"), sin_cierre], contexto=contexto)
 
-    assert ("metrics[0]", "aprobado") in _filas(conexion, "SELECT ruta, estado FROM v_metrica_vigente")
+def test_d07f_5_restaurar_copia_respeta_cabecera_ya_resuelta(conexion):
+    limpia, incompleta = _metrica(), _metrica(period_end=None)
+    _extraer(conexion, limpia, incompleta, fecha="2023-03-14")
+    contexto = {"metrics[1]": ContextoLLM("incidencia", "metricas", "Ventas 100", ())}
+    igual = _metrica(metodo_extraccion="llm")
+    _completar(conexion, limpia, igual, reglas=[limpia, incompleta], contexto=contexto, fecha="2023-03-14")
+    revision.registrar_revision(conexion, revision.SolicitudRevision(
+        doc_id=DOC, tipo_dato="informe", accion="confirmar", revisor="ana"))
+    [hecho] = leer.hechos_de(conexion, DOC)
+    revision.registrar_revision(conexion, revision.SolicitudRevision(
+        doc_id=DOC, tipo_dato="metrica", dato_id=hecho["metrica_id"], accion="corregir", revisor="ana",
+        correccion={"fecha_cierre": "2022-12"}))
+    assert leer.informe(conexion, DOC)["estado"] == "aprobado"
+    assert _filas(conexion, "SELECT motivo FROM v_bandeja") == [("llm",)]
+
+
+def _propuesta(conexion, huella, marca, *, falla=False, clave="ebitda"):
+    datos = '[{"metric":"ebitda"}]' if marca == "llm_propuesta_verificada" else '[]'
+    return conexion.execute("""INSERT INTO propuesta_llm (doc_id, clave, huella, version, origen, tipo,
+        campo, marca, datos, lecturas, run_id, creado_en) VALUES (?, ?, ?, 'v', 'null', 'metricas',
+        'metrics.ebitda', ?, ?, ?, 'c', '2024-01-01') RETURNING id""",
+        (DOC, clave, huella, marca, datos, json.dumps([{"sin_respuesta": falla}]))).fetchone()[0]
+
+
+def _guardar_respuesta(conexion, huella, prop_id, valores=(), nulo=None):
+    reglas = _extraccion()
+    contexto = {f"metrics[{i}]": ContextoLLM("null", "metricas", "EBITDA", (), propuesta_id=prop_id)
+                for i in range(len(valores))}
+    paquete = escribir.Paquete(_extraccion(*valores), _documento(), contextos_llm=contexto,
+                               nulos_llm=(nulo,) if nulo else (), reglas=reglas, comando="completar",
+                               pedidos_llm={"ebitda": (huella, prop_id)})
+    escribir.guardar(conexion, str(uuid.uuid4()), DOC, paquete)
+
+
+@pytest.mark.parametrize("cantidad", [1, 2])
+def test_d07f_7_retirar_null_y_datos_sin_propuesta(conexion, cantidad):
+    _extraer(conexion)
+    agotada = _propuesta(conexion, "h1", "llm_agotado", falla=True)
+    nulo = router.EntradaNull("ebitda", "metricas", "metrica", "metrics.ebitda", "llm_agotado", agotada)
+    _guardar_respuesta(conexion, "h1", agotada, nulo=nulo)
+    propuesta = _propuesta(conexion, "h1", "llm_propuesta_verificada")
+    valores = [_metrica("5", "ebitda", period_end=f"{2023-i}-12", metodo_extraccion="llm")
+               for i in range(cantidad)]
+    _guardar_respuesta(conexion, "h1", propuesta, valores)
+    [retiro] = conexion.execute("SELECT * FROM v_metrica_vigente WHERE ruta = 'null:metrics.ebitda'")
+    assert (retiro["estado"], retiro["motivo"], retiro["propuesta_id"]) == (
+        "retirado", "sin_propuesta", agotada)
+    nuevos = list(conexion.execute("SELECT dato_id FROM v_bandeja WHERE tipo_dato = 'metrica'"))
+    assert len(nuevos) == cantidad and not leer.hechos_de(conexion, DOC)
+    enlace = json.loads(retiro["confianza"]).get("reemplazado_por")
+    assert enlace == (nuevos[0][0] if cantidad == 1 else None)
+    revision.registrar_revision(conexion, revision.SolicitudRevision(
+        doc_id=DOC, tipo_dato="metrica", dato_id=nuevos[0][0], accion="confirmar", revisor="ana"))
+    assert [f["metrica_id"] for f in leer.hechos_de(conexion, DOC)] == [nuevos[0][0]]
+    siguiente = _propuesta(conexion, "h2", "null_confirmado")
+    _guardar_respuesta(conexion, "h2", siguiente,
+                       nulo=replace(nulo, marca="null_confirmado", propuesta_id=siguiente))
+    if cantidad == 2:
+        assert _filas(conexion, "SELECT motivo FROM v_metrica_vigente WHERE metrica_id = ?", nuevos[1][0]
+                      ) == [("sin_propuesta",)]
+
+
+def test_d07f_8_conservar_sin_respuesta_y_revisiones_humanas(conexion):
+    _extraer(conexion)
+    prop = _propuesta(conexion, "antes", "llm_propuesta_verificada")
+    valores = [_metrica("5", "ebitda", metodo_extraccion="llm", period_end=f"{a}-12") for a in (2022, 2023)]
+    _guardar_respuesta(conexion, "antes", prop, valores)
+    ids = [f[0] for f in conexion.execute("SELECT metrica_id FROM v_metrica_vigente ORDER BY ruta")]
+    revision.registrar_revision(conexion, revision.SolicitudRevision(
+        doc_id=DOC, tipo_dato="metrica", dato_id=ids[0], accion="confirmar", revisor="ana"))
+    _guardar_respuesta(conexion, "hoy", None)  # el tope impidió preguntar por la huella nueva
+    falla = _propuesta(conexion, "hoy", "llm_agotado", falla=True)
+    _guardar_respuesta(conexion, "hoy", falla)
+    assert _filas(conexion, "SELECT estado FROM v_metrica_vigente ORDER BY ruta") == [
+        ("revisado",), ("pendiente",)]
+    respuesta = _propuesta(conexion, "hoy", "null_confirmado")
+    _guardar_respuesta(conexion, "hoy", respuesta, nulo=router.EntradaNull(
+        "ebitda", "metricas", "metrica", "metrics.ebitda", "null_confirmado", respuesta))
+    assert _filas(conexion, "SELECT estado FROM v_metrica_vigente WHERE ruta LIKE 'metrics+%' ORDER BY ruta"
+                  ) == [("revisado",), ("retirado",)]
+
+
+def test_d07f_7_y_8_dos_pedidos_del_mismo_campo_conservan_sus_uuid(conexion):
+    _extraer(conexion)
+    claves = ("null|metricas|metrics.ebitda|2023|", "null|metricas|metrics.ebitda|dic-23|")
+    nulos, valores = {}, {}
+    dato = _metrica("5", "ebitda", metodo_extraccion="llm")
+    for clave in claves:
+        vacia = _propuesta(conexion, "antes", "null_confirmado", clave=clave)
+        nulos[clave] = router.EntradaNull(clave, "metricas", "metrica", "metrics.ebitda", "null_confirmado",
+                                          vacia)
+        valores[clave] = _propuesta(conexion, "hoy", "llm_propuesta_verificada", clave=clave)
+
+    def guardar(corrida, respuestas, vacios):
+        pedidos = dict.fromkeys(claves, ("sin responder", None))
+        pedidos.update({c: ("hoy", valores[c]) for c in respuestas})
+        pedidos.update({c: ("antes", nulos[c].propuesta_id) for c in vacios})
+        contexto = {f"metrics[{i}]": ContextoLLM("null", "metricas", "EBITDA", (), propuesta_id=valores[c])
+                    for i, c in enumerate(respuestas)}
+        paquete = escribir.Paquete(_extraccion(*([dato] * len(respuestas))), _documento(),
+                                   contextos_llm=contexto, nulos_llm=tuple(nulos[c] for c in vacios),
+                                   reglas=_extraccion(), comando="completar", pedidos_llm=pedidos)
+        return escribir.guardar(conexion, corrida, DOC, paquete)["versiones"]
+
+    a, b = claves
+    guardar("c1", [], [a, b])
+    assert guardar("c2", [], [b, a]) == 0
+    guardar("c3", [a], [b])
+    filas = {f["propuesta_id"]: f for f in conexion.execute("SELECT * FROM v_metrica_vigente")}
+    ganador = filas[valores[a]]["metrica_id"]
+    assert json.loads(filas[nulos[a].propuesta_id]["confianza"])["reemplazado_por"] == ganador
+    assert filas[nulos[b].propuesta_id]["estado"] == "pendiente"
+    guardar("c4", [b], [])  # el pedido A con otra huella quedó sin respuesta
+    filas = {f["propuesta_id"]: f for f in conexion.execute("SELECT * FROM v_metrica_vigente")}
+    assert filas[valores[a]]["metrica_id"] == ganador
+    assert filas[valores[a]]["ruta"].endswith("#1") and filas[valores[b]]["ruta"].endswith("#2")
+    assert filas[valores[a]]["estado"] == "pendiente" and filas[valores[b]]["estado"] == "retirado"
+    assert json.loads(filas[valores[b]]["confianza"])["igual_a"] == ganador
+    assert json.loads(filas[nulos[b].propuesta_id]["confianza"])["reemplazado_por"] == ganador
+    assert guardar("c5", [b, a], []) == 0
 
 
 def test_lo_que_el_llm_completa_del_informe_no_lo_aprueba(conexion):

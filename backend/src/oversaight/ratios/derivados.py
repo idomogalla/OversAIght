@@ -45,9 +45,13 @@ class ResultadoCalculo:
 
 def clave_metrica(dato: MetricObservation) -> str:
     """Clave natural de una métrica, equivalente a `base.claves.metrica` sin depender de capa 5."""
-    periodo = dato.period_end or dato.period_raw
-    partes = (dato.metric, periodo, dato.period_months, dato.period_type, dato.currency, dato.currency_basis)
+    partes = (dato.metric, *_periodo_y_moneda(dato))
     return "|".join(["metrica", *("" if p is None else str(p) for p in partes)])
+
+
+def _periodo_y_moneda(dato: MetricObservation) -> tuple:
+    return (dato.period_end or dato.period_raw, dato.period_months, dato.period_type,
+            dato.currency, dato.currency_basis)
 
 
 def contenido(dato: MetricObservation) -> tuple:
@@ -172,13 +176,24 @@ def agrupar_columnas(metricas: Sequence[MetricObservation]) -> dict[tuple[str, s
         if m.origin == "derived" or ev.bloque_ref is None or ev.column is None:
             continue
         col = columnas.setdefault((ev.bloque_ref, ev.column), {})
-        previo = col.get(m.metric)
-        if previo is None:
-            col[m.metric] = m
-        elif previo != "operando_duplicado" and (previo.value, previo.scale, previo.currency) != (
-                m.value, m.scale, m.currency):
-            col[m.metric] = "operando_duplicado"
+        _agregar_operando(col, m)
     return columnas
+
+
+def _agregar_operando(columna: dict, dato: MetricObservation) -> None:
+    previo = columna.get(dato.metric)
+    if previo is None:
+        columna[dato.metric] = dato
+    elif previo != "operando_duplicado" and (
+            periodos_distintos((previo, dato))
+            or (previo.value, previo.scale, previo.currency, previo.currency_basis) !=
+            (dato.value, dato.scale, dato.currency, dato.currency_basis)):
+        columna[dato.metric] = "operando_duplicado"
+
+
+def periodos_distintos(operandos: Sequence[MetricObservation]) -> bool:
+    """Compara los tres campos normalizados, incluso si alguno es desconocido."""
+    return len({(op.period_end, op.period_months, op.period_type) for op in operandos}) > 1
 
 
 def preparar_operandos(col: dict, nombres: tuple[str, ...]) -> tuple[list | None, dict | None, str | None]:
@@ -191,6 +206,8 @@ def preparar_operandos(col: dict, nombres: tuple[str, ...]) -> tuple[list | None
         if motivo := utilizable(item):
             return None, None, motivo
         ops.append(item)
+    if periodos_distintos(ops):
+        return None, None, "periodos_distintos"
     # Una moneda o base desconocida junto a una conocida tampoco es la misma: el derivado tomaría la conocida.
     if len({op.currency for op in ops}) > 1 or len({op.currency_basis for op in ops}) > 1:
         return None, None, "moneda_distinta"
@@ -203,10 +220,6 @@ def preparar_operandos(col: dict, nombres: tuple[str, ...]) -> tuple[list | None
     return ops, {op.metric: op.value for op in ops}, None
 
 
-def _primero(ops: list[MetricObservation], campo: str):
-    return next((getattr(op, campo) for op in ops if getattr(op, campo) is not None), None)
-
-
 def _construir_derivado(defn: DefinicionDerivado, ops: list[MetricObservation], valor: Decimal,
                         repetidas: set[str]) -> tuple[MetricObservation, tuple[int, int]]:
     pendiente = any((op.revision is not None and op.revision.estado == "pendiente")
@@ -215,10 +228,10 @@ def _construir_derivado(defn: DefinicionDerivado, ops: list[MetricObservation], 
     literal = formatear_decimal(valor)
     dato = MetricObservation(
         metric=defn.metric, label_original=POR_ID[defn.metric].nombre, value_raw=literal,
-        value=parse_value(literal).value, kind=POR_ID[defn.metric].kind, currency=_primero(ops, "currency"),
-        scale=None, currency_basis=_primero(ops, "currency_basis"), period_raw=_primero(ops, "period_raw"),
-        period_end=_primero(ops, "period_end"), period_months=_primero(ops, "period_months"),
-        period_type=_primero(ops, "period_type"), anualizado=None, origin="derived",
+        value=parse_value(literal).value, kind=POR_ID[defn.metric].kind, currency=ops[0].currency,
+        scale=None, currency_basis=ops[0].currency_basis, period_raw=ops[0].period_raw,
+        period_end=ops[0].period_end, period_months=ops[0].period_months,
+        period_type=ops[0].period_type, anualizado=None, origin="derived",
         metodo_extraccion="regla", revision=revision, evidence=[ev for op in ops for ev in op.evidence],
     )
     return dato, (1 if pendiente else 0, max(_ORDEN_ESCALA.get(op.scale or "", 9) for op in ops))
@@ -229,7 +242,7 @@ def _derivar(defn: DefinicionDerivado, col: dict,
     """El derivado de una columna y su prioridad, o `None` si un operando falta, no sirve o el cálculo no
     da."""
     ops, valores, _ = preparar_operandos(col, defn.operandos)
-    res = calcular_derivado(defn.metric, valores, _primero(ops, "period_months")) if ops else None
+    res = calcular_derivado(defn.metric, valores, ops[0].period_months) if ops else None
     if res is None or res.valor is None:
         return None
     return _construir_derivado(defn, ops, res.valor, repetidas)
@@ -245,8 +258,66 @@ def recalcular(metric: str, col: dict) -> MetricObservation | None:
 def deriva_de(derivado: MetricObservation, operando: MetricObservation) -> bool:
     """Si el derivado sale de ese operando: su fórmula lo nombra y está en su misma tabla y columna."""
     ev = operando.evidence[0]
-    return operando.metric in _POR_METRICA[derivado.metric].operandos and any(
-        e.bloque_ref == ev.bloque_ref and e.column == ev.column for e in derivado.evidence)
+    origen = derivado.evidence[0]
+    return (operando.metric in _POR_METRICA[derivado.metric].operandos
+            and (ev.bloque_ref, ev.column) == (origen.bloque_ref, origen.column))
+
+
+def _equivalente(derivado: MetricObservation, indice: int,
+                 candidatas: dict[str, MetricObservation]) -> list[str]:
+    """Reconoce una celda unificada de otra tabla por la evidencia del operando."""
+    if len(derivado.evidence) != len(_POR_METRICA[derivado.metric].operandos):
+        return []
+    fuente = derivado.evidence[indice]
+    coincidencias = [(k, m) for k, m in candidatas.items()
+                     if (m.currency, m.currency_basis) == (derivado.currency, derivado.currency_basis)
+                     and (m.evidence[0].column, m.evidence[0].row, m.evidence[0].quote)
+                     == (fuente.column, fuente.row, fuente.quote)]
+    if len(coincidencias) != 1:
+        return []
+    # El período solo no identifica cuál de dos celdas se usó.
+    dato_id, candidata = coincidencias[0]
+    return [dato_id] if _periodo_y_moneda(candidata) == _periodo_y_moneda(derivado) else []
+
+
+def operandos_originales(derivado: MetricObservation, originales: dict[str, MetricObservation],
+                        cambios: set[str] | None = None) -> list[str] | None:
+    """UUID de la fórmula original. Devuelve None si ninguna fuente modificada interviene.
+
+    D07 puede guardar una sola lectura de dos tablas. Si falta la celda de la fórmula se reconoce su
+    equivalente solo con clave original única, misma cita, rótulo y columna. Con duda no se calcula.
+    Un operando descartado conserva su identidad entre los originales y no aporta valor.
+    """
+    nombres = _POR_METRICA[derivado.metric].operandos
+    fuente = derivado.evidence[0]
+    operandos, afectado = [], False
+    for i, nombre in enumerate(nombres):
+        candidatas = {k: m for k, m in originales.items() if m.metric == nombre}
+        locales = [k for k, m in candidatas.items() if deriva_de(derivado, m)]
+        if not locales:
+            locales = _equivalente(derivado, i, candidatas)
+        posibles = (cambios or set()).intersection(candidatas) if not locales else ()
+        for revisado in posibles:
+            # El dato pudo ser el operando unificado aun con otro rótulo. En ese caso el valor anterior
+            # caduca, pero falta la evidencia para calcular el nuevo. Una columna de otro cierre queda fuera.
+            candidata = candidatas[revisado]
+            ev = candidata.evidence[0]
+            misma_columna = ev.column == fuente.column
+            otro_bloque_con_cierre = ev.bloque_ref != fuente.bloque_ref and candidata.period_end is not None
+            if _periodo_y_moneda(candidata) == _periodo_y_moneda(derivado) and (
+                    misma_columna or otro_bloque_con_cierre):
+                afectado = True
+        afectado |= bool(cambios and cambios.intersection(locales))
+        operandos.extend(locales)
+    return operandos if cambios is None or afectado else None
+
+
+def columna_de(operandos: Sequence[MetricObservation]) -> dict:
+    """Reúne los operandos vinculados a una columna, incluidas las celdas unificadas de otra tabla."""
+    columna = {}
+    for dato in operandos:
+        _agregar_operando(columna, dato)
+    return columna
 
 
 def agregar_derivados(extraccion: ReportExtraction) -> ReportExtraction:

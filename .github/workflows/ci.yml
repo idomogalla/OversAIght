@@ -11,7 +11,7 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Descargar el repositorio
         uses: actions/checkout@v6
@@ -26,12 +26,14 @@ jobs:
       - name: Comprobar que el lock está al día
         run: uv lock --check
       - name: Instalar dependencias bloqueadas (los dos miembros del workspace)
-        run: uv sync --frozen --all-packages
+        run: uv sync --frozen --all-packages --extra ui
       - name: Comprobar lint
         run: uv run ruff check
       # Dos pasos, para que la falla diga qué se rompió. Juntos en un solo pytest, dos tests con el mismo nombre
       # de archivo darían «import file mismatch».
       - name: Reglas del repo
         run: uv run pytest -q
+      - name: Deploy y exclusión mutua en Linux
+        run: bash backend/tests/deploy_linux.sh
       - name: Experimentos congelados
         run: uv run pytest -q backend/experimentos/tests

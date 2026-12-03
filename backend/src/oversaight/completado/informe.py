@@ -41,8 +41,10 @@ class Entorno:
     conexion: sqlite3.Connection
     contexto: Contexto
     reglas: tuple  # perfiles, escalas y hash de la configuración de la ingesta
-    gastado: Decimal = Decimal(0)
+    gastado: Decimal | None = Decimal(0)
     sin_tope: list[str] = field(default_factory=list)  # informes con pedidos que el tope dejó sin preguntar
+    sin_respuesta: list[str] = field(default_factory=list)  # pendientes por falla del proveedor
+    aviso_cierre: str | None = None  # si la hora de fin no quedó en la base (`cierres.cerrar`)
 
     def version_de(self, tipo: str) -> str:
         """Lo que, si cambia, obliga a volver a preguntar un pedido de `tipo`."""
@@ -88,6 +90,12 @@ def perfil_hash(nombre: str | None) -> str | None:
     return hashlib.sha256(contenido).hexdigest()[:12]
 
 
+def _pendientes(entorno: Entorno, doc_id: str, pedidos: list[Pedido]) -> list[Pedido]:
+    versiones = {p.tipo: entorno.version_de(p.tipo) for p in pedidos}
+    respondidas = {v: propuestas.respondidas(entorno.conexion, doc_id, v) for v in set(versiones.values())}
+    return [p for p in pedidos if (p.clave, p.huella) not in respondidas[versiones[p.tipo]]]
+
+
 def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
     """Las reglas en memoria sobre el artefacto vigente y los grupos de pedidos que todavía no tienen
     respuesta con esta versión; `inicio` (`time.perf_counter()`) es el de su etapa."""
@@ -97,18 +105,21 @@ def preparar(entorno: Entorno, doc_id: str, inicio: float) -> Informe:
         raise FileNotFoundError(f"sin ingerir con la configuración vigente: {carpeta}")
     leido = documento.leer(carpeta)
     resultado = extraer_reglas(leido, perfiles_c, escalas)
+    escribir.comprobar_extraccion(entorno.conexion, doc_id, resultado.extraccion)
     pedidos = armar(resultado, leido)
-    versiones = {p.tipo: entorno.version_de(p.tipo) for p in pedidos}
-    respondidas = {v: propuestas.respondidas(entorno.conexion, doc_id, v) for v in set(versiones.values())}
-    nuevos = [p for p in pedidos if (p.clave, p.huella) not in respondidas[versiones[p.tipo]]]
+    nuevos = _pendientes(entorno, doc_id, pedidos)
     return Informe(doc_id, inicio, leido, resultado, pedidos, perfil_hash(resultado.perfil),
                    deque(grupos(nuevos)))
 
 
-def costo(lecturas: list[Lectura]) -> Decimal:
-    """Lo que costaron las llamadas de unas lecturas."""
-    return sum((Decimal(str(llamada["costo_usd"] or 0)) for lectura in lecturas
-                for llamada in lectura.llamadas), Decimal(0))
+def costo(lecturas: list[Lectura], acumulado: Decimal | None) -> Decimal | None:
+    """Acumula las respuestas recibidas. Si a una le falta el costo, el total es desconocido."""
+    for lectura in lecturas:
+        for llamada in lectura.llamadas:
+            if acumulado is None or llamada["costo_usd"] is None:
+                return None
+            acumulado += Decimal(str(llamada["costo_usd"]))
+    return acumulado
 
 
 def _registrar(entorno: Entorno, doc_id: str, llamadas: list[dict]) -> None:
@@ -127,7 +138,8 @@ def _repartir(llamadas: list[dict], campo: str, pedidos: int) -> Decimal | None:
 def _parte(llamadas: list[dict], pedidos: int) -> dict:
     """La parte de tokens, costo y duración de las llamadas de un grupo que le toca a cada pedido."""
     partes = {c: _repartir(llamadas, c, pedidos) for c in ("tokens_entrada", "tokens_salida", "duracion_ms")}
-    costo_ = _repartir(llamadas, "costo_usd", pedidos)
+    costo_ = (_repartir(llamadas, "costo_usd", pedidos)
+              if all(ll["costo_usd"] is not None for ll in llamadas) else None)
     modelos = sorted({ll["modelo_respondio"] for ll in llamadas if ll.get("modelo_respondio")})
     return {**{k: None if v is None else round(v) for k, v in partes.items()},
             "costo_usd": None if costo_ is None else str(costo_),
@@ -137,7 +149,7 @@ def _parte(llamadas: list[dict], pedidos: int) -> dict:
 def pagar(entorno: Entorno, doc_id: str, lecturas: list[Lectura]) -> None:
     """Las llamadas de unas lecturas terminadas, al registro y a lo gastado contra el tope."""
     _registrar(entorno, doc_id, [llamada for lectura in lecturas for llamada in lectura.llamadas])
-    entorno.gastado += costo(lecturas)
+    entorno.gastado = costo(lecturas, entorno.gastado)
 
 
 def guardar(entorno: Entorno, informe: Informe, grupo: list[Pedido], lecturas: list[Lectura]) -> None:
@@ -195,12 +207,11 @@ def _sin_aplicar(pedidos: list[Pedido], vigentes: dict, origenes: dict) -> dict:
 
 
 def _completado(entorno: Entorno, informe: Informe, aplicada: ReportExtraction | None,
-                origenes: dict) -> None:
+                origenes: dict, vigentes: dict) -> None:
     """Pedidos, la marca vigente de cada uno (de esta corrida o de una anterior), las propuestas nuevas con
     sus lecturas, el origen de cada dato que tocó el LLM, las incidencias a las que les completó la clave, los
     atributos que no se aplicaron y lo que respondió que no fue de ningún pedido."""
     pedidos, reglas = informe.pedidos, informe.resultado.extraccion
-    vigentes = propuestas.vigentes(entorno.conexion, informe.doc_id, {p.clave: p.huella for p in pedidos})
     completadas = _completadas(reglas, aplicada, origenes) if reglas and aplicada else []
     escribir_json(entorno.corrida.carpeta / "completado" / f"{informe.doc_id}.json", {
         "doc_id": informe.doc_id, "version": entorno.version,
@@ -230,18 +241,24 @@ def cerrar(entorno: Entorno, informe: Informe) -> dict:
     """Las versiones nuevas del informe (lo que completó el LLM, con su ruteo) sobre la extracción vigente y
     su salida en la corrida; devuelve los conteos de su etapa (sin texto del informe)."""
     doc_id, resultado = informe.doc_id, informe.resultado
-    extraccion, origenes, contextos = reaplicar(entorno.conexion, doc_id, resultado, informe.leido)
+    huellas = {p.clave: p.huella for p in informe.pedidos}
+    vigentes = propuestas.vigentes(entorno.conexion, doc_id, huellas)
+    aplicadas = {clave: (huella, vigentes.get(clave, {}).get("id")) for clave, huella in huellas.items()}
+    extraccion, origenes, contextos = reaplicar(resultado, informe.pedidos, vigentes)
     reporte_conf = _reporte_confianza(entorno, informe, extraccion, contextos)
     escribir_json(entorno.corrida.carpeta / "predictions" / f"{doc_id}.json", {
         "doc_id": doc_id, "system": SISTEMA, "parser": "docling", "config_hash": entorno.reglas[2],
         "extraction": extraccion and extraccion.model_dump(mode="json")})
     salida.escribir_confianza(entorno.corrida.carpeta, doc_id, reporte_conf)
-    _completado(entorno, informe, extraccion, origenes)
-    nulos = nulos_llm(entorno.conexion, doc_id, resultado, informe.leido)
+    _completado(entorno, informe, extraccion, origenes, vigentes)
+    nulos = nulos_llm(informe.pedidos, vigentes)
+    terminado = not _pendientes(entorno, doc_id, informe.pedidos)
+    if not terminado and doc_id not in entorno.sin_tope:
+        entorno.sin_respuesta.append(doc_id)
     guardado = escribir.guardar(
         entorno.conexion, entorno.corrida.run_id, doc_id,
         escribir.Paquete(extraccion, informe.leido, reporte_conf, contextos, nulos, resultado.extraccion,
-                         "completar"),
+                         "completar", pedidos_llm=aplicadas, terminado=terminado),
         salida_router=salida.ruta_router(entorno.corrida, doc_id),
     )
     marcas = [fila["marca"] for fila in informe.filas]

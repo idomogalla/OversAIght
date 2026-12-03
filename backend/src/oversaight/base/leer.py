@@ -16,10 +16,16 @@ import json
 import sqlite3
 from decimal import Decimal
 
+from oversaight import rutas
 from oversaight.base import catalogo
 from oversaight.secciones import TEXTO_FIJO
 
 LIMITE = 10
+_RESUELTO = " UNION ALL ".join(
+    f"""SELECT 1 FROM {tabla} m JOIN catalogo c ON c.doc_id = m.doc_id AND c.extraccion_id = m.extraccion_id
+        WHERE m.doc_id = :doc_id AND m.etapa = 'ruteo' AND m.autor IS NOT NULL
+          AND m.decision IS NULL AND m.ruteo != 'retirar'"""  # noqa: S608
+    for tabla in ("metrica", "calificacion", "factor"))
 # Lo vigente que cuenta para las lecturas: `estado IN ('aprobado', 'revisado')`.
 _HECHOS = """SELECT * FROM v_metrica_vigente
     WHERE cuit = :cuit AND fecha_publicacion < :corte AND estado IN ('aprobado', 'revisado')
@@ -37,24 +43,28 @@ _BUSCAR = """SELECT f.doc_id, f.seccion, f.categoria, f.pagina_desde, f.pagina_h
     ORDER BY bm25(fragmento_fts, 2.0, 1.0) LIMIT :limite"""
 # `estado`: `pendiente` si el informe quedó pendiente (sus datos van a revisión con `informe_pendiente`) o si
 # su extracción no dejó ningún dato (sin extracción, o una calificadora que las reglas no leen)
-_CABECERA = """SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion, e.config_hash,
-           CASE WHEN EXISTS (SELECT 1 FROM v_bandeja v WHERE v.doc_id = c.doc_id
+ESTADO_INFORME = """CASE WHEN EXISTS (SELECT 1 FROM v_bandeja v WHERE v.doc_id = c.doc_id
                              AND v.motivo = 'informe_pendiente')
-                  OR NOT EXISTS (SELECT 1 FROM v_metrica_vigente v WHERE v.doc_id = c.doc_id)
-                     AND NOT EXISTS (SELECT 1 FROM v_calificacion_vigente v WHERE v.doc_id = c.doc_id)
-                     AND NOT EXISTS (SELECT 1 FROM v_factor_vigente v WHERE v.doc_id = c.doc_id)
-                THEN 'pendiente' ELSE 'aprobado' END AS estado
-    FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id"""
+                  OR NOT EXISTS (SELECT 1 FROM v_metrica_vigente v WHERE v.doc_id = c.doc_id
+                                   AND v.estado != 'retirado')
+                     AND NOT EXISTS (SELECT 1 FROM v_calificacion_vigente v WHERE v.doc_id = c.doc_id
+                                       AND v.estado != 'retirado')
+                     AND NOT EXISTS (SELECT 1 FROM v_factor_vigente v WHERE v.doc_id = c.doc_id
+                                       AND v.estado != 'retirado')
+                THEN 'pendiente' ELSE 'aprobado' END"""
+_CABECERA = f"""SELECT c.doc_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion,
+           c.extraccion_id, e.config_hash, {ESTADO_INFORME} AS estado
+    FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id"""  # noqa: S608
 _INFORME = _CABECERA + " WHERE c.doc_id = :doc_id"  # noqa: S608
 _PREVIOS = _CABECERA + (  # noqa: S608
     """ WHERE c.cuit = :cuit AND c.calificadora = :calificadora AND c.fecha < :corte
-      AND c.doc_id NOT IN (SELECT value FROM json_each(:ocultos))
+      AND (:produccion OR c.split NOT IN ('holdout','test'))
     ORDER BY c.fecha DESC, c.doc_id DESC LIMIT :n""")
 _NOTAS = """SELECT * FROM v_calificacion_vigente
     WHERE doc_id = :doc_id AND estado IN ('aprobado', 'revisado') AND nota IS NOT NULL
     ORDER BY tipo_instrumento, instrumento, ruta"""
 _TIENE_NOTA = """SELECT EXISTS (SELECT 1 FROM v_calificacion_vigente
-    WHERE doc_id = :doc_id AND estado != 'descartado' AND nota IS NOT NULL
+    WHERE doc_id = :doc_id AND estado NOT IN ('descartado', 'retirado') AND nota IS NOT NULL
       AND COALESCE(tipo_instrumento, :tipo) = :tipo)"""
 _ALERTAS = """SELECT a.id, a.run_id, a.ejecutado_en, a.doc_id, COALESCE(a.cuit, c.cuit) AS cuit, e.nombre,
            a.calificadora, a.fecha_publicacion, a.doc_id_anterior, a.fecha_anterior, a.notches_max, a.resumen,
@@ -87,8 +97,8 @@ def informes_previos(conexion: sqlite3.Connection, cuit: str, calificadora: str,
                      n: int) -> list[dict]:
     """Los `n` últimos informes del emisor y la calificadora publicados antes del corte, del más nuevo al más
     viejo, de cualquier estado: su texto parseado vale aunque sus datos estén pendientes."""
-    parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n}
-    parametros["ocultos"] = catalogo.ocultos_json(conexion)
+    parametros = {"cuit": cuit, "calificadora": calificadora, "corte": fecha_corte, "n": n,
+                  "produccion": getattr(conexion, "produccion", rutas.produccion())}
     return [dict(fila) for fila in conexion.execute(_PREVIOS, parametros)]
 
 
@@ -127,11 +137,20 @@ def escrito(conexion: sqlite3.Connection, doc_id: str) -> bool:
     return fila is not None and fila[0] is not None
 
 
+def informe_resuelto(conexion: sqlite3.Connection, doc_id: str) -> bool:
+    """Si una persona firmó el ruteo de la cabecera en la extracción vigente."""
+    return conexion.execute(_RESUELTO, {"doc_id": doc_id}).fetchone() is not None
+
+
 def historia(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> list[dict]:
     """Todas las versiones de un dato (`metrica`, `nota` o `factor`), de la primera a la última."""
     tabla, columna = _TABLAS[tipo]
     return [dict(fila) for fila in conexion.execute(
-        f"SELECT * FROM {tabla} WHERE {columna} = ? ORDER BY version", (dato_id,))]  # noqa: S608
+        f"""SELECT *, CASE WHEN etapa = 'ruteo' AND ruteo = 'retirar' THEN confianza ->> '$.igual_a' END
+                      AS igual_a,
+                   CASE WHEN etapa = 'ruteo' AND ruteo = 'retirar' THEN confianza ->> '$.reemplazado_por' END
+                      AS reemplazado_por
+            FROM {tabla} WHERE {columna} = ? ORDER BY version""", (dato_id,))]  # noqa: S608
 
 
 def hechos(conexion: sqlite3.Connection, cuit: str, fecha_corte: str,

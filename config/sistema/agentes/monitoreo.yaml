@@ -7,3 +7,4 @@ seed: 1
 previos: 2                     # informes anteriores de la misma calificadora, además del nuevo
 max_pasos: 12                  # llamadas al LLM por ejecución (ReAct): al llegar, se exporta lo que haya
 reintentos_control: 1          # veces que los errores del control vuelven al analista
+tope_usd: 5                    # por corrida, adicional al presupuesto de completar

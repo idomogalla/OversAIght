@@ -21,7 +21,6 @@ from oversaight.ratios.derivados import (
     calcular_deuda_total_ebitda,
     calcular_margen_ebitda,
     clave_metrica,
-    deriva_de,
     recalcular,
 )
 
@@ -45,6 +44,5 @@ __all__ = [
     "comparar_deuda",
     "comparar_dos_tablas",
     "comparar_margen",
-    "deriva_de",
     "recalcular",
 ]

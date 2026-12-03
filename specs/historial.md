@@ -353,6 +353,182 @@ D0n con procesos `spawn` reales.
   de su último evento. Lo comprueban `test_d0n_fallo_del_proceso`, `test_d0n_interrupcion_…` y
   `test_d0n_barra_lateral_muestra_como_termino_la_corrida`. Specs pendientes revisadas sin cambios: D07, D08.
 
+## 08f · D0o · Deploy sin reextracción y con respaldo de la base
+
+Cerrada el 2026-12-02. El código y los tests entraron en `main` en el PR #40 junto con D07 y D07e.
+El deploy conserva las extracciones. Ante una migración pendiente, `base.migrar` guarda la base de versión
+mayor que cero en `<base>.antes-v<N>` y propaga un fallo del respaldo antes de aplicar el SQL. La barra lateral
+lee la versión en SQLite y admite ambos formatos del registro de deploy.
+
+- La persona confirmó la carga inicial del corpus entero una vez. La verificación en el servidor queda en 09e,
+  que trae el script nuevo antes del primer despliegue. La base local estaba en v16 (rama en v17). En esta
+  revisión se consultó solo su versión. Las pruebas usaron bases temporales.
+- La revisión previa encontró en la guía de arranque una orden para reextraer todo en producción. Se retiró
+  y se documentó la prueba de un informe sobre una copia. Reextraer genera UUID nuevos y las revisiones quedan
+  en los anteriores. `completar` reutiliza una propuesta del informe si la huella coincide.
+- Verificación con el entorno instalado (`uv run --no-sync`): Ruff pasó. Suite rápida: 563 aprobadas, 16
+  omitidas y un aviso de deprecación de MLflow/SQLAlchemy. Pasaron las siete pruebas específicas de respaldo,
+  deploy y barra lateral. La revisión independiente del cierre corrigió los permisos y el orden de parada y
+  reactivación en la restauración. Se comprobó la sintaxis Bash del bloque.
+- Specs pendientes revisadas: D07 recoge el orden real del despliegue, D07f da por resuelta la corrección de
+  la guía sobre UUID y D0p amplía el procedimiento de restauración con el respaldo diario. D07e y D0q siguen
+  sin cambios. Los hallazgos de la revisión original del PR sobre temporales, migraciones sucesivas, exclusión
+  de tareas y reintentos del deploy siguen en D07f y D0p.
+
+## 09 · D07 · Base de datos: métricas versionadas con identidad propia
+
+Cerrada el 2026-12-02. El PR #40 incorporó el esquema v17 con el deploy de D0o y la revisión humana de D07e.
+Cada métrica, calificación y factor tiene UUID e historia por etapa. El catálogo identifica la extracción
+vigente. Reextraer asigna UUID nuevos y las revisiones previas se pueden consultar por su UUID original.
+
+- El router escribe al extraer, para que la bandeja esté disponible antes del completado. Al completar, agrega
+  versiones cuando cambian los datos o el ruteo. Lo que toca el LLM pasa por revisión. Para duplicados
+  consistentes entre tablas se conserva la regla de precisión de D10. Las definiciones de notas de FIX
+  entran al glosario. La autonomía por grupo quedó desactivada y los embeddings pasaron a D09.
+- La revisión independiente reprodujo una falla en la que las reglas releían ventas por 200 después de
+  haber guardado 100. Si el LLM completaba el período, el sistema atribuía los 200 al mismo UUID.
+  Ahora compara datos y evidencia de las reglas con la primera versión de la extracción, usando la misma
+  deduplicación. La prueba falló antes del cambio y luego verificó el rechazo y la historia intacta.
+- La base local estaba en v16. Se consultó solo su versión. En bases temporales se probó la migración
+  desde v16 con datos extraídos y el rechazo ante decisiones humanas o propuestas del LLM. Para volver
+  atrás tras esa migración se restaura `<base>.antes-v16` con el procedimiento de `deploy/README.md`, §8.
+  La preparación de producción y los controles en el servidor corresponden a 09e.
+- Verificación con el entorno instalado (`uv run --no-sync`). Ruff pasó. La suite rápida dio 564 aprobadas,
+  16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy. Pasaron los ocho criterios, incluido el
+  recorrido por CLI desde la extracción hasta la lectura de la historia con un LLM falso. Se revisó la
+  simplificación del diff manualmente y un revisor independiente comprobó el arreglo.
+- Se ajustaron D07e (orden real del merge), D13 (atribución de cierres y revisiones), D11, D0m, D12,
+  D08 y D09 (lecturas, vigencia y bandeja). D07f conserva la recarga de corridas, la trazabilidad de
+  ejecuciones y el caso de duplicados al completar. También recoge el inicio tardío de `monitorear` si
+  falla antes de guardar el resultado. D0p y D0q se revisaron sin cambios adicionales.
+
+## 09b · D07e · Revisión humana sobre las métricas versionadas
+
+Cerrada el 2026-12-02. Las decisiones sobre métricas, calificaciones y factores agregan una versión
+`revision` con autor, duración, notas y señales. Corregir un campo opcional permite dejarlo en `NULL`.
+Los duplicados se resuelven por UUID. La re-auditoría a ciegas y la autonomía por grupo siguen desactivadas.
+
+- La persona resuelve primero el CUIT o la fecha del informe. La bandeja recupera el ruteo de cada dato y
+  conserva las dudas que todavía requieren revisión. Un derivado pendiente que cambia por una corrección
+  sigue en la bandeja con la última etapa `calculo`. La API comprueba la versión y la cabecera vistas.
+- La prueba manual detectó que editar el valor y confirmar podía guardar el original y pasar al siguiente
+  informe. El formulario ahora envía la acción con sus campos y exige «Guardar corrección» si hubo cambios.
+  El comprobante identifica el dato guardado y permanece hasta que la persona elige continuar.
+- En la prueba final sobre una copia v17 de desarrollo, la persona corrigió `cfo_deuda` del período 2019
+  del informe `30500179151-BOLDT-FIX-20230809`. La versión 3 del UUID `a514d239-2676-4a4f-953f-cea6ccea9d7c`
+  conservó el literal `33333,319547289432625869882860`, la decisión `corregir`, el autor `ignacio` y la
+  nota `codex`. Se cotejó el comprobante con SQLite, la ficha y la salida del UUID de la bandeja.
+- Verificación independiente con pruebas de regresión y Chrome sobre bases de prueba. Ruff pasó. La suite
+  rápida dio 573 aprobadas, 16 omitidas y un aviso de deprecación de MLflow/SQLAlchemy.
+- Se dividió 09c por tema con aprobación de la persona. D07f incorpora la procedencia del nombre del emisor
+  en la próxima migración. En v17, completar ya conserva el nombre. D07g cubre períodos incompatibles,
+  volver a revisar desde la ficha y la historia de factores. D0p y D0q actualizan sus referencias.
+  La comprobación en el servidor corresponde a D0q. D13 y D0m se revisaron sin cambios.
+
+## 09c · D07f · Correcciones de la revisión de D0o, D07 y D07e
+
+Cerrada el 2026-12-02. Se verificaron los ocho criterios y la adjudicación de discrepancias incorporada
+durante la revisión con la persona.
+
+- Una primera carga de predicciones exige una corrida de extracción. Para recargar la vigente se compara
+  la predicción original bajo el bloqueo de escritura. Desde v18 se conserva su huella completa. En filas
+  heredadas de v17 se compara lo recuperable. Otra extracción vigente o una predicción alterada da error.
+- Las reglas se verifican antes de armar los pedidos y de nuevo al escribir. El caso de las dos lecturas
+  inicialmente iguales ya pasaba con la comparación original. Se verificó por separado que un cambio real
+  de las reglas deja cero llamadas y cero propuestas del informe.
+- Dos datos iguales cuentan una vez. Se prioriza al revisado, a la regla limpia y a la primera posición.
+  Ante dos decisiones humanas incompatibles se suspenden ambos UUID. La tercera persona ve las alternativas,
+  sus autores y citas. Al elegir conserva toda la historia y al corregir debe resolver la diferencia.
+  El control de identidad usa el nombre de revisor de la aplicación. La versión vista se exige para todo el grupo.
+- Un pedido sin respuesta para su huella actual conserva lo anterior. La revisión independiente detectó que
+  dos tablas podían generar pedidos distintos con la misma ruta de ausencia. Ahora se emparejan por pedido y
+  UUID. Cuando el reemplazo de un `null` es único, el enlace señala al UUID que sobrevive a la deduplicación.
+  Los casos de cabecera ya resuelta y de adjudicar un antiguo `null` corregido también se probaron.
+- La migración conservó nueve versiones de tres tipos en testing, los seis triggers y los nombres de emisor.
+  Se restauró el respaldo `<base>.antes-v17` en testing y se repitió la migración con `foreign_key_check` vacío.
+  La base local habitual estaba en v16 y solo se consultó su versión. Se probó la bandeja y la ficha en
+  Streamlit con datos sintéticos y se verificó la adjudicación en la base.
+- Se simplificó el diff manualmente y se hizo la revisión independiente. `uv run ruff check` pasó.
+  `uv run pytest -q` dio 589 aprobadas, 16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy.
+  Se actualizaron D07g (la ficha ya muestra factores), D13 (cierres vigentes) y D08 (qué puede importar).
+  D0p, D0q, D11, D0m, D12 y D09 se revisaron sin cambios.
+
+## 09c2 · D07g · Calculadora, interfaz y trazabilidad de las corridas
+
+Cerrada el 2026-12-02. Se verificaron los cinco criterios con bases temporales y datos sintéticos.
+
+- Para calcular un ratio deben coincidir el cierre, la cantidad de meses y el tipo de período de los
+  operandos. Si difieren, la ficha y la bandeja explican la discrepancia. Un derivado automático existente
+  conserva su UUID con una versión sin valor. Prevalece la decisión humana sobre un derivado revisado.
+  Si al corregir los períodos la fórmula resulta calculable por primera vez, se crea el UUID con evidencia
+  y ruteo cuando los operandos son inequívocos y el ratio no está publicado.
+- La revisión independiente detectó cálculos que usaban el valor original después de una corrección humana,
+  un margen que desaparecía al repetir el completado con lecturas unificadas y predicciones históricas que
+  podían publicar un ratio de períodos distintos al cargarse por primera vez. Se corrigieron y se probaron
+  por las entradas de revisión, completado y carga, incluida la recarga de la predicción original.
+- En Streamlit se volvió a revisar una venta descartada desde su ficha. El historial quedó en el mismo UUID
+  después de guardar. Se comprobó la historia de calificaciones, métricas y factores. La interfaz presenta
+  los errores de migración, de bloqueo y del JSON de despliegue. También se reprodujo el bloqueo al cambiar
+  un filtro con la caché ya cargada y la consulta volvió a funcionar al liberarlo.
+- Descarga, extracción y monitoreo registran el inicio antes del trabajo y conservan la hora real del cierre
+  aunque SQLite esté bloqueada. La próxima apertura de escritura recupera la marca de esa base. Se probó
+  un bloqueo real en Windows y en Linux, con dos escritores, un cambio de zona horaria y un reintento.
+  `cargar --run` recuperó el cierre y un único resultado de monitoreo del JSON.
+- Docker y Compose construyeron la etapa `revision` sin pasarle el SHA, como hace el script anterior en
+  el primer deploy. Dentro del contenedor, `registro.commit()` devolvió el mismo SHA que `git rev-parse HEAD`.
+  BuildKit comprobó los archivos incluidos y excluidos del contexto y validó el target `ui`. Se probaron
+  además una rama empaquetada, HEAD desacoplado y un archivo de fuentes con SHA explícito.
+- Dos escritores migraron de v15 a v18 conservando una sola copia v15, que pudo abrirse.
+  El preparador conservó el catálogo existente sin CSV. Se comprobaron las claves foráneas y la limpieza
+  del temporal ante un error posterior a la copia. La base local habitual siguió en v16.
+- En el índice de búsqueda, los rótulos del glosario de FIX se excluyen dentro del anexo del dictamen
+  y se conservan en fundamentos. Se ajustaron 09d (respaldo previo y cierres pendientes por base) y 10b
+  (revisiones sucesivas del mismo UUID). Se revisaron 09e, 12, 12b, 13, 14 y 15 sin cambios por 09c2.
+- Se simplificó manualmente el diff al no estar disponible `/simplify`. Dos revisores independientes
+  contrastaron la implementación con los criterios y repitieron los casos que habían fallado.
+  `uv run ruff check` pasó. `uv run pytest -q` dio 626 aprobadas y 16 omitidas, con un aviso de deprecación de MLflow/SQLAlchemy.
+
+## 09d · D0p · Base de producción, base de testing y respaldo diario
+
+Cerrada el 2026-12-02.
+
+- Con dos bases configuradas, la web en la VM ofrece las pestañas Producción y Testing. En la PC suma Local,
+  con una ruta explícita. Cada cabecera identifica el entorno por nombre, color e icono y muestra su archivo.
+  El cambio conserva al revisor y descarta borradores, filtros y documentos de la base anterior.
+- La persona generó Testing con la CLI sobre la v18 sintética y comprobó dos informes en Producción y uno en
+  Testing. La base local habitual estaba en v16. Solo se consultó su versión. Chrome verificó las descargas
+  por HTTP, el aislamiento de formularios con el mismo UUID y los cambios de pestaña y de página. Se corrigió
+  un clic perdido que AppTest no reproducía cuando cambiaba el valor inicial de las pestañas.
+- Cada regeneración crea un respaldo UTC con microsegundos y cuenta entre las siete copias. La inicial se
+  conserva al repetir el comando. Una base activa queda separada de los respaldos y de los archivos auxiliares
+  SQLite de la otra. Se probaron enlaces duros, cierres pendientes y fallos de escritura.
+- Un reemplazo físico de una Testing abierta falló en Windows. La restauración mediante la API de backup de
+  SQLite pasó en Windows y en Linux con una transacción lectora activa. En WSL2 con Ubuntu 22.04, dos procesos
+  comprobaron la vista anterior, la nueva y la integridad. Doce invocaciones concurrentes conservaron una
+  inicial, siete diarios y Testing. El control en la VM Debian corresponde a la carga inicial.
+- El ensayo Linux ejecutó el script y las órdenes de las unidades con Git, jq y flock reales y Compose y
+  GitHub simulados. Una migración fallida conserva la web anterior. Un fallo de arranque registra el SHA. Las
+  tareas esperan un deploy exitoso, el respaldo sigue disponible y el mismo SHA admite el reintento explícito.
+- La prueba de v18 siembra doce tablas y comprueba sus identidades en cada migración posterior, incluida una
+  versión de revisión humana. Una migración temporal que borró un fragmento hizo fallar la prueba en esa tabla.
+- Se actualizaron el procedimiento de 09e y la visibilidad de 10b. Revisadas sin cambios por 09d las specs
+  12, 12b, 13, 14 y 15. Se simplificó el diff manualmente y tres revisiones independientes cubrieron SQLite,
+  la interfaz y la operación en Linux.
+- `uv run ruff check` pasó. `uv run pytest -q` dio 641 aprobadas, 16 omitidas por autonomía desactivada y
+  un aviso de deprecación de MLflow/SQLAlchemy. La verificación local de la persona y los ensayos independientes
+  completaron los siete criterios.
+- **Correcciones tras la revisión de código (2026-12-02).** La revisión encontró nueve problemas. La persona
+  decidió:
+  - el holdout se ve solo en Producción del servidor, sin mencionarlo. En la PC, la pestaña Producción lo oculta;
+  - Testing se regenera desde Producción con un botón de la web con confirmación, aunque falte o esté rota;
+  - un deploy fallido se reintenta con un botón que deja un pedido en `runs/` para el timer (la web no accede a
+    Docker), y el registro guarda el paso que falló.
+  Además: `respaldar` ya no toma el bloqueo de escritura de producción, y completa en la copia los fines de
+  corrida que llegan durante la copia. `OVERSAIGHT_BASE_PRUEBAS` se valida solo con `--pruebas`. Testing se
+  recrea sin reproducir un WAL viejo. Las marcas apartadas se borran. La descarga lleva el commit del código
+  que corre. La spec 09e aparta también `oversaight.sqlite.antes-v<N>` en el paso 7. Cada prueba nueva falló
+  sin su corrección. El ensayo Linux de deploy cubre el paso registrado y el pedido de la web.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.
