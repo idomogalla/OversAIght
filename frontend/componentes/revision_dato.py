@@ -2,7 +2,7 @@
 from time import monotonic
 
 import streamlit as st
-from componentes.estado import exigir_revisor, guardar_revision, leer_informes
+from componentes.estado import BaseWeb, exigir_revisor, guardar_revision, leer_informes
 from componentes.formularios import campos_factor, campos_metrica, campos_nota
 
 from oversaight.revision import ResultadoRevision, SolicitudRevision
@@ -14,7 +14,7 @@ def iniciar_formulario(clave_notas: str) -> None:
         st.session_state["inicio_revision"] = monotonic()
 
 
-def guardar(ruta_str: str, **campos) -> ResultadoRevision | None:
+def guardar(ruta_str: BaseWeb | str, **campos) -> ResultadoRevision | None:
     try:
         duracion = round(monotonic() - st.session_state.inicio_revision)
         solicitud = SolicitudRevision(**campos, duracion_seg=duracion)
@@ -29,7 +29,7 @@ def avisar_sin_revisor(revisor: str | None) -> None:
         st.warning("Ingresá tu nombre en «Revisor» en la barra lateral para guardar decisiones.")
 
 
-def _botones_dato(ruta_str: str, item: dict, corr, editado: bool, notas: str | None,
+def _botones_dato(ruta_str: BaseWeb | str, item: dict, corr, editado: bool, notas: str | None,
                   key_base: str) -> ResultadoRevision | None:
     revisor = exigir_revisor()
     avisar_sin_revisor(revisor)
@@ -68,7 +68,7 @@ def _botones_dato(ruta_str: str, item: dict, corr, editado: bool, notas: str | N
     return None
 
 
-def formulario_dato(ruta_str: str, item: dict) -> ResultadoRevision | None:
+def formulario_dato(ruta_str: BaseWeb | str, item: dict) -> ResultadoRevision | None:
     """Edita la versión vista. Al guardar, devuelve el comprobante para la página que lo abrió."""
     key_base = f"frm_{item['dato_id']}_{item['version']}"
     clave_notas = f"{key_base}_notas"

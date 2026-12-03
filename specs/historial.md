@@ -488,6 +488,47 @@ Cerrada el 2026-12-02. Se verificaron los cinco criterios con bases temporales y
   contrastaron la implementación con los criterios y repitieron los casos que habían fallado.
   `uv run ruff check` pasó. `uv run pytest -q` dio 626 aprobadas y 16 omitidas, con un aviso de deprecación de MLflow/SQLAlchemy.
 
+## 09d · D0p · Base de producción, base de testing y respaldo diario
+
+Cerrada el 2026-12-02.
+
+- Con dos bases configuradas, la web en la VM ofrece las pestañas Producción y Testing. En la PC suma Local,
+  con una ruta explícita. Cada cabecera identifica el entorno por nombre, color e icono y muestra su archivo.
+  El cambio conserva al revisor y descarta borradores, filtros y documentos de la base anterior.
+- La persona generó Testing con la CLI sobre la v18 sintética y comprobó dos informes en Producción y uno en
+  Testing. La base local habitual estaba en v16. Solo se consultó su versión. Chrome verificó las descargas
+  por HTTP, el aislamiento de formularios con el mismo UUID y los cambios de pestaña y de página. Se corrigió
+  un clic perdido que AppTest no reproducía cuando cambiaba el valor inicial de las pestañas.
+- Cada regeneración crea un respaldo UTC con microsegundos y cuenta entre las siete copias. La inicial se
+  conserva al repetir el comando. Una base activa queda separada de los respaldos y de los archivos auxiliares
+  SQLite de la otra. Se probaron enlaces duros, cierres pendientes y fallos de escritura.
+- Un reemplazo físico de una Testing abierta falló en Windows. La restauración mediante la API de backup de
+  SQLite pasó en Windows y en Linux con una transacción lectora activa. En WSL2 con Ubuntu 22.04, dos procesos
+  comprobaron la vista anterior, la nueva y la integridad. Doce invocaciones concurrentes conservaron una
+  inicial, siete diarios y Testing. El control en la VM Debian corresponde a la carga inicial.
+- El ensayo Linux ejecutó el script y las órdenes de las unidades con Git, jq y flock reales y Compose y
+  GitHub simulados. Una migración fallida conserva la web anterior. Un fallo de arranque registra el SHA. Las
+  tareas esperan un deploy exitoso, el respaldo sigue disponible y el mismo SHA admite el reintento explícito.
+- La prueba de v18 siembra doce tablas y comprueba sus identidades en cada migración posterior, incluida una
+  versión de revisión humana. Una migración temporal que borró un fragmento hizo fallar la prueba en esa tabla.
+- Se actualizaron el procedimiento de 09e y la visibilidad de 10b. Revisadas sin cambios por 09d las specs
+  12, 12b, 13, 14 y 15. Se simplificó el diff manualmente y tres revisiones independientes cubrieron SQLite,
+  la interfaz y la operación en Linux.
+- `uv run ruff check` pasó. `uv run pytest -q` dio 641 aprobadas, 16 omitidas por autonomía desactivada y
+  un aviso de deprecación de MLflow/SQLAlchemy. La verificación local de la persona y los ensayos independientes
+  completaron los siete criterios.
+- **Correcciones tras la revisión de código (2026-12-02).** La revisión encontró nueve problemas. La persona
+  decidió:
+  - el holdout se ve solo en Producción del servidor, sin mencionarlo. En la PC, la pestaña Producción lo oculta;
+  - Testing se regenera desde Producción con un botón de la web con confirmación, aunque falte o esté rota;
+  - un deploy fallido se reintenta con un botón que deja un pedido en `runs/` para el timer (la web no accede a
+    Docker), y el registro guarda el paso que falló.
+  Además: `respaldar` ya no toma el bloqueo de escritura de producción, y completa en la copia los fines de
+  corrida que llegan durante la copia. `OVERSAIGHT_BASE_PRUEBAS` se valida solo con `--pruebas`. Testing se
+  recrea sin reproducir un WAL viejo. Las marcas apartadas se borran. La descarga lleva el commit del código
+  que corre. La spec 09e aparta también `oversaight.sqlite.antes-v<N>` en el paso 7. Cada prueba nueva falló
+  sin su corrección. El ensayo Linux de deploy cubre el paso registrado y el pedido de la web.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

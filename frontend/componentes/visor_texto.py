@@ -1,6 +1,6 @@
 """Panel lateral reutilizable de evidencia literal, búsqueda FTS5 en vivo y CSV opcional."""
 import streamlit as st
-from componentes.estado import leer_tablas_locales, leer_texto_informe
+from componentes.estado import BaseWeb, leer_tablas_locales, leer_texto_informe
 
 from oversaight import secciones
 
@@ -29,7 +29,7 @@ def _render_evidencia(evidencia: dict | None) -> None:
         st.code(cita, language=None)
 
 
-def _render_fragmentos(ruta_str: str, doc_id: str, pag_default: int | None, key_pref: str) -> None:
+def _render_fragmentos(ruta_str: BaseWeb | str, doc_id: str, pag_default: int | None, key_pref: str) -> None:
     cats = ["Todas", *sorted(secciones.cargar().categorias)]
     texto = st.text_input(
         "Buscar en este informe (FTS5)",
@@ -76,7 +76,7 @@ def _render_fragmentos(ruta_str: str, doc_id: str, pag_default: int | None, key_
 
 
 def render_visor_informe(
-    ruta_str: str,
+    ruta_str: BaseWeb | str,
     doc_id: str,
     config_hash: str | None,
     evidencia_default: dict | None = None,

@@ -230,6 +230,22 @@ def _respaldo(operacion) -> None:
 
 
 @app.command()
+def respaldar(
+    inicial: Annotated[bool, typer.Option("--inicial", help="Conservar la primera copia")] = False,
+    pruebas: Annotated[bool, typer.Option("--pruebas", help="Regenerar Testing desde el respaldo")] = False,
+) -> None:
+    """Guarda una copia completa de producción y conserva los últimos siete respaldos."""
+    try:
+        archivo = base.respaldar(inicial=inicial, pruebas=pruebas)
+    except (ValueError, OSError, sqlite3.Error) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Respaldo: {archivo}")
+    if pruebas:
+        typer.echo(f"Testing regenerada: {rutas.base_pruebas()}")
+
+
+@app.command()
 def exportar(catalogo: Annotated[bool, typer.Option("--catalogo")] = False) -> None:
     """Regenera los dos CSV de respaldo desde el catálogo SQLite."""
     if not catalogo:

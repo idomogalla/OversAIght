@@ -49,7 +49,7 @@ def pdfs() -> dict[str, Path]:
 def ocultos(conexion: sqlite3.Connection) -> set[str]:
     """Holdout en desarrollo; en producción todos los informes son visibles."""
     exigir(conexion)
-    if rutas.produccion():
+    if getattr(conexion, "produccion", rutas.produccion()):
         return set()
     return {f[0] for f in conexion.execute("SELECT doc_id FROM catalogo WHERE split = 'holdout'")}
 

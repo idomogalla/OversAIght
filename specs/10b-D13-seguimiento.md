@@ -60,8 +60,8 @@ Incongruencias de partida:
    la base (tabla nueva) o en archivos que se copian?
 2. **Holdout y `test`:** `evaluar` sobre `test` solo puede mostrar «el número» (`AGENTS.md`), y el holdout no se
    mide. El historial de evaluación muestra `test` en agregado y excluye el holdout.
-3. **Datos de operación:** desde D0l, producción ve todos los informes. Las consultas de desarrollo respetan la
-   visibilidad del catálogo.
+3. **Datos de operación:** las consultas de la página usan la base de la sesión. Producción ve todos los
+   informes. Testing y Local respetan la visibilidad de desarrollo del catálogo.
 
 Decisiones de la persona:
 1. Dónde vive el historial de `evaluar` (incongruencia 1).

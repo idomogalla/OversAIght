@@ -1,6 +1,6 @@
 # Base SQLite del sistema
 
-Un solo archivo SQLite: `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversaight.sqlite` (fuera de git: trae
+La base principal es `OVERSAIGHT_BASE` o, por defecto, `artifacts/base/oversaight.sqlite` (fuera de git: trae
 texto de los informes). `oversaight extraer` escribe un informe por vez, `oversaight completar` le agrega lo del
 LLM y `oversaight cargar --run <run_id>` permite importar la primera extracción de un informe desde
 `predictions/` y la ingesta. La base del servidor contiene el catálogo de origen, junto con las presentaciones
@@ -16,6 +16,22 @@ hasta confirmar la transacción. Si falla la copia o el reemplazo, se limpia el 
 pendiente va a abortar (sin catálogo, o con decisiones o propuestas antes de la 17), aborta antes de copiar. Hay una
 conexión de escritura (WAL, claves foráneas activas) y otra de solo lectura (`mode=ro` y `query_only`), que es la
 que usa `base.leer`. Todas las tablas son `STRICT`.
+
+`oversaight respaldar` copia producción sin migrarla ni bloquearla: la API de backup lee desde la conexión
+de lectura una vista consistente, y mientras tanto las revisiones se siguen guardando. Antes de publicar,
+completa en la copia los fines de corrida que no alcanzó a ver: primero las marcas pendientes de
+producción y después las filas cerradas en el medio. Publica cada copia completa con fecha UTC y
+microsegundos. La rotación conserva siete ejecuciones y excluye `oversaight-inicial.sqlite`, creada una sola
+vez con `--inicial`. `OVERSAIGHT_BASE_PRUEBAS` se valida solo con `--pruebas`: un error ahí no frena el
+respaldo diario.
+
+`base.regenerar_pruebas` reemplaza Testing por una copia de producción tal como está en ese momento. La
+llaman el botón «Regenerar Testing» de la web y `respaldar --pruebas`, que usa el respaldo recién publicado.
+Aparta las marcas de cierre de la Testing anterior y las borra al terminar. Sobre una Testing sana restaura
+con la API de backup, que respeta a sus lectores. Una transacción de lectura en WAL termina con su vista
+previa y ve la copia en la transacción siguiente. Si Testing falta o no se puede leer, borra el archivo con
+sus `-wal`, `-shm` y `-journal`, porque SQLite aplicaría un WAL viejo sobre la copia nueva, y publica la
+copia. Cada conexión de la web lleva la visibilidad de la base elegida.
 
 En extracción y recarga de predicciones, los procesos de trabajo abren una conexión de lectura por informe
 y devuelven filas serializables. Solo el principal abre `base.escritura()`. Con WAL y `synchronous=FULL`,

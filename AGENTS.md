@@ -20,7 +20,7 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 | Lint | `uv run ruff check` |
 | Interfaz web | `uv run --no-sync streamlit run frontend/app.py` |
 | CLI | `uv run oversaight --help` / `uv run oversaight-exp --help` |
-| Catálogo SQLite y respaldo | `uv run oversaight cargar --catalogo` / `uv run oversaight exportar --catalogo` |
+| Catálogo y copias | `uv run oversaight cargar --catalogo`, `uv run oversaight exportar --catalogo`, `uv run oversaight respaldar` |
 | Dependencia nueva | `uv add <paquete>` (`--dev` si es de desarrollo) |
 
 **Los corre la persona** (largos, pagos o con red): todo lo que llama a un LLM (`oversaight completar`,
@@ -31,9 +31,9 @@ Siempre `uv run`, desde la raíz; nunca `pip` ni `python` suelto, y sin `&&` (Po
 - La clave va solo en el entorno: nunca en código, commits ni chat, y no la imprimas.
 - Dato faltante: `null`. Nunca inventes valores, páginas ni citas.
 - No cambies el pedido de extracción para mejorar un número de evaluación.
-- **El holdout no se usa** ([partición](docs/particion.md)): ni sus PDF, artefactos ni filas, ni medirlo, salvo la
-  medición final que pida la persona y la carga inicial (09e); tampoco con `OVERSAIGHT_ENTORNO=produccion`. Ajustá
-  solo con `dev`; del benchmark mirá solo el número de `evaluar`.
+- **El agente no usa el holdout** ([partición](docs/particion.md)): ni sus PDF, artefactos, filas ni medirlo,
+  tampoco con `OVERSAIGHT_ENTORNO=produccion`, salvo la medición final pedida y la carga de 09e. Regla del
+  agente, no del producto: Producción del servidor lo ve. Ajustá con `dev`; del benchmark, solo el número.
 - Producción no se reconstruye ni pierde datos; se prueba en testing ([specs](specs/README.md)).
 - Fuera de git: `data/`, PDF, `runs/`, `artifacts/`, bases SQLite, `.env` y `reports/` (salvo el `README.md` de
   cada ficha). Rutas, bases y procesos: variables `OVERSAIGHT_*` ([`README.md`](README.md)).

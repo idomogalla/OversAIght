@@ -75,10 +75,12 @@ El agente corre `uv run ruff check` y `uv run pytest -q`. La persona sigue estos
 
 **0. Servidor, antes.**
 ```bash
-sudo systemctl stop oversaight-deploy.timer oversaight-tareas.timer oversaight-tareas.service
+sudo systemctl stop oversaight-deploy.timer oversaight-tareas.timer
+if systemctl cat oversaight-respaldo.timer >/dev/null 2>&1; then sudo systemctl stop oversaight-respaldo.timer; fi
 jq . /srv/oversaight-datos/runs/despliegue.json; ls -la /srv/oversaight-datos/artifacts/base/
-cd /srv/oversaight; docker compose run --rm tareas oversaight exportar --catalogo
 ```
+Antes de exportar o mover datos, esperar todo deploy, tarea o respaldo en curso como en §8 de `deploy/README.md`.
+En `/srv/oversaight` ejecutar `docker compose run --rm tareas oversaight exportar --catalogo`.
 Después, `scp` de `data/corpus/manifest.csv` y `cnv_salteadas.csv` del servidor a la PC (y de los PDF que falten):
 el catálogo local tiene que ser el del servidor.
 
@@ -106,7 +108,8 @@ scp -r runs/<corridas de la carga> oversaight@<ip-vm>:/srv/oversaight-datos/runs
 scp -r artifacts/ingesta oversaight@<ip-vm>:/srv/oversaight-datos/artifacts/
 ```
 En el servidor:
-- la base vieja (con sus `-wal` y `-shm`) pasa a `oversaight.sqlite.anterior`;
+- se aparta la base vieja junto con sus `-wal`, `-shm`, su directorio `.cierres` y su
+  `oversaight.sqlite.antes-v<N>`, que no es de la base nueva y §8 lo ofrecería para restaurar;
 - `.nueva` pasa a `oversaight.sqlite`;
 - `.env` suma `OVERSAIGHT_BASE_PRUEBAS` y `OVERSAIGHT_RESPALDOS`.
 
@@ -115,11 +118,19 @@ artefactos.
 
 **8. Servidor, después.**
 ```bash
+(
+set -e
 cd /srv/oversaight; git fetch origin main; git reset --hard origin/main   # el script nuevo, no el de 8faa670
-deploy/desplegar.sh
+sudo cp deploy/oversaight-*.service deploy/oversaight-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+bash deploy/desplegar.sh --reintentar
+jq -e --arg sha "$(git rev-parse HEAD)" '.commit == $sha and (.estado // "desplegado") == "desplegado"' /srv/oversaight-datos/runs/despliegue.json || exit 1
+docker compose up -d --no-build ui cloudflared
+docker compose ps
 docker compose run --rm tareas oversaight respaldar --inicial
 docker compose run --rm tareas oversaight respaldar --pruebas
-sudo systemctl start oversaight-deploy.timer oversaight-respaldo.timer
+sudo systemctl enable --now oversaight-deploy.timer oversaight-respaldo.timer
+)
 ```
 Ninguna migración corre, porque la base ya está en la última versión.
 

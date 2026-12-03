@@ -19,7 +19,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from oversaight.extraccion.crudos import Resultado
-from oversaight.registro import Corrida
+from oversaight.registro import Corrida, commit
 from oversaight.schema import SCHEMA_VERSION, ReportExtraction
 
 SISTEMA = "reglas"
@@ -87,7 +87,7 @@ def meta(corrida: Corrida, config_hash: str, documentos: int, inicio: datetime, 
     _escribir(corrida.carpeta / "meta.json", {
         "system": SISTEMA, "parser": "docling", "schema_version": SCHEMA_VERSION, "run_id": corrida.run_id,
         "config_hash": config_hash, "documents": documentos, "started_at": inicio.isoformat(),
-        "finished_at": datetime.now().isoformat(), "procesos": procesos})
+        "finished_at": datetime.now().isoformat(), "procesos": procesos, "commit": commit()})
 
 
 def conteos(resultado: Resultado) -> dict:

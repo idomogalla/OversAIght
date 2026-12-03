@@ -6,7 +6,7 @@ services:
   # El primer deploy arranca con el script del commit anterior. Compose garantiza que la imagen nueva
   # cargue y migre la base antes de levantar la web, también con un «up» manual.
   catalogo:
-    image: oversaight-ui
+    image: ${OVERSAIGHT_IMAGEN:-oversaight-ui}
     pull_policy: never
     command: ["uv", "run", "--no-sync", "python", "/app/deploy/preparar_catalogo.py"]
     volumes:
@@ -21,13 +21,15 @@ services:
       target: ui
       args:
         OVERSAIGHT_COMMIT: ${OVERSAIGHT_COMMIT:-}
-    image: oversaight-ui
+    image: ${OVERSAIGHT_IMAGEN:-oversaight-ui}
     restart: unless-stopped
     depends_on:
       catalogo:
         condition: service_completed_successfully
     environment:
       OVERSAIGHT_ENTORNO: produccion
+      OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
+      OVERSAIGHT_DATOS: ${OVERSAIGHT_DATOS}
     volumes:
       - ${OVERSAIGHT_DATOS:?definí OVERSAIGHT_DATOS en .env}/data:/app/data:ro
       - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
@@ -54,8 +56,11 @@ services:
     environment:
       OVERSAIGHT_ENTORNO: produccion
       OVERSAIGHT_PROCESOS: ${OVERSAIGHT_PROCESOS:-2}
+      OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
+      OVERSAIGHT_RESPALDOS: /app/respaldos
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` falla y lo anterior queda hecho
     volumes:
       - ${OVERSAIGHT_DATOS}/data:/app/data
+      - ${OVERSAIGHT_RESPALDOS:-${OVERSAIGHT_DATOS}/respaldos}:/app/respaldos
       - ${OVERSAIGHT_DATOS}/artifacts:/app/artifacts
       - ${OVERSAIGHT_DATOS}/runs:/app/runs

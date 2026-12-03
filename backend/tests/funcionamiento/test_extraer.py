@@ -221,8 +221,10 @@ def test_d0n_equivalencia(repo, monkeypatch, comando):
     docs = {f"{CUIT}-EMISOR-FIX-20240315": fix_integral, f"{CUIT}-EMISOR-ML-20240410": moodys_portada,
             f"{CUIT}-EMISOR-UNTREF-20240315": untref_sin_tabla}
     _ingerir(repo, monkeypatch, docs, {doc: pdf_vacio(doc) for doc in docs})
+    sin_extraer = repo / "sin-extraer.sqlite"  # `cargar` escribe en una base sin la extracción
+    base.copiar(sin_extraer, rutas.base())
     _, origen = _extraer(repo, "--all", "--procesos", "1")
-    inicial = rutas.base()
+    inicial = rutas.base() if comando == "extraer" else sin_extraer
     resultados = []
     for n in (1, 3):
         copia = repo / f"copia-{n}.sqlite"

@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from componentes.estado import leer_informes, leer_opciones, leer_resumen
+from componentes.estado import BaseWeb, leer_informes, leer_opciones, leer_resumen
 
 TAM_PAGINA = 50
 
@@ -37,7 +37,7 @@ def _barras(datos: list[tuple[str, int]], titulo: str, col_nombre: str) -> None:
     st.altair_chart(chart, width='stretch')
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja la vista general del corpus."""
     st.title("Estado del corpus")
     res = leer_resumen(ruta_str)

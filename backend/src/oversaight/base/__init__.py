@@ -9,7 +9,9 @@ SQL lleva parámetros; los decimales van en `TEXT` y se leen como `Decimal`.
 import os
 import sqlite3
 import tempfile
-from contextlib import closing, contextmanager
+import time
+from contextlib import closing, contextmanager, suppress
+from datetime import UTC, datetime
 from multiprocessing import parent_process
 from pathlib import Path
 
@@ -23,6 +25,12 @@ class CatalogoError(ValueError):
     """El catálogo no está disponible o el respaldo no se puede restaurar."""
 
 
+class Conexion(sqlite3.Connection):
+    """En la web la visibilidad es propia de cada conexión. La CLI toma su entorno habitual."""
+
+    produccion: bool
+
+
 class MigracionError(RuntimeError):
     """Una migración no se puede aplicar sobre lo que tiene la base."""
 
@@ -33,13 +41,13 @@ VERSION_METRICAS = 17  # borra el registro y el staging: solo sin decisiones hum
 _CON_DATOS_HUMANOS = "SELECT (SELECT COUNT(*) FROM decision), (SELECT COUNT(*) FROM propuesta_llm)"
 
 
-def escritura(ruta: Path | None = None) -> sqlite3.Connection:
+def escritura(ruta: Path | None = None) -> Conexion:
     """Conexión de escritura (crea la carpeta si falta), en modo de transacciones explícitas."""
     if parent_process() is not None:
         raise RuntimeError("Solo el proceso principal puede abrir la base para escritura")
     ruta = ruta or rutas.base()
     ruta.parent.mkdir(parents=True, exist_ok=True)
-    conexion = sqlite3.connect(ruta, autocommit=True)
+    conexion = sqlite3.connect(ruta, autocommit=True, factory=Conexion)
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA journal_mode = WAL")
     conexion.execute("PRAGMA synchronous = FULL")
@@ -64,13 +72,13 @@ def finalizar(conexion: sqlite3.Connection) -> None:
     conexion.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
 
-def lectura(ruta: Path | None = None) -> sqlite3.Connection:
+def lectura(ruta: Path | None = None) -> Conexion:
     """Conexión de solo lectura: un `INSERT`, `UPDATE` o `DELETE` por acá falla."""
     archivo = ruta or rutas.base()
     if not archivo.is_file():
         raise CatalogoError(FALTA_CATALOGO)
     uri = f"{archivo.resolve().as_uri()}?mode=ro"
-    conexion = sqlite3.connect(uri, uri=True, autocommit=True)
+    conexion = sqlite3.connect(uri, uri=True, autocommit=True, factory=Conexion)
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA query_only = ON")
     return conexion
@@ -80,7 +88,13 @@ def copiar(destino: Path, ruta: Path | None = None) -> None:
     """Copia la base entera a `destino` con la API de backup de SQLite, en un solo paso desde la conexión de
     lectura: sale consistente aunque otra conexión esté escribiendo (no copia lo que esa no confirmó)."""
     with closing(lectura(ruta)) as origen, closing(sqlite3.connect(destino)) as copia:
-        origen.backup(copia)
+        limite = time.monotonic() + 5
+
+        def comprobar_bloqueo(estado, restantes, total):
+            if estado in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= limite:
+                raise sqlite3.OperationalError(f"Base ocupada al copiar a {destino}")
+
+        origen.backup(copia, progress=comprobar_bloqueo)
 
 
 def version(conexion: sqlite3.Connection) -> int:
@@ -153,17 +167,24 @@ def _respaldar(conexion: sqlite3.Connection, version_actual: int) -> None:
         return
     ruta = Path(archivo)
     destino = ruta.with_name(f"{ruta.name}.antes-v{version_actual}")
-    descriptor, temporal = tempfile.mkstemp(prefix=f"{ruta.name}.copia-", dir=ruta.parent)
+    with copia_temporal(ruta, destino.parent) as parcial:
+        parcial.replace(destino)
+    for vieja in ruta.parent.glob(f"{ruta.name}.antes-v*"):
+        if vieja != destino:
+            vieja.unlink()
+
+
+@contextmanager
+def copia_temporal(ruta: Path, carpeta: Path):
+    """Copia completa en el mismo sistema de archivos donde se va a publicar."""
+    descriptor, temporal = tempfile.mkstemp(prefix=f"{ruta.name}.copia-", dir=carpeta)
     parcial = Path(temporal)
     try:
         os.close(descriptor)
         copiar(parcial, ruta)
-        parcial.replace(destino)
+        yield parcial
     finally:
         parcial.unlink(missing_ok=True)
-    for vieja in ruta.parent.glob(f"{ruta.name}.antes-v*"):
-        if vieja != destino:
-            vieja.unlink()
 
 
 def _comprobar_antes(conexion: sqlite3.Connection, pendientes: list[Path]) -> None:
@@ -192,3 +213,77 @@ def migrar(conexion: sqlite3.Connection, hasta: int | None = None) -> int:
                 _comprobar_antes(conexion, pendientes)
                 _respaldar(conexion, actual)
     return version(conexion)
+
+
+def _completar_fines(copia: sqlite3.Connection, origen: Path) -> None:
+    if version(copia) >= VERSION_METRICAS:
+        cierres.copiar_fines(copia, origen)
+
+
+def _publicar_respaldo(origen: Path, destino: Path) -> None:
+    """Publica la copia completa sin sobrescribir archivos. Un respaldo cerrado es autocontenido."""
+    with copia_temporal(origen, destino.parent) as temporal:
+        with closing(sqlite3.connect(temporal, autocommit=True)) as con:
+            _completar_fines(con, origen)
+            con.execute("PRAGMA journal_mode = DELETE")
+        os.link(temporal, destino)
+
+
+def _rota(error: sqlite3.DatabaseError) -> bool:
+    return (getattr(error, "sqlite_errorcode", 0) & 0xFF) in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB)
+
+
+def regenerar_pruebas(origen: Path | None = None) -> Path:
+    """Reemplaza Testing por una copia de `origen` (producción si falta) sin bloquear producción. Sobre una
+    Testing sana restaura con la API de backup, que respeta a sus lectores; una Testing ilegible se borra
+    junto con sus `-wal`, `-shm` y `-journal` y se publica la copia nueva."""
+    pruebas = rutas.base_pruebas()
+    if pruebas is None:
+        raise ValueError("Definí OVERSAIGHT_BASE_PRUEBAS para regenerar Testing")
+    origen = (origen or rutas.base()).resolve()
+    if not origen.is_file():
+        raise ValueError(f"Falta la base de producción en {origen}")
+    pruebas.parent.mkdir(parents=True, exist_ok=True)
+    with cierres.apartar(pruebas), copia_temporal(origen, pruebas.parent) as temporal:
+        with closing(sqlite3.connect(temporal, autocommit=True)) as con:
+            _completar_fines(con, origen)
+            con.execute("PRAGMA journal_mode = DELETE")
+        if pruebas.exists():
+            try:
+                copiar(pruebas, temporal)
+                return pruebas
+            except sqlite3.DatabaseError as error:
+                if not _rota(error):
+                    raise
+                pruebas.unlink()
+        for sufijo in ("-wal", "-shm", "-journal"):
+            Path(f"{pruebas}{sufijo}").unlink(missing_ok=True)
+        with closing(sqlite3.connect(temporal)) as con:
+            con.execute("PRAGMA journal_mode = WAL")
+        os.link(temporal, pruebas)
+    return pruebas
+
+
+def respaldar(*, inicial: bool, pruebas: bool) -> Path:
+    """Copia sin migrar ni bloquear producción: la API de backup lee una vista consistente y las revisiones
+    siguen guardándose mientras tanto. Los nombres con fecha y microsegundos no se pisan entre ejecuciones."""
+    origen, carpeta = rutas.base().resolve(), rutas.respaldos().resolve()
+    rutas.exigir_fuera_de_respaldos(origen)
+    if pruebas and rutas.base_pruebas() is None:
+        raise ValueError("Definí OVERSAIGHT_BASE_PRUEBAS para regenerar Testing")
+    if not origen.is_file():
+        raise ValueError(f"Falta la base de producción en {origen}")
+    carpeta.mkdir(parents=True, exist_ok=True)
+    primera = carpeta / "oversaight-inicial.sqlite"
+    if inicial and not primera.exists():
+        with suppress(FileExistsError):  # otra ejecución la publicó primero
+            _publicar_respaldo(origen, primera)
+    if inicial and not pruebas:
+        return primera
+    destino = carpeta / f"oversaight-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.sqlite"
+    _publicar_respaldo(origen, destino)
+    for vieja in rutas.diarios(carpeta)[:-7]:
+        vieja.unlink(missing_ok=True)
+    if pruebas:
+        regenerar_pruebas(destino)
+    return destino

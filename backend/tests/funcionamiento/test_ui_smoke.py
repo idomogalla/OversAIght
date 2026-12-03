@@ -180,6 +180,64 @@ def _barra(at) -> dict[str, list[str]]:
             for tipo in ("markdown", "caption", "success", "info", "warning", "error")}
 
 
+@pytest.mark.parametrize("servidor", [False, True])
+def test_selector_y_ruta_libre_segun_entorno(repo, monkeypatch, servidor):
+    db = _crear_base_demo(repo, ventas_en_conflicto=True)
+    pruebas = repo / "testing.sqlite"
+    oculto = doc_id("2024-03-20", OTRO_CUIT)
+    with closing(base.escritura(db)) as con:
+        con.execute("UPDATE catalogo SET split = 'holdout' WHERE doc_id = ?", (oculto,))
+    base.copiar(pruebas, db)
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    monkeypatch.setenv("OVERSAIGHT_BASE_PRUEBAS", str(pruebas))
+    if servidor:
+        monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
+    produccion = AppTest.from_file(str(APP), default_timeout=20).run()
+    sesion = AppTest.from_file(str(APP), default_timeout=20).run()
+    assert any(str(db) in aviso.value for aviso in produccion.main.success)
+    # Solo el servidor muestra el holdout en Producción: en la PC esa pestaña es una base local.
+    assert (oculto in produccion.selectbox(key="res_doc_jump").options) == servidor
+    sesion.text_input(key="revisor").set_value("ana").run()
+    sesion.selectbox(key="res_doc_jump").select(sesion.selectbox(key="res_doc_jump").options[-1]).run()
+    next(b for b in sesion.button if b.label == "Abrir en Bandeja HITL").click().run()
+    entornos = [p.label for p in sesion.main.tabs if p.label in ("Producción", "Testing", "Local")]
+    assert entornos == (["Producción", "Testing"] if servidor else ["Producción", "Testing", "Local"])
+    sesion.session_state["selector_base"] = "Testing"
+    sesion.run()
+    assert not sesion.exception and "hitl_informe_abierto" not in sesion.session_state
+    assert sesion.text_input(key="revisor").value == "ana"
+    assert any(str(pruebas) in aviso.value for aviso in sesion.main.warning)
+    assert not any(oculto in e.value for e in sesion.markdown)
+    sesion.segmented_control(key="panel_revision").select("Datos en revisión").run()
+    next(b for b in sesion.button if b.label == "Confirmar").click().run()
+    assert not sesion.exception
+    revisiones = "SELECT count(*) FROM metrica WHERE autor = 'ana'"
+    for archivo, cantidad in ((pruebas, 1), (db, 0)):
+        with closing(base.lectura(archivo)) as con:
+            assert con.execute(revisiones).fetchone()[0] == cantidad
+    sesion.button(key="regenerar_testing").click().run()
+    assert not sesion.exception
+    assert any("Testing regenerada" in aviso.value for aviso in sesion.sidebar.success)
+    with closing(base.lectura(pruebas)) as con:
+        assert con.execute(revisiones).fetchone()[0] == 0
+    assert (oculto in produccion.run().selectbox(key="res_doc_jump").options) == servidor
+    if not servidor:
+        assert "Local" in [p.label for p in produccion.main.tabs]
+        produccion.session_state["selector_base"] = "Local"
+        produccion.run()
+        assert produccion.text_input(key="base_ruta_input").value == ""
+        produccion.text_input(key="base_ruta_input").set_value(str(db)).run()
+        assert any(str(db) in aviso.value for aviso in produccion.main.info)
+        assert oculto not in produccion.selectbox(key="res_doc_jump").options
+        inicial = rutas.respaldos() / "oversaight-inicial.sqlite"
+        inicial.parent.mkdir(parents=True)
+        base.copiar(inicial, db)
+        produccion.text_input(key="base_ruta_input").set_value(str(inicial)).run()
+        assert any("abrí una copia" in aviso.value for aviso in produccion.error)
+        assert not produccion.get("download_button")
+    assert any(w.key == "base_ruta_input" for w in produccion.sidebar.text_input) == (not servidor)
+
+
 @pytest.mark.parametrize(("problema", "mensaje"), [
     ("migracion", "no se aplica"), ("bloqueo", "bloqueada"),
     ("json", "despliegue.json"), ("campos", "despliegue.json"),
@@ -232,7 +290,7 @@ def test_d07g_bloqueo_despues_de_abrir_la_pagina(repo, monkeypatch, bloqueada):
         conexion.execute("BEGIN EXCLUSIVE")
         next(s for s in at.selectbox if s.label == "Estado").select("aprobado").run()
         assert not at.exception
-        assert any("bloqueada" in aviso.value for aviso in at.sidebar.error)
+        assert any("bloqueada" in aviso.value for aviso in at.sidebar.error) == (bloqueada == "elegida")
         if bloqueada == "descarga":
             assert at.selectbox(key="res_doc_jump").options
     at.run()
@@ -325,17 +383,19 @@ def test_barra_lateral_sin_registro_dice_local_sin_despliegue(repo, monkeypatch)
     assert "Local, sin despliegue" in _barra(at)["caption"]
 
 
-@pytest.mark.parametrize("anterior", [False, True], ids=["formato_nuevo", "formato_anterior"])
-def test_barra_lateral_muestra_el_commit_y_la_version_de_la_base(repo, monkeypatch, anterior):
+@pytest.mark.parametrize("estado", ["desplegado", "anterior", "fallido"])
+def test_barra_lateral_muestra_el_commit_y_la_version_de_la_base(repo, monkeypatch, estado):
     """Criterio 5 de D0o: commit y versión de la base, también con un registro del formato anterior."""
     db = _crear_base_demo(repo)
     monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
     dia = "2026-11-29T{}-03:00"
     registro = {"rama": "main", "commit": "abc1234" + "f" * 33, "titulo": "fix(perfiles): escala de FIX",
                 "fecha_commit": dia.format("12:10:00"), "desplegado_en": dia.format("12:14:03")}
-    if anterior:
+    if estado == "anterior":
         registro |= {"commit_base": "abc1234" + "f" * 33,
                      "reextraccion": {"estado": "en_curso", "inicio": dia.format("12:14:30"), "fin": None}}
+    else:
+        registro |= {"estado": estado, "paso": "web" if estado == "fallido" else None}
     rutas.despliegue().parent.mkdir(parents=True)
     rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
     st.cache_data.clear()
@@ -345,7 +405,13 @@ def test_barra_lateral_muestra_el_commit_y_la_version_de_la_base(repo, monkeypat
     barra = _barra(at)
     assert "main · `abc1234` · fix(perfiles): escala de FIX" in barra["markdown"]
     fecha = "(29/11/2026 12:14)"
-    assert any(c.startswith("Desplegado hace ") and c.endswith(fecha) for c in barra["caption"])
+    if estado == "fallido":
+        assert any("Despliegue fallido" in c and fecha in c and "quedó migrada" in c for c in barra["error"])
+        next(b for b in at.sidebar.button if b.label == "Reintentar despliegue").click().run()
+        assert rutas.despliegue().with_name("despliegue.reintentar").is_file()
+        assert any("Reintento pedido" in c for c in _barra(at)["info"])
+    else:
+        assert any(c.startswith("Desplegado hace ") and c.endswith(fecha) for c in barra["caption"])
     with closing(base.lectura(db)) as conexion:
         assert f"Base: versión {base.version(conexion)}" in barra["caption"]
     assert not any("reextra" in v for v in barra["warning"] + barra["success"] + barra["error"])

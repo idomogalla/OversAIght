@@ -51,8 +51,9 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
 y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
 El catálogo del sistema vive en la base SQLite del servidor. Una copia local contiene las mismas particiones.
-Con `OVERSAIGHT_ENTORNO=produccion` se ven todos los informes. Con cualquier otro valor se ocultan los 39 del
-holdout en revisión, monitoreo y vigilancia. Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.
+La CLI usa `OVERSAIGHT_ENTORNO=produccion` para ver todos los informes. En la web del servidor, Producción muestra
+todos los informes y Testing oculta el holdout. En la PC, todas las pestañas lo ocultan.
+Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.
 `oversaight evaluar` mide contra el ground truth del sistema, los CSV de `data/sistema/ground_truth/`: no están en
 git (traen texto de los informes) y se copian desde el Drive del grupo; si falta uno, `evaluar` dice cuál.
 `uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
@@ -71,6 +72,13 @@ también fuera de git. No hay servidor que levantar: `oversaight extraer` escrib
 desde `data/corpus/manifest.csv` y `data/corpus/cnv_salteadas.csv`. `uv run oversaight exportar --catalogo`
 regenera ambos respaldos. Sus tablas, columnas y
 relaciones están en [`backend/src/oversaight/base/README.md`](backend/src/oversaight/base/README.md).
+
+`uv run oversaight respaldar` guarda una copia completa en `OVERSAIGHT_RESPALDOS` (por defecto, la carpeta
+`respaldos` junto a la base). Conserva las últimas siete y la copia permanente de `--inicial`.
+`--pruebas` crea un respaldo nuevo y regenera el archivo configurado en `OVERSAIGHT_BASE_PRUEBAS`.
+Esa variable habilita las pestañas superiores Producción y Testing. En tu PC se suma Local para ingresar
+otra ruta. La cabecera identifica el entorno por nombre y color y muestra el archivo que la sesión consulta,
+revisa y descarga.
 
 Para `extraer` y la recarga de predicciones con `cargar --run`, `--procesos N` tiene prioridad sobre
 `OVERSAIGHT_PROCESOS`. Sin configurar se usa una CPU lógica menos que las disponibles (mínimo 1, máximo 61 en

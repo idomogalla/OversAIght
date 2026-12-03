@@ -2,9 +2,10 @@
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
-from contextlib import suppress
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,30 @@ _ACTUALIZAR = "UPDATE ejecucion SET fin = ? WHERE ejecucion_id = ? AND fin IS NU
 def _carpeta(ruta: Path) -> Path:
     ruta = ruta.resolve()
     return ruta.with_name(f"{ruta.name}.cierres")
+
+
+@contextmanager
+def apartar(ruta: Path):
+    """Aísla las marcas de la Testing anterior y las vuelve a habilitar si la copia falla."""
+    carpeta = _carpeta(ruta)
+    if not carpeta.exists() or not any(carpeta.iterdir()):
+        yield
+        return
+    archivo = Path(tempfile.mkdtemp(prefix=f"{carpeta.name}.anterior-", dir=carpeta.parent))
+    apartada = archivo / carpeta.name
+    carpeta.rename(apartada)
+    try:
+        yield
+    except BaseException:
+        if not carpeta.exists():
+            apartada.rename(carpeta)
+        else:
+            for marca in apartada.glob("*.fin"):
+                with suppress(FileExistsError):
+                    _sin_pisar(marca, carpeta / marca.name)
+        raise
+    finally:  # con éxito, las marcas eran de la Testing reemplazada; con fallo, ya volvieron o estaban
+        shutil.rmtree(archivo, ignore_errors=True)
 
 
 def _sin_pisar(parcial: Path, marca: Path) -> None:
@@ -57,12 +82,22 @@ def _publicar(marca: Path, ejecucion_id: str, fin: str) -> None:
 
 
 def _aplicar(conexion: sqlite3.Connection, marca: Path) -> None:
+    # Leer la marca bajo el mismo bloqueo que el UPDATE. Un recuperador que espera mientras se
+    # regenera Testing debe volver a buscarla una vez que SQLite le concede la escritura.
+    propia = not conexion.in_transaction
+    if propia:
+        conexion.execute("BEGIN IMMEDIATE")
     try:
-        cierre = json.loads(marca.read_text(encoding="utf-8"))
-    except FileNotFoundError:  # otro escritor ya confirmó el UPDATE y retiró la marca
-        return
-    conexion.execute(_ACTUALIZAR, (cierre["fin"], cierre["ejecucion_id"]))
-    if not conexion.in_transaction:
+        with suppress(FileNotFoundError):
+            cierre = json.loads(marca.read_text(encoding="utf-8"))
+            conexion.execute(_ACTUALIZAR, (cierre["fin"], cierre["ejecucion_id"]))
+        if propia:
+            conexion.execute("COMMIT")
+    except BaseException:
+        if propia and conexion.in_transaction:
+            conexion.execute("ROLLBACK")
+        raise
+    if propia:
         try:
             marca.unlink(missing_ok=True)
         except PermissionError as error:
@@ -115,3 +150,18 @@ def recuperar(conexion: sqlite3.Connection, ruta: Path) -> None:
     for marca in marcas:
         if marca.suffix == ".fin":
             _aplicar(conexion, marca)
+
+
+def copiar_fines(copia: sqlite3.Connection, origen: Path) -> None:
+    """Completa en una copia de `origen` los fines que no alcanzó a ver: las marcas pendientes y las filas
+    cerradas después. Se leen en ese orden: una marca aplicada entre ambas lecturas aparece en la segunda."""
+    fines = []
+    for marca in _carpeta(origen).glob("*.fin"):
+        with suppress(FileNotFoundError):
+            cierre = json.loads(marca.read_text(encoding="utf-8"))
+            fines.append((cierre["fin"], cierre["ejecucion_id"]))
+    with closing(sqlite3.connect(f"{origen.resolve().as_uri()}?mode=ro", uri=True)) as fuente:
+        fines += fuente.execute("SELECT fin, ejecucion_id FROM ejecucion WHERE fin IS NOT NULL").fetchall()
+    copia.execute("BEGIN")
+    copia.executemany(_ACTUALIZAR, fines)
+    copia.execute("COMMIT")

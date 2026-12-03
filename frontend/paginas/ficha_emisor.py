@@ -6,6 +6,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 from componentes.estado import (
+    BaseWeb,
     leer_avisos_periodo,
     leer_buscar_emisor,
     leer_dato_revisado,
@@ -37,7 +38,7 @@ def _serie_graficable(serie: list[dict]) -> list[dict]:
     return sorted(elegidos.values(), key=lambda x: (x["Cierre_iso"], x["Calificadora"], x["Tipo período"]))
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja la ficha de emisor con la regla estricta de comparabilidad de montos en ARS."""
     st.title("Ficha de emisor y evolución temporal")
     ops = leer_opciones(ruta_str)
@@ -212,7 +213,7 @@ def render(ruta_str: str) -> None:
                 st.text(r["texto"])
 
 
-def _historia(ruta_str: str, ficha: dict) -> None:
+def _historia(ruta_str: BaseWeb | str, ficha: dict) -> None:
     """Cada versión de una nota, métrica o factor, con el motivo y el UUID asociado a cada retiro."""
     st.divider()
     st.subheader("4. Historia de un dato")

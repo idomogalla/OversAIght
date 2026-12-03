@@ -375,7 +375,8 @@ ficha de `reports/experimentos/`.
   opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo), el estado de la base, cómo
   terminaron las últimas corridas (completa, cortada con su motivo, sin cerrar o, si es anterior al evento de
   cierre, terminada sin registro, y cuántos informes procesaron), y
-  tiene un botón que baja el `.sqlite` entero (holdout incluido, con el aviso al lado): `rutas.despliegue()`,
+  tiene un botón que baja el `.sqlite` entero, nombrado con el commit del código que corre (holdout incluido,
+  con el aviso al lado fuera de Producción del servidor): `rutas.despliegue()`,
   `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
 
 - **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
@@ -488,8 +489,14 @@ ficha de `reports/experimentos/`.
   script anterior. La CLI conserva la hora de cierre de descarga, extracción y monitoreo durante un bloqueo
   de SQLite y la registra al volver a escribir. La reextracción manual de un informe se prueba sobre una copia. El deploy queda en
   `runs/despliegue.json` (con `jq`; en un merge, el título es el del PR; el formato anterior traía `commit_base` y
-  `reextraccion`), dos deploys corren en fila (`flock`), y la barra lateral muestra el commit y la versión de la
-  base.
+  `reextraccion`; el fallido suma el paso: `imagen`, `migracion` o `web`). Deploy, tareas y respaldo comparten
+  un bloqueo. Un deploy fallido espera un reintento para ese SHA, a mano o con el botón de la web, que deja un
+  pedido en `runs/` para el timer. Las pestañas de la web muestran el entorno y la ubicación del archivo que se
+  consulta, revisa o descarga; solo Producción del servidor muestra el holdout. El respaldo diario copia sin
+  bloquear producción, completa en la copia los fines de corrida que llegaron durante la copia y conserva siete
+  copias además de la inicial. Testing se regenera desde producción con un botón de la web o con
+  `respaldar --pruebas`, aunque esté rota o falte, sin reproducir un WAL viejo ni dejar marcas de cierre
+  apartadas.
 
 ## Repositorio
 

@@ -2,6 +2,7 @@
 nueva del dato."""
 import streamlit as st
 from componentes.estado import (
+    BaseWeb,
     contar_pendientes_ui,
     exigir_revisor,
     leer_avisos_periodo,
@@ -23,7 +24,7 @@ def _texto(valor: str | None) -> str:
     return (valor or "").strip()
 
 
-def _confirmar_guardado(ruta_str: str, resultado: ResultadoRevision | None) -> None:
+def _confirmar_guardado(ruta_str: BaseWeb | str, resultado: ResultadoRevision | None) -> None:
     if resultado is None:
         return
     clave = "hi" if resultado.tipo_dato == "informe" else "hd"
@@ -32,7 +33,7 @@ def _confirmar_guardado(ruta_str: str, resultado: ResultadoRevision | None) -> N
     st.rerun()
 
 
-def _recibo(ruta_str: str, clave: str) -> ResultadoRevision | None:
+def _recibo(ruta_str: BaseWeb | str, clave: str) -> ResultadoRevision | None:
     origen, resultado = st.session_state.get(clave, (None, None))
     if origen == ruta_str:
         return resultado
@@ -40,7 +41,7 @@ def _recibo(ruta_str: str, clave: str) -> ResultadoRevision | None:
     return None
 
 
-def _form_informe(ruta_str: str, inf: dict) -> None:
+def _form_informe(ruta_str: BaseWeb | str, inf: dict) -> None:
     doc_id = inf["doc_id"]
     st.markdown(f"**Señales:** {', '.join(f'`{s}`' for s in inf['senales']) or 'Ninguna'} · "
                 f"**Datos que esperan:** {inf['datos_pendientes']}")
@@ -104,7 +105,7 @@ def _paginar(key: str, etiqueta: str, hay_mas: bool) -> int:
     return pag
 
 
-def _elegir_informe_pendiente(ruta_str: str, ops: dict) -> dict | None:
+def _elegir_informe_pendiente(ruta_str: BaseWeb | str, ops: dict) -> dict | None:
     f1, f2 = st.columns(2)
     senal = f1.selectbox("Señal", ["Todas", *ops["senales_informe"]], key="hi_sen")
     cal = f2.selectbox("Calificadora", ["Todas", *ops["calificadoras"]], key="hi_cal")
@@ -127,7 +128,7 @@ def _elegir_informe_pendiente(ruta_str: str, ops: dict) -> dict | None:
     )
 
 
-def _tab_informes(ruta_str: str, ops: dict) -> None:
+def _tab_informes(ruta_str: BaseWeb | str, ops: dict) -> None:
     if recibo := _recibo(ruta_str, "hi_recibo"):
         st.success(f"Informe guardado ({recibo.accion}) · {recibo.doc_id}")
         if st.button("Volver a los informes", key="hi_continuar"):
@@ -157,7 +158,7 @@ def _tab_informes(ruta_str: str, ops: dict) -> None:
         render_visor_informe(ruta_str, inf["doc_id"], inf["config_hash"], {"page": 1}, key_pref="vis_inf")
 
 
-def _form_dato(ruta_str: str, item: dict) -> None:
+def _form_dato(ruta_str: BaseWeb | str, item: dict) -> None:
     tipo_dato, dato = item["tipo_dato"], item["dato"]
     senales = ", ".join(f"`{s}`" for s in item["senales"]) or "Ninguna"
     st.markdown(f"**Motivo:** `{item['motivo']}` · **Señales:** {senales}")
@@ -198,7 +199,7 @@ def _etiqueta(item: dict) -> str:
     return f"{item['doc_id']} · {str(nombre)[:60]} {detalle} ({item['motivo']}) · {item['ruta']}"
 
 
-def _tab_datos(ruta_str: str, ops: dict) -> None:
+def _tab_datos(ruta_str: BaseWeb | str, ops: dict) -> None:
     if recibo := _recibo(ruta_str, "hd_recibo"):
         st.success(f"Revisión guardada · {recibo.accion}")
         st.text(f"{recibo.doc_id} · {recibo.dato_id} · versión {recibo.version}")
@@ -251,7 +252,7 @@ def _tab_datos(ruta_str: str, ops: dict) -> None:
         render_visor_informe(ruta_str, item["doc_id"], item.get("config_hash"), ev0, key_pref="vis_dat")
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja la Bandeja HITL."""
     st.title("Bandeja de revisión humana (HITL)")
     ops = leer_opciones(ruta_str)

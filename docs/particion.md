@@ -26,8 +26,8 @@ con Camuzzi, Mercado Pago y Aluar. Sus filas están también en el ground truth 
 
 ## Reglas de uso
 
-- La base de producción contiene todos los informes. Con `OVERSAIGHT_ENTORNO=produccion`, la revisión y el
-  monitoreo acceden al historial completo. En desarrollo, la interfaz, la revisión, el monitoreo, el router y
+- La base de producción contiene todos los informes. En la web del servidor, la pestaña Producción muestra
+  el historial completo sin distinguir el holdout, y Testing lo oculta. En la PC, todas las pestañas lo ocultan. La CLI toma `OVERSAIGHT_ENTORNO`. En desarrollo, la revisión, el monitoreo, el router y
   la vigilancia ocultan los 39, y `monitorear` tampoco corre sobre el benchmark (`test`): solo sobre `dev` y
   `produccion`. Ingesta y extracción recorren las cuatro particiones en ambos entornos.
 - El agente ajusta reglas y prompts solo con `dev`. El holdout se mide una sola vez al cierre, a pedido de

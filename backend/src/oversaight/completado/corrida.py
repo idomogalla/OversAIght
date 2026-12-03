@@ -158,6 +158,6 @@ def ejecutar(doc_ids: list[str], contexto: Contexto) -> tuple[Corrida, list[str]
             fallidos = _recorrer(entorno, doc_ids, hilos)
         finally:  # los hilos solo leen al LLM: lo escrito en la base y en router/ ya está, aunque se corte
             hilos.shutdown(wait=False, cancel_futures=True)
-            escribir.fin_ejecucion(conexion, corrida.run_id)
+            entorno.aviso_cierre = escribir.cerrar_ejecucion(conexion, corrida.run_id)
         _meta(entorno, inicio, len(doc_ids))
     return corrida, fallidos, entorno

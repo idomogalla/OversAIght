@@ -958,12 +958,25 @@ Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la inte
   `docker stop`), con la hora de su último evento. Una corrida anterior al evento de cierre que dejó su resumen
   al salir dice «terminada, sin registro de cierre».
   La barra lateral explica las migraciones abortadas, los bloqueos SQLite y un registro de despliegue inválido.
-  Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
-  `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
-  hacer clic, con la API de backup de SQLite.
+  Sin registro dice «Local, sin despliegue». Con `OVERSAIGHT_BASE_PRUEBAS`, las pestañas superiores permiten
+  elegir Producción o Testing. La cabecera indica el entorno por nombre, color e icono y muestra la ruta
+  de la base. En la VM muestra también la ruta del volumen de artefactos en el host. Testing oculta el
+  holdout. Producción muestra todo solo en el servidor (`OVERSAIGHT_ENTORNO=produccion`) y no menciona el
+  holdout. En la PC, esa pestaña abre la base local y lo oculta. Cambiar de base descarta el formulario
+  anterior y conserva el revisor. Sin `OVERSAIGHT_ENTORNO` también se puede abrir una ruta local con
+  visibilidad de desarrollo. «Descargar base» arma al hacer clic una copia SQLite entera de la elegida,
+  incluido su holdout, y la nombra con el commit del código que corre. En Testing, «Regenerar Testing»
+  (con confirmación) la reemplaza por una copia de Producción, aunque Testing falte o esté rota.
 - **Deploy sin reextracción (`deploy/desplegar.sh`):** actualiza el código, no los datos. Antes de arrancar la
   interfaz, Compose carga el catálogo si está vacío y migra la base; el registro queda en `runs/despliegue.json`.
-  Reextraer o ingestar es manual (`deploy/README.md`).
+  El fallo queda visible con SHA, hora y paso (`imagen`, `migracion` o `web`; en `web` la base ya quedó
+  migrada y sirve la web anterior). Ese commit espera un reintento: `--reintentar` o el botón «Reintentar
+  despliegue» de la web, que deja `runs/despliegue.reintentar` para la próxima pasada del timer. Deploy, tareas
+  y respaldo se ejecutan bajo el mismo bloqueo. Reextraer o ingestar es manual (`deploy/README.md`).
+- **Respaldo completo.** `oversaight respaldar` copia producción sin bloquearla, completa en la copia los
+  fines de corrida pendientes y guarda las últimas siete copias en `OVERSAIGHT_RESPALDOS`. El timer lo ejecuta
+  a las 02:30 de la VM. `--inicial` conserva la primera copia permanentemente y `--pruebas` regenera Testing
+  desde el respaldo nuevo.
 - **Copia antes de migrar:** si hay migraciones pendientes y la base no está vacía, `base.migrar` la copia a
   `<base>.antes-v<N>` con la versión anterior a la primera migración del lote. Un error de respaldo limpia
   el temporal y detiene la migración.
