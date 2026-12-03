@@ -93,31 +93,33 @@ def _render_causas_verificadas(aceptadas: list[dict[str, Any]]) -> None:
             st.markdown(f"> «{cita}»")
 
 
-def _lineas_metricas_tecnicas(datos: dict[str, Any]) -> list[str]:
-    """Armado de metadatos técnicos disponibles de la corrida de monitoreo."""
-    uso = como_dict(datos.get("uso")) if datos.get("uso") else {}
-    modelo = extraer_modelo(datos)
+def _texto_tokens(datos: dict[str, Any], uso: dict[str, Any]) -> str | None:
+    """Formatea tokens de entrada y salida si al menos uno está presente."""
     tokens_in = datos.get("tokens_entrada", uso.get("tokens_entrada"))
     tokens_out = datos.get("tokens_salida", uso.get("tokens_salida"))
-    costo = formatear_costo(datos.get("costo_usd", uso.get("costo_usd")))
+    if tokens_in is None and tokens_out is None:
+        return None
+    entrada = tokens_in if tokens_in is not None else "—"
+    salida = tokens_out if tokens_out is not None else "—"
+    return f"{entrada} entrada / {salida} salida"
+
+
+def _lineas_metricas_tecnicas(datos: dict[str, Any]) -> list[str]:
+    """Armado de metadatos técnicos disponibles de la corrida de monitoreo (incl. `extraccion_id` v19)."""
+    uso = como_dict(datos.get("uso")) if datos.get("uso") else {}
     dur_total = formatear_duracion(ms=datos.get("duracion_ms"), segundos=datos.get("duracion_s"))
     dur_llm = formatear_duracion(ms=datos.get("duracion_llm_ms"), segundos=uso.get("duracion_llm_s"))
-    partes: list[str] = []
-    if modelo:
-        partes.append(f"**Modelo:** `{modelo}`")
-    if tokens_in is not None or tokens_out is not None:
-        partes.append(f"**Tokens:** {tokens_in if tokens_in is not None else '—'} entrada / "
-                      f"{tokens_out if tokens_out is not None else '—'} salida")
-    if costo:
-        partes.append(f"**Costo:** {costo}")
-    if dur_total:
-        sufijo = f" (LLM: {dur_llm})" if dur_llm else ""
-        partes.append(f"**Duración:** {dur_total}{sufijo}")
-    if datos.get("rondas_de_control") is not None:
-        partes.append(f"**Rondas de control:** {datos['rondas_de_control']}")
-    if datos.get("ejecutado_en"):
-        partes.append(f"**Ejecutado en:** `{datos['ejecutado_en']}`")
-    return partes
+    duracion = f"{dur_total} (LLM: {dur_llm})" if dur_total and dur_llm else dur_total
+    pares = (
+        ("Modelo", f"`{m}`" if (m := extraer_modelo(datos)) else None),
+        ("Tokens", _texto_tokens(datos, uso)),
+        ("Costo", formatear_costo(datos.get("costo_usd", uso.get("costo_usd")))),
+        ("Duración", duracion),
+        ("Rondas de control", datos.get("rondas_de_control")),
+        ("Extracción", f"`{ext}`" if (ext := datos.get("extraccion_id")) else None),
+        ("Ejecutado en", f"`{ts}`" if (ts := datos.get("ejecutado_en")) else None),
+    )
+    return [f"**{etiqueta}:** {valor}" for etiqueta, valor in pares if valor is not None]
 
 
 def _render_trazabilidad(

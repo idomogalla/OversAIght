@@ -1,4 +1,4 @@
-"""Tests de funcionamiento con AppTest para `frontend/componentes/tarjetas_alerta.py` sobre SQLite v17."""
+"""Tests de funcionamiento con AppTest para `frontend/componentes/tarjetas_alerta.py` sobre SQLite v19."""
 import json
 from contextlib import closing
 from pathlib import Path
@@ -17,10 +17,12 @@ CUIT = "30500000003"
 DOC_PREV = f"{CUIT}-EMISORA-FIX-20240115"
 DOC_BAJA = f"{CUIT}-EMISORA-FIX-20240615"
 DOC_OK = f"{CUIT}-EMISORA-FIX-20240915"
+EXT_BAJA = "run-ext-baja"
+EXT_OK = "run-ext-ok"
 
 
 def _crear_base_monitoreo(carpeta: Path) -> Path:
-    """Crea una base SQLite migrada a v17 con emisor, catálogo, ejecución, 1 alerta y 1 sin alerta."""
+    """Crea una base SQLite migrada a v19 con emisor, catálogo, ejecución, 1 alerta y 1 sin alerta."""
     db = carpeta / "monitoreo_demo.sqlite"
     sembrar(
         fila_catalogo(DOC_PREV, cuit=CUIT, fecha="2024-01-15", razon_social="Emisora Andina S.A."),
@@ -30,17 +32,31 @@ def _crear_base_monitoreo(carpeta: Path) -> Path:
     )
     with closing(base.escritura(db)) as con:
         base.migrar(con)
+        assert base.version(con) == 19
         con.execute(
             "INSERT OR REPLACE INTO emisor (cuit, nombre) VALUES (?, ?)",
             (CUIT, "Emisora Andina S.A."),
         )
-        escribir.ejecucion(con, "run-mon-1", "monitorear", commit_git="abc1234", config_hash="cfg01")
-        escribir.fin_ejecucion(con, "run-mon-1")
-        escribir.ejecucion(con, "run-mon-2", "monitorear", commit_git="abc1234", config_hash="cfg01")
-        escribir.fin_ejecucion(con, "run-mon-2")
+        for run_id, comando in (
+            (EXT_BAJA, "extraer"),
+            (EXT_OK, "extraer"),
+            ("run-mon-1", "monitorear"),
+            ("run-mon-2", "monitorear"),
+        ):
+            escribir.ejecucion(con, run_id, comando, commit_git="abc1234", config_hash="cfg01")
+            escribir.fin_ejecucion(con, run_id)
+        con.execute(
+            "UPDATE catalogo SET extraccion_id = ?, completado_id = ? WHERE doc_id = ?",
+            (EXT_BAJA, EXT_BAJA, DOC_BAJA),
+        )
+        con.execute(
+            "UPDATE catalogo SET extraccion_id = ?, completado_id = ? WHERE doc_id = ?",
+            (EXT_OK, EXT_OK, DOC_OK),
+        )
 
         alerta_json = {
             "doc_id": DOC_BAJA,
+            "extraccion_id": EXT_BAJA,
             "alerta": True,
             "motivo": "downgrade",
             "ejecutado_en": "2024-06-16T12:00:00+00:00",
@@ -119,6 +135,7 @@ def _crear_base_monitoreo(carpeta: Path) -> Path:
 
         sin_alerta_json = {
             "doc_id": DOC_OK,
+            "extraccion_id": EXT_OK,
             "alerta": False,
             "motivo": "sin_cambio",
             "ejecutado_en": "2024-09-16T10:30:00+00:00",
@@ -168,8 +185,8 @@ def _textos_caption(at) -> str:
     return "\n".join(c.value for c in at.caption)
 
 
-def test_render_lista_alertas_con_alerta_real_v17(repo):
-    """`render_lista_alertas` lee desde `listar_alertas` y muestra KPIs, notas, origen y citas."""
+def test_render_lista_alertas_con_alerta_real_v19(repo):
+    """`render_lista_alertas` lee desde `listar_alertas` en v19 y muestra KPIs, notas, origen y citas."""
     db = _crear_base_monitoreo(repo)
 
     def app(ruta_db: str, ruta_frontend: str) -> None:
@@ -229,7 +246,7 @@ def test_render_lista_alertas_vacia():
 
 
 def test_render_tarjeta_alerta_mostrar_emisor_y_modelos_pydantic(repo):
-    """`render_tarjeta_alerta` respeta `mostrar_emisor`, muestra descartes y acepta modelos Pydantic."""
+    """Respeta `mostrar_emisor`, muestra `extraccion_id`/descartes y acepta modelos Pydantic."""
     db = _crear_base_monitoreo(repo)
 
     def app(ruta_db: str, ruta_frontend: str, con_emisor: bool, como_pydantic: bool) -> None:
@@ -265,6 +282,7 @@ def test_render_tarjeta_alerta_mostrar_emisor_y_modelos_pydantic(repo):
 
             class AlertaModelo(BaseModel):
                 doc_id: str
+                extraccion_id: str | None = None
                 cuit: str | None
                 nombre: str | None
                 calificadora: str | None
@@ -300,6 +318,7 @@ def test_render_tarjeta_alerta_mostrar_emisor_y_modelos_pydantic(repo):
     assert "cita_no_encontrada_en_pagina" in md_con
     assert "openai/gpt-6-luna" in md_con
     assert "USD 0.0042" in md_con
+    assert EXT_BAJA in md_con
 
     at_sin = AppTest.from_function(
         app,
@@ -312,6 +331,7 @@ def test_render_tarjeta_alerta_mostrar_emisor_y_modelos_pydantic(repo):
     assert "Emisora Andina S.A." not in md_sin
     assert "Deuda Neta / EBITDA ascendió a 3,8x" in md_sin
     assert "cita_no_encontrada_en_pagina" in md_sin
+    assert EXT_BAJA in md_sin
 
 
 def test_render_estado_monitoreo_alerta_y_sin_alerta(repo):
@@ -360,7 +380,8 @@ def test_render_estado_monitoreo_alerta_y_sin_alerta(repo):
     assert "Sin cambio respecto del informe anterior" in at_ok.success[0].value
     md_ok = _textos_markdown(at_ok)
     assert "Calificación vigente" in md_ok and "A(arg)" in md_ok
-    assert DOC_OK in _textos_caption(at_ok)
+    caps_ok = _textos_caption(at_ok)
+    assert DOC_OK in caps_ok and EXT_OK in caps_ok
 
 
 def test_render_tarjeta_alerta_plantilla_y_eventos_observables():
