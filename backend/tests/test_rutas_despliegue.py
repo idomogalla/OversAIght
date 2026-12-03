@@ -52,6 +52,31 @@ def test_el_deploy_no_reextrae_ni_tiene_las_listas_de_rutas():
     assert not list(DEPLOY.glob("rutas-*.txt")), "las listas de rutas de deploy/ se borraron en D0o"
 
 
+def test_cada_copy_del_dockerfile_esta_en_el_contexto():
+    """`.dockerignore` deja afuera todo lo que no habilita: un `COPY` sin su `!` rompe el build en el
+    servidor, y el CI no construye la imagen (pasó con `.streamlit`, en la carga de 09e)."""
+    habilitados = {linea[1:].removesuffix("/**") for linea in
+                   (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines() if linea.startswith("!")}
+    for linea in (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines():
+        partes = linea.split()
+        if partes[:1] == ["COPY"] and not partes[1].startswith("--from"):
+            for origen in partes[1:-1]:
+                assert origen in habilitados, f"agregá !{origen} (o !{origen}/**) a .dockerignore"
+
+
+def test_los_contenedores_usan_la_hora_de_argentina():
+    """Sin `TZ`, el contenedor corre en UTC y las horas sin zona (corridas, respaldos, la sesión de la web)
+    quedan 3 h adelantadas respecto de la carga hecha en la PC."""
+    servicios = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]
+    zonas = {servicios[nombre]["environment"]["TZ"] for nombre in ("catalogo", "ui", "tareas")}
+    assert zonas == {"<-03>3"}
+    if sys.platform != "win32":  # el formato POSIX lo interpreta la libc de Linux, sin archivos de zona
+        codigo = "from datetime import datetime; print(datetime.now().astimezone().utcoffset())"
+        salida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, check=True,
+                                env={"TZ": zonas.pop()}).stdout.strip()
+        assert salida == "-1 day, 21:00:00"
+
+
 def test_deploy_prepara_catalogo_antes_de_arrancar_ui(repo):
     servicios = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))["services"]
     assert servicios["ui"]["depends_on"]["catalogo"]["condition"] == "service_completed_successfully"

@@ -21,6 +21,6 @@ La configuración del MVP mantiene desactivadas la autonomía por grupo y la vig
 
 La bandeja muestra el motivo, las señales, la página y la cita. El puntaje ordena la cola. Quien revisa puede confirmar, corregir o indicar que el dato no está. Para completar una fila vacía hacen falta el valor, la página y la cita.
 
-Cada revisión agrega una versión al UUID del dato y conserva quién la hizo. En la ficha del emisor se puede consultar la historia de métricas, notas y factores y revisar de nuevo una decisión humana. Las lecturas retiradas conservan su historia. Una discrepancia entre revisores vuelve a la bandeja para que la resuelva una tercera persona.
+Cada revisión agrega una versión al UUID del dato y conserva quién la hizo. En la ficha del emisor se puede consultar la historia de métricas, notas y factores y revisar de nuevo una decisión humana. Las lecturas retiradas conservan su historia. Una revisión humana alcanza: si dos revisores discrepan sobre la misma cifra, queda la más reciente.
 
 Cuando un cambio de período impide calcular un ratio, la ficha y los operandos afectados muestran la fórmula y los períodos. El aviso se determina al consultar las lecturas vigentes. [Contrato del sistema](../SPECS.md) · [Esquema SQLite](../backend/src/oversaight/base/README.md)

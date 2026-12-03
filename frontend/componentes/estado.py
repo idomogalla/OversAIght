@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -98,10 +99,15 @@ def pedir_reintento_cache() -> None:
     leer_despliegue_cache.clear()
 
 
-def regenerar_testing() -> None:
-    """Copia producción sobre Testing e invalida las lecturas en caché, que pueden ser de la anterior."""
-    base.regenerar_pruebas()
+def regenerar_testing() -> str | None:
+    """Copia producción sobre Testing e invalida las lecturas en caché, que pueden ser de la anterior.
+    Devuelve por qué no se pudo (falta producción, está bloqueada…) o `None`."""
+    try:
+        base.regenerar_pruebas()
+    except (ValueError, OSError, sqlite3.Error) as error:
+        return f"No se pudo regenerar Testing: {error}"
     st.cache_data.clear()
+    return None
 
 
 def reintento_pendiente() -> str | None:
@@ -136,7 +142,8 @@ def exigir_revisor() -> str | None:
 def mostrar_aviso_sin_base(ruta: Path, testing: bool = False) -> None:
     """Cómo crear o conectar la base cuando todavía no existe."""
     if testing:
-        st.warning(f"Falta la base SQLite en `{ruta}`. Usá «Regenerar Testing» en la barra lateral.")
+        st.warning(f"Falta la base SQLite en `{ruta}`. Usá «Regenerar Testing», acá abajo, para copiarla "
+                   "desde Producción.")
     else:
         st.warning(f"Falta la base SQLite en `{ruta}`. Para crearla, corré `oversaight cargar --catalogo`, o "
                    "definí `OVERSAIGHT_BASE` con la ruta de un `.sqlite` existente.")

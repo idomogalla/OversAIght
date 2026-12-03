@@ -63,6 +63,15 @@ Incongruencias de partida:
    mide en la Verificación.
 3. **`descargar`** baja hoy todas las presentaciones nuevas: el flujo necesita bajar una sola, por su URL.
 
+Estado del servidor al empezar (2026-12-03, ver 09e):
+- La carga inicial está en producción. **La tarea diaria (`oversaight-tareas.timer`) está pausada** para que
+  las presentaciones nuevas de la CNV queden sin ver hasta la demo. Deploy y respaldo siguen activos.
+- **Hay 11 informes descargados en el ciclo frenado del 2026-12-03 y pendientes de ingesta.** Están en el
+  catálogo, así que no aparecen en la lista de nuevas: sirven como «uno ya descargado».
+- `compose.yaml` ya tiene `TZ: "<-03>3"` en `catalogo`, `ui` y `tareas` (contenedores en hora de Argentina).
+  El cambio del Cambio 4 se suma a eso.
+- Después de la demo se retoma la tarea diaria repitiendo §6 de `deploy/carga-inicial.md`, para cerrar 09e.
+
 ## Cambios
 
 1. `descarga`: las últimas presentaciones que no están en el catálogo (sin bajarlas) y bajar una por su URL

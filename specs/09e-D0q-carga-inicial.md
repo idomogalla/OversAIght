@@ -79,7 +79,93 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
   - §1 ahora aplica la reclasificación de D0l y acepta v16 o v17.
   - La parte final de §1 corrió bien: particiones 2102 dev, 156 test, 39 holdout y 375 produccion. El
     esquema era v17 y no había historia humana ni del LLM. `corpus.tar` y `ensayo.sqlite` quedaron en
-    `intercambio`. El ensayo de la PC pasó a ser solo migración y conteos, sin LLM. **§1 cerrado; sigue §2.**
+    `intercambio`. El ensayo de la PC pasó a ser solo migración y conteos, sin LLM. **§1 cerrado.**
+- **2026-12-03, §2:**
+  - El PR #43 tuvo un fallo de CI: `monitorear` mostraba la falta de catálogo como opción inválida, y con
+    colores el texto se partía. Lo corrigió `8d187f9`.
+  - El ensayo en la PC con GPU (RTX 4060, `E:\carga-09e`) salió bien: v19 íntegra, 0 extracciones previas.
+  - **SHA de la carga `8d187f9`, árbol `b6693252`.**
+  - Los bloques de la PC se guardan como `.ps1` y corren con punto. **Sigue §3.**
+- **2026-12-03, main avanzó durante la carga:**
+  - Entró el PR #41 (`spec-web-demo`, la web de la demo), y main quedó en `312ebc7`, con CI verde. Como los
+    timers siguen apagados desde §1, no se desplegó.
+  - Cambia código fuera de la documentación: `Dockerfile` (`COPY .streamlit`), `.streamlit/config.toml`,
+    `frontend/`, `revision/` (con `recorte.py`, que usa `pymupdf`, ya dependencia), `confianza.py` y
+    `base/retiros.py`, donde dos revisiones humanas que discrepan dejan la más reciente. El esquema sigue en v19,
+    sin migraciones, y `uv.lock`, `compose.yaml` y `.env` no cambian.
+  - La carga hecha con `8d187f9` sigue valiendo: no tiene historia humana, así que `retiros.py` da lo mismo, y
+    lo demás es solo de la web. §3 corre en el worktree fijo en `8d187f9`, sin `pull` ni `merge` ahí.
+  - En el control web se va a ver la web nueva: tema índigo, bandeja como lista de tareas y recorte del PDF.
+- **2026-12-03, §3 en la PC con GPU, sin errores:**
+  - ingesta `20261203-052342-ingesta-35a3f2`: 2672 documentos. Las seis ingestas anteriores quedaron sin
+    cierre; la última retomó con `ingestar --all`;
+  - extracción `20261203-083040-extraccion-8c50f9`, con `--procesos 11`;
+  - completado `20261203-085950-completado-66098f`: USD 15,537. La corrida `084046-completado-b09a30` se
+    cortó con Ctrl+C;
+  - monitoreo `20261203-104819-monitoreo-7547ab`: USD 0,63, 0 pendientes por tope.
+
+  Base, artefactos, corridas y `data/` se pasaron al clon de desarrollo. `runs/archive` tiene corridas
+  viejas que no viajan. **§3 cerrado.**
+- **2026-12-03, merge de main en `base-datos` (`0c540b4`) y arreglos de la web de 09f:**
+  - regenerar Testing y un `despliegue.json` ilegible muestran el error, en lugar de cortar la página;
+  - la base descargada lleva el commit que corre;
+  - el aviso de Testing faltante ya no apunta a la barra lateral;
+  - se borró `frontend/.streamlit/config.toml`, que no se leía;
+  - volvieron los tests de D07g sobre errores y bloqueos;
+  - `deploy/README.md` y `docs/router.md` describen la web nueva.
+
+  Como esto toca código, el árbol a desplegar ya no es el de `312ebc7`. §4 corre ahora en el clon, con el
+  PR en main: exige que `HEAD^{tree}` sea igual a `origin/main^{tree}` y lo deja en `arbol`, sin un paso
+  extra en la VM. El control web usa el ingreso y la página Estado.
+- **2026-12-03, §4 en el clon:**
+  - árbol `de6f6eda`, que coincide con main `402953d`, con CI verde;
+  - `meta.json` registra USD 13,97 de completado y USD 0,63 de monitoreo, con tope null. La consola mostró
+    USD 15,537 de completado, probablemente sumando lo reutilizado de la corrida cortada `b09a30`;
+  - ingesta con `cuda:0` en los 2672;
+  - particiones completas: dev 2102, holdout 39, produccion 375 y test 156;
+  - motivos del monitoreo: 81 `downgrade`, 107 `upgrade`, 1784 `sin_cambio`, 233 `sin_anterior`,
+    203 `sin_nota_de_emisor`, 159 `nota_nueva_sin_aprobar` y 105 `anterior_sin_nota_aprobada`;
+  - el paquete pesa 5393 MB y se copió completo a la VM.
+- **2026-12-03, §5, primera corrida:** el traspaso de los datos terminó, pero el deploy de `402953d` falló en
+  `imagen`: `COPY .streamlit` de 09f no encontraba la carpeta, porque `.dockerignore` no la habilitaba, y el CI
+  no construye la imagen. Se arregla con `!.streamlit/**` y un test que exige que cada `COPY` del Dockerfile
+  esté habilitado. Con el arreglo en main y CI verde, un bloque aparte retoma §5 desde el despliegue, sin
+  volver a mover datos.
+- **2026-12-03, `bloque5b.sh` y control web:**
+  - `29b2000` quedó desplegado, con `COMMIT_IMAGEN` correcto en `ui` y en `tareas`;
+  - las tres copias están en v19 con los mismos conteos: 2672 informes, 62440 propuestas, 2672 monitoreos y
+    81 alertas, que coinciden con los 81 `downgrade`;
+  - en la web, Testing muestra 2633 informes (holdout oculto), 246 pendientes, 72.274 datos en la bandeja y
+    0 revisiones;
+  - el horario: los contenedores corrían en UTC («Revisando desde las 15:30» a las 12:30), lo que mezclaba
+    las horas de Argentina de la carga con horas UTC del servidor. Se arregla con `TZ: "<-03>3"` en
+    `catalogo`, `ui` y `tareas`, y un test. Lo despliega el timer cuando llega a main. Lo que el servidor
+    escribió antes, como el respaldo `oversaight-20261203-152810-…`, conserva la hora UTC.
+- **2026-12-03, §6, frenado a propósito:**
+  - se habilitaron los tres timers y arrancó el primer ciclo;
+  - la descarga de la CNV (`20261203-153300-descarga-931783`) vio 12 presentaciones y guardó 11, con 0 errores;
+  - la persona frenó el ciclo durante la ingesta (`20261203-153441-ingesta-608612`), para conservar informes
+    nuevos para la demo en vivo de 09g: deshabilitó `oversaight-tareas.timer` y detuvo el contenedor y el
+    servicio, que quedó `failed`;
+  - los 11 informes descargados quedan en el catálogo, pendientes de ingesta;
+  - el deploy (cada 5 minutos) y el respaldo (02:30) están activos. El deploy que esperaba el bloqueo terminó
+    bien, y `despliegue.json` sigue en `29b2000`, `desplegado`;
+  - `ui` y `cloudflared` están `Up`;
+  - no corrieron los controles del final de §6.
+
+  **Para retomar**, cuando la persona lo decida: `sudo systemctl enable --now oversaight-tareas.timer`, y,
+  para empezar en el momento, `sudo systemctl start oversaight-tareas.service`. Procesa los pendientes con
+  `--pendientes`.
+- **Lo que queda** (decidido el 2026-12-03: la spec sigue abierta hasta el primer ciclo completo):
+  1. La persona hace el commit y el merge del arreglo de `TZ`. Lo despliega el timer de deploy. Comprobar en la
+     web que «Revisando desde las» muestre la hora de Argentina y que Estado muestre el SHA nuevo.
+  2. 09g, en una conversación aparte. La tarea diaria sigue pausada durante la demo.
+  3. Después de la demo, **repetir §6 tal como está en la guía**: habilita los tres timers (si ya están
+     habilitados, no cambia nada), corre un ciclo completo y hace todos los controles del final. Procesa los
+     11 informes que quedaron pendientes y lo nuevo de la CNV. Las corridas que revisa son las de ese ciclo,
+     no la cortada del 2026-12-03.
+  4. Con esa salida, contrastar los criterios 4 (la tarea llega hasta las alertas en el servidor) y 5 (el
+     timer de tareas). Si cierran, cerrar la spec según [`README.md`](README.md).
 - **Al volver, la persona trae:**
   - el SHA de la carga y el desplegado;
   - la salida de §4: gastos, `evaluar` dev, dispositivos `cuda`, conteos por partición y motivos del monitoreo;

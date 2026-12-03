@@ -9,6 +9,8 @@ services:
     image: ${OVERSAIGHT_IMAGEN:-oversaight-ui}
     pull_policy: never
     command: ["uv", "run", "--no-sync", "python", "/app/deploy/preparar_catalogo.py"]
+    environment:
+      TZ: "<-03>3"  # hora de Argentina (UTC−3, sin horario de verano), sin depender de tzdata en la imagen
     volumes:
       - ./deploy/preparar_catalogo.py:/app/deploy/preparar_catalogo.py:ro
       - ${OVERSAIGHT_DATOS}/data:/app/data:ro
@@ -28,6 +30,7 @@ services:
         condition: service_completed_successfully
     environment:
       OVERSAIGHT_ENTORNO: produccion
+      TZ: "<-03>3"
       OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
       OVERSAIGHT_DATOS: ${OVERSAIGHT_DATOS}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # el flujo en vivo (página En vivo) completa y monitorea con el LLM
@@ -65,6 +68,7 @@ services:
     environment:
       OVERSAIGHT_ENTORNO: produccion
       OVERSAIGHT_PROCESOS: ${OVERSAIGHT_PROCESOS:-2}
+      TZ: "<-03>3"
       OVERSAIGHT_BASE_PRUEBAS: ${OVERSAIGHT_BASE_PRUEBAS:-}
       OVERSAIGHT_RESPALDOS: /app/respaldos
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}  # sin clave, `completar` y el análisis de `monitorear` fallan; lo anterior queda hecho
