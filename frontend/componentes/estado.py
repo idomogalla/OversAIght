@@ -45,6 +45,7 @@ from oversaight.revision import (
     reintento_pedido,
     resumen_corpus,
     ruta_pdf,
+    sin_procesar,
     ultimo_monitoreo,
     ultimos_informes,
 )
@@ -102,13 +103,16 @@ def pedir_reintento_cache() -> None:
 
 
 def regenerar_testing() -> str | None:
-    """Copia producción sobre Testing e invalida las lecturas en caché, que pueden ser de la anterior.
-    Devuelve por qué no se pudo (falta producción, está bloqueada…) o `None`."""
+    """Copia producción sobre Testing (con una espera mientras copia) e invalida las lecturas en caché, que
+    pueden ser de la anterior; al terminar, un aviso que sobrevive a la recarga. Devuelve por qué no se pudo
+    (falta producción, está bloqueada…) o `None`."""
     try:
-        base.regenerar_pruebas()
+        with st.spinner("Regenerando Testing: copiando Producción…"):
+            base.regenerar_pruebas()
     except (ValueError, OSError, sqlite3.Error) as error:
         return f"No se pudo regenerar Testing: {error}"
     st.cache_data.clear()
+    st.toast("Testing regenerado: es una copia de Producción de recién.", icon="✅")
     return None
 
 
@@ -320,6 +324,13 @@ def leer_ultimos(ruta_str: BaseWeb | str) -> list[dict]:
         return ultimos_informes(conexion)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def leer_sin_procesar(ruta_str: BaseWeb | str) -> list[dict]:
+    """Los informes de los últimos 30 días que se descargaron y todavía no se procesaron."""
+    with closing(_abrir(ruta_str)) as conexion:
+        return sin_procesar(conexion)
+
+
 # Los pasos del flujo en vivo (`oversaight flujo`): la etapa en eventos.jsonl, el nombre corto y la tarea.
 PASOS_FLUJO = (("descarga", "Descarga", "Descargando el PDF de la CNV e incorporándolo al catálogo"),
                ("ingesta", "Ingesta", "Convirtiendo el PDF con Docling y leyendo su tipografía"),
@@ -478,14 +489,16 @@ def marcar_visto(clave: tuple[str, str]) -> None:
     st.session_state.setdefault("vistos", set()).add(clave)
 
 
-def datos_nuevos(ruta_str: BaseWeb | str) -> dict[str, list[dict]]:
-    """Por informe nuevo, todos sus datos en la bandeja (sin los que la IA buscó y no encontró)."""
+def datos_nuevos(ruta_str: BaseWeb | str, motivo: str | None = None,
+                 senal: str | None = None) -> dict[str, list[dict]]:
+    """Por informe nuevo, sus datos en la bandeja, del motivo (y señal) elegido si hay uno (sin los que la IA
+    buscó y no encontró)."""
     nuevos = {}
     for n in informes_nuevos():
         total = contar_pendientes_ui(ruta_str, n["doc_id"], None)
         if not total:  # el flujo todavía no extrajo el informe: la bandeja no tiene filas suyas
             nuevos[n["doc_id"]] = []
             continue
-        nuevos[n["doc_id"]] = [i for i in leer_pendientes(ruta_str, n["doc_id"], None, None, None, total, 0)
-                               if not (i["es_null"] and i["metodo_extraccion"] == "llm")]
+        items = leer_pendientes(ruta_str, n["doc_id"], None, motivo, senal, total, 0)
+        nuevos[n["doc_id"]] = [i for i in items if not (i["es_null"] and i["metodo_extraccion"] == "llm")]
     return nuevos

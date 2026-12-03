@@ -18,6 +18,7 @@ from componentes.estado import (
     leer_monitoreo,
     leer_recientes,
     leer_salida_flujo,
+    leer_sin_procesar,
     leer_ultimos,
 )
 from paginas import alertas, bandeja_hitl
@@ -66,11 +67,11 @@ def _de_la_cnv(p: dict) -> dict:
             "fecha": p["fecha"], "calificadora": nombre, "tono": tono, "nota": p["nota"], "extra": cantidad}
 
 
-def _procesado(i: dict) -> dict:
+def _procesado(i: dict, extra: str = "ya procesado") -> dict:
     nombre, tono = _CALIFICADORA.get(i["calificadora"], (i["calificadora"] or "—", "gris"))
     fecha = date.fromisoformat(i["fecha_publicacion"]) if i["fecha_publicacion"] else None
     return {"opcion": "--doc", "valor": i["doc_id"], "emisor": i["nombre"] or i["cuit"] or i["doc_id"],
-            "fecha": fecha, "calificadora": nombre, "tono": tono, "nota": None, "extra": "ya procesado"}
+            "fecha": fecha, "calificadora": nombre, "tono": tono, "nota": None, "extra": extra}
 
 
 def _buscar(ruta: BaseWeb) -> list[dict] | None:
@@ -93,6 +94,7 @@ def _buscar(ruta: BaseWeb) -> list[dict] | None:
     if boton:
         espera.html(tarjetas.radar("Consultando la CNV…"))
         leer_recientes.clear()
+        leer_sin_procesar.clear()
         try:
             leer_recientes(ruta.ruta)
         except (requests.RequestException, ValueError, KeyError) as error:
@@ -183,8 +185,9 @@ def _ejemplos(ruta: BaseWeb) -> None:
 
 
 def _elegir(ruta: BaseWeb, entorno: str) -> None:
-    """Buscar informes nuevos (fuera de Testing) y elegir uno en la línea de tiempo; si no hay nuevos, los
-    ya procesados para volver a correrlos."""
+    """Buscar informes nuevos (fuera de Testing) y elegir uno en la línea de tiempo: los de la CNV que el
+    catálogo no tiene y los que ya se descargaron pero no se procesaron (la tarea diaria del servidor los baja
+    antes de procesarlos). Si no hay nuevos, los ya procesados para volver a correrlos."""
     if entorno == "Testing":
         st.caption("En Testing solo se vuelve a correr un informe ya procesado.")
         items = []
@@ -192,6 +195,7 @@ def _elegir(ruta: BaseWeb, entorno: str) -> None:
         items = _buscar(ruta)
         if items is None:
             return
+        items += [_procesado(i, "descargado, sin procesar") for i in leer_sin_procesar(ruta)]
         if not items:
             st.caption("No hay informes nuevos en la CNV en los últimos 30 días: podés volver a correr uno "
                        "ya procesado.")

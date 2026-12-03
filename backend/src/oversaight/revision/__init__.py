@@ -16,6 +16,7 @@ from oversaight.revision.consultas import (
     listar_pendientes,
     por_motivo,
     resumen_corpus,
+    sin_procesar,
     ultimo_monitoreo,
     ultimos_informes,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "reintento_pedido",
     "resumen_corpus",
     "ruta_pdf",
+    "sin_procesar",
     "ultimo_monitoreo",
     "ultimos_informes",
 ]

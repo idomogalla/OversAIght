@@ -40,7 +40,8 @@ MOTIVOS_A_LA_VISTA = 6  # los demás, en «N motivos más»
 INVALIDO = object()  # hay cambios, pero no se pueden leer
 _FORMULARIOS = {"metrica": campos_metrica, "nota": campos_nota, "factor": campos_factor}
 # El color del badge de cada clase de motivo (verde no: es de ✓).
-_COLOR = {"ilegible": "red", "duplicado": "violet", "informe": "gray", "llm": "blue", "senal": "orange"}
+_COLOR = {"ilegible": "red", "bloqueado": "red", "duplicado": "violet", "informe": "gray", "llm": "blue",
+          "senal": "orange"}
 
 
 def _ilegible(item: dict) -> bool:
@@ -398,13 +399,14 @@ def _fila_dato(ruta_str: BaseWeb | str, item: dict, emisores: dict, primero: str
                 _dato(ruta_str, item, pendiente)
 
 
-def _nuevos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None) -> set[str]:
-    """Arriba de la bandeja, los datos de los informes que entraron por el flujo en las últimas horas, por
-    informe; devuelve sus `dato_id` para que la lista de abajo no los repita."""
+def _nuevos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None, motivo: str | None,
+            senal: str | None) -> set[str]:
+    """Debajo del filtro de motivos, los datos (del motivo elegido) de los informes que entraron por el flujo
+    en las últimas horas, por informe; devuelve sus `dato_id` para que la lista de abajo no los repita."""
     emisores, mostrados = leer_emisores(ruta_str), set()
     pendientes = {inf["doc_id"] for inf in leer_informes(ruta_str, cuit)}
     sin_abrir_ids = []
-    for informe, items in datos_nuevos(ruta_str).items():
+    for informe, items in datos_nuevos(ruta_str, motivo, senal).items():
         items = [i for i in items
                  if (doc_id is None or i["doc_id"] == doc_id) and (cuit is None or i["cuit"] == cuit)]
         if not items:
@@ -427,15 +429,16 @@ def _nuevos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None) -> se
 
 
 def datos(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None,
-          sin_no_encontrados: bool = False, excluir: set[str] = frozenset()) -> None:
+          sin_no_encontrados: bool = False, con_nuevos: bool = False) -> None:
     """Los datos de la bandeja como filas, filtrados por motivo y paginados. Con `sin_no_encontrados` (el
-    resumen de «En vivo») se omiten los que la IA buscó y tampoco encontró; `excluir`, los que ya se
-    mostraron arriba como nuevos."""
+    resumen de «En vivo») se omiten los que la IA buscó y tampoco encontró; con `con_nuevos` (la Bandeja),
+    los nuevos van primero, debajo del filtro y filtrados por él, y la lista no los repite."""
     motivo, senal = _filtro_motivo(ruta_str, doc_id, cuit)
     total = contar_filas_ui(ruta_str, doc_id, cuit, motivo, senal)  # se pagina por fila, no por dato
     if not total:
         st.caption("No hay datos para revisar.")
         return
+    excluir = _nuevos(ruta_str, doc_id, cuit, motivo, senal) if con_nuevos else set()
     paginas = (total - 1) // TAM_PAGINA + 1
     pag = min(st.session_state.setdefault("ba_pag", 0), paginas - 1)
     emisores, vistas = leer_emisores(ruta_str), set()
@@ -470,6 +473,6 @@ def render(ruta_str: BaseWeb | str) -> None:
         st.session_state["ba_tab"] = etiquetas[1]
     tab_datos, tab_informes = st.tabs(etiquetas, key="ba_tab", on_change="rerun")
     with tab_datos:
-        datos(ruta_str, doc_id, cuit, excluir=_nuevos(ruta_str, doc_id, cuit))
+        datos(ruta_str, doc_id, cuit, con_nuevos=True)
     with tab_informes:
         _informes(ruta_str, informes, destino)

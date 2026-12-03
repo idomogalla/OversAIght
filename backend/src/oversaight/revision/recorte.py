@@ -3,7 +3,7 @@
 El recorte es el bloque de la cita: la tabla entera de esa página (su caja sale de `docling.json`, por
 `documento.leer`) o el párrafo (la caja de la evidencia). El renglón de la evidencia va resaltado: en una
 tabla, una franja a lo ancho de la tabla a la altura de la celda y un borde en la celda; en un párrafo, el
-párrafo. Sin caja (un dato del LLM), la página entera reducida. Las cajas de la ingesta tienen el origen abajo
+párrafo. Sin caja (un dato del LLM), la página entera. Las cajas de la ingesta tienen el origen abajo
 a la izquierda, como el PDF.
 """
 import sqlite3
@@ -18,7 +18,7 @@ from oversaight.revision import particion
 from oversaight.revision.consultas import item
 
 ZOOM = 2.0  # píxeles por punto del recorte
-ZOOM_PAGINA = 0.8  # y de la página entera
+ZOOM_PAGINA = 2.0  # y de la página entera (la web la estira a lo ancho de su columna: menos, se ve borrosa)
 MARGEN = 12  # puntos alrededor del bloque
 _RESALTADO = (1.0, 0.85, 0.2)
 _BORDE = (0.85, 0.45, 0.0)

@@ -802,7 +802,9 @@ oversaight flujo (--url <presentación de la CNV> | --doc <doc_id>)
   responde) las presentaciones de los últimos 30 días que el catálogo de la base elegida no tiene, con el emisor,
   la nota y cuántas calificaciones trae cada una (de la misma búsqueda global, sin pedidos extra). Se muestran en
   una línea de tiempo por día que se dibuja al aparecer, con las tarjetas en cascada; la elegida va en un panel a la
-  derecha. Si no hay nuevas, los informes ya procesados. En Testing, solo esto último: la carpeta de PDF es
+  derecha. Junto a ellas, los informes de esos 30 días que ya están en el catálogo sin extraer («descargado, sin
+  procesar»: la tarea diaria del servidor los baja antes de procesarlos), que corren con `flujo --doc`
+  (`revision.sin_procesar`). Si no hay nuevas, los informes ya procesados. En Testing, solo esto último: la carpeta de PDF es
   compartida y un informe nuevo bajado ahí le faltaría a Producción. «Ejecutar» lanza `oversaight flujo`
   como subproceso con `OVERSAIGHT_BASE` de la base elegida (la clave del LLM llega por el entorno) y su salida a
   `runs/flujo-salida.log`. Mientras corre, la página se refresca cada 2 segundos: un stepper de los cinco pasos y
@@ -817,7 +819,8 @@ oversaight flujo (--url <presentación de la CNV> | --doc <doc_id>)
   la «✦ Inteligencia Artificial»; mientras corre el del LLM, rota entre validar, corregir y extraer.
 - **Lo nuevo, como mensajes sin leer:** los informes de las ejecuciones del flujo de las últimas 24 horas. En
   «Alertas», sus alertas van arriba en «Nuevas» (marcadas hasta abrir el informe); en la «Bandeja», sus datos van
-  arriba en «Nuevos · <emisor>» (todos los del informe, marcados hasta desplegarlos) y no se repiten abajo. La barra
+  en «Nuevos · <emisor>», debajo del filtro de motivos y filtrados por él (marcados hasta desplegarlos), y no
+  se repiten abajo, en «Para revisar». La barra
   de páginas muestra un círculo azul con lo que falta abrir junto a «Bandeja» y «Alertas» (por CSS: el título
   no cambia, así un clic no rearma la navegación). La fila nueva va entera en celeste con «● NUEVO», también
   por CSS: su etiqueta no cambia al abrirla, porque si cambiara el desplegable se cerraría. Lo abierto se recuerda
@@ -1084,7 +1087,8 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   anterior y conserva el revisor. Sin `OVERSAIGHT_ENTORNO` también se puede abrir una ruta local con
   visibilidad de desarrollo. «Descargar base» arma al hacer clic una copia SQLite entera de la elegida,
   incluido su holdout, y la nombra con el commit del código que corre. En Testing, «Regenerar Testing»
-  (con confirmación) la reemplaza por una copia de Producción, aunque Testing falte o esté rota.
+  (con confirmación) la reemplaza por una copia de Producción, aunque Testing falte o esté rota: mientras
+  copia, una espera; al terminar, un aviso de que se regeneró o el error que lo impidió.
 - **Deploy sin reextracción (`deploy/desplegar.sh`):** actualiza el código, no los datos. Antes de arrancar la
   interfaz, Compose carga el catálogo si está vacío y migra la base; el registro queda en `runs/despliegue.json`.
   El fallo queda visible con SHA, hora y paso (`imagen`, `migracion` o `web`; en `web` la base ya quedó

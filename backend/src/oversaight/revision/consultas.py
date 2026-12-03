@@ -127,6 +127,12 @@ _ULTIMOS = """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS no
     LEFT JOIN emisor em ON em.cuit = c.cuit
     WHERE c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
     ORDER BY e.inicio DESC, c.fecha DESC, c.doc_id LIMIT :limite"""
+_SIN_PROCESAR = """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS nombre, c.calificadora,
+           c.fecha AS fecha_publicacion
+    FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.extraccion_id IS NULL AND c.fecha >= date('now', :dias)
+      AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    ORDER BY c.fecha DESC, c.doc_id"""
 
 
 def _params(f: FiltroPendientes, holdout: str) -> dict:
@@ -353,3 +359,10 @@ def ultimos_informes(conexion: sqlite3.Connection, limite: int = 9) -> list[dict
     """Los últimos informes extraídos (por la hora de su extracción vigente), sin `holdout`."""
     params = {"holdout": catalogo.ocultos_json(conexion), "limite": limite}
     return [dict(r) for r in conexion.execute(_ULTIMOS, params)]
+
+
+def sin_procesar(conexion: sqlite3.Connection, dias: int = 30) -> list[dict]:
+    """Los informes publicados en los últimos `dias` que están en el catálogo pero sin extraer (los bajó
+    `descargar` y no se procesaron), sin `holdout`."""
+    params = {"holdout": catalogo.ocultos_json(conexion), "dias": f"-{dias} days"}
+    return [dict(r) for r in conexion.execute(_SIN_PROCESAR, params)]

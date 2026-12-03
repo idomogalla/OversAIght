@@ -570,6 +570,7 @@ def test_el_entorno_se_elige_al_entrar_y_testing_no_toca_produccion(repo, monkey
     estado.run()
     estado.button(key="regenerar_testing").click().run()
     assert not estado.exception
+    assert [t.value for t in estado.toast] == ["Testing regenerado: es una copia de Producción de recién."]
     with closing(base.lectura(pruebas)) as con:
         assert con.execute(revisiones).fetchone()[0] == 0
     at.button(key="salir").click().run()
@@ -670,6 +671,24 @@ def test_un_informe_nuevo_sin_datos_todavia_no_rompe_la_bandeja(repo):
     assert not at.exception
 
 
+def test_la_bandeja_filtra_por_bloqueada_y_los_nuevos_van_debajo_del_filtro(repo):
+    """Un dato bloqueado tiene su badge; el filtro de motivos va arriba y también filtra los nuevos."""
+    confianza = {"metrics[0]": {"tipo_dato": "metrica", "senales": [], "cerrado_candidato": False,
+                                "incidencias": [{"codigo": "quote_not_found", "severidad": "bloquea"}]}}
+    db = _crear_base_demo(repo, confianza)
+    _flujo(repo, [("descarga", "fin", {"informe": doc_id("2024-03-15")})], True)  # el informe es nuevo
+    at = _pagina(db, "bandeja_hitl")
+    at.run()
+    pagina = _html(at)
+    assert pagina.index("ov-barra") < pagina.index("Nuevos · ")  # primero el filtro, después los nuevos
+    [bloqueada] = [b for b in at.button if b.label == "Bloqueada"]
+    bloqueada.click().run()
+    assert not at.exception
+    filas = [e.label for e in at.expander]
+    assert any("violet[**Ventas**]" in f and ":red-badge[Bloqueada]" in f for f in filas)
+    assert not any("X(arg)" in f for f in filas)  # la nota, también nueva, no es bloqueada
+
+
 def test_d08a_criterio_4_en_vivo_lista_las_presentaciones_nuevas_de_la_cnv(repo, monkeypatch):
     db = _crear_base_demo(repo)
     hoy = datetime.now()
@@ -685,6 +704,23 @@ def test_d08a_criterio_4_en_vivo_lista_las_presentaciones_nuevas_de_la_cnv(repo,
     assert '"ov-nombre-panel">Emisor<' in pagina and 'indigo">A<' in pagina  # emisor y nota de la CNV
     assert "ov-entra" in pagina  # recién buscados, entran animados
     assert not at.button(key="ev_correr").disabled
+
+
+def test_en_vivo_lista_como_nuevos_los_informes_descargados_sin_procesar(repo, monkeypatch):
+    """La tarea diaria baja de la CNV antes de procesar: lo descargado y sin extraer también es nuevo."""
+    db = _crear_base_demo(repo)
+    descargado = doc_id(f"{datetime.now():%Y-%m-%d}")
+    with closing(base.escritura(db)) as escritora:
+        escribir.alta_catalogo(escritora, fila_catalogo(descargado, cuit=CUIT, split="produccion"))
+    sitio = SitioFalso([], {})  # la CNV no tiene nada que el catálogo no tenga
+    monkeypatch.setattr(descarga, "sesion", lambda: sitio)
+    at = _pagina(db, "en_vivo")
+    at.run()
+    at.button(key="ev_buscar").click().run()
+    assert not at.exception
+    pagina = _html(at)
+    assert "descargado, sin procesar" in pagina and "ya procesado" not in pagina
+    assert at.session_state["ev_elegido"] == descargado  # corre con `flujo --doc`
 
 
 @pytest.mark.parametrize(("eventos", "cierre", "estados"), [

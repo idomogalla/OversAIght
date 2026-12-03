@@ -289,6 +289,7 @@
    en rojo. */
 .ov-alerta { display: flex; gap: 0.7rem; background: #FCEBEB; border: 1px solid #F7C1C1; border-radius: 0.8rem;
   padding: 0.8rem 1rem; transition: border-color 0.15s, box-shadow 0.15s; }
+.ov-alerta-cuerpo { flex: 1; min-width: 0; }  /* a lo ancho: la acción queda contra el borde derecho */
 .ov-alerta .ov-simbolo { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #A32D2D;
   color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .ov-alerta .ov-titulo { color: #791F1F; } .ov-alerta .ov-detalle { color: #5F5E5A; line-height: 1.5; }
