@@ -1,7 +1,9 @@
 """Criterio 11 de D07a y 8 de D07b: `extraer` escribe cada informe en la base, con la categoría de cada
-fragmento, y `cargar --run` la reconstruye igual."""
+fragmento, y `cargar --run` de la misma corrida la deja igual."""
+import json
 import shutil
 from contextlib import closing
+from datetime import datetime
 
 import pytest
 from base_falsa import fila_catalogo, sembrar
@@ -9,6 +11,7 @@ from documentos_falsos import fix_integral, moodys_portada, pdf_vacio
 from typer.testing import CliRunner
 
 from oversaight import base, cli, rutas, secciones
+from oversaight.base import leer
 from oversaight.ingesta.conversion import Conversion
 
 CONFIG_REAL = rutas.RAIZ / "config/sistema"
@@ -28,18 +31,18 @@ def test_los_comandos_indican_como_cargar_el_catalogo(repo, estado):
     (repo / "runs/corrida/predictions").mkdir(parents=True)
     shutil.copytree(CONFIG_REAL / "perfiles", repo / "config/sistema/perfiles")
     for comando in (["ingestar", "--all"], ["extraer", "--all"], ["monitorear", "--doc", "DOC"],
-                    ["evaluar", "--run", "corrida"], ["descargar"], ["autonomia"]):
+                    ["evaluar", "--run", "corrida"], ["descargar"]):  # `autonomia`, desactivada, no la lee
         resultado = CliRunner().invoke(cli.app, comando)
         assert resultado.exit_code != 0, comando
         mensaje = resultado.output
         assert "cargar --catalogo" in mensaje, mensaje
 
-# Lo que tiene que ser igual después de recargar (sin ids ni fecha de incorporación).
+# Lo que tiene que ser igual después de recargar la misma corrida (sin la fecha de cada versión).
 TABLAS = {
-    "informe": "SELECT doc_id, cuit, calificadora, fecha_publicacion, estado, senales, run_id FROM informe",
-    "hecho": "SELECT doc_id, clave, valor, pagina, cita, bloque_ref FROM hecho",
-    "nota": "SELECT doc_id, clave, nota, pagina, cita FROM nota",
-    "pendiente": "SELECT doc_id, clave, tipo_dato, ruta, senales FROM pendiente",
+    "catalogo": "SELECT doc_id, cuit, calificadora, fecha, fecha_impresa, extraccion_id FROM catalogo",
+    "metrica": "SELECT doc_id, metrica_id, version, etapa, concepto, valor, pagina, cita, bloque_ref, ruteo, "
+               "motivo FROM metrica",
+    "nota": "SELECT doc_id, calificacion_id, version, etapa, nota, pagina, cita, ruteo FROM calificacion",
     "fragmento": "SELECT doc_id, orden, seccion, pagina_desde, texto, bloque_refs, categoria FROM fragmento",
 }
 
@@ -80,11 +83,11 @@ def test_extraer_escribe_en_la_base_y_cargar_la_reconstruye_igual(ingerido):
     assert resultado.exit_code == 0, resultado.output
 
     volcado = _volcado()
-    assert {(doc_id, estado) for doc_id, _, _, _, estado, _, _ in volcado["informe"]} == {
-        (MOODYS, "aprobado"), (FIX, "aprobado")}
-    assert {doc_id for doc_id, *_ in volcado["hecho"]} == {MOODYS}
-    assert all(pagina and cita for _, _, _, pagina, cita, _ in volcado["hecho"])
-    assert ("AAA(arg)" in {nota for doc_id, _, nota, _, _ in volcado["nota"] if doc_id == FIX})
+    with closing(base.lectura()) as conexion:
+        assert {leer.informe(conexion, doc_id)["estado"] for doc_id in DOCS} == {"aprobado"}
+        assert {doc_id for doc_id in DOCS if leer.hechos_de(conexion, doc_id)} == {MOODYS}
+    assert all(pagina and cita for *_, pagina, cita, _, _, _ in volcado["metrica"])
+    assert ("AAA(arg)" in {nota for doc_id, *_, nota, _, _, _ in volcado["nota"] if doc_id == FIX})
     titulos = {(doc_id, seccion) for doc_id, _, seccion, *_ in volcado["fragmento"]}
     assert (MOODYS, "Fundamentos de la calificación") in titulos
     assert not [f for f in volcado["fragmento"] if "Página" in f[4] or "CORPORATIVOS" in f[4]]  # furniture
@@ -101,3 +104,28 @@ def test_extraer_escribe_en_la_base_y_cargar_la_reconstruye_igual(ingerido):
     resultado = CliRunner().invoke(cli.app, ["cargar", "--run", corrida])
     assert resultado.exit_code == 0, resultado.output
     assert _volcado() == volcado
+
+
+def test_cargar_en_otra_base_conserva_el_reloj_y_el_commit_de_la_extraccion(ingerido, monkeypatch):
+    monkeypatch.setenv("OVERSAIGHT_COMMIT", "abc123")
+    assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
+    corrida = max(ingerido.glob("runs/*-extraccion-*"))
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(ingerido / "otra.sqlite"))
+    monkeypatch.setenv("OVERSAIGHT_COMMIT", "otro")
+    sembrar(*(fila_catalogo(doc_id, archivo=f"{nombre}.pdf", cuit=doc_id.split("-")[0])
+              for doc_id, (nombre, _) in DOCS.items()))
+
+    for _ in range(2):  # la segunda es una recarga idéntica
+        resultado = CliRunner().invoke(cli.app, ["cargar", "--run", corrida.name])
+        assert resultado.exit_code == 0, resultado.output
+
+    meta = json.loads((corrida / "meta.json").read_text(encoding="utf-8"))
+    segundos = [datetime.fromisoformat(meta[c]).isoformat(timespec="seconds")
+                for c in ("started_at", "finished_at")]
+    with closing(base.lectura()) as conexion:
+        fila = conexion.execute("SELECT inicio, fin, commit_git FROM ejecucion WHERE ejecucion_id = ?",
+                                (corrida.name,)).fetchone()
+    assert tuple(fila) == (*segundos, "abc123")
+    # Solo la primera carga publica decisiones del router: la recarga idéntica no aplicó ninguna.
+    routers = [list((c / "router").glob("*.json")) for c in ingerido.glob("runs/*-carga-*")]
+    assert sorted(map(len, routers)) == [0, len(DOCS)]

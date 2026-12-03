@@ -73,18 +73,6 @@ ETIQUETAS: dict[str, tuple[str, bool]] = {
     "metodo_humano": ("método humano", True),
 }
 
-_MOTIVO_NO_CANDIDATO = {
-    "metodo_no_llm": "dato de regla o derivado",
-    "periodo_en_encabezado": "período no confirmado",
-    "escala_en_encabezado": "escala no confirmada",
-    "fila_con_alias": "fila sin alias del catálogo",
-    "numero_en_cita": "valor no confirmado en la cita",
-    "cita_literal_encontrada": "cita no confirmada",
-    "clave_completa": "clave incompleta",
-    "lecturas_unanimes": "lecturas no unánimes",
-    "coincide_reglas_llm": "LLM no coincide con reglas",
-}
-
 
 @dataclass(frozen=True)
 class ContextoLLM:
@@ -96,6 +84,7 @@ class ContextoLLM:
     lecturas: tuple[dict, ...]
     lecturas_factor: tuple[dict, ...] = ()
     version: str | None = None
+    propuesta_id: int | None = None  # la fila de `propuesta_llm` de la que salió
 
 
 @dataclass(frozen=True)
@@ -555,19 +544,59 @@ def serializar(resultados: Mapping[str, ResultadoDato]) -> dict[str, dict[str, A
         for ruta, r in resultados.items()
     }
 
+# Lo que la bandeja dice de un dato en revisión, en palabras: la primera de estas señales que tenga.
+_MOTIVO_SENAL = {
+    "periodo_sin_cierre": "Falta el cierre", "monto_sin_escala": "Falta la escala",
+    "instrumento_sin_escala": "Falta la escala de la nota", "periodo_sin_meses": "Faltan los meses",
+    "periodo_sin_tipo": "Falta el tipo de período", "periodo_sin_encabezado": "Falta el encabezado",
+    "periodo_por_convencion": "Período supuesto", "ltm_no_dura_12": "LTM sin 12 meses",
+    "nota_sin_instrumento": "Falta el instrumento", "nota_fuera_de_escala": "Nota fuera de escala",
+    "nota_con_desde": "Nota con «desde»", "operando_pendiente": "Sale de un dato pendiente",
+}
 
-def formatear_bandeja(
-    confianza: Mapping[str, Any], cerrado_candidato: bool | None,
-) -> tuple[str, str | None]:
-    """Renglón legible de señales (✔/✘) y motivo de no candidato para la bandeja HITL (sin puntaje)."""
-    senales = confianza.get("senales") or []
-    partes = []
-    for s in senales:
-        texto, positiva = ETIQUETAS.get(s, (s.replace("_", " "), True))
-        partes.append(f"{'✔' if positiva else '✘'} {texto}")
-    renglon = " · ".join(partes) if partes else "Sin señales"
-    if cerrado_candidato:
-        return renglon, None
-    faltantes = confianza.get("faltantes") or []
-    motivos = [_MOTIVO_NO_CANDIDATO.get(f, f.replace("_", " ")) for f in faltantes]
-    return renglon, ", ".join(motivos) if motivos else None
+
+def _por_ia(metodo: str | None, senales: list[str], vacio: bool) -> str | None:
+    """Qué hizo el LLM con el dato (las señales las deja `completado.aplicar`): lo encontró donde las reglas
+    no leyeron nada, no lo encontró, leyó otro valor, completó campos que faltaban o confirmó las reglas."""
+    if metodo == "llm":
+        return "No encontrado" if vacio else "Encontrado con IA"
+    if "difiere_reglas_llm" in senales:
+        return "La IA leyó otro valor"
+    if any(s.startswith("llm_completo_") for s in senales):
+        return "Corregido con IA"
+    return "Validado con IA" if "coincide_reglas_llm" in senales else None
+
+
+def motivos_legibles(motivo: str, metodo: str | None, senales: Iterable[str],
+                     ilegible: bool = False, vacio: bool = False) -> list[tuple[str, str]]:
+    """Todos los motivos de revisión de un dato, en palabras simples y con su clase (`ilegible`, `bloqueado`,
+    `duplicado`, `informe`, `llm` o `senal`): «Valor ilegible» (el literal no se lee como número),
+    «Bloqueada», «Leída dos veces», «Revisiones distintas», «Espera al informe», lo que hizo la IA
+    («La IA no lo verificó» con `llm_agotado`; si no, «Encontrado con IA», «Validado con IA», «Corregido con
+    IA»…, con `vacio` un dato sin valor, o «Pasó por la IA» con `llm`) y cada señal conocida («Falta el
+    cierre»…). Sin ninguno, el nombre de su primera señal o «Para revisar»."""
+    senales = list(senales)
+    motivos = [("Valor ilegible", "ilegible")] if ilegible else []
+    motivos += [m for m, si in ((("Bloqueada", "bloqueado"), motivo == "bloqueado"),
+                                (("Leída dos veces", "duplicado"), motivo == "duplicado"),
+                                (("Revisiones distintas", "duplicado"), motivo == "conflicto_humano"),
+                                (("Espera al informe", "informe"), motivo == "informe_pendiente")) if si]
+    agotado = "La IA no lo verificó" if motivo == "llm_agotado" else None
+    if ia := agotado or _por_ia(metodo, senales, vacio) or ("Pasó por la IA" if motivo == "llm" else None):
+        motivos.append((ia, "llm"))
+    motivos += [(_MOTIVO_SENAL[s], "senal") for s in senales if s in _MOTIVO_SENAL]
+    if not motivos:
+        motivos = [(senales[0].replace("_", " ").capitalize() if senales else "Para revisar", "senal")]
+    return list(dict.fromkeys(motivos))
+
+
+def motivo_legible(motivo: str, metodo: str | None, senales: Iterable[str],
+                   ilegible: bool = False) -> tuple[str, str]:
+    """El primero de `motivos_legibles`: el que nombra una barra de la bandeja."""
+    return motivos_legibles(motivo, metodo, senales, ilegible)[0]
+
+
+def senales_en_contra(confianza: Mapping[str, Any]) -> list[str]:
+    """Las señales de confianza de un dato que juegan en contra, en palabras (sin puntaje)."""
+    etiquetas = [ETIQUETAS.get(s, (s.replace("_", " "), True)) for s in confianza.get("senales") or []]
+    return [texto for texto, positiva in etiquetas if not positiva]

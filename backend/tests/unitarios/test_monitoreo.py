@@ -1,14 +1,15 @@
 """Criterios 1 a 9 de D0h (monitoreo y alertas), sobre una base de `tmp_path` con informes inventados."""
 import json
-from contextlib import closing, nullcontext
+from contextlib import closing
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from monitoreo_falso import cargar, doc_id, llamada, paginas, preparar
 
 from oversaight import base, escalas, llm, perfiles
+from oversaight.base import escribir
 from oversaight.llm import LLMFalso
-from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
+from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills
 from oversaight.monitoreo.deteccion import Deteccion, detectar
 from oversaight.registro import Corrida
 
@@ -91,7 +92,7 @@ def test_un_informe_sin_cuit_o_sin_calificadora_tiene_su_motivo(repo, campo):
     """Sin CUIT o sin calificadora no hay a quién buscarle el anterior: no es `sin_anterior`."""
     _dos_informes(repo)
     with closing(base.escritura()) as conexion, conexion:
-        conexion.execute(f"UPDATE informe SET {campo} = NULL WHERE doc_id = ?", (NUEVO,))
+        conexion.execute(f"UPDATE catalogo SET {campo} = NULL WHERE doc_id = ?", (NUEVO,))
     deteccion = _detectar(NUEVO)
     assert (deteccion.alerta, deteccion.motivo) == (False, f"sin_{campo}")
 
@@ -257,13 +258,12 @@ def test_un_resumen_con_una_cifra_sin_fuente_sale_de_la_plantilla_con_el_descart
 def test_sin_downgrade_no_se_llama_al_llm(repo, monkeypatch):
     """Criterio 8: el modelo no se crea; el JSON trae el motivo."""
     _dos_informes(repo, "AA(arg)", "AA(arg)")
-    monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
-    monkeypatch.setattr(trazas, "registrar", lambda *a: None)
-    def no_llamar():
+    def no_llamar(config):
         raise AssertionError("sin downgrade no se crea el modelo")
 
+    monkeypatch.setattr(llm, "modelo", no_llamar)
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
-        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"), no_llamar)
+        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"))
     assert (datos["alerta"], datos["motivo"], "causas" in datos) == (False, "sin_cambio", False)
     assert isinstance(datos["duracion_s"], float) and "respondio" not in datos["modelo"]
     assert (corrida.carpeta / "alertas" / f"{NUEVO}.json").is_file()
@@ -361,11 +361,10 @@ def test_un_informe_sin_documento_da_error_al_analista_y_queda_en_el_evento(repo
     """Criterio 12: falta el artefacto del anterior."""
     _dos_informes(repo)
     (repo / "artifacts/ingesta" / ANTERIOR / "c0nf1g" / "documento.md").unlink()
-    monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
-    monkeypatch.setattr(trazas, "registrar", lambda *a: None)
     modelo = LLMFalso(respuestas=[llamada("leer_informe", 1, doc_id=ANTERIOR), _entregar(2)])
+    monkeypatch.setattr(llm, "modelo", lambda config: modelo)
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
-        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"), lambda: modelo)
+        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"))
     leido = next(m for m in modelo.recibidos[1] if isinstance(m, ToolMessage))
     assert leido.content.startswith("Error") and "documento.md" in leido.content
     lineas = (corrida.carpeta / "eventos.jsonl").read_text("utf-8").splitlines()
@@ -404,9 +403,12 @@ def test_la_cita_pasa_aunque_el_documento_traiga_escapes_de_docling():
 def test_el_historial_dice_que_metrica_calculo_el_programa(repo):
     """Un ratio derivado va con la cita de un operando: el analista sabe que el informe no lo publica."""
     _dos_informes(repo)
-    with closing(base.escritura()) as conexion:
-        conexion.execute("UPDATE hecho SET origen = 'derived' WHERE doc_id = ?", (NUEVO,))
-        conexion.commit()
+    with closing(base.escritura()) as conexion:  # la calculadora recalculó la métrica del nuevo
+        fila = dict(conexion.execute("SELECT * FROM v_metrica_vigente WHERE doc_id = ?", (NUEVO,)).fetchone())
+        fila = {k: v for k, v in fila.items()
+                if k not in ("cuit", "calificadora", "fecha_publicacion", "estado")}
+        escribir._insertar(conexion, "metrica", fila | {"version": fila["version"] + 1, "etapa": "calculo",
+                                                       "origen": "derived"})
     with closing(base.lectura()) as conexion:
         historial = herramientas.historial(conexion, _detectar(NUEVO))
     calculadas = {i["doc_id"]: [m["calculada"] for m in i["metricas"]] for i in historial}

@@ -1,7 +1,8 @@
-"""Criterios 1 a 10 de D07a (la base SQLite, en un archivo de `tmp_path`), 4 a 7 de D07b (secciones) y 5 y 6
-de D07d (portada), y 5 de D0k (copia de la base)."""
+"""La base SQLite en un archivo de `tmp_path`: escritura, lecturas y copia (D07a, D0k y D07), secciones
+(D07b), jerarquía (D07c) y portada (D07d). Los criterios propios de D07, en `test_metricas_versionadas`."""
 import json
 import sqlite3
+import uuid
 from contextlib import closing
 from dataclasses import replace
 from decimal import Decimal
@@ -13,10 +14,9 @@ from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 
-from oversaight import base, revision, secciones
-from oversaight.base import escribir, fragmentos, leer
+from oversaight import base, secciones
+from oversaight.base import cierres, escribir, fragmentos, leer
 from oversaight.documento import Documento, Item
-from oversaight.revision import CorreccionMetrica, ResolucionInforme, SolicitudRevision, registrar_revision
 from oversaight.schema import (
     Evidence,
     MetricObservation,
@@ -48,7 +48,7 @@ def _cargar(conexion, fecha, *metricas, cuit=CUIT, items=(), impresa=None, emiso
     doc_id = _doc_id(fecha, cuit)
     extraccion = _extraccion(impresa or fecha, *metricas, emisor=emisor)
     paquete = escribir.Paquete(extraccion, _documento(doc_id, *items))
-    return escribir.guardar(conexion, "run-1", doc_id, paquete)
+    return escribir.guardar(conexion, str(uuid.uuid4()), doc_id, paquete)  # cada carga, una ejecución
 
 
 def _filas(conexion, sql, *parametros):
@@ -58,9 +58,9 @@ def _filas(conexion, sql, *parametros):
 def test_valor_se_guarda_como_texto_y_vuelve_como_el_mismo_decimal(conexion):
     _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
 
-    columnas = {fila["name"]: fila["type"] for fila in conexion.execute("PRAGMA table_info(hecho)")}
+    columnas = {fila["name"]: fila["type"] for fila in conexion.execute("PRAGMA table_info(metrica)")}
     assert columnas["valor"] == "TEXT"
-    assert _filas(conexion, "SELECT typeof(valor), valor FROM hecho") == [("text", "101978.5")]
+    assert set(_filas(conexion, "SELECT typeof(valor), valor FROM metrica")) == {("text", "101978.5")}
     [hecho] = leer.hechos(conexion, CUIT, "2024-01-01")
     assert hecho["valor"] == Decimal("101978.5") and str(hecho["valor"]) == "101978.5"
 
@@ -72,45 +72,13 @@ def test_migrar_lleva_una_base_vacia_a_la_version_vigente_y_repetirlo_no_cambia_
 
     base.migrar(conexion, hasta=15)
     escribir.alta_catalogo(conexion, fila_catalogo("DOC"))
-    assert base.migrar(conexion) == 16
+    assert base.migrar(conexion) == 19
     antes = _filas(conexion, esquema)
-    assert base.migrar(conexion) == 16
+    assert base.migrar(conexion) == 19
     assert _filas(conexion, esquema) == antes
-    assert {"informe", "hecho", "nota", "pendiente", "decision", "fragmento_fts",
-            "v_factor_vigente", "autonomia_baja"} <= {n for _, n, _ in antes}
-
-
-def test_migrar_de_v8_a_v9_conserva_propuesta_llm_triggers_e_indice_y_acepta_factores(repo):
-    con = base.escritura(repo / "v8.sqlite")
-    try:
-        for archivo in sorted(base.MIGRACIONES.glob("000[1-8]_*.sql")):
-            con.executescript(f"BEGIN IMMEDIATE;\n{archivo.read_text(encoding='utf-8')}\nCOMMIT;")
-        assert base.version(con) == 8
-        con.execute(
-            "INSERT INTO propuesta_llm (id, doc_id, clave, huella, version, origen, tipo, campo, marca, "
-            "datos, lecturas, run_id, creado_en) VALUES "
-            "(7, 'DOC', 'k1', 'h1', 'v1', 'null', 'metricas', 'metrics.ebitda', 'null_confirmado', "
-            "'[]', '[]', 'r1', '2026-11-30T10:00:00')"
-        )
-        base.migrar(con, hasta=15)
-        escribir.alta_catalogo(con, fila_catalogo("DOC"))
-        assert base.migrar(con) == 16
-        assert _filas(con, "SELECT id, doc_id, clave, tipo FROM propuesta_llm") == [
-            (7, "DOC", "k1", "metricas")]
-        assert _filas(con, "SELECT name FROM sqlite_master WHERE type = 'index' "
-                           "AND name = 'propuesta_llm_pedido'")
-        con.execute(
-            "INSERT INTO propuesta_llm (doc_id, clave, huella, version, origen, tipo, campo, marca, "
-            "datos, lecturas, run_id, creado_en) VALUES "
-            "('DOC', 'null|factores|factores||', 'h2', 'v2', 'null', 'factores', 'factores', "
-            "'null_confirmado', '[]', '[]', 'r2', '2026-11-30T11:00:00')"
-        )
-        with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
-            con.execute("UPDATE propuesta_llm SET marca = 'llm_agotado' WHERE id = 7")
-        with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
-            con.execute("DELETE FROM propuesta_llm WHERE id = 7")
-    finally:
-        con.close()
+    assert {"ejecucion", "metrica", "calificacion", "factor", "fragmento_fts", "v_metrica_vigente",
+            "v_bandeja"} <= {n for _, n, _ in antes}
+    conexion.close()
 
 
 def test_migrar_a_la_vez_que_otro_proceso_no_repite_la_migracion_y_un_error_sale(repo, monkeypatch):
@@ -134,24 +102,27 @@ def test_migrar_a_la_vez_que_otro_proceso_no_repite_la_migracion_y_un_error_sale
     assert not conexion.in_transaction and _filas(conexion, esquema) == antes
 
 
-def test_lo_automatico_va_al_registro_y_lo_pendiente_a_staging(conexion):
+_BANDEJA = "SELECT tipo_dato, ruta, motivo, senales FROM v_bandeja WHERE doc_id = ? ORDER BY tipo_dato, ruta"
+
+
+def test_lo_limpio_se_aprueba_y_lo_dudoso_va_a_la_bandeja(conexion):
     _cargar(conexion, "2023-03-15", _metrica(), _metrica("1.000", "pendiente", "ebitda"))
 
-    assert _filas(conexion, "SELECT concepto FROM hecho") == [("ventas",)]
-    assert _filas(conexion, "SELECT tipo_dato, ruta, senales FROM pendiente") == [
-        ("metrica", "metrics[1]", '["monto_sin_escala"]')]
+    assert [h["concepto"] for h in leer.hechos(conexion, CUIT, "2024-01-01")] == ["ventas"]
+    assert _filas(conexion, _BANDEJA, _doc_id("2023-03-15")) == [
+        ("metrica", "metrics[1]", "duda_router", '["monto_sin_escala"]')]
 
     _cargar(conexion, "2024-03-15", _metrica(), impresa="2024-03-10")  # la fecha impresa no coincide
     doc_id = _doc_id("2024-03-15")
-    informe = "SELECT estado, fecha_publicacion, senales FROM informe WHERE doc_id = ?"
-    assert _filas(conexion, informe, doc_id) == [("pendiente", "2024-03-15", '["fecha_no_coincide"]')]
-    assert _filas(conexion, "SELECT count(*) FROM hecho WHERE doc_id = ?", doc_id) == [(0,)]
-    assert _filas(conexion, "SELECT tipo_dato FROM pendiente WHERE doc_id = ? ORDER BY id", doc_id) == [
-        ("informe",), ("metrica",)]
+    assert leer.informe(conexion, doc_id)["estado"] == "pendiente"
+    assert _filas(conexion, "SELECT fecha, fecha_impresa FROM catalogo WHERE doc_id = ?", doc_id) == [
+        ("2024-03-15", "2024-03-10")]
+    assert leer.hechos_de(conexion, doc_id) == []
+    assert _filas(conexion, _BANDEJA, doc_id) == [
+        ("metrica", "metrics[0]", "informe_pendiente", '["fecha_no_coincide"]')]
 
 
-def test_un_factor_sin_categoria_va_a_staging_aunque_no_este_pendiente(conexion):
-    """La tabla `factor` exige categoría y polaridad: un empate del LLM ya aprobado no rompe la escritura."""
+def test_un_factor_sin_categoria_va_a_revision_aunque_las_reglas_lo_aprueben(conexion):
     completo = QualitativeFactor(kind="rating_driver", category="posicion_competitiva", polarity="positive",
                                  statement="Lidera el mercado local.", revision=Revision(estado="automatico"),
                                  metodo_extraccion="regla", evidence=_evidencia())
@@ -161,19 +132,21 @@ def test_un_factor_sin_categoria_va_a_staging_aunque_no_este_pendiente(conexion)
 
     escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(extraccion, _documento(doc_id)))
 
-    assert _filas(conexion, "SELECT categoria FROM factor") == [("posicion_competitiva",)]
-    assert _filas(conexion, "SELECT tipo_dato, ruta FROM pendiente") == [("factor", "factors[1]")]
+    assert _filas(conexion, "SELECT categoria, estado FROM v_factor_vigente ORDER BY ruta") == [
+        ("posicion_competitiva", "aprobado"), (None, "pendiente")]
+    assert _filas(conexion, "SELECT tipo_dato, ruta, motivo FROM v_bandeja") == [
+        ("factor", "factors[1]", "duda_router")]
 
 
-@pytest.mark.parametrize(("doc_id", "impresa", "esperado"), [
-    ("X-FIX-20240315", "2024-03-15", ("2024-03-15", [])),
-    ("X-camuzzi_fix_2024-03-15", "2024-03-15", ("2024-03-15", [])),
-    ("X-FIX-20240315", None, ("2024-03-15", ["fecha_no_coincide"])),
-    ("X-FIX-20240231", "2024-02-29", ("2024-02-29", ["fecha_invalida", "fecha_no_coincide"])),
-    ("X-FIX", "2024-13-01", (None, ["fecha_invalida", "sin_fecha"])),
+@pytest.mark.parametrize(("fecha", "impresa", "esperado"), [
+    ("2024-03-15", "2024-03-15", []),
+    ("2024-03-15", None, ["fecha_no_coincide"]),
+    ("2024-03-15", "2024-02-31", ["fecha_invalida", "fecha_no_coincide"]),
+    (None, "2024-03-15", ["sin_fecha"]),
+    (None, "2024-13-01", ["fecha_invalida", "sin_fecha"]),
 ])
-def test_la_fecha_de_publicacion_se_valida_contra_el_doc_id_y_el_calendario(doc_id, impresa, esperado):
-    assert escribir.fecha_publicacion(doc_id, impresa) == esperado
+def test_la_fecha_impresa_se_compara_con_la_del_catalogo_y_el_calendario(fecha, impresa, esperado):
+    assert escribir.senales_fecha(fecha, impresa) == esperado
 
 
 def test_un_cuit_con_el_digito_verificador_mal_deja_el_informe_pendiente(conexion, repo):
@@ -182,68 +155,23 @@ def test_un_cuit_con_el_digito_verificador_mal_deja_el_informe_pendiente(conexio
 
     _cargar(conexion, "2023-03-15", _metrica())
 
-    assert _filas(conexion, "SELECT estado, senales FROM informe") == [("pendiente", '["cuit_invalido"]')]
-    assert _filas(conexion, "SELECT count(*) FROM hecho") == [(0,)]
+    assert _filas(conexion, "SELECT motivo, senales FROM v_bandeja") == [
+        ("informe_pendiente", '["cuit_invalido"]')]
+    assert leer.hechos(conexion, "30500000001", "2024-01-01") == []
 
 
 def test_un_informe_que_falla_a_mitad_no_deja_filas_y_lo_anterior_queda_igual(conexion, monkeypatch):
     _cargar(conexion, "2023-03-15", _metrica("101.978,5"), items=[_item(0, "Texto del informe.")])
-    tablas = ("informe", "hecho", "pendiente", "fragmento")
+    tablas = ("catalogo", "ejecucion", "metrica", "fragmento")
     antes = {tabla: _filas(conexion, f"SELECT * FROM {tabla}") for tabla in tablas}
 
-    roto = fragmentos.Fragmento("Sección", "otra", [_item(1, None)])  # texto NULL: falla tras los hechos
+    roto = fragmentos.Fragmento("Sección", "otra", [_item(1, None)])  # texto NULL: falla en los fragmentos
     monkeypatch.setattr(fragmentos, "armar", lambda *_: [roto])
     with pytest.raises(TypeError):
         _cargar(conexion, "2023-03-15", _metrica("999"))
 
     assert {tabla: _filas(conexion, f"SELECT * FROM {tabla}") for tabla in tablas} == antes
     assert not conexion.in_transaction
-
-
-def _decidir(conexion, decision, valor_corregido, valor_extraido, tabla="hecho"):
-    clave = conexion.execute(f"SELECT clave FROM {tabla}").fetchone()[0]
-    conexion.execute("""INSERT INTO decision (doc_id, clave, decision, valor_corregido, valor_extraido,
-                        revisor, revisado_en) VALUES (?, ?, ?, ?, ?, 'revisora', '2024-02-01')""",
-                     (_doc_id("2023-03-15"), clave, decision, valor_corregido, valor_extraido))
-
-
-def test_reprocesar_reemplaza_la_extraccion_y_conserva_la_correccion_humana(conexion):
-    _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
-    _decidir(conexion, "corregir", "101979", "101978.5")
-
-    _cargar(conexion, "2023-03-15", _metrica("101.978,5"))
-    vigente = "SELECT valor, estado_revision, metodo_extraccion, conflicto FROM v_hecho_vigente"
-    assert _filas(conexion, vigente) == [("101979", "corregido", "humano", 0)]
-    assert _filas(conexion, "SELECT count(*) FROM decision") == [(1,)]
-
-    _cargar(conexion, "2023-03-15", _metrica("102.000"))  # las reglas ahora leen otro valor
-    assert _filas(conexion, "SELECT valor FROM hecho") == [("102000",)]
-    assert _filas(conexion, vigente) == [("101979", "corregido", "humano", 1)]
-
-    _decidir(conexion, "no_esta", None, "102000")
-    assert _filas(conexion, vigente) == []
-
-
-def test_un_pendiente_confirmado_entra_a_lo_vigente_y_sobrevive_al_reproceso(conexion):
-    _cargar(conexion, "2023-03-15", _metrica("1.000", "pendiente"))
-    assert _filas(conexion, "SELECT count(*) FROM v_hecho_vigente") == [(0,)]
-
-    _decidir(conexion, "confirmar", None, "1000", tabla="pendiente")
-    _cargar(conexion, "2023-03-15", _metrica("1.000", "pendiente"))
-    vigente = "SELECT valor, estado_revision, conflicto FROM v_hecho_vigente"
-    assert _filas(conexion, vigente) == [("1000", "confirmado", 0)]
-
-
-def test_una_decision_sobre_una_clave_repetida_no_aplica(conexion):
-    otra_tabla = _metrica("100").model_copy(update={"label_original": "Ventas netas", "period_raw": "dic-23"})
-    _cargar(conexion, "2023-03-15", _metrica("100"), otra_tabla)  # mismo valor en otra tabla: queda uno
-    assert _filas(conexion, "SELECT count(*), max(valor) FROM hecho") == [(1, "100")]
-
-    _cargar(conexion, "2023-03-15", _metrica("100"), _metrica("200"))  # misma clave, otro valor
-    assert _filas(conexion, "SELECT senales FROM pendiente") == [('["clave_repetida"]',)] * 2
-
-    _decidir(conexion, "confirmar", None, "100", tabla="pendiente")
-    assert _filas(conexion, "SELECT count(*) FROM v_hecho_vigente") == [(0,)]
 
 
 def test_la_conexion_de_lectura_no_puede_escribir(conexion):
@@ -264,7 +192,7 @@ def test_un_emisor_con_comillas_no_altera_la_consulta(conexion):
     assert leer.hechos(conexion, f"{CUIT}' OR '1'='1", "2024-01-01") == []
     assert [f["doc_id"] for f in leer.buscar(conexion, nombre, CUIT, "2024-01-01")] == []
     assert len(leer.buscar(conexion, "O'Higgins", CUIT, "2024-01-01")) == 1
-    assert _filas(conexion, "SELECT count(*) FROM informe") == [(1,)]
+    assert _filas(conexion, "SELECT count(*) FROM catalogo WHERE extraccion_id IS NOT NULL") == [(1,)]
 
 
 def test_la_lectura_a_una_fecha_de_corte_no_ve_lo_publicado_desde_esa_fecha(conexion):
@@ -283,9 +211,9 @@ def test_buscar_ignora_acentos_y_filtra_por_emisor_y_fecha(conexion):
     _cargar(conexion, "2024-03-15", _metrica(), items=texto)
     _cargar(conexion, "2023-03-15", _metrica(), cuit=OTRO_CUIT, items=texto)  # reprocesar: sin fantasmas
     pendiente = {"cuit": OTRO_CUIT, "items": texto, "impresa": "2024-03-01"}  # la fecha no coincide
-    _cargar(conexion, "2024-03-15", _metrica(), **pendiente)
+    _cargar(conexion, "2024-03-15", _metrica(), **pendiente)  # el catálogo manda: su texto se busca igual
 
-    assert len(leer.buscar(conexion, "calificacion", OTRO_CUIT, "2025-01-01")) == 1
+    assert len(leer.buscar(conexion, "calificacion", OTRO_CUIT, "2025-01-01")) == 2
     indice = "SELECT count(*) FROM fragmento_fts WHERE fragmento_fts MATCH 'liquidez'"
     assert _filas(conexion, indice) == [(4,)]
     assert leer.buscar(conexion, "  ", CUIT, "2024-01-01") == []
@@ -471,69 +399,6 @@ def test_el_texto_antes_del_primer_titulo_toma_la_categoria_que_declara_su_calif
     assert categorias(moodys, None) == [(None, "otra")]
 
 
-def test_migrar_de_v5_a_v6_conserva_decisiones_y_refleja_correcciones_parciales(repo):
-    doc_v5, doc_cuit = _doc_id("2023-03-15"), _doc_id("2024-03-15")
-    con = base.escritura()
-    try:
-        assert base.migrar(con, hasta=5) == 5
-        con.execute("INSERT INTO emisor (cuit, nombre) VALUES (?, 'Emisor SA')", (CUIT,))
-        con.executemany("""INSERT INTO informe (doc_id, sha256, cuit, calificadora, fecha_publicacion,
-            incorporado_en, estado, run_id, config_hash) VALUES (?, ?, ?, 'FIX SCR', ?, '2024-04-01',
-            ?, 'r1', 'c0nf1g')""", [
-            (doc_v5, "hash-1", CUIT, "2023-03-15", "aprobado"),
-            (doc_cuit, "hash-2", None, "2024-03-15", "pendiente")])
-        con.execute("""INSERT INTO hecho (doc_id, clave, concepto, etiqueta_original, valor_literal,
-            valor, tipo, origen, estado_revision, pagina, cita, evidencia) VALUES (?, 'h1', 'ventas',
-            'Ventas', '101.978,5', '101978.5', 'currency', 'extracted', 'automatico', 3, 'Ventas', '[]')""",
-                    (doc_v5,))
-        _decidir(con, "corregir", "102000", "101978.5")
-        previa = _filas(
-            con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
-        )
-        sin_esc = MetricObservation(
-            metric="ebitda", label_original="EBITDA", value_raw="1.500", kind="currency",
-            currency="ARS", scale=None, period_raw="2024", period_end=None, period_months=None,
-            period_type=None, revision=Revision(estado="pendiente", senales=["monto_sin_escala"]),
-            metodo_extraccion="regla", evidence=_evidencia(),
-        )
-        con.executemany("""INSERT INTO pendiente (doc_id, clave, tipo_dato, ruta, dato, senales, run_id)
-            VALUES (?, ?, ?, ?, ?, ?, 'r1')""", [
-            (doc_cuit, "informe", "informe", "report", "{}", '["sin_cuit"]'),
-            (doc_cuit, "ebitda", "metrica", "metrics[0]", sin_esc.model_dump_json(), '["monto_sin_escala"]')])
-        base.migrar(con, hasta=15)
-        escribir.alta_catalogo(con, fila_catalogo(doc_v5, cuit=CUIT))
-        escribir.alta_catalogo(con, fila_catalogo(doc_cuit))
-        assert base.migrar(con) == 16
-        despues = _filas(
-            con, "SELECT doc_id, clave, decision, valor_corregido, valor_extraido, revisor FROM decision",
-        )
-        assert despues == previa
-        assert _filas(con, "SELECT valor, estado_revision FROM v_hecho_vigente") == [("102000", "corregido")]
-
-        registrar_revision(con, SolicitudRevision(
-            doc_id=doc_cuit, clave="informe", tipo_dato="informe", accion="corregir", revisor="ana",
-            correccion=ResolucionInforme(cuit=CUIT, fecha_publicacion="2024-03-15", tipo_informe="Integral"),
-        ))
-        clave_eb = con.execute(
-            "SELECT clave FROM pendiente WHERE doc_id = ? AND tipo_dato = 'metrica'", (doc_cuit,),
-        ).fetchone()[0]
-        registrar_revision(con, SolicitudRevision(
-            doc_id=doc_cuit, clave=clave_eb, tipo_dato="metrica", accion="corregir", revisor="ana",
-            correccion=CorreccionMetrica(escala="millones", fecha_cierre="2024-03"),
-        ))
-
-        assert [h["escala"] for h in leer.hechos(con, CUIT, "2025-01-01")
-                if h["concepto"] == "ebitda"] == ["millones"]
-        assert [h["escala"] for h in leer.hechos_de(con, doc_cuit)] == ["millones"]
-        assert _filas(con, "SELECT cuit, tipo FROM v_informe_vigente WHERE doc_id = ?", doc_cuit) == [
-            (CUIT, "Integral"),
-        ]
-        ficha = revision.ficha_emisor(con, CUIT)
-        assert {i["doc_id"] for i in ficha["informes"]} == {doc_v5, doc_cuit}
-    finally:
-        con.close()
-
-
 def _conteos(conexion) -> dict[str, int]:
     tablas = [fila[0] for fila in conexion.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     return {tabla: conexion.execute(f'SELECT count(*) FROM "{tabla}"').fetchone()[0] for tabla in tablas}
@@ -544,11 +409,11 @@ def test_la_copia_tiene_las_mismas_tablas_y_filas_aunque_otra_conexion_este_escr
                                                        _item(1, "Sólida liquidez.")])
     _cargar(conexion, "2024-03-15", _metrica("120,0"))
     original = _conteos(conexion)
-    assert original["hecho"] == 2 and original["informe"] == 2
+    assert original["metrica"] == 4 and original["ejecucion"] == 2  # reglas y ruteo de cada una
 
     escritora = base.escritura()
     escritora.execute("BEGIN IMMEDIATE")
-    escritora.execute("DELETE FROM hecho")
+    escritora.execute("DELETE FROM fragmento")
     try:
         base.copiar(repo / "copia.sqlite")
     finally:
@@ -559,7 +424,7 @@ def test_la_copia_tiene_las_mismas_tablas_y_filas_aunque_otra_conexion_este_escr
         assert _conteos(copia) == original
 
 
-def test_criterio_9_base_guarda_confianza_y_resuelve_dos_tablas_consistentes(conexion):
+def test_la_base_guarda_la_confianza_y_resuelve_dos_tablas_consistentes(conexion):
     """D10 consistente entre dos tablas guarda solo el dato de mayor precisión sin `clave_repetida`."""
     doc_id = _doc_id("2023-03-15")
     m_portada = MetricObservation(
@@ -588,24 +453,18 @@ def test_criterio_9_base_guarda_confianza_y_resuelve_dos_tablas_consistentes(con
     }
     escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, _documento(doc_id), confianza))
 
-    filas = _filas(
-        conexion,
-        "SELECT ruta, senales, confianza, cerrado_candidato, puntaje "
-        "FROM pendiente WHERE tipo_dato = 'metrica'",
-    )
+    filas = _filas(conexion, "SELECT ruta, senales, confianza, cerrado_candidato, puntaje, motivo "
+                             "FROM v_metrica_vigente")
     assert len(filas) == 1
-    ruta, senales_raw, conf_raw, candidato, puntaje = filas[0]
-    assert ruta == "metrics[1]"
+    ruta, senales_raw, conf_raw, candidato, puntaje, motivo = filas[0]
+    assert (ruta, motivo) == ("metrics[1]", "duda_router")
     assert "clave_repetida" not in json.loads(senales_raw)
-    assert "coincide_en_otra_tabla" in json.loads(conf_raw)["senales"]
+    assert json.loads(conf_raw)["senales"] == ["coincide_en_otra_tabla", "alias_exacto"]
     assert candidato == 0 and abs(puntaje - 0.72) < 1e-9
-    vp = conexion.execute("SELECT confianza, cerrado_candidato, puntaje FROM v_pendiente_estado").fetchone()
-    assert json.loads(vp["confianza"])["senales"] == ["coincide_en_otra_tabla", "alias_exacto"]
-    assert vp["cerrado_candidato"] == 0 and abs(vp["puntaje"] - 0.72) < 1e-9
 
 
-def test_clave_repetida_bloquea_cerrado_candidato_en_sqlite(conexion):
-    """Un duplicado real (`clave_repetida`) nunca conserva `cerrado_candidato = 1` en `pendiente`."""
+def test_clave_repetida_bloquea_cerrado_candidato(conexion):
+    """Un duplicado real (`clave_repetida`) nunca conserva `cerrado_candidato = 1`."""
     doc_id = _doc_id("2023-03-16")
     escribir.alta_catalogo(conexion, fila_catalogo(doc_id, cuit=CUIT))
     m1 = MetricObservation(
@@ -634,12 +493,49 @@ def test_clave_repetida_bloquea_cerrado_candidato_en_sqlite(conexion):
         },
     }
     escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, _documento(doc_id), conf))
-    filas = _filas(
-        conexion,
-        "SELECT senales, confianza, cerrado_candidato FROM pendiente WHERE tipo_dato = 'metrica'",
-    )
+    filas = _filas(conexion, "SELECT senales, confianza, cerrado_candidato, motivo FROM v_metrica_vigente")
     assert len(filas) == 2
-    for senales_raw, conf_raw, candidato in filas:
+    for senales_raw, conf_raw, candidato, motivo in filas:
+        assert motivo == "duplicado"
         assert "clave_repetida" in json.loads(senales_raw)
         assert candidato == 0
         assert "clave_repetida" in json.loads(conf_raw)["faltantes"]
+
+
+def _error_sqlite(codigo: int) -> sqlite3.OperationalError:
+    error = sqlite3.OperationalError("falla de prueba")
+    error.sqlite_errorcode = codigo
+    return error
+
+
+def test_la_apertura_con_la_base_ocupada_deja_los_cierres_para_la_siguiente(conexion, monkeypatch):
+    def recuperar(*_):
+        raise error
+
+    monkeypatch.setattr(cierres, "recuperar", recuperar)
+    error = _error_sqlite(sqlite3.SQLITE_BUSY)
+    with closing(base.escritura()) as otra:
+        assert base.version(otra) == base.version(conexion)
+    error = _error_sqlite(sqlite3.SQLITE_IOERR)  # otro error sí sale
+    with pytest.raises(sqlite3.OperationalError):
+        base.escritura()
+
+
+def test_sin_enlaces_duros_la_marca_se_publica_sin_pisar_la_primera(tmp_path, monkeypatch):
+    def sin_enlaces(*_):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(cierres.os, "link", sin_enlaces)
+    monkeypatch.setattr(cierres.os, "name", "posix")
+    marca = tmp_path / "corrida.fin"
+    publicadas = []
+    for texto in ("primera", "segunda"):
+        parcial = tmp_path / f"{texto}.tmp"
+        parcial.write_text(texto, encoding="utf-8")
+        try:
+            cierres._sin_pisar(parcial, marca)
+            publicadas.append(texto)
+        except FileExistsError:
+            pass
+    monkeypatch.undo()
+    assert publicadas == ["primera"] and marca.read_text(encoding="utf-8") == "primera"

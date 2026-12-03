@@ -4,8 +4,10 @@ El YAML trae la lista cerrada de categorías, cada una con su descripción, y re
 comunes: regex de títulos falsos, de prefijos que se quitan, de comienzo del descargo legal y, en orden, de
 cada categoría. Las de la calificadora se prueban antes que las comunes. Las regex de títulos se aplican desde
 el comienzo del título normalizado (`normalizar`); las del descargo, en cualquier parte del texto normalizado.
-Un título sin regla queda en `otra`. Cada calificadora puede declarar en `sin_titulo` la categoría del texto
-anterior al primer título real del informe; sin declaración, `otra`.
+Un título sin regla queda en `otra`. Una regla puede reconocer también rótulos (`rotulos`, como «Categoría
+A(arg):» en las definiciones de notas de FIX): el fragmento que abre con ese rótulo toma su categoría. Cada
+calificadora puede declarar en `sin_titulo` la categoría del texto anterior al primer título real del informe;
+sin declaración, `otra`.
 """
 import re
 from functools import cache
@@ -43,10 +45,12 @@ class _Estricto(BaseModel):
 
 
 class Regla(_Estricto):
-    """Los títulos (regex sobre el título normalizado) que van a una categoría."""
+    """Los títulos y los rótulos (regex sobre el texto normalizado) que van a una categoría."""
 
     categoria: str
-    titulos: list[Patron]
+    titulos: list[Patron] = []
+    rotulos: list[Patron] = []  # el fragmento que abre con este rótulo toma la categoría, no la de su sección
+    en_seccion: Patron | None = None  # título o padre que habilita estos rótulos, incluida la palabra Anexo
 
 
 class Reglas(_Estricto):
@@ -108,6 +112,13 @@ class Secciones(_Estricto):
         limpio = self.limpiar(calificadora, titulo) if titulo else ""
         return next((regla.categoria for reglas in self._de(calificadora) for regla in reglas.reglas
                      if any(p.match(limpio) for p in regla.titulos)), OTRA)
+
+    def categoria_rotulo(self, calificadora: str | None, rotulo: str, *secciones: str) -> str | None:
+        """La categoría de la primera regla que reconoce el rótulo; si ninguna, `None` (la de su sección)."""
+        limpio = normalizar(rotulo)
+        return next((regla.categoria for reglas in self._de(calificadora) for regla in reglas.reglas
+                     if regla.en_seccion is None or any(regla.en_seccion.match(fold(s)) for s in secciones)
+                     if any(p.match(limpio) for p in regla.rotulos)), None)
 
 
 def normalizar(titulo: str) -> str:

@@ -3211,7 +3211,7 @@ requires-dist = [
     { name = "pymupdf", specifier = ">=2.2,<3" },
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "requests", specifier = ">=2.32,<3" },
-    { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.52,<2" },
+    { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.67,<2" },
     { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cuda'", specifier = ">=2.14", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "oversaight", extra = "cuda" } },
     { name = "torchvision", marker = "extra == 'cpu'", specifier = ">=0.29", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "oversaight", extra = "cpu" } },

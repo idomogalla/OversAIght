@@ -244,6 +244,21 @@ def test_la_fecha_de_fix_sin_de_entre_dia_y_mes(sistema, pdf):
     assert resultado.extraccion.report.report_date == "2022-12-07"
 
 
+def test_la_fecha_de_fix_es_la_del_pie_aunque_otra_fecha_venga_antes(sistema, pdf):
+    """FIX imprime la fecha de publicación en el pie de la portada; una fecha de los fundamentos, antes en el
+    orden de lectura, no es la del informe."""
+    def con_fecha_en_los_fundamentos():
+        doc = fix_con_tabla([["Resumen Financiero", "31/12/23 12 meses"], ["Margen de EBITDA", "14,2"]],
+                            textos=("Informe de Calificación | 7 diciembre 2022",))
+        fecha = next(t for t in doc.texts if t.text == "15 de marzo de 2024")
+        fecha.text = fecha.orig = "Completó con fecha 22 de abril de 2022 la cancelación de deuda."
+        return doc
+
+    _, resultado = _extraer(pdf, con_fecha_en_los_fundamentos)
+
+    assert resultado.extraccion.report.report_date == "2022-12-07"
+
+
 def test_moodys_mes_y_ano_solos_son_un_ejercicio_por_convencion(sistema, pdf):
     filas = [["En millones de ARS", "Jun-2024", "Jun-2023 (7)", "Dic-2022 Irregular", "Proy. 2025"],
              ["EBITDA", "500", "400", "300", "600"]]
@@ -273,6 +288,24 @@ def test_el_periodo_entra_como_figura_y_lo_que_no_dice_queda_null(sistema, pdf):
         "500": ("2022", None, None, None, ["periodo_sin_cierre", "periodo_sin_meses", "periodo_sin_tipo"]),
         "250": ("2T 2022", None, 6, "interim", ["periodo_sin_cierre"]),
         "300": ("2T 2023 (Dic-22)", "2022-12", 6, "interim", [])}
+
+
+@pytest.mark.parametrize("nota", [
+    "(*) Calificaciones de Riesgo asignadas por Moody's Local AR Agente de Calificación de Riesgo S.A., "
+    "Registro No.3 de la Comisión Nacional de Valores.",
+    "Moody´s Local AR Agente de Calificación de Riesgo S.A. (\"Moody´s Local Argentina\") asigna "
+    "calificaciones."])
+def test_moodys_la_nota_de_la_calificadora_no_es_el_emisor(sistema, pdf, nota):
+    """La nota que nombra a la calificadora va en la portada antes que el emisor, en el orden de lectura."""
+    def con_nota():
+        doc = moodys_con_tabla([["", "Dic-2024"], ["EBITDA", "500"]])
+        calificadora = next(t for t in doc.texts if t.text == "Moody's Local Argentina")
+        calificadora.text = calificadora.orig = f"Moody's Local Argentina {nota}"
+        return doc
+
+    _, resultado = _extraer(pdf, con_nota)
+
+    assert resultado.extraccion.report.issuer_name == "Emisora Tabla S.A."
 
 
 def test_un_informe_sin_emisor_sale_marcado(sistema, pdf):

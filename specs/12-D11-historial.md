@@ -7,7 +7,9 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de D07a (2026-11-26):* la base SQLite ya existe. La lectura por emisor (CUIT) y fecha de corte es `base.leer.hechos`, sobre `v_hecho_vigente` y `v_informe_vigente` (informes aprobados, o pendientes con una decisión `confirmar` sobre la clave `informe`) y `fecha_publicacion < corte`. La historia de notas está en `v_historial_notas`.
+*D07.* `base.leer.hechos` devuelve las métricas aprobadas o revisadas de la extracción vigente del emisor. Toma el CUIT, la calificadora y la fecha del catálogo y aplica `fecha_publicacion < corte`. `leer.notas` consulta `v_calificacion_vigente` por informe.
+
+*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`).
 
 *Aviso de D0h (2026-11-28):* el monitoreo adelanta una parte de esta spec. `base.leer` suma `informe`, `informes_previos` (mismo CUIT y calificadora, `fecha_publicacion < corte`, de cualquier estado), `notas` y `hechos_de` (los dos, solo de informes vigentes). Para el monitoreo, la decisión 1 quedó respondida: el historial se filtra por calificadora. La decisión 2 (carga en orden inverso) sigue abierta.
 

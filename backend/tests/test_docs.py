@@ -27,12 +27,14 @@ TOPES_INDICE = {
 ESTADO_SPECS = ROOT / "specs/CHANGELOG.md"
 HISTORIAL_SPECS = ROOT / "specs/historial.md"
 TOPE_DESVIO = 160
-# Una spec que no entra son dos. Las escritas antes del tope quedan exentas hasta cerrarse; no se suma otra.
+# Una spec que no entra son dos. Las escritas antes del tope quedan exentas hasta cerrarse; no se suma otra,
+# salvo la que decide la persona.
 TOPE_SPEC_LINEAS = 150
 TOPE_SPEC_CRITERIOS = 8
 SPECS_EXENTAS = {
     "12b-D0m-evaluacion-monitoreo.md",
     "08-D03-router.md", "09-D07-base-datos.md",
+    "09e-D0q-carga-inicial.md",  # la persona, 2026-12-03: la bitácora de la carga la pasa del tope
 }
 
 # Locales y fuera de git: en CI no están, no se comprueban.
@@ -163,7 +165,7 @@ def test_indices_de_agentes_cortos():
         f"{nombre} pesa {peso} bytes y el tope es {tope}: es un índice; lo nuevo reemplaza texto o va a un "
         "documento enlazado"
         for nombre, tope in TOPES_INDICE.items()
-        if (peso := len((ROOT / nombre).read_bytes())) > tope
+        if (peso := len((ROOT / nombre).read_bytes().replace(b"\r\n", b"\n"))) > tope  # igual con autocrlf
     ]
     assert not errores, "\n".join(errores)
 

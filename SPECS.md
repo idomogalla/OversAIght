@@ -143,8 +143,10 @@ oversaight descargar [--desde AAAA-MM-DD]
   ya hay un PDF con ese nombre o porque su `sha256` ya está, suma su URL a la fila de ese PDF: no se vuelve a revisar. Sin `--desde` se recorre todo el
   histórico de la búsqueda (unos 13 pedidos) y solo se lee lo que no está en `fuentes` ni en las salteadas.
 - **Salteadas sin fila:** una presentación sin CUIT del emisor (algunos fideicomisos financieros), con el adjunto
-  vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo se saltea con aviso y su
-  URL va a la tabla `cnv_salteada` (`url`, `motivo`, `fecha`), que también cuenta como vista.
+  vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo y es otro archivo (otro
+  `sha256`) se saltea con aviso y su URL va a la tabla `cnv_salteada` (`url`, `motivo`, `fecha`), que también
+  cuenta como vista. Las bases comparten la carpeta de PDF: si el de la carpeta es el mismo que el de la CNV (lo
+  bajó otra base), se reusa y solo se suma la fila.
 - **Respaldo:** al terminar la descarga o con `oversaight exportar --catalogo`, se regeneran `data/corpus/manifest.csv` y
   `data/corpus/cnv_salteadas.csv` con reemplazo atómico por archivo. `oversaight cargar --catalogo`
   restaura ambas tablas en una transacción y exige que `catalogo` esté vacía.
@@ -158,7 +160,7 @@ oversaight descargar [--desde AAAA-MM-DD]
 El paquete del sistema (`backend/src/oversaight/`) tiene su propia entrada, sin nada de experimentos:
 
 ```
-oversaight ingestar --doc <doc_id> | --all [--force]
+oversaight ingestar --doc <doc_id> | --all | --pendientes [--force]
     → hash del PDF y de config/sistema/docling.yaml (con la versión de ingesta)
     → artefacto al día: se reutiliza (evento «saltado») | si no: Docling convierte
     → artifacts/ingesta/<doc_id>/<config_hash[:12]>/
@@ -195,19 +197,33 @@ oversaight ingestar --doc <doc_id> | --all [--force]
 
 ## Sistema: reglas de extracción
 
+`extraer` y la carga de `runs/<run_id>/predictions/` con `cargar --run` aceptan `--procesos N` y `OVERSAIGHT_PROCESOS`.
+Cada proceso prepara un informe con una conexión de lectura. El principal escribe los resultados a medida
+que llegan, en una transacción por informe, y conserva el último nombre impreso por CUIT según el orden
+de entrada. También escribe los eventos, el resumen y el CSV de observaciones. En el CSV se conserva el orden
+de las métricas de cada informe y los informes aparecen por orden de entrega. El evento de documento identifica
+su posición de entrada. Un error registra el traceback y el lote sigue con los
+demás. En `extraer`, `runs/<run_id>/meta.json` registra la cantidad de procesos usada, el reloj y el commit de la
+corrida.
+Con Ctrl+C se cancelan los trabajos que lo admiten y se terminan de escribir los ya iniciados. Toda corrida termina con un evento `cierre` (`completa` o `cortada`, con el
+motivo), que la barra lateral de la web muestra.
+
 ```
-oversaight extraer --doc <doc_id> | --all [--force]
+oversaight extraer --doc <doc_id> | --all | --pendientes [--force]
     → saltea el informe que ya está en la base, salvo --force (hace falta tras cambiar reglas, perfiles o escalas)
     → artefacto vigente de la ingesta (sin él, error «sin ingerir»; no hace falta el PDF)
     → perfil de la calificadora (config/sistema/perfiles/) y su variante de diseño
     → ubicar las tablas → leer registros crudos → construir el contrato del sistema
     → runs/<run_id>/predictions/<doc_id>.json, reglas/<doc_id>.json, observaciones.csv y meta.json
-    → base SQLite (etapa `base`): informe, registro final, staging y fragmentos, con las propuestas del LLM que
-      siguen vigentes («completado con LLM», abajo), sin llamarlo
+    → base SQLite (etapa `base`): una ejecución nueva con las versiones `reglas` (o `calculo`) y `ruteo` de cada
+      dato, con UUID nuevos, y los fragmentos; lo del LLM vuelve con `completar` («completado con LLM», abajo)
 
 oversaight cargar --run <run_id>
-    → la misma escritura en la base desde runs/<run_id>/predictions/ y la ingesta, sin reextraer (una corrida
-      de `extraer`, con las propuestas vigentes; una de `completar`, tal como quedó)
+    → importa predictions/ de extraer con la ingesta si el informe carece de extracción
+    → omite ratios históricos que mezclaban períodos y conserva la huella de la predicción original completa
+    → si <run_id> ya es la extracción vigente, compara con su predicción original y saltea la idéntica
+    → si difiere la predicción o hay otra extracción vigente, da error; el reemplazo requiere extraer --force
+    → para trasladar el trabajo de completar y la revisión humana se copia la base SQLite
 ```
 
 - **Contrato del sistema 0.2** (`backend/src/oversaight/schema.py`): parte del contrato v0.3, pero **todo entra**.
@@ -220,7 +236,14 @@ oversaight cargar --run <run_id>
   `portada`; FIX: `integral`; el sistema trabaja solo con estas dos), con las regex de período, escala, nota, fecha,
   emisor y tipo de informe, y cómo se leen la perspectiva, la acción y el instrumento (tipo, moneda y escalas). Las
   regex se validan al cargar. La variante es la primera cuyo `detectar` aparece en el cuerpo; sin variante, el
-  informe sale sin tabla ubicada y lo avisa el log.
+  informe sale sin tabla ubicada y lo avisa el log. Emisor, fecha y tipo de informe se buscan en la primera
+  página; los patrones de fecha se prueban en el orden del perfil, cada uno sobre toda la página. En FIX el
+  primero es el pie de la portada («Informe de Calificación | 7 diciembre 2022»), que es la fecha de publicación:
+  sin él, la regla tomaba la primera fecha del texto (una cancelación de deuda, un vencimiento) y el informe
+  quedaba pendiente con `fecha_no_coincide`. En Moody's, la nota de la portada nombra a la calificadora antes
+  que al emisor («… Agente de Calificación de Riesgo S.A., Registro No.3 …»): una sociedad seguida de «Registro»
+  o de «("Moody´s…» no es el emisor. Un emisor que no termina en tipo de sociedad (una cooperativa, una
+  sucursal) queda `null` y lo completa el LLM.
 - **Tablas:** se leen las tablas cuyo contexto (textos previos y encabezado) coincide con una zona de la variante,
   resumen y anexo incluidos (en Moody's, también la que trae el año móvil, «Últ. 12 meses», en el encabezado,
   aunque Docling deje el título después; esa zona mira solo el encabezado, no mira la portada, que resume el
@@ -263,38 +286,77 @@ oversaight cargar --run <run_id>
   del perfil deja `periodo_por_convencion` con estado `automatico`. Solo lo que el contrato no puede representar
   (una cita de menos de 3 caracteres) queda pendiente en `reglas/<doc_id>.json` con su error. «nT AAAA» son 3n meses; más de
   12 meses no es una duración (es un año mal leído).
-- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural); `confianza/<doc_id>.json`, con la evaluación de `validacion.py` y `confianza.py` (`bloquea`/`revision`, señales determinísticas, `cerrado_candidato`, `faltantes` y `puntaje`; la tabla que las reglas unieron con su continuación se valida unida, con el contexto de cada parte, y `tabla_partida_entre_paginas` marca solo el dato cuyo período sale de un encabezado de otra página, la una la ingesta o las reglas); `router/<doc_id>.json`, con la decisión y motivo de cada dato y cada `null` del LLM; `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia, números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en `unidad` y `tipo_periodo`), que después cargan staging y la base. El evento de fin de la etapa `reglas` trae perfil, variante y conteos, sin texto del informe.
-- **Ratios derivados y comparaciones (`ratios/`):** cada vez que se arma la extracción (`extraer`, `completar` y `cargar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`, salvo que cada contenido esté en otra tabla y todos sean el mismo valor en escala base (`ratios.derivados.claves_resueltas`, la regla de «mismo dato en dos tablas») y ninguna copia esté `pendiente`, porque entonces la base guarda solo la más precisa, aprobada; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
+- **Salida:** `predictions/<doc_id>.json`, con la extracción en el contrato del sistema (incluidos los derivados de `ratios/`, sin choque de clave natural); `confianza/<doc_id>.json`, con la evaluación de `validacion.py` y `confianza.py` (`bloquea`/`revision`, señales determinísticas, `cerrado_candidato`, `faltantes` y `puntaje`; la tabla que las reglas unieron con su continuación se valida unida, con el contexto de cada parte, y `tabla_partida_entre_paginas` marca solo el dato cuyo período sale de un encabezado de otra página, la una la ingesta o las reglas); `router/<doc_id>.json`, con la decisión y motivo de cada dato y cada `null` del LLM; `reglas/<doc_id>.json`, con cada registro crudo (rótulo, encabezado, literal, procedencia, alias y coincidencia, números en la celda, período reconocido, estado y ruta o error) y los campos `null` con su fragmento y su `bloque_ref`; `runs/<run_id>/observaciones.csv`, una fila por valor de todos los informes (`doc_id, indicador, etiqueta_original, valor_literal, valor, unidad, moneda, escala, base_monetaria, fecha_cierre, meses, tipo_periodo, periodo_original, pagina, estado_revision, senales, origen`, con el vocabulario del ground truth en `unidad` y `tipo_periodo`), que después carga la base. El evento de fin de la etapa `reglas` trae perfil, variante y conteos, sin texto del informe.
+- **Ratios derivados y comparaciones (`ratios/`):** al armar la extracción (`extraer` y `completar`), se calculan en `Decimal` (sin `float`) `margen_ebitda` (cualquier columna), `deuda_total_ebitda`, `deuda_neta_ebitda` y `cfo_deuda` (solo columnas de 12 meses) con operandos utilizables (no `null` y sin cota `<`/`>`) de la misma tabla y columna (`bloque_ref` y `column`), con el mismo cierre, duración en meses y tipo de período, y la misma moneda y base (una desconocida junto a una conocida no calcula: `moneda_distinta`) y escalas conocidas, que se llevan a unidades, o todas sin escala (sin escala junto a una con escala: `escala_distinta`), siempre que esa columna ni otra tabla del informe publiquen esa clave natural. Entran al final de `metrics` con `origin = "derived"`, `metodo_extraccion = "regla"`, la evidencia de sus operandos, sin escala y con estado heredado (`pendiente` con señal `operando_pendiente` si un operando está `pendiente`, también si un operando repite su clave natural con otro contenido, que la base manda a `pendiente` con `clave_repetida`, salvo que cada contenido esté en otra tabla y todos sean el mismo valor en escala base (`ratios.derivados.claves_resueltas`, la regla de «mismo dato en dos tablas») y ninguna copia esté `pendiente`, porque entonces la base guarda solo la más precisa, aprobada; si no, `automatico`, aunque un operando esté `corregido` o `confirmado`). Además expone las tres comparaciones intra-informe (`consistente`, `inconsistente` o `no_calculable` con razón): margen publicado contra fórmula (1 pp), deuda neta contra bruta (+0,05x si `deuda_total_ebitda > 0`) y mismo dato en dos tablas (`bloque_ref` distintos, tolerancia de una unidad del último dígito en la escala de la cifra menos precisa).
 - **Base:** un archivo SQLite (`OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`) con el esquema en
   `backend/src/oversaight/base/migraciones/` (`PRAGMA user_version`). Tablas, columnas, claves y vistas:
-  `backend/src/oversaight/base/README.md`. Cada informe se reemplaza entero en una
-  transacción, y su evento de fin trae el estado y los conteos.
-  - El informe queda `aprobado`, o `pendiente` con sus señales: `sin_extraccion`, `sin_cuit` y `cuit_invalido`
-    (el CUIT sale del catálogo y se comprueba su dígito verificador), `sin_fecha`, `fecha_invalida` (no existe en
-    el calendario), `fecha_no_coincide` (la fecha impresa vale solo si coincide con la del `doc_id`, `-AAAAMMDD` o
-    `_AAAA-MM-DD`; si no, se guarda la del `doc_id`) y las del contrato.
-  - Registro final (`hecho`, `nota`, `factor`): los datos que aprueba el router (`router.decidir`): datos de regla/derivados sin señales de revisión ni incidencias de `validacion.py`, y candidatos del LLM cuyo grupo (`calificadora · tipo_dato · origen`) está en `autonomous` con la misma versión (`propuesta_llm.version|perfil ...|respondio ...`) en `config/sistema/autonomia.yaml` y no salieron en el 5 % de auditoría al azar, siempre de un informe aprobado y sin clave repetida. Los valores van en `TEXT` y se leen como `Decimal`.
-  - Staging (`pendiente`): lo demás (informe pendiente `informe_pendiente`, incidencia `bloquea` → `bloqueado`, `duplicado`, `duda_router`, `candidato_en_calibracion`, `auditoria_azar`), con el objeto del contrato en JSON, la ruta del dato, sus señales (más `clave_repetida` si dos datos con la misma clave natural dicen otra cosa; si el dato está una vez en cada tabla y todos los pares son `consistente` (`ratios.derivados.claves_resueltas`, la misma regla que `comparar_dos_tablas`), al escribir SQLite conserva solo la de mayor precisión manteniendo la extracción cruda intacta en `runs/<run_id>/predictions/`), `confianza` (JSON de señales y `faltantes`), `cerrado_candidato`, `puntaje`, `motivo`, `grupo` y `version` (`0011_router.sql`). `oversaight autonomia` mide el gate por grupo y versión sobre `decision` (`ronda = 1`, motivos `candidato_en_calibracion` y `auditoria_azar`, con filtro por entorno y sin `resolver_duplicado`): habilita con `n ≥ 150` y cota superior Clopper-Pearson al 95 % ≤ 2 %, y muestra modo del yaml, modo efectivo, los cinco indicadores sin etiquetas contra su línea de base, la ventana de auditoría, las bajadas activas y, cuando hay pares re-auditados (`ronda = 2`), el acuerdo entre revisores. El comando deja los conteos del router en `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json` (incluidos `llm_agotado`, el 10 % `muestra_null` sobre `null_confirmado` y las señales de cada ítem para vigilancia); los `null` en revisión de un dato entero también entran a `pendiente`.
-  - Vigilancia de la autonomía (`vigilancia.py`, D03b): un grupo en `autonomous` vuelve solo a `calibration` (bajada persistida en `autonomia_baja`, `0012_vigilancia.sql`, sin escribir `config/sistema/autonomia.yaml`, vigente hasta que el yaml declare una `fecha` posterior) si dispara la **alarma B** (al cierre de cada corrida que rutea, si el grupo tiene al menos 30 datos en la corrida y alguno de sus cinco indicadores sin etiquetas —% de pedidos del grupo, % de cerrados candidatos, % de `difiere_reglas_llm`, % de lecturas no unánimes y % de `llm_agotado`— se duplica o cae a la mitad respecto de su `linea_base` en `config/sistema/autonomia.yaml`, usando piso 1 % y solo la subida cuando la base es < 1 %; cada versión se mide sumando su variante `|respondio -`, igual que la línea de base que muestra `oversaight autonomia`; corre también si la corrida se corta) o la **alarma C** (al inicio de cada corrida que rutea, sobre la ventana de las últimas 150 decisiones `auditoria_azar` del grupo y versión visibles en el entorno, si la cota superior Clopper-Pearson al 95 % supera `tope_error` = 2 %; con la ventana incompleta no se evalúa). Cada bajada queda además en `runs/<run_id>/eventos.jsonl` (`etapa = "vigilancia"`, `evento = "baja"`). Un grupo `autonomous` sin los cinco indicadores de `linea_base` no queda suelto (sigue en `calibration` y `autonomia` dice cuáles faltan). Las fechas del yaml se comparan en hora local (una fecha sin hora es su 00:00, así que para volver a soltar el mismo día hace falta la hora; `autonomia` muestra la fecha que hay que superar).
-  - `decision`: solo de alta, no se borra al reprocesar (`ronda` `1` o `2`). Las vistas `v_hecho_vigente`, `v_nota_vigente` y `v_factor_vigente`
-    aplican la última decisión de `ronda = 1` y marcan `conflicto` si el valor reextraído cambió. Una decisión sobre una clave
-    repetida sin resolver no aplica. La escribe `oversaight.revision` (bandeja HITL).
+  `backend/src/oversaight/base/README.md`. Cada informe se escribe en una transacción, y su evento de fin trae
+  el estado y los conteos.
+  - **Datos versionados** (migraciones 17 y 18): `metrica`, `calificacion` y `factor` guardan una fila por etapa de
+    cada dato (`reglas`, `llm`, `ruteo`, `revision`, `reauditoria`, `calculo`), con PK `(<dato>_id, version)`:
+    el UUID se asigna al insertar el dato y `version` suma uno por etapa. Cada fila copia la anterior y le
+    agrega lo suyo; son de solo alta. La vigente es la última sin contar las de `reauditoria`. Una métrica a la
+    que el LLM le completa el período conserva su UUID: se reconoce por su posición en la lista de las reglas
+    (`ruta`).
+  - **Ejecuciones.** `ejecucion` guarda comando, commit disponible, inicio y fin. En `extraer` y `completar`
+    también guarda el hash de la configuración de ingesta. `monitorear` registra el inicio antes de detectar cambios. `descargar`, `extraer` y
+    `monitorear` conservan la hora de cierre también si salen con una excepción. Si SQLite está bloqueada,
+    la siguiente apertura de escritura recupera esa hora. La imagen conserva el SHA del checkout desde su
+    primer build, incluso cuando el script anterior omite el argumento `OVERSAIGHT_COMMIT`.
+    Reextraer crea una ejecución con UUID nuevos. Las revisiones se hacen de nuevo.
+    `catalogo.extraccion_id` marca la extracción vigente y las vistas `v_*_vigente` solo ven sus datos.
+    Lo anterior queda en la base.
+  - **Informe pendiente:** emisor, calificadora y fecha salen del catálogo. Si falta la extracción, el CUIT o
+    una fecha válida, o si la fecha impresa no es la del catálogo (`sin_extraccion`, `sin_cuit`,
+    `cuit_invalido`, `sin_fecha`, `fecha_invalida`, `fecha_no_coincide`), todos sus datos van a revisión con
+    motivo `informe_pendiente`. La fecha impresa queda en `catalogo.fecha_impresa`; la razón social impresa, en
+    `emisor.nombre`. Un informe sin emisor leído (`informe_sin_emisor`) no queda pendiente: el emisor sale del
+    catálogo.
+  - **Router** (`router.decidir`, en orden): informe pendiente → `revisar` (`informe_pendiente`); incidencia
+    `bloquea` de `validacion.py` → `bloquear` (`bloqueado`); dos lecturas de la misma cifra con otro valor →
+    `revisar` (`duplicado`); todo lo que tocó el LLM → `revisar` (`llm`; un `null` del LLM, `llm` si lo
+    confirmó o `llm_agotado`); un dato de regla con duda (`pendiente` en la extracción, sin método, con
+    incidencias, un factor sin categoría o polaridad, o una métrica no derivada sin `period_end`) → `revisar`
+    (`duda_router`); si no, `aprobar`. Lo escribe la versión `ruteo` con señales, `confianza`,
+    `cerrado_candidato`, `puntaje`, `ruteo` y `motivo`. El comando deja los conteos del router en
+    `eventos.jsonl` y `runs/<run_id>/router/<doc_id>.json`.
+  - **Duplicados:** dos métricas de la misma ejecución con igual concepto, período, meses, tipo y moneda (la
+    clave natural) son la misma cifra leída dos veces: si dicen lo mismo se guarda una; si no, las dos van a
+    revisión (`duplicado`, señal `clave_repetida`). Si están una vez en cada tabla y todos los pares son
+    `consistente` (`ratios.derivados.claves_resueltas`, la regla de `comparar_dos_tablas`), se guarda solo la
+    de mayor precisión; la extracción cruda queda intacta en `runs/<run_id>/predictions/`.
+  - **Completado y revisión.** Antes de pedir lecturas y al escribir, se compara la extracción original con las
+    reglas de hoy. Cuando dos UUID quedan con igual clave y contenido, cuenta uno. Gana la revisión humana,
+    luego la regla intacta y luego la primera posición. La copia recibe un ruteo `retirar` con `igual_a`.
+    Una revisión humana alcanza: si dos revisiones discrepan para la misma clave, queda la más reciente y
+    la otra se retira con `conflicto_resuelto`. La historia conserva las decisiones.
+    Si una respuesta efectiva para la huella actual omite un dato agregado por el LLM, se retira con
+    `sin_propuesta`, salvo revisión humana. Un `null` retirado enlaza al reemplazo único. El valor nuevo
+    necesita revisión para publicarse. La corrección humana del nombre del emisor prevalece para todo su CUIT.
+  - **Autonomía por grupo, desactivada** (`config/sistema/autonomia.yaml`, `activa: false`): el router no
+    consulta grupos, la CLI no llama a la vigilancia y `oversaight autonomia` solo avisa que está desactivada.
+    El gate (Clopper-Pearson), las bajadas (`autonomia_baja`) y la vigilancia (`vigilancia.py`, alarmas B y C)
+    quedan en el código sin uso; para reactivarlos hay que adaptarlos al esquema de la migración 17.
   - Fragmentos: el texto de la capa body por sección, sin tablas, furniture ni descargo legal, con FTS5 sin
     acentos y una categoría de sección. Cómo se arman, de punta a punta: «Texto narrativo», abajo.
-  - Las lecturas (`base.leer`) van por la conexión de solo lectura y ven solo lo publicado antes de la fecha de
-    corte.
-  - `propuesta_llm`: las propuestas del completado con LLM, de solo alta y sin clave foránea a `informe`, así que
-    reprocesar un informe no las borra («completado con LLM», abajo).
+  - Las lecturas de métricas y notas (`base.leer`) cuentan los datos aprobados o revisados. `hechos` y
+    `buscar` usan la fecha de publicación del catálogo y excluyen la del corte. `buscar` consulta los
+    fragmentos de la extracción vigente. `leer.historia(conexion, tipo, dato_id)` devuelve todas las versiones
+    de un UUID, también después de reextraer el informe.
+  - `propuesta_llm`: las propuestas del completado con LLM, de solo alta y sin clave foránea al catálogo, así
+    que reextraer un informe no las borra («completado con LLM», abajo).
 
 ## Sistema: completado con LLM
 
 ```
-oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: tiene costo)
+oversaight completar (--doc <doc_id> [--doc …] | --all | --pendientes) [--tope-usd N | --sin-tope]        (llama al LLM: tiene costo)
     → las reglas en memoria sobre el artefacto vigente (sin él, error «sin ingerir»)
     → pedidos: los `null` y, a ciegas, los datos con incidencia, cada uno con su fragmento
     → saltea los pedidos que `propuesta_llm` ya respondió con la misma huella y la misma versión
     → por grupo (mismo tipo, origen y fragmento): 3 lecturas de un `null`, 1 de una incidencia, hasta el tope
-    → verificación en Python → marca → propuesta_llm → el informe reescrito en la base, todo `pendiente`
+    → verificación en Python → marca → propuesta_llm → en la base, sobre la extracción vigente: versiones
+      `llm` y `ruteo` de lo que cambió, todo a revisión. Si la lectura de las reglas previa a las propuestas
+      difiere de la guardada al extraer, pide reextraer y conserva las versiones anteriores.
     → runs/<run_id>/predictions/, confianza/<doc_id>.json, completado/<doc_id>.json, eventos.jsonl (un evento `llm` por llamada) y meta.json
 ```
 
@@ -356,12 +418,14 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
     período o, si no hay uno igual, al único cuyo período (las filas del encabezado unidas, «2.018 12 meses»)
     contiene sus palabras («2.018»); si están en más de un período pedido («12 meses»), a ninguno. Un período
     igual gana aunque esté contenido en otro («1T 2023» y «1T 2023 (Últ.12 meses)»).
-  - `null_confirmado` y `llm_agotado` de un `null` no dejan dato: quedan en `propuesta_llm`. Los de un dato entero
-    que el router manda a revisar dejan además una fila `null` en `pendiente` (ver «Revisión humana»).
+  - `null_confirmado` y `llm_agotado` de un `null` no dejan dato en la extracción: quedan en `propuesta_llm`. Los
+    de un dato entero (`metrics.<id>`, `ratings`, `factores`) dejan además en la base una fila con sus columnas
+    de datos vacías (`ruta` `null:<campo>`), que va a revisión.
 - **Persistencia:** cada propuesta va a `propuesta_llm` con su clave de pedido, huella, versión, hash del perfil,
   origen, marca, los datos elegidos, las lecturas crudas, el motivo si se agotó, tokens, costo, duración y run.
-  `extraer` y `cargar` reaplican la última propuesta de cada pedido cuya huella sigue siendo la del pedido actual
-  (de cualquier versión), sin llamar al LLM: reextraer no pierde lo del LLM ni las decisiones humanas sobre ello.
+  `completar` aplica la última propuesta de cada pedido cuya huella sigue siendo la del pedido actual (de
+  cualquier versión) sin llamar al LLM: después de reextraer, lo del LLM vuelve con `completar`, con UUID
+  nuevos (las revisiones se hacen de nuevo). `extraer` y `cargar` no las aplican.
   Un `llm_agotado` en el que el proveedor no respondió (límite, conexión, rechazo) no cuenta como respondido:
   `completar` lo vuelve a pedir, y no reemplaza la propuesta anterior del pedido. Las lecturas votan por dato
   (indicador y período tal como figura, o instrumento y nota): si difieren en lo que completa el LLM (cierre,
@@ -375,9 +439,9 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   informes se preparan en orden, sus grupos se lanzan mientras haya lugar y se solapan: la etapa `completado`
   de cada uno mide su latencia, y en una corrida concurrente la suma de las etapas pasa el tiempo de reloj
   (`started_at` y `finished_at` de `runs/<run_id>/meta.json`). Con `concurrencia: 1`, grupo por grupo e informe por informe.
-- **Tope:** `tope_usd` por corrida. Antes de lanzar cada grupo se mira lo gastado, con lo de las lecturas ya
-  terminadas (un grupo puede pasarlo por sus propias lecturas, y también lo que ya estaba en vuelo; una llamada
-  sin costo informado no suma); alcanzado, no se lanza nada más,
+- **Tope:** USD 5 por corrida en el YAML. `--tope-usd N` reemplaza el valor y `--sin-tope` deja `tope_usd: null` en el registro de la carga inicial. Antes de lanzar cada grupo se mira lo gastado, con lo de las lecturas ya
+  terminadas. Un grupo y las lecturas en vuelo pueden superar el umbral. Si falta el costo de una respuesta y
+  tampoco se puede calcular, el gasto total queda en null. Con presupuesto, esa condición también corta el lote.
   `runs/<run_id>/meta.json` lista los informes que quedaron sin preguntar y la corrida siguiente sigue desde ahí.
 - **Registro:** un evento `llm` por llamada con el tipo de pedido (`tipo`), el modelo pedido y el que respondió, la
   versión del prompt usado (`prompt`), tokens, costo, duración y los reintentos por límite y por conexión
@@ -386,7 +450,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   `completado/<doc_id>.json` con ambas versiones, los pedidos, la marca vigente de cada uno, las propuestas nuevas con
   sus lecturas, el origen de cada dato que tocó el LLM y, en `sin_pedido`, lo que el LLM respondió que no corresponde
   a ningún pedido de su grupo (con la lectura y el intento: no cuenta para nada, sirve para ver por qué un pedido se
-  agotó). Lo corre el servidor al final de `tareas`, después de `extraer`, sobre todas las particiones.
+  agotó). En el servidor, `tareas` completa las extracciones pendientes de todas las particiones. Al terminar los pedidos de una extracción registra su identificador en `catalogo.completado_id`, también si las reglas no generaron pedidos. Una falla del proveedor o el tope dejan el informe pendiente.
 - **Factores cualitativos** (`completado/factores.py`, `completado/prompt_factores.md`):
   - un pedido por informe con extracción (`origen = "null"`, `tipo = "factores"`, `campo = "factores"`, clave
     `null|factores|factores||`), leído `lecturas` veces (3, semilla `seed + i`), con prompt y versión propios
@@ -420,7 +484,7 @@ oversaight completar --doc <doc_id> [--doc …] | --all        (llama al LLM: ti
   - persistencia y marcas: `llm_propuesta_verificada` si sale al menos un factor, `null_confirmado` si las 3 lecturas
     devuelven lista vacía sin fallas ni motivos, y si no `llm_agotado`. En `propuesta_llm.datos` va
     `[{"factor": <QualitativeFactor>, "lecturas": [{"lectura": i, "category": …, "polarity": …, "quote": …}]}]`, y
-    `extraer` y `cargar` reaplican los factores sin llamar al LLM.
+    `completar` los reaplica sin llamar al LLM.
 - **Medición:** EXP-004b (`reports/experimentos/exp-004b_completado-llm/README.md`: costo, tiempo y aporte por método y
   origen en el piloto de 305 informes) y EXP-005 (`reports/experimentos/exp-005_factores/README.md`: F1 de factores,
   exactitud de categoría y polaridad, coincidencia entre las tres lecturas, empates, costo y duración sobre los mismos
@@ -507,7 +571,8 @@ solo el del sistema (`data/experimentos/ground_truth/` es de experimentos).
   - Un informe anotado sin predicción cuenta todo como faltante.
   - Costos por informe y por corrida: suma de `duracion_ms`, `tokens_entrada`, `tokens_salida` y `costo_usd` de
     `eventos.jsonl`, solo de los informes evaluados (nunca del `holdout`). La duración suma solo las etapas (una
-    llamada `llm` ya está dentro de la etapa de su informe). Un campo que ningún evento trae es `null`. Con datos y
+    llamada `llm` ya está dentro de la etapa de su informe). Las etapas simultáneas pueden sumar más que el reloj.
+    Un campo que ningún evento trae es `null`. Con datos y
     ningún acierto, F1 es 0.
   - Por método (`regla` o `llm`; una incidencia confirmada por el LLM sigue siendo `regla`; de los datos del
     informe, solo el campo que completó el LLM, por ejemplo `report.issuer_name`, cuenta como suyo) y, de lo del LLM,
@@ -562,8 +627,8 @@ PDF
    - Si PyMuPDF no abre el PDF, queda un evento `error` de la etapa `tipografia` en `runs/<run_id>/eventos.jsonl`
      y el informe sigue sin tipografía: no cuenta como fallido (`ingestar` termina con 0 si no hubo otros
      errores), sus títulos quedan en un solo nivel, sin padre, sin rótulos y sin unir. Como no queda
-     tipografia.json, la próxima `ingestar` lo reintenta; los fragmentos cambian recién al volver a correr
-     `extraer` o `cargar --run` (los dos releen la ingesta).
+     tipografia.json, la próxima `ingestar` lo reintenta. En un informe ya extraído, los fragmentos se
+     actualizan con `extraer --force`.
 3. **Lectura.** `documento.leer` aplica tipografia.json en el formato de Docling (el `level` de cada título,
    el título partido unido en su primera línea, el rótulo en un `InlineGroup`) y da cada ítem con su `nivel` y
    su `rotulo`, que también sigue en el texto.
@@ -583,12 +648,13 @@ PDF
      ítems (un ítem solo más largo queda entero), y la continuación no lleva rótulo.
 5. **Categoría** (`config/sistema/secciones.yaml`, «Categorías de sección», abajo): la de la primera regla que
    reconoce el título; una subsección sin regla, o cuya sección es texto fijo, toma la de su sección. El texto
-   anterior al primer título toma la que declara su calificadora en `sin_titulo`.
+   anterior al primer título toma la que declara su calificadora en `sin_titulo`. Un fragmento cuyo rótulo
+   reconoce una regla toma la de esa regla.
 6. **Base.** Cada fragmento va a la tabla `fragmento` (sección, sección padre, rótulo, categoría, páginas,
    `bloque_ref` de sus ítems y texto) y a `fragmento_fts` (FTS5, sin acentos); se arman también para un informe
-   pendiente. `base.leer.buscar` devuelve solo fragmentos de informes vigentes del emisor (un pendiente se guarda pero
-   no aparece hasta que se confirma), filtra por categoría y, sin categoría, saltea el texto fijo
-   (`metodologia_glosario` y `administrativo`). Columnas: `backend/src/oversaight/base/README.md`.
+   pendiente, y `extraer` los reemplaza. `base.leer.buscar` devuelve fragmentos del emisor según el catálogo
+   (también de un informe cuyos datos esperan con `informe_pendiente`: el catálogo manda), filtra por categoría
+   y, sin categoría, saltea el texto fijo (`metodologia_glosario` y `administrativo`). Columnas: `backend/src/oversaight/base/README.md`.
 
 ### Ejemplos
 
@@ -599,8 +665,9 @@ PDF
   categoría `rentabilidad_flujos` (`rentabilidad`) reconoce su título, esa es su categoría (la regla propia gana
   a la herencia del padre, que también sería `rentabilidad_flujos`). «Posición competitiva › Administración y Calidad de
   Accionistas» sale igual que en el PDF (ahí «Posición competitiva» va en rojo, como una sección) y queda en
-  `gobierno_corporativo`. El glosario (`metodologia_glosario`) y el dictamen (`calificaciones`, con el rótulo
-  «Categoría AA(arg):») cierran el informe; el descargo no se guarda.
+  `gobierno_corporativo`. El glosario (`metodologia_glosario`) y el dictamen (`calificaciones`) cierran el
+  informe; en el dictamen, la definición de cada nota (rótulo «Categoría AA(arg):») va a
+  `metodologia_glosario`. El descargo no se guarda.
 - **TECNOMYL-ML-20220719 (Moody's, portada anterior a 2024-H2).** La página 1 empieza con la fecha y la nota
   «(*) Calificaciones de Riesgo asignadas por Moody's Local AR…» sin ningún título antes: es texto anterior al
   primer título y queda en `administrativo` (el `sin_titulo` de Moody's). Siguen CONTACTOS y SERVICIO AL CLIENTE
@@ -709,9 +776,57 @@ Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
    también aunque una regla la reconozca («INFORME DE CALIFICACIÓN › CALIFICACIONES ACTUALES (*)» queda en
    `administrativo`). Sin tipografía, todo en nivel 1.
 7. Un párrafo con rótulo abre un fragmento nuevo con ese `rotulo`; el rótulo sigue en el texto y los párrafos
-   que siguen en la misma sección van en ese fragmento.
+   que siguen en la misma sección van en ese fragmento. Si una regla reconoce el rótulo (`rotulos`), el
+   fragmento toma su categoría en vez de la de la sección: en FIX, solo dentro del anexo del dictamen o de una de sus subsecciones, las definiciones de las notas
+   («Categoría A(arg):», «A1(arg):», «Rating Watch:») van a `metodologia_glosario`.
 8. El texto anterior al primer título real toma la categoría `sin_titulo` de su calificadora: `fundamentos` en
    FIX y `administrativo` en Moody's; sin declaración o sin calificadora, `otra`.
+
+## Sistema: flujo en vivo de un informe
+
+```
+oversaight flujo (--url <presentación de la CNV> | --doc <doc_id>)
+    → candado de runs/flujo.lock (del sistema operativo): con otro flujo corriendo, sale con 1 sin tocar la base
+    → corrida propia runs/<run_id>-flujo-…/eventos.jsonl con inicio y fin (o error) de cada paso y su duración:
+      descarga  --url: busca la presentación en la búsqueda global de 30 días y la baja (Catalogo.guardar);
+                --doc: el informe tiene que estar en el catálogo
+      ingesta → extraccion → llm → monitoreo: las funciones de ingestar, extraer, completar y monitorear
+      para ese informe, cada una con su propia corrida; sin --force (no reextrae)
+    → un paso que falla frena los siguientes y la corrida cierra `cortada`
+```
+
+- **Web («En vivo»):** tres pestañas: «Informes nuevos», «Ejemplos para la demo» (los informes de
+  `config/sistema/demo.yaml` que están en la base, una tarjeta por caso, baja, suba o muchos datos para revisar,
+  con «Ejecutar de nuevo», que corre `flujo --doc`) y «Ejecución» (a la que se pasa sola al ejecutar). Nada
+  se consulta al entrar: un círculo que respira invita a buscar. «Buscar informes nuevos» pide a la CNV (con un radar mientras
+  responde) las presentaciones de los últimos 30 días que el catálogo de la base elegida no tiene, con el emisor,
+  la nota y cuántas calificaciones trae cada una (de la misma búsqueda global, sin pedidos extra). Se muestran en
+  una línea de tiempo por día que se dibuja al aparecer, con las tarjetas en cascada; la elegida va en un panel a la
+  derecha. Junto a ellas, los informes de esos 30 días que ya están en el catálogo sin extraer («descargado, sin
+  procesar»: la tarea diaria del servidor los baja antes de procesarlos), que corren con `flujo --doc`
+  (`revision.sin_procesar`). Si no hay nuevas, los informes ya procesados. En Testing, solo esto último: la carpeta de PDF es
+  compartida y un informe nuevo bajado ahí le faltaría a Producción. «Ejecutar» lanza `oversaight flujo`
+  como subproceso con `OVERSAIGHT_BASE` de la base elegida (la clave del LLM llega por el entorno) y su salida a
+  `runs/flujo-salida.log`. Mientras corre, la página se refresca cada 2 segundos: un stepper de los cinco pasos y
+  una lista de tareas que se tilda (spinner en la que corre, duración, error con su mensaje) leídos de
+  `eventos.jsonl`. Un flujo sin cierre y sin candado se muestra cortado. Al terminar, los datos del informe en la
+  bandeja (sin los que la IA buscó y tampoco encontró) y su último monitoreo (`revision.ultimo_monitoreo`): si
+  comparó notas, una tarjeta verde, roja o gris con la nota anterior → la nueva y la escalera de la escala
+  (`escalas.tramo`), donde la marca va y viene en bucle de la anterior a la nueva; con las causas de una baja,
+  «Ver el informe de la alerta» (abre en «Alertas» el informe del monitoreo como vista propia, con «Volver a
+  Alertas»: el emisor, la tarjeta, el análisis de la IA como cita destacada y las causas en una línea numerada,
+  cada una con su cita y la página del PDF; cada alerta de la lista también lo abre) y la ficha del emisor. Los pasos se nombran en gerundio y destacan
+  la «✦ Inteligencia Artificial»; mientras corre el del LLM, rota entre validar, corregir y extraer.
+- **Lo nuevo, como mensajes sin leer:** los informes de las ejecuciones del flujo de las últimas 24 horas. En
+  «Alertas», sus alertas van arriba en «Nuevas» (marcadas hasta abrir el informe); en la «Bandeja», sus datos van
+  en «Nuevos · <emisor>», debajo del filtro de motivos y filtrados por él (marcados hasta desplegarlos), y no
+  se repiten abajo, en «Para revisar». La barra
+  de páginas muestra un círculo azul con lo que falta abrir junto a «Bandeja» y «Alertas» (por CSS: el título
+  no cambia, así un clic no rearma la navegación). La fila nueva va entera en celeste con «● NUEVO», también
+  por CSS: su etiqueta no cambia al abrirla, porque si cambiara el desplegable se cerraría. Lo abierto se recuerda
+  en la sesión; al volver a entrar, lo de esas 24 horas vuelve a ser nuevo. Cada alerta es una tarjeta entera
+  que abre su informe, y las bajas que detectó el monitoreo entran también en «Últimos cambios de nota».
+- **Servidor:** la web monta `data/` con escritura y recibe `OPENROUTER_API_KEY` (`compose.yaml`).
 
 ## Sistema: monitoreo y alertas (MVP)
 
@@ -719,7 +834,7 @@ Corre después de `extraer`, con el informe nuevo ya en la base. Por ahora, el �
 nota de emisor de largo plazo.
 
 ```
-oversaight monitorear --doc <doc_id>
+oversaight monitorear (--doc <doc_id> | --all | --pendientes) [--tope-usd N | --sin-tope]
     → busca el doc_id en el catálogo y, fuera de producción, rechaza los 39 holdout y los test
     → detección (código): nota issuer_long_term vigente del nuevo contra la del anterior
       (mismo CUIT y calificadora, por fecha_publicacion), por alcance de moneda, en notches de la escala vigente
@@ -738,6 +853,15 @@ oversaight monitorear --doc <doc_id>
   siempre, aunque el informe esté pendiente. El
   analista lee el informe nuevo y sus 2 previos de la misma calificadora (`previos` en la configuración), y nada
   más: con otro `doc_id`, `leer_informe` devuelve un error.
+- **Lote.** `--all` recorre por emisor y fecha las extracciones vigentes sin monitoreo. Con `--pendientes`,
+  el servidor espera el completado del informe y de sus antecedentes. La carga local usa `--sin-tope`.
+  En el servidor hay USD 5 por corrida, adicionales al completado. Si el presupuesto se agota durante un
+  análisis, se registra el gasto y el próximo lote vuelve a empezar ese informe. Una revisión humana no
+  cambia la extracción: cada lote repite en código la detección de las extracciones ya monitoreadas y vuelve a
+  monitorear las que cambiaron de motivo, de informe anterior o de notas comparadas (aprobar la nota que se
+  esperaba o corregir una aprobada). Sin cambios no escribe ni deja eventos. Con `--pendientes`,
+  `runs/<run_id>/meta.json` lista en `esperando_antecedentes` los extraídos que esperan su completado o el de
+  sus antecedentes.
 - **El LLM no decide si hay alerta.** Solo explica las causas de una baja que ya detectó el código.
 - **Motivos sin alerta** (para auditar): `sin_cambio`, `upgrade`, `sin_anterior`, `anterior_sin_nota_aprobada`,
   `nota_nueva_sin_aprobar` (la nota de emisor de largo plazo existe pero no está vigente), `sin_nota_de_emisor`
@@ -812,86 +936,172 @@ oversaight monitorear --doc <doc_id>
 
 ## Sistema: revisión humana (HITL) e interfaz web
 
-Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web multipágina en Streamlit
-(`frontend/app.py`, extra opcional `ui`).
+Corre sobre la base SQLite del sistema (`oversaight.revision`, capa 6) y la interfaz web en Streamlit
+(`frontend/app.py`, extra opcional `ui`; tema «Índigo» en `.streamlit/config.toml`: fondo lavanda claro, acento
+índigo, Inter; la barra superior azul noche, los espacios más compactos y las tarjetas propias en
+`frontend/estilo.css`). Las tarjetas que Streamlit no dibuja como el diseño (el perfil, las novedades, la lista
+de Estado, el encabezado del emisor, las pastillas, las notas y la historia de un dato) son HTML propio
+(`frontend/componentes/tarjetas.py`), con el texto de la base escapado.
 
-- **Acciones y persistencia:** `decision` es una tabla única solo de alta (`UPDATE` y `DELETE` bloqueados por
-  trigger; vale la última fila por `(doc_id, clave)`). Admite `confirmar`, `corregir`, `no_esta` y
-  `resolver_duplicado` (para datos con señal `clave_repetida`), registrando `revisor` obligatorio sin espacios
-  laterales, `duracion_seg`, `snapshot_extraido`, `senales_vistas` (incluyendo las señales de `pendiente.confianza`) y `campos_corregidos` (JSON) bajo transacción
-  `BEGIN IMMEDIATE` previa a leer la foto del dato. La bandeja HITL muestra en renglones propios «Señales de confianza» (✔/✘ en palabras) y «No se cierra solo» cuando corresponde, sin mostrar `puntaje` al revisor. Si se confirma (`confirmar`) un dato previamente corregido, se
-  arrastran sus `campos_corregidos` vigentes para conservar la corrección.
-- **Cola y a ciegas:** la bandeja va de menor a mayor `puntaje`, con lo que no tiene puntaje primero (filas `null`,
-  duplicados). Un dato auditado al azar se ve igual que uno en calibración: ni la bandeja ni su historial muestran
-  `motivo`, `grupo` o `version`.
-- **Re-auditoría a ciegas (segunda ronda, D05b):** la pestaña «Re-auditoría a ciegas» sortea el **20 %**
-  reproducible (`semilla_reauditoria` y `tasa_reauditoria` en `config/sistema/autonomia.yaml`) de las decisiones
-  humanas de primera ronda con `motivo IN ('auditoria_azar', 'candidato_en_calibracion')` (visibles en el entorno y ajenas a la
-  `calculadora`), cuyo dato sigue en `pendiente` o en su tabla final y cuya ronda 1 no vio precargada otra
-  decisión humana. Se muestra sin filtro «Solo sin resolver», sin precarga de la corrección anterior, sin nombre
-  del revisor previo y sin historial; la sugerencia de la `calculadora` que vio la ronda 1 sí se muestra, y
-  confirmarla se guarda como `corregir`, igual que en la ronda 1. Si quien revisa usa el mismo nombre que en
-  primera ronda, muestra un aviso y permite guardar igual. La decisión queda con `ronda = 2`
-  (`0014_reauditoria.sql`) y `registrar_revision` solo la acepta para un dato que esté hoy en esa cola (uno por
-  dato); no arrastra correcciones humanas previas, no recalcula derivados ni actualiza `emisor`, su tiempo no suma a
-  la duración de revisión, y **nunca** altera `v_ultima_decision`, `v_*_vigente`, el gate de D03 ni la vigilancia de
-  D03b. `oversaight autonomia` reporta el
-  acuerdo entre rondas (`revision.acuerdo_revisores`: acuerdo en acción, kappa de Cohen y acuerdo exacto en
-  valor/campos de dato sin exigir misma cita/página, por total, tipo de dato y motivo).
-- **Filas `null`:** cada `null` de un dato entero (métrica, notas o factores) que el router manda a revisar
-  (`muestra_null` o `llm_agotado`) tiene su fila en `pendiente` (`ruta` `null:<campo>`, clave del pedido). Admite
-  `corregir`, con el valor (nota o enunciado), página y cita obligatorios, y `no_esta`; `confirmar` falla. Corregida, entra a `v_*_vigente` con
-  la clave del pedido, y su fila se reescribe en cada reproceso mientras el pedido siga `null`, aunque el router
-  ya no lo mande a revisar (con el motivo, grupo y versión de la decisión).
-- **Derivados al decidir un operando:** una decisión sobre una métrica recalcula, en la misma transacción, los
-  derivados que la usan (misma tabla y columna; `ratios.recalcular`, en `Decimal`), salvo los que una persona marcó
-  `no_esta`, sobre los operandos como quedan: lo extraído con sus decisiones aplicadas, aunque un operando siga en
-  `pendiente` sin revisar (manda el informe). Agrega la decisión de la `calculadora`: `corregir` con el valor nuevo
-  (y la moneda, el período o la escala si cambian, y la página y la cita que una persona haya corregido en el
-  derivado) o `no_esta` si un operando quedó `no_esta`, sin valor o el cálculo no da. Lleva `motivo`, `grupo` y
-  `version` NULL y `senales_vistas` vacías: no cuenta como etiqueta en el gate ni en la vigilancia, y nadie más
-  puede firmar como `calculadora`.
-  - **Derivado aprobado:** el valor recalculado queda vigente. En `v_hecho_vigente` conserva su método (`regla`) y
-    su estado, o `operando_sin_revisar` si sale de un operando que sigue en `pendiente` sin decisión humana; cuando
-    una persona decide ese operando, se recalcula y pierde la marca.
-  - **Derivado en `pendiente` sin decisión humana:** la decisión de la `calculadora` no lo aprueba (migración 13:
-    en `v_hecho_vigente` y en la cola cuenta solo una decisión humana). La bandeja muestra el valor recalculado, y
-    confirmarlo se guarda como `corregir` con ese valor.
-- **Campos corregibles y validaciones:**
-  - **Informes (`informe`):** `cuit` (módulo 11, crea o actualiza `emisor`), `fecha_publicacion` (`YYYY-MM-DD`),
-    `nombre_impreso` y `tipo_informe`.
-  - **Métricas (`hecho`):** `valor_literal` interpretado con convención argentina (`numbers.parse_value`:
-    `1.234` → `1234`, `1.234,5` → `1234.5`), `escala` (solo `currency`), `moneda`, `fecha_cierre`, `meses`,
-    `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
-  - **Calificaciones (`nota`):** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
+- **Ingreso y páginas:** al entrar, la web pide quién revisa (sin contraseña); ese nombre firma cada revisión.
+  Después, cinco páginas en la barra superior: «En vivo» (la de inicio: el flujo de un informe, abajo), «Bandeja
+  (N)» (con su total), «Emisores», «Alertas» y «Estado». La barra lateral tiene la tarjeta del revisor («Salir», desde qué hora
+  revisa) y dos pestañas: «Novedades», las últimas corridas como avisos del color de cómo terminaron, y «Mi
+  actividad», cuántas revisó en la sesión y las últimas (`revision.actividad`). La base es la de
+  `OVERSAIGHT_BASE`. Las lecturas quedan en caché hasta 10 minutos; guardar una revisión vacía solo las que
+  cambian con ella, y «Recargar la base» (en Estado) las vacía todas.
+- **Buscador:** un campo con sugerencias debajo (al apretar Enter), en la bandeja (filtra) y en Emisores (abre
+  la ficha). Solo dígitos y guiones es un CUIT, con o sin guiones; si no, parte del nombre del emisor sin
+  tildes ni mayúsculas, o del `doc_id` de un informe (`revision.buscar`). Primero los emisores; sin holdout
+  fuera de producción.
+
+- **Acciones y persistencia:** cada revisión es una versión nueva del dato, nunca un `UPDATE` (las tablas son
+  de solo alta). `confirmar`, `corregir` y `no_esta` le agregan una versión `revision` que copia la vigente,
+  aplica lo corregido (`corregir` pone `metodo_extraccion = humano`) y suma `decision`, `autor` (obligatorio, sin
+  espacios laterales), `duracion_seg` y `notas`; las señales que vio la persona son las de esa versión. Cambiar
+  de opinión es otra versión. El dato se nombra por su UUID (`dato_id`), en una transacción `BEGIN IMMEDIATE`.
+  Desde la ficha se puede revisar de nuevo un dato revisado o descartado, con control de la versión vista.
+  La historia de un dato (`revision.historial`, sobre `leer.historia`) muestra cada versión con su etapa,
+  autor, decisión, ruteo, valor, evidencia y señales. La ficha permite consultar también métricas y notas
+  descartadas, sin incluirlas entre los hechos. Al guardar desde la web se comprueba la versión que se mostró.
+  No se contempla que dos
+  personas revisen el mismo dato a la vez.
+- **Bandeja:** una lista de tareas en dos pestañas, filtrables por emisor o informe con el buscador. «Informes
+  por revisar»: los pendientes, de a diez; desplegado, sus señales, CUIT, fecha y emisor con «✓ Está bien» y
+  «Corregir», y al lado su PDF página por página desde la portada (`revision.pagina_pdf`). «Datos por revisar»: `v_bandeja` (lo que el router mandó a revisión sin decisión de
+  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25 filas (las lecturas de
+  una cifra son una fila y van en la misma página, `revision.contar_filas`), con cuántos datos
+  esperan por motivo (cada motivo del router; los de `duda_router`, por señal, `revision.por_motivo`) como
+  barras proporcionales, las seis mayores a la vista y el resto en «N motivos más»; tocar una filtra la lista
+  (y otra vez, la suelta). Cada dato es una fila plegada: emisor · dato · valor ·
+  período · motivo en un badge de color («Valor ilegible» si el literal de un monto o ratio no se lee como
+  número, «Falta el cierre», «Falta la escala», «Leída dos veces», «Revisiones distintas» (`conflicto_humano`),
+  «Pasó por la IA» (`llm`, sin otra etiqueta de la IA), «La IA no lo verificó» (`llm_agotado`),
+  «Encontrado con IA» (las reglas no lo leyeron y el LLM sí, con cita verificada), «Validado con IA» (el LLM
+  coincidió con las reglas), «Corregido con IA» (coincidió y completó campos que faltaban, como la escala), «La
+  IA leyó otro valor», «No encontrado» (la IA lo buscó y tampoco estaba), «Espera al informe»…). Un dato vacío sin cita dice que no hay
+  recorte porque no se encontró, no que falta el PDF. Desplegada (solo se dibuja la fila abierta, y escribir en ella
+  no vuelve a dibujar la página): a la izquierda, los campos editables de su tipo, las señales de confianza que
+  juegan en contra («A revisar: margen inconsistente…», sin el `puntaje`) y dos botones; a la derecha, el
+  recorte del PDF con su página y su cita, y el PDF entero para bajar. **✓** dice «Confirmar» y guarda
+  `confirmar`; al cambiar un campo pasa a «Guardar corrección» y guarda `corregir` solo con lo cambiado (en una
+  fila `null` o con «Valor ilegible», sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No
+  está** guarda `no_esta`. Al guardar, un aviso y el dato sale de la lista; con la base bloqueada por una
+  escritura, lo avisa y el dato sigue. La pestaña abierta sigue abierta aunque cambie su total. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
+  clave natural) es una sola fila con los valores de cada lectura; desplegada, las lecturas son opciones («38,5%
+  · pág. 3») más «Otro valor…», que abre los campos, y el recorte de cada lectura va en su pestaña. «✓ Guardar» confirma la
+  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas. Las revisiones de
+  las lecturas van en una transacción (todas o ninguna) y el tiempo de la revisión, solo en la primera; una
+  lectura ilegible no se puede elegir como correcta.
+- **Alertas:** pastillas con cuántas alertas lanzó el monitoreo y cuántas subas, bajas y retiros hay; las
+  alertas del monitoreo como avisos rojos con sus causas y citas, y los últimos cambios de nota de los informes
+  vigentes (emisor, nota y flecha), filtrables por tipo (`revision.listar_alertas`).
+- **Recorte del PDF (`revision.recorte`):** PNG del bloque de la cita en su página, con PyMuPDF: la tabla entera
+  (su caja sale del documento de Docling que dejó la ingesta: la unión de sus fragmentos en esa página, y siempre
+  incluye el renglón de la evidencia) con una franja resaltada a la altura de la celda de
+  la evidencia y un borde en la celda, o el párrafo, resaltado entero. Sin caja (un dato del LLM), la página
+  entera reducida. Sin el PDF en `OVERSAIGHT_DATA_DIR` (o `data/corpus/pdf/`), lo avisa. No lee un informe del
+  holdout fuera de producción.
+- **Emisores:** los totales del corpus como pastillas, el buscador (escribir otra búsqueda suelta la elegida) y,
+  sin emisor elegido, los últimos informes procesados como una lista: las iniciales del emisor en el color de la
+  calificadora, cuándo se publicó y hace cuánto se procesó, y «›» para su ficha (`revision.ultimos_informes`).
+  La ficha del emisor elegido: un encabezado
+  azul noche con el nombre, el CUIT, las calificadoras y la nota vigente con su perspectiva; debajo, tarjetas con
+  un ratio por ejercicio en barras (el de la publicación más reciente de cada cierre anual), notas por informe,
+  montos de a un informe (los pesos no se comparan entre informes); la historia de un
+  dato como fila de pasos; sus alertas del monitoreo (la misma tarjeta roja de «Alertas», que abre el informe
+  del monitoreo) y cambios de nota, y la búsqueda FTS5 en el texto de sus informes.
+- **Trazabilidad técnica del monitoreo:** en el informe del monitoreo («Alertas») y al terminar «En vivo», un
+  desplegable cerrado con lo que la ejecución registró: modelo, tokens, costo (USD con 4 decimales, redondeado hacia
+  arriba), duración (y la del LLM), rondas de control, extracción y hora (la local de la máquina; en el servidor,
+  la `TZ` de `compose.yaml`), y las causas que el control de citas descartó, con su página y su motivo
+  (`revision.ultimo_monitoreo`, que da `causas` y `descartadas`). Lo que falta no se muestra.
+- **Re-auditoría a ciegas:** desactivada para el MVP (sin pestaña, sin segunda ronda ni acuerdo entre
+  revisores). La etapa `reauditoria` queda en la base, sin uso; nunca es la vigente.
+- **Filas `null`:** un `null` de un dato entero (métrica, notas o factores) que dejó el LLM es una fila con
+  `ruta` `null:<campo>` en la bandeja (`llm` o `llm_agotado`). Admite `corregir`, con el valor (nota o enunciado),
+  página y cita obligatorios, y `no_esta`; `confirmar` falla.
+- **Derivados al revisar un operando:** corregir o descartar una métrica recalcula, en la misma transacción,
+  los derivados del informe que salen de ella (misma tabla y columna; `ratios.recalcular`, en `Decimal`) con
+  los operandos como quedan vigentes, sin los descartados, salvo los derivados que una persona descartó o
+  revisó (manda su revisión). Restaurar un operando descartado también recalcula. Cuando los períodos difieren, la ficha y los operandos
+  en la bandeja indican la fórmula y los períodos vigentes. Un derivado automático previo recibe valor `NULL`.
+  Si una corrección iguala por primera vez los períodos y los operandos son inequívocos, se crea el derivado
+  con evidencia y ruteo, siempre que el informe no publique ese ratio. Si dos tablas compartían una
+  lectura unificada, se usa el operando canónico cuando se puede identificar por sus datos y evidencia originales.
+  Ante una asociación ambigua el resultado queda sin valor. A cada derivado cuyo valor, metadatos o evidencia
+  cambian le agrega una versión `calculo` con autor
+  `calculadora` y sin decisión: no es una revisión humana, y nadie más puede firmar como `calculadora`. El
+  derivado conserva su ruteo: uno aprobado queda vigente con el valor nuevo; uno en la bandeja muestra el
+  recalculado. Si no se puede calcular (un operando descartado o sin valor), queda sin valor. `completar` no
+  toca un dato cuya versión vigente es una revisión de una persona o un recálculo de la `calculadora`, aunque
+  el LLM traiga otra cosa. Corregir la página o la cita actualiza también la evidencia.
+- **Campos corregibles y validaciones:** un campo opcional borrado expresamente queda en `NULL`. Un campo
+  editado se guarda con «Guardar corrección». «Confirmar» requiere que los campos del dato conserven los
+  valores mostrados al abrirlo. El formulario envía la acción junto con los campos y las notas. Tras el
+  guardado muestra informe, UUID, versión y valor de la decisión hasta que se elige revisar otro dato. Un campo
+  omitido conserva lo que tenía. Se comprueba la combinación final, incluida la página de una cita narrativa
+  aunque solo haya cambiado la página.
+  - **Informe:** `cuit` (módulo 11) y `fecha_publicacion` (`YYYY-MM-DD`) van al catálogo; `nombre_impreso`, a
+    `emisor`. Confirmarlo exige un CUIT y una fecha válidos en el catálogo.
+  - **Métricas:** `valor_literal` interpretado con convención argentina, conservando los dígitos del literal
+    también al aplicar el signo negativo, sin dejar un cero negativo (`numbers.parse_value`:
+    `1.234` → `1234`, `1.234,5` → `1234.5`; sin literal, el valor), `escala` (solo `currency`), `moneda`,
+    `fecha_cierre`, `meses`, `tipo_periodo`, `base_monetaria`, `periodo_original` y `pagina`/`cita` opcionales.
+  - **Calificaciones:** `nota`, `instrumento`, `tipo_instrumento`, `alcance_moneda`, `perspectiva`,
     `rating_watch`, `accion` y `pagina`/`cita` opcionales.
-  - **Factores (`factor`):** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales. Un factor
-    sin categoría o polaridad (empate entre lecturas del LLM) no se confirma ni se corrige sin completarlas.
-  - La evidencia nueva (`pagina`, `cita`) es opcional y se valida literal contra `fragmento` cuando corresponde a
-    texto narrativo (`factor` y notas de texto), sin bloquear correcciones numéricas de tablas. La cita nueva de
-    un dato de tabla, o de un informe sin fragmentos, se guarda sin validar: queda bajo responsabilidad del revisor.
-- **Vistas vigentes unificadas y reproceso:** las vistas `v_informe_vigente`, `v_hecho_vigente`, `v_nota_vigente`
-  y `v_factor_vigente` aplican todos los `campos_corregidos` y exponen `conflicto = 1` cuando `oversaight extraer` o
-  `oversaight cargar` producen un snapshot distinto al que vio el revisor. `v_informe_estado` y `v_pendiente_estado`
-  exponen la cola paginada y la suma de `duracion_seg` por `doc_id`.
-- **Informe pendiente resuelto:** cuando una persona confirma o corrige un informe pendiente y queda vigente, sus
-  datos de staging que no están `pendiente` (`revision.estado` `automatico`) pasan a `v_hecho_vigente`,
-  `v_nota_vigente` y `v_factor_vigente` sin decidirlos uno por uno, y `base.leer` (y con él `monitorear`) los ve.
-  Los que están `pendiente`, tienen `clave_repetida`, tienen motivo distinto de `informe_pendiente` (p. ej. `bloqueado`) o incidencia `bloquea` siguen fuera hasta que una persona los decida.
+  - **Factores:** `tipo`, `categoria`, `polaridad`, `enunciado` y `pagina`/`cita` opcionales. Un factor sin
+    categoría o polaridad (empate entre lecturas del LLM) no se confirma ni se corrige sin completarlas.
+  - La cita nueva se valida literal contra `fragmento` cuando el dato es texto narrativo (`factor` y notas de
+    texto); la de un dato de tabla, o de un informe sin fragmentos, se guarda sin validar.
+- **Informe pendiente resuelto:** sus datos esperan con `informe_pendiente`. Al escribirlo, `escribir.guardar`
+  guarda en `confianza.ruteo_sin_informe` lo que el router decide con el informe bien. Corregir el catálogo o
+  confirmarlo (los informes pendientes de la bandeja) le agrega a cada uno de esos datos una versión `ruteo` con esa
+  decisión y el autor de la resolución: los limpios se aprueban y `base.leer` (y con él `monitorear`) los ve;
+  los dudosos quedan en la bandeja con su motivo real. Antes de resolver la cabecera, la bandeja muestra los datos
+  y exige revisar el informe primero. En un informe aprobado solo se corrige la razón social: el CUIT y la fecha
+  se corrigen mientras está pendiente, porque después ningún dato se volvería a rutear con la cabecera nueva.
+  Una extracción sin datos figura pendiente en la ficha y en el resumen.
+  Un `completar` posterior conserva la razón social y la resolución. Si el catálogo o la extracción cambian
+  entre preparar y escribir el completado, se rechaza esa escritura. Reextraer
+  es otra extracción: lo corregido en el catálogo queda, pero una fecha impresa que sigue sin coincidir vuelve a
+  dejar el informe pendiente.
 - **Visibilidad del holdout:** producción (`OVERSAIGHT_ENTORNO=produccion`) usa el catálogo entero en revisión,
-  monitoreo, vigilancia y router. Fuera de producción, `base.catalogo` entrega los 39 `doc_id` con `split = holdout`
+  monitoreo y router. Fuera de producción, `base.catalogo` entrega los 39 `doc_id` con `split = holdout`
   para excluirlos de esas lecturas y de las decisiones humanas; `monitorear` rechaza además los `test` (del
-  benchmark se mira solo el número). `ingestar --all` y `extraer --all` procesan
+  benchmark se mira solo el número) y, como antecedentes, excluye `test` y holdout. `ingestar --all` y `extraer --all` procesan
   las cuatro particiones en ambos entornos. Las lecturas requieren una base migrada con catálogo cargado.
-- **Despliegue y descarga de la base:** la barra lateral muestra el último deploy del servidor (rama, commit corto,
-  título, «desplegado hace X») y el estado de la base: al día, reextrayendo, reextracción fallida o falta ingestar.
-  Sin registro dice «Local, sin despliegue». El botón «Descargar base» baja el `.sqlite` entero de
-  `OVERSAIGHT_BASE`, con los 39 informes del holdout. Sin `OVERSAIGHT_ENTORNO`, la interfaz local los oculta. La copia se arma al
-  hacer clic, con la API de backup de SQLite.
-- **Deploy que reextrae (`deploy/desplegar.sh`):** antes de arrancar la interfaz, Compose carga el catálogo si está vacío y migra la base. Si el diff desde el último commit con la base al día toca
-  `deploy/rutas-extraccion.txt`, corre `extraer --all --force` después de levantar la imagen; si toca
-  `deploy/rutas-ingesta.txt`, no reextrae y marca `falta_ingestar` (la ingesta la corre la persona, y después
-  `deploy/desplegar.sh reextraer`). El estado queda en `runs/despliegue.json`.
+- **Estado, despliegue y descarga de la base:** la página Estado es una lista de ajustes: la base (ruta, versión
+  del esquema, que lee de la base misma, y sus totales), el último deploy del servidor (rama, commit corto, título, «desplegado
+  hace X»). Las novedades de la barra lateral son las últimas cinco corridas de `runs/`: comando, inicio, informes procesados sobre el total y cómo
+  terminaron. `completa` (con los errores, si hubo), `cortada` con el motivo (Ctrl+C u otra excepción, del evento
+  `cierre` que `registro.Corrida` escribe al salir) o `sin cerrar`: en curso o detenida a la fuerza (OOM,
+  `docker stop`), con la hora de su último evento. Una corrida anterior al evento de cierre que dejó su resumen
+  al salir dice «terminada, sin registro de cierre».
+  La barra lateral explica las migraciones abortadas, los bloqueos SQLite y un registro de despliegue inválido.
+  Sin registro dice «Local, sin despliegue». Con `OVERSAIGHT_BASE_PRUEBAS`, las pestañas superiores permiten
+  elegir Producción o Testing. La cabecera indica el entorno por nombre, color e icono y muestra la ruta
+  de la base. En la VM muestra también la ruta del volumen de artefactos en el host. Testing oculta el
+  holdout. Producción muestra todo solo en el servidor (`OVERSAIGHT_ENTORNO=produccion`) y no menciona el
+  holdout. En la PC, esa pestaña abre la base local y lo oculta. Cambiar de base descarta el formulario
+  anterior y conserva el revisor. Sin `OVERSAIGHT_ENTORNO` también se puede abrir una ruta local con
+  visibilidad de desarrollo. «Descargar base» arma al hacer clic una copia SQLite entera de la elegida,
+  incluido su holdout, y la nombra con el commit del código que corre. En Testing, «Regenerar Testing»
+  (con confirmación) la reemplaza por una copia de Producción, aunque Testing falte o esté rota: mientras
+  copia, una espera; al terminar, un aviso de que se regeneró o el error que lo impidió.
+- **Deploy sin reextracción (`deploy/desplegar.sh`):** actualiza el código, no los datos. Antes de arrancar la
+  interfaz, Compose carga el catálogo si está vacío y migra la base; el registro queda en `runs/despliegue.json`.
+  El fallo queda visible con SHA, hora y paso (`imagen`, `migracion` o `web`; en `web` la base ya quedó
+  migrada y sirve la web anterior). Ese commit espera un reintento: `--reintentar` o el botón «Reintentar
+  despliegue» de la web, que deja `runs/despliegue.reintentar` para la próxima pasada del timer. Deploy, tareas
+  y respaldo se ejecutan bajo el mismo bloqueo. Reextraer o ingestar es manual (`deploy/README.md`).
+- **Respaldo completo.** `oversaight respaldar` copia producción sin bloquearla, completa en la copia los
+  fines de corrida pendientes y guarda las últimas siete copias en `OVERSAIGHT_RESPALDOS`. El timer lo ejecuta
+  a las 02:30 de la VM. `--inicial` conserva la primera copia permanentemente y `--pruebas` regenera Testing
+  desde el respaldo nuevo.
+- **Copia antes de migrar:** si hay migraciones pendientes y la base no está vacía, `base.migrar` la copia a
+  `<base>.antes-v<N>` con la versión anterior a la primera migración del lote. Un error de respaldo limpia
+  el temporal y detiene la migración.
 
 ## Fuera de este programa
 

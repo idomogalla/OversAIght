@@ -298,6 +298,315 @@ Cerrada el 2026-12-02 por pedido de la persona tras la verificación independien
   `deploy/README.md`. Se quitaron `leer.particiones`, los alias de `revision.particion` y las conexiones
   opcionales.
 
+## 08e · D0n · Comandos en paralelo con un solo escritor en la base
+
+Cerrada el 2026-12-02. La persona descartó correr la verificación en Linux y macOS: se reemplazó por una
+revisión contra la documentación de cada sistema y por el CI en `ubuntu-latest`, que corre los tests de
+D0n con procesos `spawn` reales.
+
+- **Alcance acordado.** `extraer` y la carga de predicciones con `cargar --run` reparten la preparación por
+  informe. `completar` conserva las lecturas en hilos, el tope de gasto y su recorrido de CPU. El nombre de
+  cada emisor conserva el orden lógico de entrada. En la muestra había 17 CUIT con nombres impresos distintos.
+- **Perfil previo.** Veinte `dev` del mismo lote. La etapa reglas sumó 31,929 s y la etapa base 36,284 s.
+  Dentro de base, la reaplicación sumó 2,685 s, los nulos del LLM 1,918 s, la confianza 31,199 s, el ruteo
+  y armado de filas de datos/nulos 0,051 s, los fragmentos 0,436 s y las transacciones 0,213 s (0,59 %).
+  El resto corresponde a configuración, armado adicional y salida. El pico del proceso fue 226,4 MiB.
+  Las alarmas C y B tardaron 0,008 s y 0,001 s con la configuración y el historial de esta copia.
+- **Decisiones de rendimiento.** Se conserva `synchronous=FULL` y la espera de 5 s. Las reglas ya habían
+  calculado la confianza sobre la extracción con derivados (29,663 s de los 20 informes). Se reutiliza ese
+  resultado cuando reaplicar las propuestas deja una extracción igual y no aporta contexto LLM.
+- **Medición de 200 dev.** Los 200 ya estaban extraídos en la base inicial. El CLI tardó 643,73 s en la versión
+  previa, 410,71 s con el cambio y un proceso, 82,17 s con seis y 72,98 / 70,14 s con once. Con once se pasó
+  de 18,64 a 164,43–171,08 informes/min (8,82–9,18×). Se conservaron las tablas, las 800 salidas JSON por
+  informe y las filas del CSV. Detalle y selección reproducible en la
+  [ficha de rendimiento](../reports/experimentos/rendimiento-extraccion-paralela/README.md).
+- **Recarga.** `cargar --run` con once procesos escribió las mismas 200 predicciones en 68,67 s, sin
+  errores. Se verificó el identificador de corrida de origen y la igualdad de las tablas con la extracción.
+- **Documentación de referencia.** En WAL se permite un solo escritor a la vez y un lector activo puede
+  impedir completar un checkpoint. El pool usa explícitamente `spawn` para los tres sistemas y limita
+  a 61 el valor automático en Windows. [SQLite WAL](https://sqlite.org/wal.html),
+  [pragmas de SQLite](https://sqlite.org/pragma.html) y
+  [ProcessPoolExecutor en Python 3.13](https://docs.python.org/3.13/library/concurrent.futures.html#processpoolexecutor).
+- **Revisión independiente.** Un corte durante la entrega podía dejar predicciones sin su escritura.
+  Se difiere Ctrl+C hasta terminar la entrega y se drenan los trabajos iniciados. Se comprueba la revisión
+  humana desde otra conexión durante la espera y el caso de corregir un dato nulo que ya había sido preparado.
+  El inicializador quita las variables de clave del proveedor del entorno heredado por los trabajos.
+- **Verificación en Windows.** `uv run ruff check` pasó. `uv run pytest -q` dio 577 aprobados y un aviso de
+  deprecación de SQLAlchemy en MLflow. La CLI de uv con dos informes dev y `--procesos 2` terminó con cero
+  errores. La pasada de simplificación fue manual porque la sesión no disponía del comando `/simplify`.
+  Tres revisores independientes comprobaron código, pruebas y documentación.
+- **Documentación y continuidad.** Se actualizó el punto de escritura del reproceso en D07. D0m, D08 y D09
+  se revisaron sin cambios. Sigue abierta la pregunta sobre el reloj de `completar`. En Compose, `tareas`
+  recibe la variable de procesos del entorno, con dos procesos por defecto para su límite de tres CPU.
+- **Linux y macOS, según la documentación.** `spawn` explícito: no cambia con `forkserver`, el valor por defecto
+  de Linux desde 3.14. El proceso de trabajo relee el ejecutable de uv como `__mp_main__`, protegido por su
+  `if __name__`. Ctrl+C llega a todo el grupo de procesos: los de trabajo lo ignoran y el principal lo difiere.
+  `os.process_cpu_count()` respeta la afinidad en Linux, pero no el `cpus:` de Compose (por eso `tareas` fija
+  `OVERSAIGHT_PROCESOS`), y en macOS cuenta los núcleos de eficiencia: los dos casos quedaron en `README.md`.
+  El tope de 61 procesos es solo de Windows.
+- **Proceso de trabajo caído (revisión de cierre).** Si el sistema mata un proceso de trabajo (OOM), el pool
+  queda roto: los informes en curso registran su error y la corrida se corta con `BrokenProcessPool`, sin
+  procesar el resto. No es una regresión (antes el OOM mataba el comando) y `extraer --all` sin `--force`
+  retoma. Por pedido de la persona, toda corrida deja al salir un evento `cierre` (`completa` o `cortada`, con
+  el motivo) y la barra lateral de la web muestra las últimas cinco: estado, informes procesados sobre el total
+  y errores. Una corrida matada a la fuerza (OOM del principal, `docker stop`) queda `sin cerrar`, con la hora
+  de su último evento. Lo comprueban `test_d0n_fallo_del_proceso`, `test_d0n_interrupcion_…` y
+  `test_d0n_barra_lateral_muestra_como_termino_la_corrida`. Specs pendientes revisadas sin cambios: D07, D08.
+
+## 08f · D0o · Deploy sin reextracción y con respaldo de la base
+
+Cerrada el 2026-12-02. El código y los tests entraron en `main` en el PR #40 junto con D07 y D07e.
+El deploy conserva las extracciones. Ante una migración pendiente, `base.migrar` guarda la base de versión
+mayor que cero en `<base>.antes-v<N>` y propaga un fallo del respaldo antes de aplicar el SQL. La barra lateral
+lee la versión en SQLite y admite ambos formatos del registro de deploy.
+
+- La persona confirmó la carga inicial del corpus entero una vez. La verificación en el servidor queda en 09e,
+  que trae el script nuevo antes del primer despliegue. La base local estaba en v16 (rama en v17). En esta
+  revisión se consultó solo su versión. Las pruebas usaron bases temporales.
+- La revisión previa encontró en la guía de arranque una orden para reextraer todo en producción. Se retiró
+  y se documentó la prueba de un informe sobre una copia. Reextraer genera UUID nuevos y las revisiones quedan
+  en los anteriores. `completar` reutiliza una propuesta del informe si la huella coincide.
+- Verificación con el entorno instalado (`uv run --no-sync`): Ruff pasó. Suite rápida: 563 aprobadas, 16
+  omitidas y un aviso de deprecación de MLflow/SQLAlchemy. Pasaron las siete pruebas específicas de respaldo,
+  deploy y barra lateral. La revisión independiente del cierre corrigió los permisos y el orden de parada y
+  reactivación en la restauración. Se comprobó la sintaxis Bash del bloque.
+- Specs pendientes revisadas: D07 recoge el orden real del despliegue, D07f da por resuelta la corrección de
+  la guía sobre UUID y D0p amplía el procedimiento de restauración con el respaldo diario. D07e y D0q siguen
+  sin cambios. Los hallazgos de la revisión original del PR sobre temporales, migraciones sucesivas, exclusión
+  de tareas y reintentos del deploy siguen en D07f y D0p.
+
+## 09 · D07 · Base de datos: métricas versionadas con identidad propia
+
+Cerrada el 2026-12-02. El PR #40 incorporó el esquema v17 con el deploy de D0o y la revisión humana de D07e.
+Cada métrica, calificación y factor tiene UUID e historia por etapa. El catálogo identifica la extracción
+vigente. Reextraer asigna UUID nuevos y las revisiones previas se pueden consultar por su UUID original.
+
+- El router escribe al extraer, para que la bandeja esté disponible antes del completado. Al completar, agrega
+  versiones cuando cambian los datos o el ruteo. Lo que toca el LLM pasa por revisión. Para duplicados
+  consistentes entre tablas se conserva la regla de precisión de D10. Las definiciones de notas de FIX
+  entran al glosario. La autonomía por grupo quedó desactivada y los embeddings pasaron a D09.
+- La revisión independiente reprodujo una falla en la que las reglas releían ventas por 200 después de
+  haber guardado 100. Si el LLM completaba el período, el sistema atribuía los 200 al mismo UUID.
+  Ahora compara datos y evidencia de las reglas con la primera versión de la extracción, usando la misma
+  deduplicación. La prueba falló antes del cambio y luego verificó el rechazo y la historia intacta.
+- La base local estaba en v16. Se consultó solo su versión. En bases temporales se probó la migración
+  desde v16 con datos extraídos y el rechazo ante decisiones humanas o propuestas del LLM. Para volver
+  atrás tras esa migración se restaura `<base>.antes-v16` con el procedimiento de `deploy/README.md`, §8.
+  La preparación de producción y los controles en el servidor corresponden a 09e.
+- Verificación con el entorno instalado (`uv run --no-sync`). Ruff pasó. La suite rápida dio 564 aprobadas,
+  16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy. Pasaron los ocho criterios, incluido el
+  recorrido por CLI desde la extracción hasta la lectura de la historia con un LLM falso. Se revisó la
+  simplificación del diff manualmente y un revisor independiente comprobó el arreglo.
+- Se ajustaron D07e (orden real del merge), D13 (atribución de cierres y revisiones), D11, D0m, D12,
+  D08 y D09 (lecturas, vigencia y bandeja). D07f conserva la recarga de corridas, la trazabilidad de
+  ejecuciones y el caso de duplicados al completar. También recoge el inicio tardío de `monitorear` si
+  falla antes de guardar el resultado. D0p y D0q se revisaron sin cambios adicionales.
+
+## 09b · D07e · Revisión humana sobre las métricas versionadas
+
+Cerrada el 2026-12-02. Las decisiones sobre métricas, calificaciones y factores agregan una versión
+`revision` con autor, duración, notas y señales. Corregir un campo opcional permite dejarlo en `NULL`.
+Los duplicados se resuelven por UUID. La re-auditoría a ciegas y la autonomía por grupo siguen desactivadas.
+
+- La persona resuelve primero el CUIT o la fecha del informe. La bandeja recupera el ruteo de cada dato y
+  conserva las dudas que todavía requieren revisión. Un derivado pendiente que cambia por una corrección
+  sigue en la bandeja con la última etapa `calculo`. La API comprueba la versión y la cabecera vistas.
+- La prueba manual detectó que editar el valor y confirmar podía guardar el original y pasar al siguiente
+  informe. El formulario ahora envía la acción con sus campos y exige «Guardar corrección» si hubo cambios.
+  El comprobante identifica el dato guardado y permanece hasta que la persona elige continuar.
+- En la prueba final sobre una copia v17 de desarrollo, la persona corrigió `cfo_deuda` del período 2019
+  del informe `30500179151-BOLDT-FIX-20230809`. La versión 3 del UUID `a514d239-2676-4a4f-953f-cea6ccea9d7c`
+  conservó el literal `33333,319547289432625869882860`, la decisión `corregir`, el autor `ignacio` y la
+  nota `codex`. Se cotejó el comprobante con SQLite, la ficha y la salida del UUID de la bandeja.
+- Verificación independiente con pruebas de regresión y Chrome sobre bases de prueba. Ruff pasó. La suite
+  rápida dio 573 aprobadas, 16 omitidas y un aviso de deprecación de MLflow/SQLAlchemy.
+- Se dividió 09c por tema con aprobación de la persona. D07f incorpora la procedencia del nombre del emisor
+  en la próxima migración. En v17, completar ya conserva el nombre. D07g cubre períodos incompatibles,
+  volver a revisar desde la ficha y la historia de factores. D0p y D0q actualizan sus referencias.
+  La comprobación en el servidor corresponde a D0q. D13 y D0m se revisaron sin cambios.
+
+## 09c · D07f · Correcciones de la revisión de D0o, D07 y D07e
+
+Cerrada el 2026-12-02. Se verificaron los ocho criterios y la adjudicación de discrepancias incorporada
+durante la revisión con la persona.
+
+- Una primera carga de predicciones exige una corrida de extracción. Para recargar la vigente se compara
+  la predicción original bajo el bloqueo de escritura. Desde v18 se conserva su huella completa. En filas
+  heredadas de v17 se compara lo recuperable. Otra extracción vigente o una predicción alterada da error.
+- Las reglas se verifican antes de armar los pedidos y de nuevo al escribir. El caso de las dos lecturas
+  inicialmente iguales ya pasaba con la comparación original. Se verificó por separado que un cambio real
+  de las reglas deja cero llamadas y cero propuestas del informe.
+- Dos datos iguales cuentan una vez. Se prioriza al revisado, a la regla limpia y a la primera posición.
+  Ante dos decisiones humanas incompatibles se suspenden ambos UUID. La tercera persona ve las alternativas,
+  sus autores y citas. Al elegir conserva toda la historia y al corregir debe resolver la diferencia.
+  El control de identidad usa el nombre de revisor de la aplicación. La versión vista se exige para todo el grupo.
+- Un pedido sin respuesta para su huella actual conserva lo anterior. La revisión independiente detectó que
+  dos tablas podían generar pedidos distintos con la misma ruta de ausencia. Ahora se emparejan por pedido y
+  UUID. Cuando el reemplazo de un `null` es único, el enlace señala al UUID que sobrevive a la deduplicación.
+  Los casos de cabecera ya resuelta y de adjudicar un antiguo `null` corregido también se probaron.
+- La migración conservó nueve versiones de tres tipos en testing, los seis triggers y los nombres de emisor.
+  Se restauró el respaldo `<base>.antes-v17` en testing y se repitió la migración con `foreign_key_check` vacío.
+  La base local habitual estaba en v16 y solo se consultó su versión. Se probó la bandeja y la ficha en
+  Streamlit con datos sintéticos y se verificó la adjudicación en la base.
+- Se simplificó el diff manualmente y se hizo la revisión independiente. `uv run ruff check` pasó.
+  `uv run pytest -q` dio 589 aprobadas, 16 omitidas y un aviso de deprecación en MLflow/SQLAlchemy.
+  Se actualizaron D07g (la ficha ya muestra factores), D13 (cierres vigentes) y D08 (qué puede importar).
+  D0p, D0q, D11, D0m, D12 y D09 se revisaron sin cambios.
+
+## 09c2 · D07g · Calculadora, interfaz y trazabilidad de las corridas
+
+Cerrada el 2026-12-02. Se verificaron los cinco criterios con bases temporales y datos sintéticos.
+
+- Para calcular un ratio deben coincidir el cierre, la cantidad de meses y el tipo de período de los
+  operandos. Si difieren, la ficha y la bandeja explican la discrepancia. Un derivado automático existente
+  conserva su UUID con una versión sin valor. Prevalece la decisión humana sobre un derivado revisado.
+  Si al corregir los períodos la fórmula resulta calculable por primera vez, se crea el UUID con evidencia
+  y ruteo cuando los operandos son inequívocos y el ratio no está publicado.
+- La revisión independiente detectó cálculos que usaban el valor original después de una corrección humana,
+  un margen que desaparecía al repetir el completado con lecturas unificadas y predicciones históricas que
+  podían publicar un ratio de períodos distintos al cargarse por primera vez. Se corrigieron y se probaron
+  por las entradas de revisión, completado y carga, incluida la recarga de la predicción original.
+- En Streamlit se volvió a revisar una venta descartada desde su ficha. El historial quedó en el mismo UUID
+  después de guardar. Se comprobó la historia de calificaciones, métricas y factores. La interfaz presenta
+  los errores de migración, de bloqueo y del JSON de despliegue. También se reprodujo el bloqueo al cambiar
+  un filtro con la caché ya cargada y la consulta volvió a funcionar al liberarlo.
+- Descarga, extracción y monitoreo registran el inicio antes del trabajo y conservan la hora real del cierre
+  aunque SQLite esté bloqueada. La próxima apertura de escritura recupera la marca de esa base. Se probó
+  un bloqueo real en Windows y en Linux, con dos escritores, un cambio de zona horaria y un reintento.
+  `cargar --run` recuperó el cierre y un único resultado de monitoreo del JSON.
+- Docker y Compose construyeron la etapa `revision` sin pasarle el SHA, como hace el script anterior en
+  el primer deploy. Dentro del contenedor, `registro.commit()` devolvió el mismo SHA que `git rev-parse HEAD`.
+  BuildKit comprobó los archivos incluidos y excluidos del contexto y validó el target `ui`. Se probaron
+  además una rama empaquetada, HEAD desacoplado y un archivo de fuentes con SHA explícito.
+- Dos escritores migraron de v15 a v18 conservando una sola copia v15, que pudo abrirse.
+  El preparador conservó el catálogo existente sin CSV. Se comprobaron las claves foráneas y la limpieza
+  del temporal ante un error posterior a la copia. La base local habitual siguió en v16.
+- En el índice de búsqueda, los rótulos del glosario de FIX se excluyen dentro del anexo del dictamen
+  y se conservan en fundamentos. Se ajustaron 09d (respaldo previo y cierres pendientes por base) y 10b
+  (revisiones sucesivas del mismo UUID). Se revisaron 09e, 12, 12b, 13, 14 y 15 sin cambios por 09c2.
+- Se simplificó manualmente el diff al no estar disponible `/simplify`. Dos revisores independientes
+  contrastaron la implementación con los criterios y repitieron los casos que habían fallado.
+  `uv run ruff check` pasó. `uv run pytest -q` dio 626 aprobadas y 16 omitidas, con un aviso de deprecación de MLflow/SQLAlchemy.
+
+## 09d · D0p · Base de producción, base de testing y respaldo diario
+
+Cerrada el 2026-12-02.
+
+- Con dos bases configuradas, la web en la VM ofrece las pestañas Producción y Testing. En la PC suma Local,
+  con una ruta explícita. Cada cabecera identifica el entorno por nombre, color e icono y muestra su archivo.
+  El cambio conserva al revisor y descarta borradores, filtros y documentos de la base anterior.
+- La persona generó Testing con la CLI sobre la v18 sintética y comprobó dos informes en Producción y uno en
+  Testing. La base local habitual estaba en v16. Solo se consultó su versión. Chrome verificó las descargas
+  por HTTP, el aislamiento de formularios con el mismo UUID y los cambios de pestaña y de página. Se corrigió
+  un clic perdido que AppTest no reproducía cuando cambiaba el valor inicial de las pestañas.
+- Cada regeneración crea un respaldo UTC con microsegundos y cuenta entre las siete copias. La inicial se
+  conserva al repetir el comando. Una base activa queda separada de los respaldos y de los archivos auxiliares
+  SQLite de la otra. Se probaron enlaces duros, cierres pendientes y fallos de escritura.
+- Un reemplazo físico de una Testing abierta falló en Windows. La restauración mediante la API de backup de
+  SQLite pasó en Windows y en Linux con una transacción lectora activa. En WSL2 con Ubuntu 22.04, dos procesos
+  comprobaron la vista anterior, la nueva y la integridad. Doce invocaciones concurrentes conservaron una
+  inicial, siete diarios y Testing. El control en la VM Debian corresponde a la carga inicial.
+- El ensayo Linux ejecutó el script y las órdenes de las unidades con Git, jq y flock reales y Compose y
+  GitHub simulados. Una migración fallida conserva la web anterior. Un fallo de arranque registra el SHA. Las
+  tareas esperan un deploy exitoso, el respaldo sigue disponible y el mismo SHA admite el reintento explícito.
+- La prueba de v18 siembra doce tablas y comprueba sus identidades en cada migración posterior, incluida una
+  versión de revisión humana. Una migración temporal que borró un fragmento hizo fallar la prueba en esa tabla.
+- Se actualizaron el procedimiento de 09e y la visibilidad de 10b. Revisadas sin cambios por 09d las specs
+  12, 12b, 13, 14 y 15. Se simplificó el diff manualmente y tres revisiones independientes cubrieron SQLite,
+  la interfaz y la operación en Linux.
+- `uv run ruff check` pasó. `uv run pytest -q` dio 641 aprobadas, 16 omitidas por autonomía desactivada y
+  un aviso de deprecación de MLflow/SQLAlchemy. La verificación local de la persona y los ensayos independientes
+  completaron los siete criterios.
+- **Correcciones tras la revisión de código (2026-12-02).** La revisión encontró nueve problemas. La persona
+  decidió:
+  - el holdout se ve solo en Producción del servidor, sin mencionarlo. En la PC, la pestaña Producción lo oculta;
+  - Testing se regenera desde Producción con un botón de la web con confirmación, aunque falte o esté rota;
+  - un deploy fallido se reintenta con un botón que deja un pedido en `runs/` para el timer (la web no accede a
+    Docker), y el registro guarda el paso que falló.
+  Además: `respaldar` ya no toma el bloqueo de escritura de producción, y completa en la copia los fines de
+  corrida que llegan durante la copia. `OVERSAIGHT_BASE_PRUEBAS` se valida solo con `--pruebas`. Testing se
+  recrea sin reproducir un WAL viejo. Las marcas apartadas se borran. La descarga lleva el commit del código
+  que corre. La spec 09e aparta también `oversaight.sqlite.antes-v<N>` en el paso 7. Cada prueba nueva falló
+  sin su corrección. El ensayo Linux de deploy cubre el paso registrado y el pedido de la web.
+
+## 09f · D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador
+
+Cerrada el 2026-12-02.
+
+- **Revisión previa.** Recorte con PyMuPDF (`pypdfium2` solo viene con los extras de Docling); la caja de la
+  tabla sale del artefacto de la ingesta (`documento.leer`, vía `ingesta.carpeta`); el PDF entero se baja en vez
+  de abrirse en otra pestaña; el buscador es un campo con sugerencias (el filtro del desplegable no ignora tildes
+  ni guiones).
+- **Iteración con la persona (decisiones 10 a 12).** Ingreso del revisor sin contraseña, barra lateral con perfil,
+  novedades y su actividad, páginas Emisores, Alertas y Estado; tema «Índigo» con un CSS chico y tarjetas en HTML
+  propio (`componentes/tarjetas.py`), elegidas sobre prototipos; un duplicado es una fila con las lecturas como
+  opciones y un recorte por lectura; la bandeja cuenta y filtra por motivo en barras, con hasta tres badges por
+  fila; el informe pendiente muestra su PDF página por página. Sin reexpresiones en la ficha (ruido).
+- **Desvíos.** «Sin CSS a mano» (decisión 1) quedó en un CSS de espacios, tamaños y tarjetas; `Dockerfile` copia
+  `.streamlit/`. Se borraron lecturas que la web dejó sin uso (`buscar_en_informe`, `tablas_ingesta_locales`,
+  `opciones_filtros`, las páginas de resumen y alertas viejas) y la señal «No se cierra solo».
+- **Lentitud.** Guardar vaciaba todas las cachés (unos 6 s, 3,3 de los totales del corpus) y las cachés vencían
+  cada 2 minutos: ahora guardar vacía solo lo que cambia, las cachés duran 10 minutos y la fila abierta es un
+  fragmento. Después de guardar, la bandeja tarda unos 2 s.
+- **Revisión independiente.** Un cambio ilegible dejaba «✓ Confirmar» habilitado y confirmaba el valor viejo:
+  corregido con un test. Lo que quedó afuera (nota vigente de la ficha, caja de la tabla desde la base, búsqueda
+  de `doc_id` por dígitos, montos con texto en el literal) está en `docs/abierto.md`.
+- **Verificación de la persona.** Revisó la web sobre la copia del servidor en cada iteración.
+- Specs pendientes revisadas: 09g-D08a (aviso sobre la página «En vivo» y las tarjetas); 10b-D13, sin cambios.
+- **Integración con `main` (v19, 2026-12-03).** La rama se adaptó a la base v19 de Ignacio (D07f, D07g, D0p, D0q)
+  con decisiones de la persona sobre prototipos: la base (Producción, Testing o un archivo local) se elige al
+  entrar y se ve como pastilla en la barra lateral; despliegue, reintento, descarga y «Regenerar Testing» van a
+  la página Estado; un dato de un informe con el catálogo pendiente lleva un candado en su fila y «Resolver
+  catálogo» abre el informe; los avisos de período van sobre los campos del operando; la ficha permite «Revisar
+  de nuevo» un dato revisado con el formulario de la bandeja. La spec 09c-D06b pasó a 09f y 09d-D08a a 09g (los
+  números los usaban D07f y D0p).
+- **Desvío: sin tercera persona (decisión de la persona).** Una revisión humana alcanza: si dos revisiones de
+  la misma cifra discrepan, queda la más reciente y la otra se retira con `conflicto_resuelto`
+  (`base.retiros`). Se borraron `revision.conflictos`, `conflicto_visto` y la interfaz de adjudicación de
+  D07f; las filas `conflicto_humano` de una base anterior se resuelven al conciliar.
+
+
+## 09g · D08a · Flujo en vivo de un informe desde la web
+
+Cerrada el 2026-12-03.
+
+- **Implementación.** `oversaight flujo --url|--doc` encadena descarga, ingesta, extracción, completado y
+  monitoreo, con un evento por paso y un candado del sistema operativo (`runs/flujo.lock`). La página «En
+  vivo» lo lanza como subproceso. En el mismo cambio: ejemplos para la demo (`config/sistema/demo.yaml`) y lo
+  nuevo de las últimas 24 horas marcado como sin leer.
+- **Verificación de la persona** (local, CPU, base `oversaight.sqlite` sobre una copia de la inicial), con un
+  informe nuevo de la CNV:
+
+  | Paso | Duración |
+  |---|---|
+  | Descarga | 8 s |
+  | Ingesta (Docling) | 1 min 33 s |
+  | Extracción (reglas) | 17 s |
+  | LLM | 31 s |
+  | Monitoreo | 6 s |
+  | **Total** | **2 min 35 s** |
+
+  La ingesta en CPU es más de la mitad. Supera el «uno o dos minutos» del Objetivo; con GPU debería bajar.
+- **Fallas encontradas en la corrida y corregidas:**
+  - **Bandeja rota mientras se ingesta.** El informe ya contaba como nuevo pero no tenía filas en la bandeja,
+    y `datos_nuevos` pedía una página de tamaño 0, que el filtro rechaza. Ahora devuelve una lista vacía (con
+    test).
+  - **PDF de otra base.** Las bases comparten la carpeta de PDF. Una presentación cuyo PDF bajó otra base se
+    salteaba como «PDF fuera del catálogo». Ahora la descarga lo baja, compara el `sha256` y, si es el mismo,
+    reusa el archivo y suma la fila; si es otro, saltea como antes (con test; `SPECS.md` al día).
+  - La primera corrida se cortó en el paso del LLM por falta de `OPENROUTER_API_KEY` en el entorno. El error
+    quedó en el evento del paso, como pide el criterio 1.
+- **Revisión independiente** (un subagente, con foco en huérfanos, candado y clave). Sin bloqueantes. La clave
+  solo llega por el entorno. Se corrigió:
+  - `init: true` en el servicio `ui`, para que recoja los procesos de un flujo cortado a la fuerza;
+  - un `threading.Lock` alrededor de comprobar y lanzar, para que dos sesiones no pisen `flujo-salida.log`;
+  - el candado se suelta explícitamente en Windows (`LK_UNLCK`, y `LOCK_UN` en Linux).
+
+  Quedó en `docs/abierto.md` habilitar informes nuevos en Testing: el motivo de la decisión 6 ya no corre.
+- **Desvíos.** El caption de Testing en «En vivo» ya no da ese motivo.
+- Specs pendientes revisadas: solo 09e-D0q nombra a 09g o a sus archivos (como paso de la demo). Sin
+  cambios: la tarea diaria se retoma según su §6.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

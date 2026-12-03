@@ -55,6 +55,7 @@ class ConfigAgente(BaseModel):
     previos: int = Field(ge=1)
     max_pasos: int = Field(ge=1)
     reintentos_control: int = Field(ge=0)
+    tope_usd: Decimal | None = Field(default=Decimal(5), gt=0)
 
 
 class ConfigCompletado(BaseModel):
@@ -72,7 +73,7 @@ class ConfigCompletado(BaseModel):
     reintentos_conexion: int = Field(ge=0)
     espera_s: float = Field(ge=0)
     timeout_s: float = Field(gt=0)
-    tope_usd: Decimal = Field(gt=0)
+    tope_usd: Decimal | None = Field(gt=0)
     concurrencia: int = Field(ge=1)  # lecturas en vuelo a la vez, entre todos los informes
 
 

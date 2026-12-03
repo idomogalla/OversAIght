@@ -4,13 +4,20 @@ la portada de Moody's con su jerarquía y un PDF que PyMuPDF no abre; criterio 9
 emisor vigente por informe, tipo y alcance."""
 import csv
 import json
+import os
 import shutil
+import signal
 import sqlite3
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import closing
 from decimal import Decimal
+from multiprocessing import get_context
+from pathlib import Path
+from threading import Event
 
 import pytest
-from base_falsa import fila_catalogo, sembrar
+from base_falsa import CUIT, fila_catalogo, sembrar
 from documentos_falsos import (
     con_tipografia,
     fix_integral,
@@ -25,7 +32,8 @@ from documentos_falsos import (
 )
 from typer.testing import CliRunner
 
-from oversaight import cli, ratios, rutas
+from oversaight import base, cli, ratios, registro, revision, rutas
+from oversaight.base import leer
 from oversaight.ingesta.conversion import Conversion
 from oversaight.schema import ReportExtraction
 
@@ -119,8 +127,8 @@ def test_extraer_con_force_reextrae_los_que_ya_estan_en_la_base(ingerido):
 
     assert set(_eventos_reglas(corrida).values()) == {"fin"}
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        run_ids = {fila[0] for fila in conexion.execute("SELECT run_id FROM informe")}
-    assert run_ids == {corrida.name}
+        extracciones = {fila[0] for fila in conexion.execute("SELECT extraccion_id FROM catalogo")}
+    assert extracciones == {corrida.name}
 
 
 def test_la_corrida_deja_observaciones_csv_con_una_fila_por_valor(ingerido):
@@ -190,6 +198,153 @@ def test_un_pdf_que_pymupdf_no_abre_se_ingiere_sin_tipografia_en_un_solo_nivel(r
     assert filas and set(filas) == {(None, None)}
 
 
+# Lo que cambia de una corrida a otra aunque el contenido sea el mismo: UUID, ejecuciones y fechas.
+_VARIABLES = {"id", "run_id", "creado_en", "metrica_id", "calificacion_id", "factor_id", "extraccion_id",
+              "ejecucion_id"}
+
+
+_EXTRAIDOS = "SELECT doc_id FROM catalogo WHERE extraccion_id IS NOT NULL"
+
+
+def _estado_base():
+    tablas = {}
+    with closing(base.lectura()) as con:
+        nombres = ("emisor", "metrica", "calificacion", "factor", "fragmento", "propuesta_llm")
+        for tabla in nombres:
+            campos = [c[1] for c in con.execute(f"PRAGMA table_info({tabla})") if c[1] not in _VARIABLES]
+            tablas[tabla] = Counter(map(tuple, con.execute(f"SELECT {', '.join(campos)} FROM {tabla}")))
+    return tablas
+
+
+@pytest.mark.parametrize("comando", ["extraer", "cargar"])
+def test_d0n_equivalencia(repo, monkeypatch, comando):
+    docs = {f"{CUIT}-EMISOR-FIX-20240315": fix_integral, f"{CUIT}-EMISOR-ML-20240410": moodys_portada,
+            f"{CUIT}-EMISOR-UNTREF-20240315": untref_sin_tabla}
+    _ingerir(repo, monkeypatch, docs, {doc: pdf_vacio(doc) for doc in docs})
+    sin_extraer = repo / "sin-extraer.sqlite"  # `cargar` escribe en una base sin la extracción
+    base.copiar(sin_extraer, rutas.base())
+    _, origen = _extraer(repo, "--all", "--procesos", "1")
+    inicial = rutas.base() if comando == "extraer" else sin_extraer
+    resultados = []
+    for n in (1, 3):
+        copia = repo / f"copia-{n}.sqlite"
+        base.copiar(copia, inicial)
+        monkeypatch.setenv("OVERSAIGHT_BASE", str(copia))
+        argumentos = ["--all", "--force"] if comando == "extraer" else ["--run", origen.name]
+        antes = set((repo / "runs").iterdir())
+        res = CliRunner().invoke(cli.app, [comando, *argumentos, "--procesos", str(n)])
+        assert res.exit_code == 0, (res.output, res.exception)
+        corrida, = set((repo / "runs").iterdir()) - antes
+        archivos = {p.relative_to(corrida): _leer(p) for p in corrida.glob("*/*.json")}
+        assert len(list((corrida / "router").glob("*.json"))) == len(DOCS)
+        if comando == "extraer":
+            with (corrida / "observaciones.csv").open(encoding="utf-8", newline="") as archivo:
+                archivos["observaciones"] = Counter(map(tuple, csv.reader(archivo)))
+        tablas = _estado_base()
+        assert tablas["calificacion"] and tablas["metrica"] and tablas["fragmento"]
+        resultados.append((tablas, archivos))
+    assert resultados[0] == resultados[1]
+
+
+def test_d0n_fallo_del_proceso(ingerido):
+    next((ingerido / "artifacts/ingesta/FIX").glob("*/manifest.json")).unlink()
+    res = CliRunner().invoke(cli.app, ["extraer", "--all", "--procesos", "3"])
+    assert res.exit_code == 1
+    corrida, = ingerido.glob("runs/*-extraccion-*")
+    eventos = list(map(json.loads, (corrida / "eventos.jsonl").read_text(encoding="utf-8").splitlines()))
+    error, = [e for e in eventos if e["evento"] == "error"]
+    assert error["doc_id"] == "FIX" and "FileNotFoundError" in error["traceback"]
+    with closing(base.lectura()) as con:
+        assert {r[0] for r in con.execute(_EXTRAIDOS)} == DOCS.keys() - {"FIX"}
+    estado, = [c for c in registro.corridas() if c["run_id"] == corrida.name]
+    assert (estado["estado"], estado["errores"], estado["procesados"]) == ("completa", 1, len(DOCS))
+
+
+def test_d0n_interrupcion_confirma_el_informe_recibido(ingerido, monkeypatch):
+    evento = cli.Corrida.evento
+    recibido = []
+
+    def interrumpir(corrida, doc_id, etapa, tipo, *args, **kwargs):
+        evento(corrida, doc_id, etapa, tipo, *args, **kwargs)
+        if etapa == "base" and tipo == "inicio" and not recibido:
+            recibido.append(doc_id)
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(cli.Corrida, "evento", interrumpir)
+    res = CliRunner().invoke(cli.app, ["extraer", "--all", "--procesos", "2"])
+    assert res.exit_code != 0 and recibido
+    with closing(base.lectura()) as con:
+        escritos = {fila[0] for fila in con.execute(_EXTRAIDOS)}
+    corrida, = ingerido.glob("runs/*-extraccion-*")
+    assert recibido[0] in escritos
+    assert escritos == {p.stem for p in (corrida / "predictions").glob("*.json")}
+    assert escritos == {p.stem for p in (corrida / "router").glob("*.json")}
+    assert _leer(corrida / "meta.json")["documents"] == len(escritos)
+    estado, = [c for c in registro.corridas() if c["run_id"] == corrida.name]
+    assert (estado["estado"], estado["motivo"], estado["procesados"]) == ("cortada", "Ctrl+C", len(escritos))
+
+
+def test_d0n_escritura_solo_principal(ingerido):
+    with closing(base.escritura()) as con:
+        assert con.execute("SELECT 1").fetchone()[0] == 1
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as procesos:
+        with pytest.raises(RuntimeError, match="principal"):
+            procesos.submit(base.escritura, rutas.base()).result()
+
+
+def test_d0n_checkpoint_al_cerrar(ingerido):
+    with closing(base.escritura()) as otra_conexion:
+        _extraer(ingerido, "--all", "--procesos", "2")
+        assert not otra_conexion.in_transaction
+        assert Path(str(rutas.base()) + "-wal").stat().st_size == 0
+
+
+@pytest.mark.parametrize(("opcion", "entorno", "esperado"), [(1, "2", 1), (None, "2", 2), (None, None, 3)])
+def test_d0n_precedencia_y_meta(ingerido, monkeypatch, opcion, entorno, esperado):
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 4)
+    if entorno:
+        monkeypatch.setenv("OVERSAIGHT_PROCESOS", entorno)
+    else:
+        monkeypatch.delenv("OVERSAIGHT_PROCESOS", raising=False)
+    argumentos = ["--procesos", str(opcion)] if opcion else []
+    _, corrida = _extraer(ingerido, "--all", *argumentos)
+    assert _leer(corrida / "meta.json")["procesos"] == esperado
+
+
+def test_d0n_revision_durante_reextraccion(ingerido, monkeypatch):
+    """La web revisa un dato mientras `extraer` escribe en paralelo: los dos escriben sin chocar."""
+    _extraer(ingerido, "--all", "--procesos", "1")
+    with closing(base.escritura()) as con:
+        revision.registrar_revision(con, revision.SolicitudRevision(
+            doc_id="FIX", tipo_dato="informe", accion="corregir", revisor="prueba",
+            correccion=revision.ResolucionInforme(cuit=CUIT, fecha_publicacion="2024-03-15")))
+        nota = con.execute("SELECT calificacion_id FROM v_calificacion_vigente WHERE doc_id = 'FIX' "
+                           "AND nota IS NOT NULL LIMIT 1").fetchone()[0]
+    trabajos_en_vuelo = Event()
+    esperar = cli.lotes.wait
+
+    def revisar():
+        assert trabajos_en_vuelo.wait(timeout=20)
+        with closing(base.escritura()) as web:
+            return revision.registrar_revision(web, revision.SolicitudRevision(
+                doc_id="FIX", tipo_dato="nota", dato_id=nota, accion="confirmar", revisor="prueba"))
+
+    with ThreadPoolExecutor(1) as hilo:
+        guardada = hilo.submit(revisar)
+
+        def esperar_con_web(*args, **kwargs):
+            trabajos_en_vuelo.set()
+            guardada.result(timeout=10)
+            return esperar(*args, **kwargs)
+
+        monkeypatch.setattr(cli.lotes, "wait", esperar_con_web)
+        _extraer(ingerido, "--all", "--force", "--procesos", "3")
+    with closing(base.lectura()) as con:
+        decision = con.execute("SELECT decision FROM calificacion WHERE calificacion_id = ? "
+                               "AND etapa = 'revision'", (nota,)).fetchone()[0]
+    assert decision == "confirmar"
+
+
 CON_TABLA, SIN_TABLA = "30500000003-EMISOR-FIX-20240315", "30500000003-OTRO-FIX-20240315"
 NOTAS_DOBLES = {
     CON_TABLA: lambda: fix_notas(
@@ -199,8 +354,8 @@ NOTAS_DOBLES = {
     SIN_TABLA: lambda: fix_notas(["FIX asignó en AA(arg) la calificación de emisor de largo plazo.",
                                   "Sus accionistas están calificados por FIX en 'AAA(arg)'."]),
 }
-VIGENTES = """SELECT n.doc_id, n.tipo_instrumento, n.alcance_moneda, n.nota FROM v_nota_vigente n
-    JOIN v_informe_vigente USING (doc_id) WHERE n.tipo_instrumento LIKE 'issuer%' ORDER BY 1, 4"""
+VIGENTES = """SELECT doc_id, tipo_instrumento, alcance_moneda, nota FROM v_calificacion_vigente
+    WHERE estado IN ('aprobado', 'revisado') AND tipo_instrumento LIKE 'issuer%' ORDER BY 1, 4"""
 
 
 def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_alcance(repo, monkeypatch):
@@ -208,15 +363,16 @@ def test_extraer_y_cargar_dejan_a_lo_sumo_una_nota_de_emisor_vigente_por_tipo_y_
 
     assert CliRunner().invoke(cli.app, ["extraer", "--all"]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        estados = dict(conexion.execute("SELECT doc_id, estado FROM informe"))
-        vigentes = conexion.execute(VIGENTES).fetchall()
+        conexion.row_factory = sqlite3.Row
+        estados = {doc_id: leer.informe(conexion, doc_id)["estado"] for doc_id in NOTAS_DOBLES}
+        vigentes = [tuple(fila) for fila in conexion.execute(VIGENTES)]
     assert estados == {CON_TABLA: "aprobado", SIN_TABLA: "aprobado"}
     assert vigentes == [(CON_TABLA, "issuer_long_term", "unspecified", "A-(arg)")]
 
     corrida = max(repo.glob("runs/*-extraccion-*")).name
     assert CliRunner().invoke(cli.app, ["cargar", "--run", corrida]).exit_code == 0
     with closing(sqlite3.connect(rutas.base())) as conexion:
-        assert conexion.execute(VIGENTES).fetchall() == vigentes
+        assert [tuple(fila) for fila in conexion.execute(VIGENTES)] == vigentes
 
 
 def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(repo, monkeypatch):
@@ -248,7 +404,8 @@ def test_9_extraer_y_cargar_dejan_derivado_sin_margen_y_no_con_margen_publicado(
     assert origenes == ["derived"]
     assert all(f["origen"] == "extracted" for f in obs if f["doc_id"] == con_m)
 
-    sql = "SELECT origen FROM hecho WHERE doc_id = ? AND concepto = 'margen_ebitda'"
+    sql = ("SELECT origen FROM v_metrica_vigente WHERE doc_id = ? AND concepto = 'margen_ebitda' "
+           "AND estado = 'aprobado'")
     with closing(sqlite3.connect(rutas.base())) as conexion:
         assert conexion.execute(sql, (sin_m,)).fetchall() == [("derived",)]
 

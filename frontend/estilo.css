@@ -1,0 +1,317 @@
+/* Lo que el tema de Streamlit no alcanza: una web más compacta. Solo espacios y tamaños, sobre los
+   `data-testid` de Streamlit (estables entre versiones); los colores salen de `.streamlit/config.toml`. */
+
+/* Menos aire arriba y entre elementos. */
+[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; padding-bottom: 2rem; }
+[data-testid="stMainBlockContainer"] [data-testid="stVerticalBlock"] { gap: 0.6rem; }
+
+/* Filas de la bandeja: una línea baja, con separación mínima entre filas. */
+[data-testid="stExpander"] details summary { padding: 0.35rem 0.8rem; min-height: 0; }
+[data-testid="stExpander"] details summary p { font-size: 0.92rem; }
+[data-testid="stExpander"] details { border-radius: 0.5rem; }
+[data-testid="stExpanderDetails"] { padding: 0.6rem 0.9rem 0.9rem; }
+
+/* Campos y botones más bajos. */
+[data-testid="stTextInput"] input, [data-testid="stNumberInput"] input { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+[data-baseweb="select"] > div { min-height: 2.1rem; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-secondary"] { min-height: 2.1rem; padding: 0.2rem 0.8rem; }
+[data-testid="stWidgetLabel"] p { font-size: 0.8rem; }
+
+/* Totales: tarjetas bajas. */
+[data-testid="stMetric"] { padding: 0.5rem 0.75rem; }
+[data-testid="stMetricLabel"] p { font-size: 0.78rem; }
+
+/* Barra lateral: el perfil y las novedades en letra chica. */
+[data-testid="stSidebarUserContent"] { padding-top: 0.5rem; }
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { font-size: 0.82rem; line-height: 1.35; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.45rem; }
+
+/* Índigo: la barra superior en azul noche, con las páginas en blanco. */
+[data-testid="stHeader"] { background: #26215C; }
+[data-testid="stTopNavLink"] p, [data-testid="stTopNavLink"] span { color: #E8E6FA; }
+[data-testid="stTopNavLink"]:hover { background: #3C3489; }
+[data-testid="stToolbar"] button { color: #E8E6FA; }
+/* El botón para volver a abrir la barra lateral, que si no queda oscuro sobre el azul noche. */
+[data-testid="stExpandSidebarButton"], [data-testid="stExpandSidebarButton"] * { color: #E8E6FA !important; }
+
+/* --- Tarjetas propias (`componentes/tarjetas.py`), paleta Índigo --- */
+.ov-titulo { font-weight: 600; color: #1f1d3a; font-size: 0.9rem; line-height: 1.3; }
+.ov-detalle { color: #6b6a80; font-size: 0.8rem; line-height: 1.35; }
+
+.ov-pastillas { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ov-pastilla { display: inline-flex; align-items: center; padding: 0.15rem 0.6rem; border-radius: 999px;
+  font-size: 0.8rem; font-weight: 500; line-height: 1.5; white-space: nowrap; }
+.ov-pastilla.indigo { background: #EEEDFE; color: #3C3489; }
+.ov-pastilla.ok { background: #E1F5EE; color: #085041; }
+.ov-pastilla.aviso { background: #FAEEDA; color: #633806; }
+.ov-pastilla.error { background: #FCEBEB; color: #791F1F; }
+.ov-pastilla.gris { background: #F1EFE8; color: #444441; }
+
+.ov-avisos { display: flex; flex-direction: column; gap: 0.4rem; }
+.ov-aviso { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.5rem 0.6rem; border-radius: 0.55rem; }
+.ov-aviso.ok { background: #E1F5EE; } .ov-aviso.aviso { background: #FAEEDA; }
+.ov-aviso.error { background: #FCEBEB; } .ov-aviso.gris, .ov-aviso.indigo { background: #ffffff; border: 1px solid #e3e3f0; }
+.ov-simbolo { flex: none; width: 1.2rem; height: 1.2rem; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 0.7rem; font-weight: 700; color: #fff; margin-top: 0.05rem; }
+.ov-aviso.ok .ov-simbolo { background: #0F6E56; } .ov-aviso.aviso .ov-simbolo { background: #BA7517; }
+.ov-aviso.error .ov-simbolo { background: #A32D2D; } .ov-aviso.gris .ov-simbolo, .ov-aviso.indigo .ov-simbolo { background: #888780; }
+
+.ov-perfil { display: flex; align-items: center; gap: 0.7rem; background: #fff; border: 1px solid #e3e3f0;
+  border-radius: 0.75rem; padding: 0.7rem 0.8rem; }
+.ov-avatar { flex: none; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: #534AB7; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85rem; }
+
+.ov-ajustes { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem; overflow: hidden; }
+.ov-renglon { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.7rem 1rem; border-bottom: 1px solid #ecebf5; }
+.ov-renglon:last-child { border-bottom: none; }
+.ov-nombre { font-weight: 500; color: #1f1d3a; font-size: 0.9rem; }
+.ov-valor { color: #4a4960; font-size: 0.85rem; text-align: right; display: flex; align-items: center; gap: 0.4rem; }
+.ov-valor code { background: #f4f5fb; padding: 0.1rem 0.4rem; border-radius: 0.3rem; font-size: 0.78rem; }
+
+.ov-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: #26215C;
+  border-radius: 0.9rem; padding: 1rem 1.25rem; }
+.ov-cabecera .ov-detalle { color: #CECBF6; }
+.ov-nombre-emisor { color: #fff; font-size: 1.25rem; font-weight: 600; line-height: 1.3; }
+.ov-nota { background: #fff; border-radius: 0.7rem; padding: 0.45rem 0.9rem; text-align: center; min-width: 7rem; }
+.ov-nota-valor { color: #26215C; font-size: 1.2rem; font-weight: 700; line-height: 1.3; }
+.ov-nota .ov-detalle { color: #534AB7; }
+
+.ov-notas { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; gap: 0.45rem 0.6rem; }
+.ov-notas > span:nth-child(4n) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-sube { color: #0F6E56; font-weight: 700; } .ov-baja { color: #A32D2D; font-weight: 700; }
+
+.ov-pasos { display: flex; align-items: stretch; gap: 0.4rem; flex-wrap: wrap; }
+.ov-paso { background: #f4f5fb; border: 1px solid #e3e3f0; border-radius: 0.6rem; padding: 0.45rem 0.7rem; min-width: 7rem; }
+.ov-flecha { align-self: center; color: #7F77DD; font-weight: 700; }
+.ov-cambios { display: grid; grid-template-columns: auto minmax(0, 1.4fr) auto 1rem minmax(0, 1fr);
+  align-items: center; gap: 0.5rem 0.75rem; background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem;
+  padding: 0.8rem 1rem; }
+.ov-cambios > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Motivos de la bandeja como barras: el renglón elegido, con fondo índigo claro. */
+.st-key-motivos [data-testid="stVerticalBlock"] { gap: 0.1rem; }
+[class*="st-key-motivo_"] { border-radius: 0.5rem; padding: 0 0.4rem; }
+[class*="st-key-motivo_sel_"] { background: #EEEDFE; }
+[class*="st-key-motivo_"] button p { font-size: 0.85rem; text-align: left; }
+[class*="st-key-motivo_sel_"] button p { color: #3C3489; font-weight: 600; }
+.ov-pista { height: 0.55rem; background: #f0eff8; border-radius: 999px; overflow: hidden; }
+.ov-barra { height: 100%; background: #AFA9EC; border-radius: 999px; }
+.ov-barra.elegida { background: #534AB7; }
+.ov-cuenta { text-align: right; font-weight: 600; font-size: 0.85rem; color: #1f1d3a; }
+
+/* Últimos informes: una lista con avatares del color de la calificadora. */
+.st-key-ultimos [data-testid="stVerticalBlock"] { gap: 0; }
+[class*="st-key-ult_"] { border-bottom: 1px solid #ecebf5; padding: 0.45rem 0; }
+[class*="st-key-ult_"]:last-child { border-bottom: none; }
+/* Toda la fila abre la ficha del emisor (Emisores y Alertas): el botón «›» se estira sobre la fila entera. */
+[class*="st-key-ult_"], [class*="st-key-renglon_"] { position: relative; gap: 0 !important; }
+:is([class*="st-key-ult_"], [class*="st-key-renglon_"]) :is([data-testid="stColumn"],
+  [data-testid="stElementContainer"], .stButton, [data-testid="stTooltipHoverTarget"]) { position: static; }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"],
+  [class*="st-key-cam_inf_"]) button {
+  position: absolute; inset: 0; width: 100%; height: 100%; justify-content: flex-end; align-items: center;
+  padding: 0 0.5rem 0 0;
+  border-radius: 8px; }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"],
+  [class*="st-key-cam_inf_"]) button:hover {
+  background: rgba(83, 74, 183, 0.05); }
+:is([class*="st-key-em_ver_"], [class*="st-key-cam_ver_"], [class*="st-key-mon_ver_"],
+  [class*="st-key-cam_inf_"]) button > div {
+  width: 100%; display: flex; justify-content: flex-end; }
+/* Los cambios de nota: una tarjeta con una fila por cambio, con columnas fijas para que queden alineadas. */
+.st-key-cambios { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.75rem; padding: 0.4rem 0.6rem;
+  gap: 0; }
+.st-key-cambios .ov-cambios { border: none; background: none; padding: 0.35rem 1.8rem 0.35rem 0.4rem;
+  grid-template-columns: 6rem minmax(0, 1.4fr) 7.5rem 1rem minmax(0, 1fr); }
+[class*="st-key-renglon_alerta_"] .ov-aviso { padding-right: 2rem; }
+[class*="st-key-ult_"] .ov-pastilla { margin-right: 2rem; }
+.ov-fila { display: flex; align-items: center; gap: 0.75rem; }
+.ov-texto { flex: 1; min-width: 0; }
+.ov-texto .ov-titulo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-avatar.indigo { background: #534AB7; } .ov-avatar.ok { background: #1D9E75; }
+.ov-avatar.aviso { background: #BA7517; } .ov-avatar.gris { background: #888780; }
+[class*="st-key-motivo_"] button { min-height: 1.7rem; padding: 0.1rem 0.2rem; }
+/* En vivo: el stepper de los cinco pasos y la lista de tareas que se tilda. */
+.ov-stepper { display: flex; align-items: flex-start; padding: 0.4rem 0 0.2rem; }
+.ov-etapa { width: 6.5rem; text-align: center; font-size: 0.8rem; color: #888780; }
+.ov-circulo { width: 2rem; height: 2rem; margin: 0 auto 0.4rem; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; font-weight: 600; border: 1px solid #D3D1C7; background: #fff; }
+.ov-etapa.hecho, .ov-etapa.en_curso, .ov-etapa.error { color: #2C2C2A; font-weight: 500; }
+.ov-etapa.hecho .ov-circulo { background: #1D9E75; border-color: #1D9E75; color: #fff; }
+.ov-etapa.en_curso .ov-circulo { background: #534AB7; border-color: #534AB7; color: #fff;
+  box-shadow: 0 0 0 4px #EEEDFE; }
+.ov-etapa.en_curso { color: #3C3489; }
+.ov-etapa.error .ov-circulo { background: #A32D2D; border-color: #A32D2D; color: #fff; }
+.ov-linea { flex: 1; height: 2px; margin-top: 1rem; background: #D3D1C7; }
+.ov-linea.hecho { background: #1D9E75; } .ov-linea.en_curso { background: #534AB7; }
+.ov-linea.error { background: #A32D2D; }
+.ov-tareas { margin-top: 0.8rem; }
+.ov-tarea { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.55rem 0;
+  border-top: 1px solid #e3e3f0; font-size: 0.92rem; }
+.ov-tarea.pendiente { color: #888780; } .ov-tarea.en_curso .ov-texto { color: #3C3489; font-weight: 500; }
+.ov-tarea .ov-texto { flex: 1; } .ov-tarea .ov-mensaje { display: block; color: #A32D2D; font-size: 0.8rem; }
+.ov-tiempo { font-family: ui-monospace, monospace; font-size: 0.8rem; color: #5F5E5A; }
+.ov-marca { width: 1.1rem; height: 1.1rem; flex: none; border-radius: 0.25rem; border: 1px solid #B4B2A9;
+  display: flex; align-items: center; justify-content: center; font-size: 0.75rem; color: #fff; margin-top: 0.1rem; }
+.ov-marca.hecho { background: #1D9E75; border-color: #1D9E75; }
+.ov-marca.error { background: #A32D2D; border-color: #A32D2D; }
+.ov-spinner { width: 1.1rem; height: 1.1rem; flex: none; border-radius: 50%; border: 2px solid #EEEDFE;
+  border-top-color: #534AB7; animation: ov-gira 0.8s linear infinite; margin-top: 0.1rem; }
+@keyframes ov-gira { to { transform: rotate(360deg); } }
+/* En vivo: el radar mientras se busca, la línea de tiempo por día y el panel del informe elegido. */
+.ov-radar-caja, .ov-invitacion { text-align: center; padding: 1.6rem 0 0.8rem; }
+.ov-radar-caja .ov-detalle { margin-top: 1.6rem; }  /* las ondas crecen fuera del círculo */
+.ov-invitacion .ov-titulo { margin-top: 0.8rem; font-size: 1.05rem; }
+.ov-radar { position: relative; width: 4.5rem; height: 4.5rem; margin: 0 auto 0.6rem; }
+.ov-radar span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #534AB7; opacity: 0;
+  animation: ov-onda 1.6s ease-out infinite; }
+.ov-radar span:nth-child(2) { animation-delay: 0.5s; } .ov-radar span:nth-child(3) { animation-delay: 1s; }
+.ov-radar b { position: absolute; inset: 1.5rem; border-radius: 50%; background: #534AB7;
+  box-shadow: 0 0 0 0.5rem #EEEDFE; }
+.ov-radar.quieto { width: 3.5rem; height: 3.5rem; } .ov-radar.quieto b { inset: 1rem; }
+@keyframes ov-onda { from { transform: scale(0.2); opacity: 0.8; } to { transform: scale(1.7); opacity: 0; } }
+[class*="st-key-ev_linea"] { position: relative; padding-left: 1.6rem; gap: 0.45rem; }
+[class*="st-key-ev_linea"]::before { content: ""; position: absolute; left: 0.4rem; top: 0.5rem; bottom: 0.5rem;
+  width: 2px; background: #534AB7; transform-origin: top; }
+.st-key-ev_linea_anim::before { animation: ov-dibuja 1.2s ease-out both; }
+@keyframes ov-dibuja { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.ov-dia { position: relative; font-size: 0.82rem; font-weight: 600; color: #5F5E5A; margin-top: 0.5rem; }
+.ov-punto { position: absolute; left: -1.53rem; top: 0.15rem; width: 0.85rem; height: 0.85rem; border-radius: 50%;
+  background: #534AB7; border: 3px solid #f6f6fb; }
+.ov-punto.animado { animation: ov-enciende 0.45s ease-out both; }
+@keyframes ov-enciende { from { transform: scale(0); } 60% { transform: scale(1.5); } to { transform: scale(1); } }
+.ov-entra { animation: ov-sube 0.5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes ov-sube { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: none; } }
+[class*="st-key-ev_item_"] { position: relative; gap: 0 !important; background: #fff; border: 1px solid #e3e3f0;
+  border-radius: 0.75rem; padding: 0.3rem 0.7rem; }
+[class*="st-key-ev_item_"][class*="_sel"] { border: 2px solid #534AB7; background: #F7F6FE; }
+[class*="st-key-ev_item_"] :is([data-testid="stElementContainer"], .stButton) { position: static; }
+[class*="st-key-ev_ver_"] button { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0.75rem; }
+[class*="st-key-ev_ver_"] button:hover { background: rgba(83, 74, 183, 0.05); }
+[class*="st-key-ev_panel"] { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.9rem; padding: 1.1rem; }
+.st-key-ev_panel_anim { animation: ov-desliza 0.55s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes ov-desliza { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+.ov-avatar.grande { width: 3.2rem; height: 3.2rem; font-size: 1.05rem; }
+.ov-nombre-panel { font-size: 1.15rem; font-weight: 600; margin-top: 0.7rem; color: #2C2C2A; }
+.ov-nota-panel { display: flex; align-items: center; gap: 0.5rem; margin: 0.7rem 0; }
+.ov-recorrido { margin-bottom: 0.2rem; }
+/* En vivo: el monitoreo como tarjeta, con la escalera de la escala y la marca que sube o baja. */
+.ov-mon { border-radius: 0.9rem; padding: 1rem; display: grid; gap: 1rem; align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }  /* angosta: la escalera pasa abajo */
+.ov-mon.sube { background: #E1F5EE; --ov-fuerte: #1D9E75; --ov-texto: #085041; --ov-medio: #0F6E56; }
+.ov-mon.baja { background: #FCEBEB; --ov-fuerte: #A32D2D; --ov-texto: #791F1F; --ov-medio: #A32D2D; }
+.ov-mon.igual { background: #F1EFE8; --ov-fuerte: #888780; --ov-texto: #2C2C2A; --ov-medio: #5F5E5A; }
+.ov-mon-cabeza { display: flex; align-items: center; gap: 0.6rem; }
+.ov-mon-icono { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--ov-fuerte); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 700; flex: none; }
+.ov-mon-titulo { font-weight: 600; color: var(--ov-texto); }
+.ov-mon-sub { font-size: 0.8rem; color: var(--ov-medio); }
+.ov-mon-notas { margin: 0.8rem 0 0.2rem; font-size: 1.3rem; font-weight: 600; color: var(--ov-texto);
+  white-space: nowrap; }
+.ov-mon-notas span { color: var(--ov-fuerte); }
+.ov-escalera { position: relative; display: flex; flex-direction: column; gap: 0.25rem; }
+.ov-peldano { position: relative; z-index: 1; height: 1.75rem; padding: 0 0.6rem; border-radius: 0.45rem;
+  display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; color: #888780;
+  white-space: nowrap; gap: 0.5rem; }
+.ov-peldano.antes { box-shadow: inset 0 0 0 1px rgba(95, 94, 90, 0.35); color: #5F5E5A; }
+.ov-peldano.nueva { animation: ov-llega 3.2s ease-out 0.2s infinite both; }
+.ov-esc-marca { position: absolute; left: 0; right: 0; top: 0; height: 1.75rem; border-radius: 0.45rem;
+  background: var(--ov-fuerte); animation: ov-escala 3.2s cubic-bezier(.3, 1.3, .5, 1) 0.2s infinite both; }
+/* En bucle: espera en la nota anterior, viaja a la nueva, se queda un rato y vuelve a empezar. */
+@keyframes ov-escala { 0%, 12% { transform: translateY(var(--desde)); opacity: 0.35; }
+  45%, 92% { transform: translateY(var(--hasta)); opacity: 1; } 100% { transform: translateY(var(--hasta)); opacity: 0; } }
+@keyframes ov-llega { 0%, 40% { color: #5F5E5A; } 47%, 92% { color: #fff; font-weight: 600; } 100% { color: #5F5E5A; } }
+/* La invitación a buscar: el círculo respira y suelta un anillo. */
+.ov-radar.quieto span { inset: 0.4rem; animation: ov-anillo 2.4s ease-out infinite; }
+.ov-radar.quieto b { animation: ov-respira 2.4s ease-in-out infinite; }
+@keyframes ov-respira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes ov-anillo { from { transform: scale(0.6); opacity: 0.6; } to { transform: scale(1.9); opacity: 0; } }
+/* La Inteligencia Artificial destacada en las tareas, y el encabezado de la ejecución con el reloj a la derecha. */
+.ov-ia { color: #3C3489; font-weight: 700; white-space: nowrap; }
+.ov-ia span { color: #7F77DD; }
+.ov-tarea.pendiente .ov-ia, .ov-tarea.pendiente .ov-ia span { color: inherit; }
+.ov-cab-ejecucion { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.ov-cab-ejecucion .ov-titulo { font-size: 1.05rem; }
+.ov-reloj { font-family: ui-monospace, monospace; font-size: 1rem; font-weight: 600; color: #3C3489;
+  background: #EEEDFE; border-radius: 999px; padding: 0.2rem 0.7rem; white-space: nowrap; }
+/* La espera después de entrar: el ojo de OversAIght parpadea. */
+.ov-cargando { text-align: center; padding: 18vh 0 2rem; }
+.ov-cargando .ov-titulo { margin-top: 1rem; font-size: 1.1rem; color: #3C3489; }
+.ov-ojo { width: 5.5rem; height: 3.6rem; margin: 0 auto; display: flex; align-items: center; justify-content: center;
+  animation: ov-parpadeo 2.4s ease-in-out infinite; }
+.ov-almendra { width: 3.4rem; height: 3.4rem; background: #EEEDFE; border: 3px solid #534AB7;
+  border-radius: 75% 0; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; }
+.ov-iris { width: 1.35rem; height: 1.35rem; border-radius: 50%; background: #534AB7; position: relative;
+  transform: rotate(-45deg); }
+.ov-iris span { position: absolute; top: 0.2rem; right: 0.2rem; width: 0.4rem; height: 0.4rem; border-radius: 50%;
+  background: #fff; }
+@keyframes ov-parpadeo { 0%, 42%, 58%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.1); } }
+/* Los ejemplos de la demo: una tarjeta por caso, con el color de lo que muestra. */
+[class*="st-key-ev_ejemplo_"] { background: #fff; border: 1px solid #e3e3f0; border-radius: 0.9rem; padding: 1rem;
+  height: 100%; }
+.ov-ejemplo p { font-size: 0.88rem; color: #444441; margin: 0.6rem 0; min-height: 3.6rem; }
+.ov-ejemplo-tipo { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 600;
+  padding: 0.2rem 0.6rem 0.2rem 0.25rem; border-radius: 999px; }
+.ov-ejemplo-tipo span { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; color: #fff; }
+.ov-ejemplo.error .ov-ejemplo-tipo { background: #FCEBEB; color: #791F1F; }
+.ov-ejemplo.error .ov-ejemplo-tipo span { background: #A32D2D; }
+.ov-ejemplo.ok .ov-ejemplo-tipo { background: #E1F5EE; color: #085041; }
+.ov-ejemplo.ok .ov-ejemplo-tipo span { background: #1D9E75; }
+.ov-ejemplo.indigo .ov-ejemplo-tipo { background: #EEEDFE; color: #3C3489; }
+.ov-ejemplo.indigo .ov-ejemplo-tipo span { background: #534AB7; }
+/* El informe del monitoreo como dossier: título, análisis de la IA destacado y causas en una línea numerada.
+   Colores fijos (texto oscuro sobre fondo claro): no dependen del tema del navegador. */
+.ov-titulo-informe { margin: 0.2rem 0 0.9rem; }
+.ov-antetitulo { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #534AB7; }
+.ov-nombre-informe { font-size: 1.6rem; font-weight: 700; color: #26215C; line-height: 1.25; margin: 0.15rem 0; }
+.ov-analisis { margin: 1.1rem 0 1.3rem; padding: 1rem 1.3rem; background: #F7F6FE; border-left: 4px solid #7F77DD;
+  border-radius: 0 0.9rem 0.9rem 0; }
+.ov-marca-ia { display: inline-block; font-size: 0.78rem; font-weight: 600; color: #3C3489; background: #EEEDFE;
+  border-radius: 999px; padding: 0.2rem 0.7rem; }
+.ov-analisis p { margin: 0.7rem 0 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.08rem;
+  line-height: 1.65; color: #2C2C2A; }
+[class*="st-key-al_causa_"] { gap: 0.3rem; padding-bottom: 0.6rem; }
+.ov-causa { position: relative; padding-left: 2.6rem; padding-bottom: 0.2rem; }
+.ov-causa::before { content: ""; position: absolute; left: 0.85rem; top: 1.9rem; bottom: -0.9rem; width: 2px;
+  background: #F7C1C1; }
+.ov-causa-num { position: absolute; left: 0; top: 0; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+  background: #A32D2D; color: #fff; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center;
+  justify-content: center; }
+.ov-causa-texto { font-weight: 600; color: #2C2C2A; line-height: 1.45; padding-top: 0.15rem; }
+.ov-causa-cita { margin: 0.45rem 0; font-style: italic; color: #5F5E5A; line-height: 1.55; font-size: 0.92rem; }
+.ov-causa-pag { display: inline-block; font-size: 0.75rem; color: #5F5E5A; background: #F1EFE8; border-radius: 0.4rem;
+  padding: 0.1rem 0.5rem; }
+[class*="st-key-al_causa_"] [data-testid="stCheckbox"] { padding-left: 2.6rem; }
+/* Alertas: cada alerta es una tarjeta roja entera clickeable (abre su informe); la fila de un cambio con alerta,
+   en rojo. */
+.ov-alerta { display: flex; gap: 0.7rem; background: #FCEBEB; border: 1px solid #F7C1C1; border-radius: 0.8rem;
+  padding: 0.8rem 1rem; transition: border-color 0.15s, box-shadow 0.15s; }
+.ov-alerta-cuerpo { flex: 1; min-width: 0; }  /* a lo ancho: la acción queda contra el borde derecho */
+.ov-alerta .ov-simbolo { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #A32D2D;
+  color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.ov-alerta .ov-titulo { color: #791F1F; } .ov-alerta .ov-detalle { color: #5F5E5A; line-height: 1.5; }
+.ov-alerta-accion { margin-top: 0.5rem; text-align: right; font-weight: 600; font-size: 0.88rem; color: #A32D2D; }
+[class*="st-key-renglon_alerta_"]:hover .ov-alerta { border-color: #A32D2D; box-shadow: 0 2px 10px rgba(163, 45, 45, 0.15); }
+[class*="st-key-mon_informe_"] button { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0.8rem; }
+[class*="st-key-renglon_cambio_"][class*="_alerta"] { background: #FCEBEB; border-radius: 0.5rem; }
+[class*="st-key-renglon_cambio_"][class*="_alerta"] .ov-cambios .ov-detalle:last-child { color: #A32D2D;
+  font-weight: 600; }
+/* Lo nuevo, como los mensajes sin leer: el encabezado del grupo en azul con su contador. */
+.ov-grupo { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; font-weight: 600; color: #5F5E5A;
+  margin: 0.8rem 0 0.4rem; }
+.ov-grupo::after { content: ""; flex: 1; height: 1px; background: #e3e3f0; }
+.ov-grupo.nuevo { color: #185FA5; } .ov-grupo.nuevo::after { background: #B5D4F4; }
+.ov-contador { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem;
+  padding: 0 0.35rem; border-radius: 999px; background: #378ADD; color: #fff; font-size: 0.7rem; }
+.ov-nueva { margin-left: 0.5rem; font-size: 0.68rem; font-weight: 700; color: #fff; background: #378ADD;
+  border-radius: 999px; padding: 0.1rem 0.45rem; vertical-align: middle; }
+.ov-alerta.sin-abrir { border: 2px solid #378ADD; }
+/* El círculo azul de lo que falta abrir, junto al nombre de la página (el número lo pone `tarjetas.contadores`). */
+a[data-testid="stTopNavLink"]::after { display: inline-flex; align-items: center; justify-content: center;
+  min-width: 1.2rem; height: 1.2rem; padding: 0 0.35rem; margin-left: 0.4rem; border-radius: 999px;
+  background: #378ADD; color: #fff; font-size: 0.72rem; font-weight: 700; }
+/* Un dato nuevo en la bandeja: la tarjeta entera en celeste, como un mensaje sin leer. */
+/* (lo pinta `tarjetas.sin_abrir`, solo para las filas que todavía no se abrieron) */

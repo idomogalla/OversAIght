@@ -12,7 +12,9 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de D07a (2026-11-26):* el paso 7 ya ocurre dentro de `oversaight extraer` (etapa `base`), y `oversaight cargar --run` recarga una corrida. La base es un archivo SQLite local: no hace falta red para alcanzarla.
+*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`). `tareas` ya corre `monitorear --pendientes` (09e) después de completar: el orquestador lo reemplaza o lo amplía.
+
+El paso 7 ocurre dentro de `oversaight extraer` (etapa `base`). Para importar la primera extracción de un informe desde una corrida se usa `oversaight cargar --run`. El completado y la revisión se trasladan con el archivo SQLite.
 
 *Aviso de D0h (2026-11-28):* para el monitoreo, la decisión central ya está tomada: es un grafo de LangGraph híbrido, con la detección y el control en código y un analista ReAct (`backend/src/oversaight/monitoreo/grafo.py`). Las trazas van a MLflow local. Para la extracción, la decisión sigue abierta. El paso 9 (alertas) puede llamar a `monitoreo.recorrido.ejecutar`.
 
@@ -22,7 +24,7 @@ facilitan el router o la revisión humana. Ya son dependencia por el monitoreo, 
 - **Router (D03):** una rama de LangGraph es una función Python común, y nada en LangGraph ni en LangChain calcula
   confianza, muestrea o audita.
 - **Revisión humana (D06):** su pausa (`interrupt()`) pide un checkpointer, que hoy no se usa, y frena un hilo por
-  vez. D06 resolvió la revisión en la interfaz web sobre la tabla `decision`, sin un grafo esperando.
+  vez. La persona revisa desde la web y la decisión se guarda como otra versión del dato.
 
 Solo pesan acá si se elige que un LLM orqueste la extracción. En ese caso, conviene el mismo patrón que
 `backend/src/oversaight/monitoreo/grafo.py`: las precondiciones y las decisiones quedan en código.
@@ -36,11 +38,11 @@ Procesar un informe ya ingerido de punta a punta, en este orden:
 4. D10, ratios;
 5. D02, validación y señales;
 6. D03, router;
-7. escribir en la base (D07): hechos, fragmentos y decisiones; y lo pendiente en staging (D05);
+7. persistir las versiones de los datos y el ruteo en la base (D07). `extraer` guarda además los fragmentos. `v_bandeja` muestra lo pendiente de revisión;
 8. D11, historial;
 9. D12, alertas.
 
-El orquestador puede reintentar una herramienta con el error concreto, pedir otro fragmento o derivar a staging.
+El orquestador puede reintentar una herramienta con el error concreto, pedir otro fragmento o derivar a revisión.
 
 Lo que se conserva del agente de EXP-003 (el mejor y el más barato con Docling): herramientas tipadas, validación de
 cada envío con devolución del error al modelo y tope de turnos.
@@ -53,7 +55,7 @@ Cada paso queda en `eventos.jsonl`: qué herramienta, con qué entrada resumida,
 frenó. La imagen de producción queda completa: ingesta y procesamiento con la CLI del sistema.
 
 Resultado esperado a primera vista: un comando procesa un informe y deja los datos aprobados en la base, lo pendiente
-en staging, las alertas y un log que muestra cada paso.
+en la bandeja, las alertas y un log que muestra cada paso.
 
 ## Revisión previa
 
@@ -85,7 +87,7 @@ Otras:
 1. **Precondiciones.** El código impone las precondiciones de cada herramienta: si un LLM falso llama al router
    antes que a la validación, recibe un error concreto y el paso no corre. Con un recorrido en código, el orden
    queda fijo y se prueba que no se salta pasos. El criterio exacto depende de la decisión central.
-2. Funcionamiento: el recorrido sobre la fixture deja base, staging, alertas y log coherentes.
+2. Funcionamiento: el recorrido sobre la fixture deja base, bandeja, alertas y log coherentes.
 3. Un error de una herramienta vuelve al modelo con el mensaje concreto. Al agotar los reintentos, el informe queda
    frenado en esa etapa en `resumen.json` y la corrida sigue con el siguiente.
 4. El LLM no puede aprobar ni bloquear: no hay herramienta para eso, y una decisión de aprobar que venga en su

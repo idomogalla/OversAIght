@@ -1,20 +1,16 @@
-# Contexto de build del Dockerfile de la raíz (imagen del sistema). La imagen de experimentos usa
-# backend/experimentos/Dockerfile.dockerignore.
-# Nada de experimentos entra a la imagen del sistema.
-backend/experimentos/
-backend/tests/
-data/
-runs/
-artifacts/
-reports/
-docs/
-assets/
-specs/
-.github/
-.claude/
-.venv/
-.git/
-.env
+# El Dockerfile del sistema monta este contexto para identificar el checkout durante el build.
+# Los experimentos usan backend/experimentos/Dockerfile.dockerignore.
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!backend/src/oversaight/**
+!config/sistema/**
+!frontend/**
+!.streamlit/**
+!deploy/commit_imagen.py
+!.git/HEAD
+!.git/refs/heads/**
+!.git/packed-refs
 **/__pycache__/
-.pytest_cache/
-.ruff_cache/
+**/.env

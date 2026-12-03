@@ -1,20 +1,24 @@
-"""Tests unitarios de la capa HITL (`oversaight.revision`) sobre una base SQLite temporal."""
+"""Criterios 1 a 4 de D07e (la revisión humana sobre los datos versionados) y las lecturas de la capa HITL
+(`oversaight.revision`), sobre una base SQLite temporal."""
 import json
+import shutil
 import sqlite3
+import uuid
+from contextlib import closing
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-from base_falsa import CUIT, HOLDOUT_CUIT, OTRO_CUIT, fila_catalogo, sembrar
+from base_falsa import CONFIG_SECCIONES, CUIT, HOLDOUT_CUIT, OTRO_CUIT, fila_catalogo, sembrar
 from base_falsa import doc_id as _doc_id
 from base_falsa import evidencia as _evidencia
 from base_falsa import item as _item
 from pydantic import ValidationError
 
-from oversaight import base, rutas
+from oversaight import base, ratios, rutas
 from oversaight.base import catalogo, ejecuciones, escribir, leer
 from oversaight.documento import Documento
 from oversaight.revision import (
-    ConsultaTextoInforme,
     CorreccionFactor,
     CorreccionMetrica,
     CorreccionNota,
@@ -23,21 +27,22 @@ from oversaight.revision import (
     FiltroPendientes,
     ResolucionInforme,
     SolicitudRevision,
+    avisos_periodo,
     buscar_en_emisor,
-    buscar_en_informe,
+    consultas,
     contar_pendientes,
     ficha_emisor,
-    historial_decisiones,
+    historial,
     leer_despliegue,
     listar_alertas,
+    listar_emisores,
     listar_informes,
     listar_pendientes,
-    opciones_filtros,
     registrar_revision,
     resumen_corpus,
-    tablas_ingesta_locales,
 )
 from oversaight.schema import (
+    Evidence,
     MetricObservation,
     QualitativeFactor,
     RatingObservation,
@@ -46,65 +51,236 @@ from oversaight.schema import (
     Revision,
 )
 
+DOC = _doc_id("2023-03-15")
 
-def _metrica(
-    valor="101.978,5", *, metric="ventas", kind="currency", moneda="ARS", escala="millones",
-    cierre="2023-12", meses=12, tipo_p="fiscal_year", estado="automatico", senales=(),
-) -> MetricObservation:
-    rev = Revision(estado=estado, senales=list(senales)) if estado == "pendiente" or senales else None
+
+def _metrica(valor="101.978,5", *, metric="ventas", kind="currency", moneda="ARS", escala="millones",
+             cierre="2023-12", senales=(), columna=None) -> MetricObservation:
+    rev = Revision(estado="pendiente", senales=list(senales)) if senales else None
+    evidencia = [Evidence(page=3, quote=f"{metric} {valor}", bloque_ref="#/tables/0", column=columna)]
     return MetricObservation(
         metric=metric, label_original=metric.capitalize(), value_raw=valor, kind=kind,
-        currency=moneda, scale=escala if kind == "currency" else None,
-        period_raw=cierre or "2023", period_end=cierre, period_months=meses, period_type=tipo_p,
-        revision=rev, metodo_extraccion="regla", evidence=_evidencia(),
-    )
+        currency=moneda, scale=escala if kind == "currency" else None, period_raw=cierre or "2023",
+        period_end=cierre, period_months=12 if cierre else None,
+        period_type="fiscal_year" if cierre else None,
+        revision=rev, metodo_extraccion="regla", evidence=evidencia)
 
 
-def _nota(nota="AA-(arg)", instrumento="ON Clase 1", accion="affirmed", estado="automatico", senales=()):
-    rev = Revision(estado=estado, senales=list(senales)) if estado == "pendiente" or senales else None
+def _nota(nota="AA-(arg)", instrumento="ON Clase 1", accion="affirmed", senales=()):
+    rev = Revision(estado="pendiente", senales=list(senales)) if senales else None
     return RatingObservation(
-        instrument=instrumento, instrument_type="debt_instrument", currency_scope="local",
-        rating=nota, outlook="estable", action=accion, revision=rev,
-        metodo_extraccion="regla", evidence=_evidencia(1, f"Nota {nota}"),
-    )
+        instrument=instrumento, instrument_type="debt_instrument", currency_scope="local", rating=nota,
+        outlook="estable", action=accion, revision=rev, metodo_extraccion="regla",
+        evidence=_evidencia(1, f"Nota {nota}"))
 
 
-def _factor(enunciado="Alta liquidez operativa del emisor.", *, pagina=2, estado="automatico", senales=()):
-    rev = Revision(estado=estado, senales=list(senales)) if estado == "pendiente" or senales else None
+def _factor(enunciado="Alta liquidez operativa del emisor.", categoria="endeudamiento_liquidez"):
     return QualitativeFactor(
-        kind="rating_driver", category="endeudamiento_liquidez", polarity="positive", statement=enunciado,
-        revision=rev, metodo_extraccion="regla", evidence=_evidencia(pagina, enunciado, "#/texts/2"),
-    )
+        kind="rating_driver", category=categoria, polarity="positive", statement=enunciado,
+        metodo_extraccion="regla", evidence=_evidencia(2, enunciado, "#/texts/2"))
 
 
-def _cargar(conexion, doc_id, fecha_impresa, *datos, items=()):
-    metricas = [d for d in datos if isinstance(d, MetricObservation)]
-    notas = [d for d in datos if isinstance(d, RatingObservation)]
-    factores = [d for d in datos if isinstance(d, QualitativeFactor)]
+def _cargar(conexion, doc_id, fecha_impresa, *datos, items=(), confianza=None, derivados=False):
+    """Extrae el informe con esos datos (una ejecución nueva); con `derivados`, también sus derivados."""
     info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date=fecha_impresa,
                       evidence=_evidencia(1, "Portada", "#/texts/0"))
-    ext = ReportExtraction(report=info, ratings=notas, metrics=metricas, factors=factores)
+    ext = ReportExtraction(report=info, metrics=[d for d in datos if isinstance(d, MetricObservation)],
+                           ratings=[d for d in datos if isinstance(d, RatingObservation)],
+                           factors=[d for d in datos if isinstance(d, QualitativeFactor)])
+    ext = ratios.agregar_derivados(ext) if derivados else ext
     doc = Documento(doc_id.ljust(64, "0"), "c0nf1g", (), tuple(items), ())
-    return escribir.guardar(conexion, "run-1", doc_id, escribir.Paquete(ext, doc))
+    return escribir.guardar(conexion, str(uuid.uuid4()), doc_id, escribir.Paquete(ext, doc, confianza))
 
 
-def test_decision_unificada_es_solo_de_alta(conexion):
-    assert base.version(conexion) == max(int(m.name[:4]) for m in base.MIGRACIONES.glob("[0-9]*_*.sql"))
-    doc_id = _doc_id("2023-03-15")
-    m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
-    _cargar(conexion, doc_id, "2023-03-15", m_pend)
-    clave = conexion.execute("SELECT clave FROM pendiente").fetchone()["clave"]
-    res = registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=clave, tipo_dato="metrica", accion="confirmar", revisor="analista",
-    ))
-    assert res.accion == "confirmar"
-    with pytest.raises(sqlite3.DatabaseError):
-        conexion.execute("UPDATE decision SET revisor = 'otro'")
-    with pytest.raises(sqlite3.DatabaseError):
-        conexion.execute("DELETE FROM decision")
+def _id(conexion, concepto: str, tabla="v_metrica_vigente", columna="concepto", id_col="metrica_id") -> str:
+    return conexion.execute(f"SELECT {id_col} FROM {tabla} WHERE {columna} = ?", (concepto,)).fetchone()[0]
 
 
-def test_validaciones_pydantic_y_convencion_argentina():
+def _revisar(conexion, dato_id, accion, correccion=None, tipo="metrica", doc_id=DOC, revisor="ana", **extra):
+    return registrar_revision(conexion, SolicitudRevision(
+        doc_id=doc_id, tipo_dato=tipo, dato_id=dato_id, accion=accion, revisor=revisor,
+        correccion=correccion, **extra))
+
+
+def _vigente(conexion, dato_id) -> tuple:
+    """Valor (`Decimal`), estado y etapa de la versión vigente de una métrica."""
+    valor, estado, etapa = conexion.execute(
+        "SELECT valor, estado, etapa FROM v_metrica_vigente WHERE metrica_id = ?", (dato_id,)).fetchone()
+    return None if valor is None else Decimal(valor), estado, etapa
+
+
+def test_d07f_migra_desde_v17_con_todas_las_versiones_y_respeta_el_nombre_corregido(repo):
+    ruta = repo / "testing.sqlite"
+    siguiente = _doc_id("2024-03-15")
+    rutas.config_secciones().parent.mkdir(parents=True)
+    shutil.copy(CONFIG_SECCIONES, rutas.config_secciones())
+    with closing(base.escritura(ruta)) as conexion:
+        base.migrar(conexion, hasta=15)
+        for doc in (DOC, siguiente):
+            escribir.alta_catalogo(conexion, fila_catalogo(doc, cuit=CUIT))
+        base.migrar(conexion, hasta=17)
+        conexion.execute("INSERT INTO emisor VALUES (?, 'Nombre previo')", (CUIT,))
+        escribir.ejecucion(conexion, "e", "extraer")
+        escribir.ejecucion(conexion, "c", "completar")
+        conexion.execute("UPDATE catalogo SET extraccion_id = 'e' WHERE doc_id = ?", (DOC,))
+        tablas = ("metrica", "calificacion", "factor")
+        anteriores = {}
+        for tabla in tablas:
+            extra = ", concepto, tipo" if tabla == "metrica" else ""
+            valores = ", 'ventas', 'currency'" if extra else ""
+            columnas = f"{tabla}_id, version, doc_id, extraccion_id, ruta, creado_en, etapa, ejecucion_id"
+            conexion.execute(f"""INSERT INTO {tabla} ({columnas}, decision, autor{extra})
+                VALUES ('uuid', 1, ?, 'e', 'ruta', 'ayer', 'reglas', 'e', NULL, NULL{valores}),
+                       ('uuid', 2, ?, 'e', 'ruta', 'hoy', 'llm', 'c', NULL, NULL{valores}),
+                       ('uuid', 3, ?, 'e', 'ruta', 'hoy', 'revision', NULL, 'confirmar', 'ana'{valores})""",
+                             (DOC, DOC, DOC))  # noqa: S608
+            anteriores[tabla] = list(conexion.execute(f"SELECT * FROM {tabla} ORDER BY version"))  # noqa: S608
+
+        assert base.migrar(conexion, hasta=18) == 18
+        assert tuple(conexion.execute("SELECT nombre, nombre_corregido FROM emisor").fetchone()) == (
+            "Nombre previo", 0)
+        assert not conexion.execute("PRAGMA foreign_key_check").fetchall()
+        with closing(base.lectura(ruta.with_suffix(".sqlite.antes-v17"))) as respaldo:
+            assert base.version(respaldo) == 17
+            for tabla in tablas:
+                consulta = f"SELECT * FROM {tabla} ORDER BY version"  # noqa: S608
+                assert list(respaldo.execute(consulta)) == anteriores[tabla]
+                assert list(conexion.execute(consulta)) == anteriores[tabla]
+                for sql in (f"UPDATE {tabla} SET autor = 'otro'", f"DELETE FROM {tabla}"):  # noqa: S608
+                    with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
+                        conexion.execute(sql)
+        nombre_humano = ResolucionInforme(nombre_impreso="Nombre humano")
+        _revisar(conexion, None, "corregir", nombre_humano, tipo="informe")
+        _cargar(conexion, siguiente, "2024-03-15", _metrica())
+        assert tuple(conexion.execute("SELECT nombre, nombre_corregido FROM emisor").fetchone()) == (
+            "Nombre humano", 1)
+
+
+# --- Criterio 1: la bandeja ---
+
+def test_criterio_1_la_bandeja_lista_lo_que_el_router_mando_a_revision_por_puntaje(conexion):
+    confianza = {"metrics[1]": {"puntaje": 0.8}, "metrics[2]": {"puntaje": 0.2}}
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"),
+            _metrica("5", metric="ebitda", senales=("monto_sin_escala",)),
+            _metrica("7", metric="deuda_total", senales=("monto_sin_escala",)),
+            _metrica("9", metric="patrimonio", senales=("monto_sin_escala",)), confianza=confianza)
+
+    bandeja = listar_pendientes(conexion)
+    assert [(p["dato"]["metric"], p["motivo"], p["puntaje"]) for p in bandeja] == [
+        ("patrimonio", "duda_router", None), ("deuda_total", "duda_router", 0.2),
+        ("ebitda", "duda_router", 0.8)]
+    assert contar_pendientes(conexion) == 3
+    assert contar_pendientes(conexion, FiltroPendientes(motivo="llm")) == 0
+    segunda = listar_pendientes(conexion, FiltroPendientes(limite=1, offset=1))
+    assert [p["dato"]["metric"] for p in segunda] == ["deuda_total"]
+
+
+# --- Criterio 2: revisar es una versión nueva ---
+
+def test_criterio_2_cada_revision_es_una_version_y_lo_vigente_la_refleja(conexion):
+    _cargar(conexion, DOC, "2023-03-15", _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
+    dato_id = _id(conexion, "ebitda")
+
+    resultado = _revisar(conexion, dato_id, "corregir", CorreccionMetrica(valor_literal="6"),
+                         duracion_seg=12, notas="faltaba la escala")
+    assert (resultado.version, _vigente(conexion, dato_id)) == (3, (Decimal(6), "revisado", "revision"))
+    assert listar_pendientes(conexion) == []
+    _revisar(conexion, dato_id, "no_esta")  # cambiar de opinión es otra versión
+    assert _vigente(conexion, dato_id) == (Decimal(6), "descartado", "revision")
+    assert leer.hechos_de(conexion, DOC) == []
+
+    versiones = historial(conexion, "metrica", dato_id)
+    assert [(v["etapa"], v["decision"], v["autor"]) for v in versiones] == [
+        ("reglas", None, None), ("ruteo", None, None), ("revision", "corregir", "ana"),
+        ("revision", "no_esta", "ana")]
+    revisada = conexion.execute("SELECT duracion_seg, notas, senales, metodo_extraccion FROM metrica "
+                                "WHERE metrica_id = ? AND version = 3", (dato_id,)).fetchone()
+    assert tuple(revisada) == (12, "faltaba la escala", '["monto_sin_escala"]', "humano")
+    with pytest.raises(ValueError, match="versión"):
+        _revisar(conexion, dato_id, "confirmar", version_vista=2)
+    assert len(historial(conexion, "metrica", dato_id)) == 4
+    assert dato_id in [d["dato_id"] for d in ficha_emisor(conexion, CUIT)["datos_historia"]]
+    _revisar(conexion, dato_id, "corregir", CorreccionMetrica(valor=Decimal("1.25"), moneda=None, meses=6))
+    ultima = historial(conexion, "metrica", dato_id)[-1]
+    assert (ultima["valor_literal"], ultima["moneda"], ultima["escala"]) == ("1,25", None, "millones")
+    with pytest.raises(ValueError, match="12 meses"):
+        _revisar(conexion, dato_id, "corregir", CorreccionMetrica(tipo_periodo="ltm"))
+    with pytest.raises(sqlite3.IntegrityError, match="solo de alta"):
+        conexion.execute("UPDATE metrica SET autor = 'otra'")
+
+
+def test_dos_revisiones_que_discrepan_queda_la_mas_reciente(conexion):
+    info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
+                      evidence=_evidencia())
+    reglas = ReportExtraction(report=info, metrics=[_metrica("100"), _metrica("120")])
+    paquete = escribir.Paquete(reglas, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()))
+    escribir.guardar(conexion, "extraer-1", DOC, paquete)
+    primera, segunda = [p["dato_id"] for p in listar_pendientes(conexion)]
+    _revisar(conexion, primera, "confirmar", revisor="Ana")
+    _revisar(conexion, segunda, "confirmar", revisor="Beto")
+    assert listar_pendientes(conexion) == []
+    assert {f["metrica_id"]: f["valor_literal"] for f in leer.hechos_de(conexion, DOC)} == {segunda: "120"}
+    retiro = historial(conexion, "metrica", primera)[-1]
+    assert (retiro["motivo"], retiro["reemplazado_por"]) == ("conflicto_resuelto", segunda)
+    recarga = escribir.guardar(conexion, "completar-2", DOC, replace(paquete, comando="completar"))
+    assert recarga["versiones"] == 0 and listar_pendientes(conexion) == []
+
+
+def _dos_lecturas(conexion) -> list[str]:
+    """Una cifra leída dos veces (100 y 120) y otra métrica en la bandeja; da los UUID de las lecturas."""
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"), _metrica("120"),
+            _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
+    return [p["dato_id"] for p in listar_pendientes(conexion) if p["motivo"] == "duplicado"]
+
+
+def test_confirmar_un_dato_suspendido_por_conflicto_humano_le_devuelve_el_ruteo_de_su_revision(conexion):
+    """Bases v18 y v19: dos revisiones que discrepaban quedaban suspendidas con `conflicto_humano`."""
+    primera, segunda = _dos_lecturas(conexion)
+    _revisar(conexion, primera, "confirmar", revisor="Ana")
+    sql = "SELECT * FROM v_metrica_vigente WHERE metrica_id = ?"
+    revisada = dict(conexion.execute(sql, (primera,)).fetchone())
+    escribir.alta_version(conexion, "metrica", revisada, {
+        "etapa": "ruteo", "ruteo": "revisar", "motivo": "conflicto_humano",
+        "confianza": json.dumps({"conflicto_con": [segunda]})})
+    assert _vigente(conexion, primera)[1:] == ("pendiente", "ruteo")
+
+    _revisar(conexion, primera, "confirmar", revisor="Beto")
+
+    ultima = dict(conexion.execute(sql, (primera,)).fetchone())
+    assert (ultima["etapa"], ultima["estado"], ultima["autor"]) == ("revision", "revisado", "Beto")
+    assert [ultima[k] for k in ("ruteo", "motivo", "confianza")] == [
+        revisada[k] for k in ("ruteo", "motivo", "confianza")]
+
+
+def test_las_lecturas_de_una_cifra_se_guardan_todas_o_ninguna(conexion):
+    primera, segunda = _dos_lecturas(conexion)
+    antes = listar_pendientes(conexion)
+    comun = {"doc_id": DOC, "tipo_dato": "metrica", "revisor": "ana"}
+    with pytest.raises(ValueError, match="versión"):
+        registrar_revision(conexion, SolicitudRevision(**comun, dato_id=primera, accion="confirmar"),
+                           SolicitudRevision(**comun, dato_id=segunda, accion="no_esta", version_vista=99))
+    assert listar_pendientes(conexion) == antes
+
+
+def test_la_bandeja_pagina_por_fila_con_las_lecturas_de_una_cifra_juntas(conexion):
+    lecturas = set(_dos_lecturas(conexion))
+    assert (contar_pendientes(conexion), consultas.contar_filas(conexion)) == (3, 2)
+    paginas = [{p["dato_id"] for p in listar_pendientes(conexion, FiltroPendientes(limite=1, offset=n))}
+               for n in (0, 1, 2)]
+    assert lecturas in paginas[:2] and len(paginas[0] | paginas[1]) == 3 and paginas[2] == set()
+
+
+def test_confirmar_deja_lo_vigente_como_estaba_y_lo_aprueba(conexion):
+    _cargar(conexion, DOC, "2023-03-15", _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
+    dato_id = _id(conexion, "ebitda")
+
+    _revisar(conexion, dato_id, "confirmar")
+
+    assert _vigente(conexion, dato_id) == (Decimal(5), "revisado", "revision")
+    assert [str(h["valor"]) for h in leer.hechos_de(conexion, DOC)] == ["5"]
+
+
+def test_validaciones_de_la_solicitud_y_convencion_argentina():
     with pytest.raises(ValidationError):
         ResolucionInforme(cuit="30500000001")
     with pytest.raises(ValidationError):
@@ -113,355 +289,390 @@ def test_validaciones_pydantic_y_convencion_argentina():
         CorreccionMetrica(tipo_periodo="ltm", meses=6)
     with pytest.raises(ValidationError):
         CorreccionMetrica(valor_literal="1.2345")
+    with pytest.raises(ValidationError, match="ausente"):
+        CorreccionMetrica(valor=Decimal("999"), valor_literal="S/D")
     with pytest.raises(ValidationError):
-        SolicitudRevision(doc_id="d", clave="k", tipo_dato="metrica", accion="corregir", revisor="  ")
-    with pytest.raises(ValidationError):
-        SolicitudRevision(doc_id="d", clave="k", tipo_dato="metrica", accion="confirmar",
-                          revisor="ana", correccion=CorreccionMetrica(escala="millones"))
+        SolicitudRevision(doc_id="d", tipo_dato="metrica", dato_id="x", accion="corregir", revisor="  ")
+    with pytest.raises(ValidationError, match="solo corregir"):
+        SolicitudRevision(doc_id="d", tipo_dato="metrica", dato_id="x", accion="confirmar", revisor="ana",
+                          correccion=CorreccionMetrica(escala="millones"))
+    with pytest.raises(ValidationError, match="dato_id"):
+        SolicitudRevision(doc_id="d", tipo_dato="metrica", accion="confirmar", revisor="ana")
+    with pytest.raises(ValidationError, match="confirma o se corrige"):
+        SolicitudRevision(doc_id="d", tipo_dato="informe", accion="no_esta", revisor="ana")
+    with pytest.raises(ValidationError, match="reservado"):
+        SolicitudRevision(doc_id="d", tipo_dato="metrica", dato_id="x", accion="confirmar",
+                          revisor="Calculadora")
     with pytest.raises(ValueError):
         CorreccionMetrica(escala="millones").validar_tipo("times")
-
     assert CorreccionMetrica(valor_literal="1.234").valor == Decimal("1234")
     assert CorreccionMetrica(valor_literal="1.234,5").valor == Decimal("1234.5")
+    assert CorreccionMetrica(valor_literal="-68,127006584896226716168632923").valor == Decimal(
+        "-68.127006584896226716168632923")
 
 
-def test_corregir_escala_y_periodo_sobrevive_reproceso_y_detecta_conflicto(conexion):
-    doc_id = _doc_id("2023-03-15")
-    m = _metrica("1.500", escala=None, cierre=None, meses=None, tipo_p=None,
-                 estado="pendiente", senales=("monto_sin_escala", "periodo_sin_cierre"))
-    _cargar(conexion, doc_id, "2023-03-15", m)
-    pend = listar_pendientes(conexion)
-    assert len(pend) == 1
+def test_un_null_se_corrige_con_pagina_y_cita_y_no_se_confirma(conexion):
+    from oversaight import router
+    nulo = router.EntradaNull("null|metricas|metrics.ebitda||", "metricas", "metrica", "metrics.ebitda",
+                              "llm_agotado")
+    info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
+                      evidence=_evidencia())
+    paquete = escribir.Paquete(ReportExtraction(report=info), Documento(DOC.ljust(64, "0"), "c", (), (), ()),
+                               nulos_llm=(nulo,))
+    escribir.guardar(conexion, "run-1", DOC, paquete)
+    [item] = listar_pendientes(conexion)
+    assert (item["es_null"], item["motivo"], item["dato"]["campo"]) == (True, "llm_agotado", "metrics.ebitda")
 
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=pend[0]["clave"], tipo_dato="metrica", accion="corregir",
-        revisor="sofia", duracion_seg=25, notas="Escala en encabezado p.3",
-        correccion=CorreccionMetrica(
-            escala="millones", fecha_cierre="2023-12", meses=12, tipo_periodo="fiscal_year",
-        ),
-    ))
-    assert listar_pendientes(conexion) == []
-    sql_v = "SELECT valor, escala, fecha_cierre, estado_revision, conflicto FROM v_hecho_vigente"
-    assert tuple(conexion.execute(sql_v).fetchone()) == ("1500", "millones", "2023-12", "corregido", 0)
+    with pytest.raises(ValueError, match="no tiene valor que confirmar"):
+        _revisar(conexion, item["dato_id"], "confirmar")
+    with pytest.raises(ValueError, match="página y cita"):
+        _revisar(conexion, item["dato_id"], "corregir", CorreccionMetrica(valor_literal="16.023"))
+    _revisar(conexion, item["dato_id"], "corregir",
+             CorreccionMetrica(valor_literal="16.023", escala="millones", pagina=3, cita="EBITDA 16.023"))
 
-    _cargar(conexion, doc_id, "2023-03-15", m)
-    sql_c = "SELECT valor, escala, fecha_cierre, conflicto FROM v_hecho_vigente"
-    assert tuple(conexion.execute(sql_c).fetchone()) == ("1500", "millones", "2023-12", 0)
-
-    m_cambio = _metrica("1.900", escala=None, cierre=None, meses=None, tipo_p=None,
-                        estado="pendiente", senales=("monto_sin_escala",))
-    _cargar(conexion, doc_id, "2023-03-15", m_cambio)
-    assert tuple(conexion.execute(sql_c).fetchone()) == ("1900", "millones", "2023-12", 1)
-
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=pend[0]["clave"], tipo_dato="metrica", accion="corregir",
-        revisor="sofia", correccion=CorreccionMetrica(valor=Decimal("1550"), escala="millones"),
-    ))
-    _cargar(conexion, doc_id, "2023-03-15", m)
-    assert tuple(conexion.execute(sql_c).fetchone()) == ("1550", "millones", "2023-12", 1)
-    assert len(listar_pendientes(conexion, FiltroPendientes(solo_conflictos=True))) == 1
-    assert len(historial_decisiones(conexion, doc_id, pend[0]["clave"])) == 2
+    assert [(h["concepto"], str(h["valor"]), h["pagina"]) for h in leer.hechos_de(conexion, DOC)] == [
+        ("ebitda", "16023", 3)]
+    assert not consultas.item(conexion, "metrica", item["dato_id"])["es_null"]
 
 
-def test_confirmar_despues_de_corregir_arrastra_campos_corregidos(conexion):
-    doc_id = _doc_id("2023-03-15")
-    m = _metrica("1.000", escala=None, cierre=None, meses=None, tipo_p=None,
-                 estado="pendiente", senales=("monto_sin_escala",))
-    _cargar(conexion, doc_id, "2023-03-15", m)
-    clave = listar_pendientes(conexion)[0]["clave"]
+def test_un_factor_sin_categoria_no_se_confirma_y_la_cita_tiene_que_estar_en_el_texto(conexion):
+    items = [_item(0, "Factores relevantes", "section_header", pagina=2),
+             _item(1, "Alta liquidez operativa del emisor.", pagina=2)]
+    _cargar(conexion, DOC, "2023-03-15", _factor(categoria=None), items=items)
+    dato_id = _id(conexion, "Alta liquidez operativa del emisor.", "v_factor_vigente", "enunciado",
+                  "factor_id")
 
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=clave, tipo_dato="metrica", accion="corregir", revisor="sofia",
-        correccion=CorreccionMetrica(valor_literal="1.234,5", escala="millones", fecha_cierre="2023-12"),
-    ))
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=clave, tipo_dato="metrica", accion="confirmar", revisor="supervisor",
-    ))
+    with pytest.raises(ValueError, match="categoria"):
+        _revisar(conexion, dato_id, "confirmar", tipo="factor")
+    with pytest.raises(ValueError, match="no figura literal"):
+        _revisar(conexion, dato_id, "corregir", CorreccionFactor(
+            categoria="endeudamiento_liquidez", pagina=2, cita="Texto que no está"), tipo="factor")
+    _revisar(conexion, dato_id, "corregir", CorreccionFactor(
+        categoria="endeudamiento_liquidez", pagina=2, cita="Alta liquidez operativa"), tipo="factor")
 
-    _cargar(conexion, doc_id, "2023-03-15", m)
-    hecho = leer.hechos(conexion, CUIT, "2024-01-01")[0]
-    assert (hecho["valor"], hecho["escala"], hecho["fecha_cierre"]) == (
-        Decimal("1234.5"), "millones", "2023-12",
-    )
-    hist = historial_decisiones(conexion, doc_id, clave)
-    assert hist[0]["accion"] == "confirmar"
-    assert hist[0]["campos_corregidos"]["escala"] == "millones"
-    assert hist[0]["valor_corregido"] == "1234.5"
+    assert conexion.execute("SELECT categoria, estado FROM v_factor_vigente").fetchone()[:] == (
+        "endeudamiento_liquidez", "revisado")
+    with pytest.raises(ValueError, match="no figura literal"):
+        _revisar(conexion, dato_id, "corregir", {"pagina": 9}, tipo="factor")
+    with pytest.raises(ValueError, match="polarity"):
+        _revisar(conexion, dato_id, "corregir", {"tipo": "downgrade_trigger"}, tipo="factor")
+    assert historial(conexion, "factor", dato_id)[-1]["cita"] == "Alta liquidez operativa"
 
 
-def test_evidencia_opcional_y_validacion_narrativa(conexion):
-    doc_id = _doc_id("2023-03-15")
-    items = [
-        _item(0, "Factores clave", "section_header", pagina=2),
-        _item(1, "La liquidez operativa mejoró notablemente respecto al año previo.", "text", pagina=2),
-    ]
-    m_tab = _metrica("100", escala=None, estado="pendiente", senales=("monto_sin_escala",))
-    f_nar = _factor(
-        "Alta liquidez operativa del emisor.", pagina=2, estado="pendiente", senales=("revision_manual",),
-    )
-    _cargar(conexion, doc_id, "2023-03-15", m_tab, f_nar, items=items)
-    claves_p = {p["tipo_dato"]: p["clave"] for p in listar_pendientes(conexion)}
+def test_corregir_una_nota_y_leerla_en_la_ficha(conexion):
+    _cargar(conexion, DOC, "2023-03-15", _nota("X(arg)", instrumento=None, senales=("nota_sin_instrumento",)))
+    dato_id = _id(conexion, "X(arg)", "v_calificacion_vigente", "nota", "calificacion_id")
 
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=claves_p["metrica"], tipo_dato="metrica", accion="corregir", revisor="ana",
-        correccion=CorreccionMetrica(escala="miles"),
-    ))
-    vig_m = conexion.execute("SELECT pagina, cita FROM v_hecho_vigente").fetchone()
-    assert (vig_m["pagina"], vig_m["cita"]) == (3, "Ventas 101.978,5")
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=claves_p["metrica"], tipo_dato="metrica", accion="corregir", revisor="ana",
-        correccion=CorreccionMetrica(pagina=4, cita="Tabla 2 ventas en miles"),
-    ))
-    vig_m2 = conexion.execute("SELECT pagina, cita FROM v_hecho_vigente").fetchone()
-    assert (vig_m2["pagina"], vig_m2["cita"]) == (4, "Tabla 2 ventas en miles")
+    _revisar(conexion, dato_id, "corregir", CorreccionNota(nota="A(arg)", instrumento="Emisor Largo Plazo"),
+             tipo="nota")
 
-    with pytest.raises(ValueError, match="fragmento"):
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id=doc_id, clave=claves_p["factor"], tipo_dato="factor", accion="corregir", revisor="ana",
-            correccion=CorreccionFactor(cita="Texto inexistente en página dos"),
-        ))
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=claves_p["factor"], tipo_dato="factor", accion="corregir", revisor="ana",
-        correccion=CorreccionFactor(
-            polaridad="mixed", pagina=2, cita="liquidez operativa mejoró notablemente",
-        ),
-    ))
-    vig_f = conexion.execute("SELECT polaridad, pagina, cita FROM v_factor_vigente").fetchone()
-    assert tuple(vig_f) == ("mixed", 2, "liquidez operativa mejoró notablemente")
+    assert [(n["nota"], n["instrumento"]) for n in ficha_emisor(conexion, CUIT)["calificaciones"]] == [
+        ("A(arg)", "Emisor Largo Plazo")]
 
 
-def test_factor_con_empate_no_se_confirma_sin_completar_categoria(conexion):
-    doc_id = _doc_id("2023-03-15")
-    empatado = _factor(estado="pendiente", senales=("empate_categoria",))
-    _cargar(conexion, doc_id, "2023-03-15", empatado.model_copy(update={"category": None}))
-    (clave,) = [p["clave"] for p in listar_pendientes(conexion) if p["tipo_dato"] == "factor"]
-    solicitud = {"doc_id": doc_id, "clave": clave, "tipo_dato": "factor", "revisor": "ana"}
+# --- Criterio 3: la calculadora ---
 
-    sin_categoria = CorreccionFactor(enunciado="Otro enunciado.")
-    for accion, correccion in (("confirmar", None), ("corregir", sin_categoria)):
-        with pytest.raises(ValueError, match="no tiene categoria"):
-            registrar_revision(conexion, SolicitudRevision(**solicitud, accion=accion, correccion=correccion))
-    assert conexion.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
-
-    registrar_revision(conexion, SolicitudRevision(
-        **solicitud, accion="corregir", correccion=CorreccionFactor(categoria="otro")))
-    registrar_revision(conexion, SolicitudRevision(**solicitud, accion="confirmar"))
-    vigente = conexion.execute("SELECT categoria, estado_revision FROM v_factor_vigente").fetchone()
-    assert tuple(vigente) == ("otro", "confirmado")
+def _con_derivado(conexion) -> tuple[str, str, str]:
+    ventas = _metrica("1.000", columna="2023")
+    ebitda = _metrica("300", metric="ebitda", columna="2023")
+    deuda = _metrica("600", metric="deuda_total", columna="2023")
+    _cargar(conexion, DOC, "2023-03-15", ventas, ebitda, deuda, derivados=True)
+    margen = _id(conexion, "margen_ebitda")
+    assert _vigente(conexion, margen)[0] == Decimal(30)
+    return _id(conexion, "ebitda"), _id(conexion, "ventas"), margen
 
 
-def test_resolver_informe_pendiente_por_cuit_fecha_tipo_y_no_esta(conexion, repo):
-    sembrar(fila_catalogo("DOC-SIN-CUIT-FIX"))
+@pytest.mark.parametrize("tablas", ["una", "ventas_unificadas", "ventas_ambiguas"])
+def test_criterio_3_recalcula_solo_los_derivados_que_cambian(conexion, tablas):
+    venta = _metrica("1.000", columna="2023", senales=("monto_sin_escala",))
+    venta = venta.model_copy(update={"evidence": [venta.evidence[0].model_copy(update={"quote": "Ventas"})]})
+    evidencia_otra = venta.evidence[0].model_copy(update={"bloque_ref": "#/tables/1"})
+    otras = [venta.model_copy(update={"evidence": [evidencia_otra]})] if tablas != "una" else []
+    if tablas == "ventas_ambiguas":
+        distinta = _metrica("2.000", columna="2023")
+        evidencia = evidencia_otra.model_copy(update={"bloque_ref": "#/tables/2"})
+        otras.append(distinta.model_copy(update={"evidence": [evidencia]}))
+    _cargar(conexion, DOC, "2023-03-15", *otras, venta,
+            _metrica("300", metric="ebitda", columna="2023"),
+            _metrica("600", metric="deuda_total", columna="2023"), derivados=True)
+    ventas, margen = _id(conexion, "ventas"), _id(conexion, "margen_ebitda")
+    deuda_ebitda = _id(conexion, "deuda_total_ebitda")
+    antes = len(historial(conexion, "metrica", deuda_ebitda))
+    if tablas == "ventas_ambiguas":
+        _revisar(conexion, _id(conexion, "ebitda"), "corregir", CorreccionMetrica(valor_literal="150"))
+        assert _vigente(conexion, margen) == (None, "pendiente", "calculo")
+        with pytest.raises(ValueError, match="derivado sin valor"):
+            _revisar(conexion, margen, "confirmar")
+        return
 
-    limpia = _metrica("500", metric="ventas")
-    pend_dato = _metrica(
-        "200", metric="ebitda", escala=None, estado="pendiente", senales=("monto_sin_escala",),
-    )
-    _cargar(conexion, "DOC-SIN-CUIT-FIX", None, limpia, pend_dato)
+    correccion = CorreccionMetrica(valor_literal="1.500", pagina=8, cita="Ventas revisadas")
+    _revisar(conexion, ventas, "corregir", correccion)
 
-    infs = listar_informes(conexion, FiltroInformes(estado_efectivo="pendiente"))
-    assert infs[0]["senales"] == ["sin_fecha", "sin_cuit"]
-    with pytest.raises(ValueError):
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id="DOC-SIN-CUIT-FIX", clave="informe", tipo_dato="informe",
-            accion="confirmar", revisor="ana",
-        ))
-
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id="DOC-SIN-CUIT-FIX", clave="informe", tipo_dato="informe", accion="corregir", revisor="ana",
-        correccion=ResolucionInforme(
-            cuit=CUIT, fecha_publicacion="2024-05-10", nombre_impreso="Emisor Corregido SA",
-            tipo_informe="Actualización",
-        ),
-    ))
-    inf = listar_informes(conexion, FiltroInformes(cuit=CUIT))[0]
-    esperado = ("corregido", 1, CUIT, "2024-05-10", "Actualización")
-    actual = (
-        inf["estado_efectivo"], inf["vigente"], inf["cuit_efectivo"],
-        inf["fecha_efectiva"], inf["tipo_efectivo"],
-    )
-    assert actual == esperado
-    assert [r["concepto"] for r in conexion.execute("SELECT concepto FROM v_hecho_vigente")] == ["ventas"]
-    assert [p["dato"]["metric"] for p in listar_pendientes(conexion)] == ["ebitda"]
-
-    clave_ventas = conexion.execute(
-        "SELECT clave FROM v_hecho_vigente WHERE concepto = 'ventas'",
-    ).fetchone()["clave"]
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id="DOC-SIN-CUIT-FIX", clave=clave_ventas, tipo_dato="metrica",
-        accion="no_esta", revisor="ana",
-    ))
-    assert conexion.execute("SELECT count(*) FROM v_hecho_vigente").fetchone()[0] == 0
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id="DOC-SIN-CUIT-FIX", clave="informe", tipo_dato="informe", accion="no_esta", revisor="ana",
-    ))
-    assert listar_informes(conexion, FiltroInformes(estado_efectivo="excluido"))[0]["vigente"] == 0
+    assert _vigente(conexion, margen) == (Decimal(20), "pendiente", "calculo")
+    [pendiente] = listar_pendientes(conexion)
+    assert pendiente["dato_id"] == margen
+    assert [(e["page"], e["quote"]) for e in pendiente["dato"]["evidence"]] == [
+        (3, "ebitda 300"), (8, "Ventas revisadas")]
+    assert [(v["etapa"], v["autor"]) for v in historial(conexion, "metrica", margen)][-1] == (
+        "calculo", "calculadora")
+    assert len(historial(conexion, "metrica", deuda_ebitda)) == antes  # no sale de las ventas
+    _revisar(conexion, ventas, "corregir", correccion)  # ni el valor ni su evidencia cambiaron
+    assert len(historial(conexion, "metrica", margen)) == 3
+    _revisar(conexion, _id(conexion, "ebitda"), "corregir", CorreccionMetrica(valor_literal="150"))
+    assert _vigente(conexion, margen)[0] == Decimal(10)
 
 
-def test_resolver_clave_repetida_en_decision(conexion):
-    doc_id = _doc_id("2023-03-15")
-    m1, m2 = _metrica("100", metric="ebitda"), _metrica("200", metric="ebitda")
-    _cargar(conexion, doc_id, "2023-03-15", m1, m2)
+@pytest.mark.parametrize("mismo_rotulo", [True, False], ids=["procedencia_comprobable", "rotulo_distinto"])
+def test_revisar_ventas_de_otro_cierre_deja_intacto_el_margen_con_ventas_unificadas(conexion, mismo_rotulo):
+    ventas = _metrica("1.000", columna="2023")
+    otra_tabla = ventas.evidence[0].model_copy(update={"bloque_ref": "#/tables/1"})
+    if not mismo_rotulo:
+        otra_tabla = otra_tabla.model_copy(update={"row": "Ingresos", "quote": "Ingresos"})
+    _cargar(conexion, DOC, "2023-03-15", ventas.model_copy(update={"evidence": [otra_tabla]}),
+            ventas, _metrica("800", cierre="2022-12", columna="2022"),
+            _metrica("300", metric="ebitda", columna="2023"), derivados=True)
+    por_cierre = dict(conexion.execute(
+        "SELECT fecha_cierre, metrica_id FROM v_metrica_vigente WHERE concepto = 'ventas'"))
+    margen = _id(conexion, "margen_ebitda")
+    historia_anterior = historial(conexion, "metrica", margen)
+    _revisar(conexion, por_cierre["2022-12"], "corregir", CorreccionMetrica(valor_literal="750"))
+    assert _vigente(conexion, margen)[0] == Decimal(30)
+    assert historial(conexion, "metrica", margen) == historia_anterior
+    _revisar(conexion, por_cierre["2023-12"], "corregir", CorreccionMetrica(valor_literal="1.500"))
+    assert _vigente(conexion, margen) == (Decimal(20) if mismo_rotulo else None, "aprobado", "calculo")
 
-    items = listar_pendientes(conexion)
-    assert len(items) == 1 and items[0]["es_repetida"] and len(items[0]["candidatos"]) == 2
-    with pytest.raises(ValueError):
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id=doc_id, clave=items[0]["clave"], tipo_dato="metrica", accion="confirmar", revisor="ana",
-        ))
 
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave=items[0]["clave"], tipo_dato="metrica", accion="resolver_duplicado",
-        revisor="ana", correccion=CorreccionMetrica(valor=Decimal("200"), escala="millones"),
-    ))
-    assert listar_pendientes(conexion) == []
-    fila = conexion.execute("SELECT valor, estado_revision, conflicto FROM v_hecho_vigente").fetchone()
-    assert tuple(fila) == ("200", "corregido", 0)
-    assert conexion.execute("SELECT decision FROM decision").fetchall()[0][0] == "resolver_duplicado"
+def test_d07g_completar_sin_cambiar_las_fuentes_conserva_el_ratio_de_celdas_unificadas(conexion):
+    ventas = _metrica("1.000", columna="2023")
+    otra = ventas.evidence[0].model_copy(update={"bloque_ref": "#/tables/1", "row": "Ingresos"})
+    eb = _metrica("300", metric="ebitda", columna="2023")
+    datos = [ventas.model_copy(update={"evidence": [otra]}), ventas, eb]
+    _cargar(conexion, DOC, "2023-03-15", *datos, derivados=True)
+    margen = _id(conexion, "margen_ebitda")
+    antes = historial(conexion, "metrica", margen)
+    reporte = ReportInfo(agency="FIX SCR", report_date="2023-03-15", evidence=_evidencia())
+    reglas = ReportExtraction(report=reporte, metrics=datos)
+    informe = escribir.Paquete(ratios.agregar_derivados(reglas), Documento(DOC.ljust(64, "0"), "c0nf1g",
+                              (), (), ()), reglas=reglas, comando="completar")
+    escribir.guardar(conexion, "completar", DOC, informe)
+    assert historial(conexion, "metrica", margen) == antes
 
-    _cargar(conexion, doc_id, "2023-03-15", m1, _metrica("250", metric="ebitda"))
-    assert conexion.execute("SELECT conflicto FROM v_hecho_vigente").fetchone()["conflicto"] == 1
 
+@pytest.mark.parametrize("ausencia", ["no_esta", "cero"])
+def test_descartar_un_operando_deja_el_derivado_sin_valor_y_no_toca_uno_descartado(conexion, ausencia):
+    ebitda, ventas, margen = _con_derivado(conexion)
+    deuda_ebitda = _id(conexion, "deuda_total_ebitda")
+    _revisar(conexion, deuda_ebitda, "no_esta")
+
+    if ausencia == "no_esta":
+        _revisar(conexion, ventas, "no_esta")
+    else:
+        _revisar(conexion, ventas, "corregir", CorreccionMetrica(valor_literal="0"))
+
+    assert _vigente(conexion, margen) == (None, "aprobado", "calculo")
+    assert resumen_corpus(conexion)["metricas_vigentes"] == len(leer.hechos_de(conexion, DOC))
+    assert "margen_ebitda" not in {h["concepto"] for h in leer.hechos_de(conexion, DOC)}
+    if ausencia == "no_esta":
+        _revisar(conexion, ventas, "confirmar")
+    else:
+        _revisar(conexion, ventas, "corregir", CorreccionMetrica(valor_literal="1.000"))
+    assert _vigente(conexion, margen) == (Decimal(30), "aprobado", "calculo")
+    _revisar(conexion, ebitda, "corregir", CorreccionMetrica(valor_literal="150"))
+    assert historial(conexion, "metrica", deuda_ebitda)[-1]["etapa"] == "revision"
+
+
+def test_completar_no_pisa_lo_que_recalculo_la_calculadora(conexion):
+    ebitda, ventas, margen = _con_derivado(conexion)
+    _revisar(conexion, ventas, "corregir", CorreccionMetrica(valor_literal="1.500"))
+    reglas = ReportExtraction(report=ReportInfo(issuer_name="Emisor SA", agency="FIX SCR",
+                                                report_date="2023-03-15", evidence=_evidencia(1, "Portada")),
+                              metrics=[_metrica("1.000", columna="2023"),
+                                       _metrica("300", metric="ebitda", columna="2023"),
+                                       _metrica("600", metric="deuda_total", columna="2023")])
+    completada = ratios.agregar_derivados(reglas)
+
+    escribir.guardar(conexion, "completar-1", DOC, escribir.Paquete(
+        completada, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()), reglas=reglas, comando="completar"))
+
+    assert _vigente(conexion, margen)[0] == Decimal(20)
+
+
+# --- Criterio 4: resolver el informe ---
+
+def test_criterio_4_corregir_el_catalogo_saca_de_la_bandeja_lo_que_esperaba_por_el_informe(conexion):
+    _cargar(conexion, DOC, "2023-03-10", _metrica("100"),
+            _metrica("5", metric="ebitda", senales=("monto_sin_escala",)), _nota())
+    [informe] = listar_informes(conexion, FiltroInformes(estado="pendiente"))
+    assert (informe["doc_id"], informe["senales"], informe["datos_pendientes"]) == (
+        DOC, ["fecha_no_coincide"], 3)
+    for accion, correccion in (("confirmar", None), ("no_esta", None),
+                              ("corregir", CorreccionMetrica(valor_literal="101"))):
+        with pytest.raises(ValueError, match="primero.*informe"):
+            _revisar(conexion, _id(conexion, "ventas"), accion, correccion)
+    assert len(historial(conexion, "metrica", _id(conexion, "ventas"))) == 2
+
+    captura = (informe["extraccion_id"], informe["cuit"], informe["fecha_publicacion"], informe["nombre"])
+    _cargar(conexion, DOC, "2023-03-10", _metrica("100"),
+            _metrica("5", metric="ebitda", senales=("monto_sin_escala",)), _nota())
+    with pytest.raises(ValueError, match="cabecera cambió"):
+        _revisar(conexion, None, "confirmar", tipo="informe", cabecera_vista=captura)
+    _revisar(conexion, None, "corregir", ResolucionInforme(fecha_publicacion="2023-03-10"), tipo="informe")
+
+    assert catalogo.fila(conexion, DOC)["fecha"] == "2023-03-10"
+    assert listar_informes(conexion, FiltroInformes(estado="pendiente")) == []
+    assert [(p["dato"]["metric"], p["motivo"], p["senales"]) for p in listar_pendientes(conexion)] == [
+        ("ebitda", "duda_router", ["monto_sin_escala"])]
+    assert [h["concepto"] for h in leer.hechos_de(conexion, DOC)] == ["ventas"]
+    assert [n["nota"] for n in leer.notas(conexion, DOC)] == ["AA-(arg)"]
+    assert leer.informe(conexion, DOC)["estado"] == "aprobado"
+
+
+def test_confirmar_el_informe_lo_resuelve_y_completar_no_lo_vuelve_a_dejar_pendiente(conexion):
+    _cargar(conexion, DOC, "2023-03-10", _metrica("100"))
+    with pytest.raises(ValueError, match="CUIT"):
+        conexion.execute("UPDATE catalogo SET cuit = '30500000001' WHERE doc_id = ?", (DOC,))
+        _revisar(conexion, None, "confirmar", tipo="informe")
+    conexion.execute("UPDATE catalogo SET cuit = ? WHERE doc_id = ?", (CUIT, DOC))
+    conexion.execute("UPDATE catalogo SET fecha = '2023-02-31' WHERE doc_id = ?", (DOC,))
+    with pytest.raises(ValueError, match="fecha"):
+        _revisar(conexion, None, "confirmar", tipo="informe")
+    conexion.execute("UPDATE catalogo SET fecha = '2023-03-15' WHERE doc_id = ?", (DOC,))
+
+    _revisar(conexion, None, "confirmar", tipo="informe", notas="la fecha del PDF está mal")
+    _revisar(conexion, None, "corregir", ResolucionInforme(nombre_impreso="Nombre corregido SA"),
+             tipo="informe")
+
+    assert [h["concepto"] for h in leer.hechos_de(conexion, DOC)] == ["ventas"]
+    reglas = ReportExtraction(report=ReportInfo(issuer_name="Emisor SA", agency="FIX SCR",
+                                                report_date="2023-03-10", evidence=_evidencia(1, "Portada")),
+                              metrics=[_metrica("100")])
+    escribir.guardar(conexion, "completar-1", DOC, escribir.Paquete(
+        reglas, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()),
+        confianza={"metrics[0]": {"puntaje": 0.7}}, reglas=reglas, comando="completar"))
+    assert [h["concepto"] for h in leer.hechos_de(conexion, DOC)] == ["ventas"]
+    assert ficha_emisor(conexion, CUIT)["nombre"] == "Nombre corregido SA"
+    versiones = historial(conexion, "metrica", _id(conexion, "ventas"))
+    assert (versiones[-2]["autor"], versiones[-2]["notas"]) == ("ana", "la fecha del PDF está mal")
+    assert (versiones[-1]["ejecucion_id"], versiones[-1]["autor"], versiones[-1]["notas"]) == (
+        "completar-1", None, None)
+    with pytest.raises(LookupError, match="ningún dato"):
+        _revisar(conexion, None, "confirmar", tipo="informe")
+
+
+def test_corregir_el_cuit_lo_cambia_en_el_catalogo_y_suma_el_emisor(conexion):
+    conexion.execute("UPDATE catalogo SET cuit = NULL WHERE doc_id = ?", (DOC,))
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"))
+    assert listar_informes(conexion)[0]["senales"] == ["sin_cuit"]
+
+    _revisar(conexion, None, "corregir", ResolucionInforme(cuit=CUIT, nombre_impreso="Emisor Corregido SA"),
+             tipo="informe")
+
+    assert catalogo.fila(conexion, DOC)["cuit"] == CUIT
+    assert ficha_emisor(conexion, CUIT)["nombre"] == "Emisor Corregido SA"
+    assert [h["concepto"] for h in leer.hechos(conexion, CUIT, "2024-01-01")] == ["ventas"]
+
+
+def test_informe_sin_datos_figura_pendiente_en_todas_las_lecturas(conexion):
+    _cargar(conexion, DOC, "2023-03-15")
+
+    [informe] = listar_informes(conexion, FiltroInformes(estado="pendiente"))
+    assert informe["estado"] == ficha_emisor(conexion, CUIT)["informes"][0]["estado"] == "pendiente"
+    assert resumen_corpus(conexion)["informes_pendientes"] == 1
+    with pytest.raises(LookupError, match="ningún dato"):
+        _revisar(conexion, None, "confirmar", tipo="informe")
+
+
+@pytest.mark.parametrize("resolucion", [None, ResolucionInforme(cuit=OTRO_CUIT)])
+def test_completar_preparado_antes_de_resolver_o_corregir_la_cabecera_no_retrocede_el_informe(
+    conexion, resolucion,
+):
+    fecha = "2023-03-10"  # no coincide con el catálogo: el informe queda pendiente
+    _cargar(conexion, DOC, fecha, _metrica("100"))
+    reglas = ReportExtraction(report=ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date=fecha,
+                                                evidence=_evidencia(1, "Portada")), metrics=[_metrica("100")])
+    paquete = escribir.Paquete(reglas, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()),
+                               reglas=reglas, comando="completar")
+    preparado = escribir.preparar(conexion, "completar-anterior", DOC, paquete)
+    _revisar(conexion, None, "confirmar" if resolucion is None else "corregir", resolucion, tipo="informe")
+    with pytest.raises(ValueError, match="volvé a completar"):
+        escribir.guardar_filas(conexion, preparado)
+    assert contar_pendientes(conexion) == 0
+    assert not conexion.execute("SELECT 1 FROM ejecucion WHERE ejecucion_id='completar-anterior'").fetchone()
+
+
+def test_resolver_informe_sin_ruteo_guardado_revierte_el_catalogo_y_las_versiones(conexion):
+    _cargar(conexion, DOC, "2023-03-10", _metrica("100"), _nota())
+    anterior = dict(conexion.execute("SELECT * FROM calificacion ORDER BY version DESC LIMIT 1").fetchone())
+    incompleta = anterior | {"version": anterior["version"] + 1, "confianza": "{}"}
+    conexion.execute(f"INSERT INTO calificacion VALUES ({', '.join('?' for _ in incompleta)})",
+                     tuple(incompleta.values()))
+    with pytest.raises(ValueError, match="ruteo"):
+        _revisar(conexion, None, "corregir", ResolucionInforme(fecha_publicacion="2023-03-10"),
+                 tipo="informe")
+    assert catalogo.fila(conexion, DOC)["fecha"] == "2023-03-15"
+    assert len(historial(conexion, "metrica", _id(conexion, "ventas"))) == 2
+    assert contar_pendientes(conexion) == 2
+
+
+# --- Lecturas, holdout y catálogo ---
 
 def test_holdout_excluido_de_todas_las_lecturas_y_rechazado_en_revision(repo, conexion, monkeypatch):
-    doc_dev = _doc_id("2023-03-15", CUIT)
     doc_hold = _doc_id("2024-03-15", HOLDOUT_CUIT)
     sembrar(fila_catalogo(doc_hold, cuit=HOLDOUT_CUIT, split="holdout"))
     items_h = [_item(0, "Factores clave", "section_header"),
                _item(1, "Texto confidencial de holdout sobre liquidez.")]
-    _cargar(conexion, doc_dev, "2023-03-15", _metrica("100"), _nota("AA(arg)", accion="upgraded"))
-    _cargar(
-        conexion, doc_hold, "2024-03-15",
-        _metrica("999", escala=None, estado="pendiente", senales=("monto_sin_escala",)),
-        _nota("B(arg)", accion="downgraded"),
-        items=items_h,
-    )
-    csv_dir = repo / "artifacts/ingesta" / doc_hold / "c0nf1g" / "tablas"
-    csv_dir.mkdir(parents=True)
-    (csv_dir / "t1.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"), _nota("AA(arg)", accion="upgraded"))
+    _cargar(conexion, doc_hold, "2024-03-15", _metrica("999", senales=("monto_sin_escala",)),
+            _nota("B(arg)", accion="downgraded"), items=items_h)
+    oculto = conexion.execute("SELECT metrica_id FROM v_metrica_vigente WHERE doc_id = ?",
+                              (doc_hold,)).fetchone()[0]
 
     with pytest.raises(ValueError, match="holdout"):
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id=doc_hold, clave="informe", tipo_dato="informe", accion="confirmar", revisor="ana",
-        ))
-    assert resumen_corpus(conexion)["informes"]["total"] == 1
-    assert resumen_corpus(conexion)["emisores"] == 1
-    assert resumen_corpus(conexion)["datos_pendientes"] == 0
-    assert [i["doc_id"] for i in listar_informes(conexion)] == [doc_dev]
-    assert listar_pendientes(conexion) == []
-    assert contar_pendientes(conexion) == 0
-    assert buscar_en_informe(conexion, ConsultaTextoInforme(doc_id=doc_hold, texto="confidencial")) == []
-    assert buscar_en_informe(conexion, ConsultaTextoInforme(doc_id=doc_hold, pagina=1)) == []
+        _revisar(conexion, oculto, "confirmar", doc_id=doc_hold)
+    resumen = resumen_corpus(conexion)
+    assert (resumen["informes"], resumen["emisores"], resumen["datos_pendientes"]) == (1, 1, 0)
+    assert [i["doc_id"] for i in listar_informes(conexion)] == [DOC]
+    assert listar_pendientes(conexion) == [] and contar_pendientes(conexion) == 0
     assert buscar_en_emisor(conexion, "confidencial", HOLDOUT_CUIT, "2025-01-01") == []
     assert ficha_emisor(conexion, HOLDOUT_CUIT)["informes"] == []
-    assert [e["cuit"] for e in opciones_filtros(conexion)["emisores"]] == [CUIT]
-    assert [e["doc_id"] for e in listar_alertas(conexion)["eventos_observables"]] == [doc_dev]
-    assert historial_decisiones(conexion, doc_hold, "informe") == []
-    assert tablas_ingesta_locales(doc_hold, "c0nf1g", conexion) == []
-    carpeta_ajena = repo / "artifacts/ingesta/otro/c0nf1g/tablas"
-    carpeta_ajena.mkdir(parents=True)
-    (carpeta_ajena / "t1.csv").write_text("dato\n", encoding="utf-8")
-    assert tablas_ingesta_locales("otro", "c0nf1g", conexion) == []
+    assert [e["cuit"] for e in listar_emisores(conexion)] == [CUIT]
+    assert [e["doc_id"] for e in listar_alertas(conexion)["eventos_observables"]] == [DOC]
+    assert historial(conexion, "metrica", oculto) == []
 
-    assert catalogo.ocultos(conexion) == {doc_hold}
     monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
-    assert {i["doc_id"] for i in listar_informes(conexion)} == {doc_dev, doc_hold}
-    assert contar_pendientes(conexion) > 0
+    assert {i["doc_id"] for i in listar_informes(conexion)} == {DOC, doc_hold}
+    assert contar_pendientes(conexion) == 2  # el CUIT de prueba del holdout no verifica: todo a revisión
 
 
 def test_sin_catalogo_la_revision_no_lee_ni_escribe(repo, conexion):
-    doc_id = _doc_id("2023-03-15")
     conexion.execute("DELETE FROM catalogo")
-
-    for leer_algo in (
-        lambda: listar_informes(conexion),
-        lambda: listar_pendientes(conexion),
-        lambda: resumen_corpus(conexion),
-        lambda: buscar_en_informe(conexion, ConsultaTextoInforme(doc_id=doc_id, pagina=1)),
-    ):
+    for leer_algo in (lambda: listar_informes(conexion), lambda: listar_pendientes(conexion),
+                      lambda: resumen_corpus(conexion)):
         with pytest.raises(ValueError, match="cargar --catalogo"):
             leer_algo()
     with pytest.raises(ValueError, match="cargar --catalogo"):
-        registrar_revision(conexion, SolicitudRevision(
-            doc_id=doc_id, clave="informe", tipo_dato="informe", accion="confirmar", revisor="ana",
-        ))
-    assert conexion.execute("SELECT count(*) FROM decision").fetchone()[0] == 0
+        _revisar(conexion, None, "confirmar", tipo="informe")
 
 
-def test_resolver_un_informe_pendiente_vuelve_vigentes_sus_datos_automaticos(conexion, repo):
-    """Corregir o confirmar el informe pasa a vigentes sus datos de staging que no están `pendiente`."""
-    doc_id = _doc_id("2023-03-15")
-    conexion.execute("UPDATE catalogo SET cuit = NULL WHERE doc_id = ?", (doc_id,))
-    automatica = _metrica("500", metric="ventas")
-    con_senal = _metrica(
-        "200", metric="ebitda", escala=None, estado="pendiente", senales=("monto_sin_escala",),
-    )
-    _cargar(conexion, doc_id, "2023-03-15", automatica, con_senal, _nota())
-    assert conexion.execute("SELECT estado FROM informe").fetchone()[0] == "pendiente"
-    assert conexion.execute("SELECT count(*) FROM v_hecho_vigente").fetchone()[0] == 0
-    assert conexion.execute("SELECT count(*) FROM v_nota_vigente").fetchone()[0] == 0
-    assert leer.hechos_de(conexion, doc_id) == []
-    assert leer.notas(conexion, doc_id) == []
-
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc_id, clave="informe", tipo_dato="informe", accion="corregir", revisor="ana",
-        correccion=ResolucionInforme(cuit=CUIT),
-    ))
-
-    # Lo que lee `monitorear` (`base.leer`): la métrica automática y la nota del informe, que pasó a
-    # vigente con el CUIT corregido; la métrica con señal sigue fuera hasta que una persona la decida.
-    assert conexion.execute("SELECT cuit FROM v_informe_vigente").fetchone()[0] == CUIT
-    assert [(h["concepto"], h["estado_revision"]) for h in leer.hechos_de(conexion, doc_id)] == [
-        ("ventas", "automatico"),
-    ]
-    assert [n["nota"] for n in leer.notas(conexion, doc_id)] == ["AA-(arg)"]
-    assert [p["dato"]["metric"] for p in listar_pendientes(conexion)] == ["ebitda"]
-
-
-def test_buscar_ficha_alertas_y_paginacion_duplicados(conexion):
-    d1, d2 = _doc_id("2023-03-15"), _doc_id("2024-03-15")
+def test_buscar_y_ficha_del_emisor(conexion):
+    d1, d2 = DOC, _doc_id("2024-03-15")
     items = [_item(0, "Analistas", "section_header"), _item(1, "Analista: María Pérez."),
              _item(2, "Factores relevantes", "section_header", pagina=2),
              _item(3, "La liquidez y calificación reflejan holgura.", pagina=2)]
     _cargar(conexion, d1, "2023-03-15",
-            _metrica("2,5x", metric="deuda_total_ebitda", kind="times", moneda=None,
-                     escala=None, cierre="2022-12"),
-            _metrica("1.000", metric="ventas", cierre="2022-12"),
-            _metrica("300", metric="ebitda", cierre="2022-12"),
-            _nota("AA-(arg)", accion="affirmed"), items=items)
+            _metrica("2,5x", metric="deuda_total_ebitda", kind="times", moneda=None, cierre="2022-12"),
+            _metrica("300", metric="ebitda", cierre="2022-12"), _nota("AA-(arg)"), items=items)
     _cargar(conexion, d2, "2024-03-15",
-            _metrica("1,8x", metric="deuda_total_ebitda", kind="times", moneda=None,
-                     escala=None, cierre="2023-12"),
-            _metrica("2.500", metric="ventas", cierre="2023-12"),
-            _metrica("340", metric="ebitda", cierre="2022-12"),
-            _nota("AA(arg)", accion="upgraded"))
-    _cargar(conexion, _doc_id("2024-03-15", OTRO_CUIT), "2024-03-15",
-            _metrica("100", metric="ebitda"), _metrica("200", metric="ebitda"),
-            _nota("X(arg)", instrumento=None, estado="pendiente", senales=("nota_sin_instrumento",)))
+            _metrica("1,8x", metric="deuda_total_ebitda", kind="times", moneda=None, cierre="2023-12"),
+            _metrica("340", metric="ebitda", cierre="2022-12"), _nota("AA(arg)", accion="upgraded"))
 
-    sin_fijo = buscar_en_informe(
-        conexion, ConsultaTextoInforme(doc_id=d1, texto="calificacion", incluir_texto_fijo=False),
-    )
-    assert len(sin_fijo) == 1 and "[calificación]" in sin_fijo[0]["extracto"]
-    portada = buscar_en_informe(
-        conexion, ConsultaTextoInforme(doc_id=d1, pagina=1, incluir_texto_fijo=True),
-    )
-    assert portada[0]["categoria"] == "administrativo"
-
-    p_nota = next(
-        p for p in listar_pendientes(conexion, FiltroPendientes(cuit=OTRO_CUIT))
-        if p["tipo_dato"] == "nota"
-    )
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=p_nota["doc_id"], clave=p_nota["clave"], tipo_dato="nota", accion="corregir",
-        revisor="ana", correccion=CorreccionNota(nota="A(arg)", instrumento="Emisor Largo Plazo"),
-    ))
+    [encontrado] = buscar_en_emisor(conexion, "holgura", CUIT, "2025-01-01")
+    assert encontrado["doc_id"] == d1
     ficha = ficha_emisor(conexion, CUIT)
     assert [r["valor"] for r in ficha["ratios"]] == [Decimal("2.5"), Decimal("1.8")]
-    assert set(ficha["montos_por_informe"]) == {d1, d2} and len(ficha["reexpresiones"]) == 1
+    assert set(ficha["montos_por_informe"]) == {d1, d2}
+    assert [i["estado"] for i in ficha["informes"]] == ["aprobado", "aprobado"]
     assert listar_alertas(conexion)["eventos_observables"][0]["tipo"] == "upgraded"
-    assert contar_pendientes(conexion) == 1
-    assert len(listar_pendientes(conexion, FiltroPendientes(limite=1, offset=0))[0]["candidatos"]) == 2
 
 
 def _ejecucion(doc_id: str, cuit: str, calificadora: str, notches: dict[str, int], causas=()) -> dict:
@@ -535,41 +746,169 @@ def test_listar_alertas_en_una_base_sin_el_monitoreo_no_falla_y_da_los_eventos(c
 def test_registro_del_deploy_none_sin_archivo_y_sus_campos_con_archivo(repo):
     assert leer_despliegue() is None
 
-    registro = {"rama": "main", "commit": "4ef58b4" + "0" * 33, "titulo": "docs(despliegue): base al día",
-                "fecha_commit": "2026-11-29T12:10:00-03:00", "desplegado_en": "2026-11-29T12:14:03-03:00",
-                "commit_base": "4ef58b4" + "0" * 33,
-                "reextraccion": {"estado": "ok", "inicio": "2026-11-29T12:14:30-03:00",
-                                 "fin": "2026-11-29T12:24:10-03:00"}}
+    registro = {"rama": "main", "commit": "4ef58b4" + "0" * 33, "titulo": "docs: sin reextracción",
+                "fecha_commit": "2026-11-29T12:10:00-03:00", "desplegado_en": "2026-11-29T12:14:03-03:00"}
     rutas.despliegue().parent.mkdir(parents=True)
     rutas.despliegue().write_text(json.dumps(registro), encoding="utf-8")
     assert leer_despliegue() == registro
 
 
-def test_criterio_9_listar_pendientes_y_decision_copian_senales_de_confianza(conexion):
-    doc = _doc_id("2023-03-15")
-    m_pend = _metrica("100", estado="pendiente", senales=("monto_sin_escala",))
+# --- Lo que encontró la revisión independiente ---
+
+def _completar(conexion, *metricas):
+    """`completar` con esas métricas (lo que dejó el LLM) sobre las reglas de `_con_derivado`."""
     info = ReportInfo(issuer_name="Emisor SA", agency="FIX SCR", report_date="2023-03-15",
-                      evidence=_evidencia(1, "Portada", "#/texts/0"))
-    ext = ReportExtraction(report=info, metrics=[m_pend])
-    conf = {
-        "metrics[0]": {
-            "tipo_dato": "metrica",
-            "senales": ["periodo_en_encabezado", "clave_completa"],
-            "cerrado_candidato": False,
-            "faltantes": ["lecturas_unanimes"],
-            "puntaje": 0.65,
-        }
-    }
-    doc_obj = Documento(doc.ljust(64, "0"), "c0nf1g", (), (), ())
-    escribir.guardar(conexion, "run-1", doc, escribir.Paquete(ext, doc_obj, conf))
+                      evidence=_evidencia(1, "Portada"))
+    reglas = ReportExtraction(report=info, metrics=[_metrica("1.000", columna="2023"),
+                                                    _metrica("300", metric="ebitda", columna="2023"),
+                                                    _metrica("600", metric="deuda_total", columna="2023")])
+    completada = ratios.agregar_derivados(reglas.model_copy(update={"metrics": list(metricas)}))
+    escribir.guardar(conexion, str(uuid.uuid4()), DOC, escribir.Paquete(
+        completada, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()), reglas=reglas, comando="completar"))
 
-    [item] = listar_pendientes(conexion)
-    assert item["confianza"]["senales"] == ["periodo_en_encabezado", "clave_completa"]
-    assert item["cerrado_candidato"] is False
 
-    registrar_revision(conexion, SolicitudRevision(
-        doc_id=doc, clave=item["clave"], tipo_dato="metrica", accion="confirmar", revisor="ana",
-    ))
-    vistas = historial_decisiones(conexion, doc, item["clave"])[0]["senales_vistas"]
-    assert "monto_sin_escala" in vistas
-    assert {"periodo_en_encabezado", "clave_completa"} <= set(vistas)
+def test_completar_no_pisa_lo_que_reviso_una_persona_aunque_el_llm_traiga_otra_cosa(conexion):
+    ebitda, ventas, margen = _con_derivado(conexion)
+    _revisar(conexion, ventas, "corregir", CorreccionMetrica(valor_literal="1.500"))
+
+    llm = _metrica("1.200", columna="2023").model_copy(update={"metodo_extraccion": "llm"})
+    _completar(conexion, llm, _metrica("300", metric="ebitda", columna="2023"),
+               _metrica("600", metric="deuda_total", columna="2023"))
+
+    assert _vigente(conexion, ventas) == (Decimal(1500), "revisado", "revision")
+    assert _vigente(conexion, margen) == (Decimal(20), "aprobado", "calculo")
+
+
+def test_la_calculadora_no_recalcula_un_derivado_que_corrigio_una_persona(conexion):
+    ebitda, ventas, margen = _con_derivado(conexion)
+    _revisar(conexion, margen, "corregir", CorreccionMetrica(valor_literal="25"))
+
+    _revisar(conexion, ventas, "corregir", CorreccionMetrica(valor_literal="1.500"))
+
+    assert _vigente(conexion, margen) == (Decimal(25), "revisado", "revision")
+
+
+@pytest.mark.parametrize(("distinto", "correccion", "operando"), [
+    ({"period_end": "2023-06"}, {"fecha_cierre": "2023-06"}, "ebitda"),
+    ({"period_months": 6}, {"meses": 12}, "ventas"),
+    ({"period_type": "ltm"}, {"tipo_periodo": "fiscal_year"}, "ventas"),
+])
+def test_d07g_periodos_desde_la_extraccion_hasta_la_revision(conexion, distinto, correccion, operando):
+    venta = _metrica("1.000", columna="2023", senales=("monto_sin_escala",)).model_copy(update=distinto)
+    eb = _metrica("300", metric="ebitda", columna="2023")
+    _cargar(conexion, DOC, "2023-03-15", venta, eb, derivados=True)
+    assert not conexion.execute("SELECT 1 FROM metrica WHERE origen='derived'").fetchall()
+    [aviso] = avisos_periodo(conexion, DOC)
+    assert set(aviso["operandos"]) == {_id(conexion, "ventas"), _id(conexion, "ebitda")}
+    assert all(campo in aviso["mensaje"] for campo in ("ventas", "ebitda", "margen_ebitda"))
+    _revisar(conexion, _id(conexion, operando), "corregir", correccion)
+    assert avisos_periodo(conexion, DOC) == []
+    margen = _id(conexion, "margen_ebitda")
+    assert _vigente(conexion, margen)[0] == Decimal(30)
+    historia = historial(conexion, "metrica", margen)
+    assert historia[0]["etapa"] == "calculo" and len(json.loads(historia[0]["evidencia"])) == 2
+    assert historia[-1]["ruteo"] == ("revisar" if operando == "ebitda" else "aprobar")
+    _revisar(conexion, _id(conexion, "ventas"), "corregir", {"fecha_cierre": "2024-06"})
+    assert _vigente(conexion, margen)[0] is None and avisos_periodo(conexion, DOC)
+    _revisar(conexion, _id(conexion, "ebitda"), "corregir", {"fecha_cierre": "2024-06"})
+    assert _vigente(conexion, margen)[0] == Decimal(30) and avisos_periodo(conexion, DOC) == []
+    ids = conexion.execute("SELECT DISTINCT metrica_id FROM metrica WHERE origen='derived'")
+    assert [f[0] for f in ids] == [margen]
+
+
+def test_d07g_completar_invalida_y_recupera_el_mismo_derivado(conexion):
+    _, _, margen = _con_derivado(conexion)
+    venta = _metrica("1.000", columna="2023")
+    eb = _metrica("300", metric="ebitda", columna="2023")
+    deuda = _metrica("600", metric="deuda_total", columna="2023")
+    cambio = {"period_end": "2023-06", "metodo_extraccion": "llm"}
+    _completar(conexion, venta.model_copy(update=cambio), eb, deuda)
+    assert _vigente(conexion, margen)[0] is None
+    _completar(conexion, venta.model_copy(update=cambio), eb.model_copy(update=cambio), deuda)
+    assert _vigente(conexion, margen)[0] == Decimal(30)
+    ids = conexion.execute("SELECT DISTINCT metrica_id FROM metrica WHERE concepto='margen_ebitda'")
+    assert [f[0] for f in ids] == [margen]
+
+
+@pytest.mark.parametrize("compatibles", [True, False])
+def test_d07g_alta_del_ratio_al_completar_con_una_revision_previa(conexion, compatibles):
+    venta = _metrica("1.000", columna="2023", cierre="2023-06")
+    eb = _metrica("300", metric="ebitda", columna="2023")
+    _cargar(conexion, DOC, "2023-03-15", venta, eb, derivados=True)
+    correccion = {"valor_literal": "2.000"} if compatibles else {"fecha_cierre": "2023-09"}
+    _revisar(conexion, _id(conexion, "ventas"), "corregir", correccion)
+    reporte = ReportInfo(agency="FIX SCR", report_date="2023-03-15", evidence=_evidencia())
+    reglas = ReportExtraction(report=reporte, metrics=[venta, eb])
+    if compatibles:
+        eb = eb.model_copy(update={"period_end": "2023-06", "metodo_extraccion": "llm"})
+    else:
+        venta = venta.model_copy(update={"period_end": "2023-12", "metodo_extraccion": "llm"})
+    leida = ratios.agregar_derivados(reglas.model_copy(update={"metrics": [venta, eb]}))
+    paquete = escribir.Paquete(leida, Documento(DOC.ljust(64, "0"), "c0nf1g", (), (), ()), reglas=reglas,
+                               comando="completar")
+    escribir.guardar(conexion, "completar", DOC, paquete)
+    assert bool(avisos_periodo(conexion, DOC)) != compatibles
+    if compatibles:
+        margen = _id(conexion, "margen_ebitda")
+        assert _vigente(conexion, margen)[0] == Decimal(15)
+        antes = historial(conexion, "metrica", margen)
+        escribir.guardar(conexion, "reintento", DOC, paquete)
+        assert historial(conexion, "metrica", margen) == antes
+    else:
+        assert not conexion.execute("SELECT 1 FROM metrica WHERE origen='derived'").fetchall()
+
+
+@pytest.mark.parametrize("caso", ["publicado", "ambiguo", "denominador_negativo", "revisado", "descartado"])
+def test_d07g_respeta_la_procedencia_del_margen(conexion, caso):
+    ventas = _metrica("-1.000" if caso == "denominador_negativo" else "1.000", columna="2023")
+    eb = _metrica("300", metric="ebitda", columna="2023")
+    datos = [ventas, eb]
+    if caso in ("publicado", "ambiguo"):
+        datos[0] = ventas.model_copy(update={"period_end": "2023-06"})
+        if caso == "publicado":
+            publicado = _metrica("30", metric="margen_ebitda", kind="percent", columna="2023")
+            datos.append(publicado.model_copy(update={"evidence": [
+                publicado.evidence[0].model_copy(update={"bloque_ref": "#/tables/1"})]}))
+        else:
+            datos.append(ventas)
+    _cargar(conexion, DOC, "2023-03-15", *datos, derivados=True)
+    if caso in ("revisado", "descartado"):
+        margen = _id(conexion, "margen_ebitda")
+        _revisar(conexion, margen, "confirmar" if caso == "revisado" else "no_esta")
+        previa = historial(conexion, "metrica", margen)
+        _revisar(conexion, _id(conexion, "ebitda"), "corregir", {"fecha_cierre": "2023-06"})
+        assert historial(conexion, "metrica", margen) == previa
+        [aviso] = avisos_periodo(conexion, DOC)
+        assert "revisión humana" in aviso["mensaje"]
+    else:
+        if caso == "publicado":
+            _revisar(conexion, _id(conexion, "ventas"), "corregir", {"fecha_cierre": "2023-12"})
+        elif caso == "denominador_negativo":
+            _revisar(conexion, _id(conexion, "ventas"), "corregir", {"valor_literal": "1.000"})
+        assert not conexion.execute("SELECT 1 FROM metrica WHERE origen='derived'").fetchall()
+
+
+def test_corregir_pagina_y_cita_actualiza_la_evidencia(conexion):
+    _cargar(conexion, DOC, "2023-03-15", _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
+    dato_id = _id(conexion, "ebitda")
+
+    _revisar(conexion, dato_id, "corregir", CorreccionMetrica(pagina=7, cita="EBITDA 5 millones"))
+
+    evidencia = json.loads(conexion.execute("SELECT evidencia FROM v_metrica_vigente").fetchone()[0])
+    assert (evidencia[0]["page"], evidencia[0]["quote"]) == (7, "EBITDA 5 millones")
+
+
+def test_en_un_informe_aprobado_se_corrige_el_nombre_pero_no_el_cuit_ni_la_fecha(conexion):
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"))
+    cabecera = "SELECT cuit, fecha FROM catalogo WHERE doc_id = ?"
+    catalogo_antes = conexion.execute(cabecera, (DOC,)).fetchone()[:]
+
+    _revisar(conexion, None, "corregir", ResolucionInforme(nombre_impreso="Otro Nombre SA"), tipo="informe")
+    # Ningún dato espera por el informe: con otra cabecera, su ruteo quedaría desactualizado.
+    for correccion in (ResolucionInforme(cuit=OTRO_CUIT), ResolucionInforme(fecha_publicacion="2023-03-10")):
+        with pytest.raises(ValueError, match="solo en un informe pendiente"):
+            _revisar(conexion, None, "corregir", correccion, tipo="informe")
+
+    assert ficha_emisor(conexion, CUIT)["nombre"] == "Otro Nombre SA"
+    assert conexion.execute(cabecera, (DOC,)).fetchone()[:] == (
+        catalogo_antes)

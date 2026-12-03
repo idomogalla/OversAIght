@@ -34,7 +34,7 @@ oversaight = "oversaight.cli:main"
 [project.optional-dependencies]
 cpu = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
 cuda = ["docling>=2.150,<3", "torch>=2.14", "torchvision>=0.29"]
-ui = ["streamlit>=1.52,<2", "pandas>=3.1,<4", "altair>=5,<7"]
+ui = ["streamlit>=1.67,<2", "pandas>=3.1,<4", "altair>=5,<7"]
 
 [dependency-groups]
 dev = [

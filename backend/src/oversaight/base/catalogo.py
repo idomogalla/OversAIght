@@ -2,12 +2,13 @@
 ocultan según el entorno.
 
 Está aparte de `base.leer` porque decide qué `doc_id` toma la extracción y el CUIT que se escribe en
-`informe`: va en `deploy/rutas-extraccion.txt`, y un cambio en las consultas de la interfaz no reextrae.
+`informe`, no qué consulta la interfaz.
 """
 import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from typing import Literal
 
 from oversaight import base, rutas
 
@@ -37,19 +38,23 @@ def fila(conexion: sqlite3.Connection, doc_id: str) -> dict:
     return dict(encontrada) | {"fuentes": json.loads(encontrada["fuentes"])}
 
 
-def pdfs() -> dict[str, Path]:
-    """Ruta al PDF de cada informe de las cuatro particiones."""
+def pdfs(pendientes: Literal["extraccion", "completado"] | None = None) -> dict[str, Path]:
+    """PDF del catálogo en orden de incorporación, con filtro opcional por etapa pendiente."""
     with closing(base.lectura()) as con:
         exigir(con)
         carpeta = rutas.carpeta_pdf()
-        return {doc: carpeta / archivo
-                for doc, archivo in con.execute("SELECT doc_id, archivo FROM catalogo ORDER BY rowid")}
+        sql = "SELECT doc_id, archivo FROM catalogo"
+        if pendientes == "extraccion":
+            sql += " WHERE extraccion_id IS NULL"
+        elif pendientes == "completado":
+            sql += " WHERE extraccion_id IS NOT NULL AND completado_id IS NOT extraccion_id"
+        return {doc: carpeta / archivo for doc, archivo in con.execute(sql + " ORDER BY rowid")}
 
 
 def ocultos(conexion: sqlite3.Connection) -> set[str]:
     """Holdout en desarrollo; en producción todos los informes son visibles."""
     exigir(conexion)
-    if rutas.produccion():
+    if getattr(conexion, "produccion", rutas.produccion()):
         return set()
     return {f[0] for f in conexion.execute("SELECT doc_id FROM catalogo WHERE split = 'holdout'")}
 
@@ -59,9 +64,9 @@ def ocultos_json(conexion: sqlite3.Connection) -> str:
     return json.dumps(sorted(ocultos(conexion)))
 
 
-def fuentes_vistas() -> set[str]:
-    """URLs de presentaciones ya incorporadas o salteadas."""
-    with closing(base.lectura()) as con:
+def fuentes_vistas(ruta: Path | None = None) -> set[str]:
+    """URLs de presentaciones ya incorporadas o salteadas (de `ruta` o de la base del sistema)."""
+    with closing(base.lectura(ruta)) as con:
         exigir(con)
         return {f[0] for f in con.execute(
             "SELECT value FROM catalogo, json_each(fuentes) UNION SELECT url FROM cnv_salteada")}

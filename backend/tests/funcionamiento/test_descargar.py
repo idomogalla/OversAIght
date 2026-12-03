@@ -3,13 +3,14 @@ import csv
 import hashlib
 import json
 import shutil
+from contextlib import closing
 
 import pytest
 from base_falsa import fila_catalogo, sembrar
 from cnv_falsa import CUIT_A, CUIT_B, PDF, SitioFalso, guid, url
 from typer.testing import CliRunner
 
-from oversaight import cli, descarga
+from oversaight import base, cli, descarga
 from oversaight.base import catalogo
 
 VIEJO = f"{CUIT_A}_2024-1-10_UNO_SA.pdf"
@@ -74,6 +75,9 @@ def test_agrega_pdf_y_fila_y_no_repite(corpus, monkeypatch):
     assert _descargar().exit_code == 0
     assert len(_filas(corpus)) == 2
     assert (sitio.cuenta("/DownloadBlob/"), sitio.cuenta("/publicview/")) == (1, 1)
+    with closing(base.lectura()) as conexion:  # cada corrida de `descargar` queda en `ejecucion`
+        ejecuciones = conexion.execute("SELECT comando, fin IS NOT NULL FROM ejecucion").fetchall()
+    assert [tuple(f) for f in ejecuciones] == [("descargar", 1)] * 2
 
 
 def test_particion_del_emisor_antes_del_corte_y_produccion_desde_el_corte(corpus, monkeypatch):
@@ -108,6 +112,21 @@ def test_saltea_con_aviso_y_marca_la_presentacion_como_vista(corpus, monkeypatch
     assert not (corpus / f"data/corpus/pdf/{CUIT_B}_2026-5-21_DOS_SA.pdf").exists()
     assert _descargar().exit_code == 0
     assert sitio.cuenta("/publicview/") == 2
+
+
+def test_un_pdf_que_bajo_otra_base_se_reusa_si_es_el_mismo(corpus, monkeypatch):
+    """La carpeta de PDF la comparten las bases: el mismo PDF suma la fila; otro con ese nombre se saltea."""
+    carpeta = corpus / "data/corpus/pdf"
+    (carpeta / f"{CUIT_B}_2026-5-21_DOS_SA.pdf").write_bytes(PDF)
+    (carpeta / f"{CUIT_B}_2026-5-20_DOS_SA.pdf").write_bytes(b"%PDF de otro informe")
+    filas = [("21/5/2026", "FIX", url(1), CUIT_B, "Dos S.A."),
+             ("20/5/2026", "FIX", url(2), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF otro"})
+    assert _descargar().exit_code == 0
+    assert [fila["file_name"] for fila in _filas(corpus)[1:]] == [f"{CUIT_B}_2026-5-21_DOS_SA.pdf"]
+    assert [e["saltado"] for e in _fines(corpus) if "saltado" in e] == [
+        f"ya hay otro PDF con ese nombre fuera del catálogo: {CUIT_B}_2026-5-20_DOS_SA.pdf"]
+    assert (carpeta / f"{CUIT_B}_2026-5-20_DOS_SA.pdf").read_bytes() == b"%PDF de otro informe"
 
 
 def test_otra_calificadora_el_mismo_dia_lleva_sufijo(corpus, monkeypatch):

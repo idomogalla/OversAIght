@@ -51,8 +51,13 @@ esperado es la suite vigente sin fallos, con esos skips: la cantidad de aprobado
 Para predecir y evaluar, obtené por separado los datos del grupo: PDF en `data/experimentos/corpus/pdf/`, catálogo con hashes
 y particiones en `data/experimentos/corpus/manifest.csv`, y referencia en los CSV de `data/experimentos/ground_truth/`.
 El catálogo del sistema vive en la base SQLite del servidor. Una copia local contiene las mismas particiones.
-Con `OVERSAIGHT_ENTORNO=produccion` se ven todos los informes. Con cualquier otro valor se ocultan los 39 del
-holdout en revisión, monitoreo y vigilancia. Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.
+La [guía de carga inicial](deploy/carga-inicial.md) reúne los comandos para la PC con GPU y la VM. La PC usa
+`completar --all --sin-tope` y `monitorear --all --sin-tope`. La tarea diaria continúa los informes pendientes
+con un presupuesto de USD 5 por etapa de LLM y corrida.
+
+La CLI usa `OVERSAIGHT_ENTORNO=produccion` para ver todos los informes. En la web del servidor, Producción muestra
+todos los informes y Testing oculta el holdout. En la PC, todas las pestañas lo ocultan.
+Los PDF viven en `data/corpus/pdf/` u `OVERSAIGHT_DATA_DIR`.
 `oversaight evaluar` mide contra el ground truth del sistema, los CSV de `data/sistema/ground_truth/`: no están en
 git (traen texto de los informes) y se copian desde el Drive del grupo; si falta uno, `evaluar` dice cuál.
 `uv run oversaight descargar` trae de la CNV los informes de Empresas que faltan: el PDF a `data/corpus/pdf/` y su
@@ -71,6 +76,20 @@ también fuera de git. No hay servidor que levantar: `oversaight extraer` escrib
 desde `data/corpus/manifest.csv` y `data/corpus/cnv_salteadas.csv`. `uv run oversaight exportar --catalogo`
 regenera ambos respaldos. Sus tablas, columnas y
 relaciones están en [`backend/src/oversaight/base/README.md`](backend/src/oversaight/base/README.md).
+
+`uv run oversaight respaldar` guarda una copia completa en `OVERSAIGHT_RESPALDOS` (por defecto, la carpeta
+`respaldos` junto a la base). Conserva las últimas siete y la copia permanente de `--inicial`.
+`--pruebas` crea un respaldo nuevo y regenera el archivo configurado en `OVERSAIGHT_BASE_PRUEBAS`.
+Esa variable habilita las pestañas superiores Producción y Testing. En tu PC se suma Local para ingresar
+otra ruta. La cabecera identifica el entorno por nombre y color y muestra el archivo que la sesión consulta,
+revisa y descarga.
+
+Para `extraer` y la recarga de predicciones con `cargar --run`, `--procesos N` tiene prioridad sobre
+`OVERSAIGHT_PROCESOS`. Sin configurar se usa una CPU lógica menos que las disponibles (mínimo 1, máximo 61 en
+Windows), hasta la cantidad de informes a procesar. Con `--procesos 1` todo corre en el principal. Para leer
+la variable de un archivo local usá `uv run --env-file .env oversaight extraer …`. En Linux, la cuenta respeta la
+afinidad de CPU, pero no el límite de un contenedor (`cpus:` de Compose): ahí fijá `OVERSAIGHT_PROCESOS`. En macOS
+cuenta también los núcleos de eficiencia.
 
 La ingesta del sistema deja sus artefactos en `artifacts/ingesta/<doc_id>/<config_hash[:12]>/`, separados de
 los de experimentos; se comparten igual, copiando `artifacts/ingesta/` entera.
@@ -155,6 +174,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Sistema: descargar de la CNV lo nuevo | `uv run oversaight descargar` (`--desde AAAA-MM-DD` para el backfill) |
 | Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
 | Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha; saltea lo que ya está en la base, salvo `--force`) |
+| Sistema: un informe de punta a punta (con LLM, tiene costo) | `uv run oversaight flujo --doc <doc_id>` (o `--url <presentación de la CNV>`; también desde la página «En vivo» de la web) |
 | Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
 | Interfaz web HITL (Streamlit) | `uv sync --all-packages --extra ui` y `uv run --no-sync streamlit run frontend/app.py` |
 
@@ -208,9 +228,10 @@ hace falta instalar Python, uv, poppler ni Docling en el host. Las dos se constr
 
 ```powershell
 docker build -f backend/experimentos/Dockerfile -t oversaight-exp .
-docker build --target prod -t oversaight .
-docker build --target dev -t oversaight-dev .
-docker build --target ui -t oversaight-ui .
+$commitImagen = git rev-parse HEAD
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target prod -t oversaight .
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target dev -t oversaight-dev .
+docker build --build-arg "OVERSAIGHT_COMMIT=$commitImagen" --target ui -t oversaight-ui .
 ```
 
 El resto de esta sección usa la de experimentos. Trae Docling con torch de CPU, sus modelos (layout, TableFormer y
