@@ -117,6 +117,20 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
   Como esto toca código, el árbol a desplegar ya no es el de `312ebc7`. §4 corre ahora en el clon, con el
   PR en main: exige que `HEAD^{tree}` sea igual a `origin/main^{tree}` y lo deja en `arbol`, sin un paso
   extra en la VM. El control web usa el ingreso y la página Estado.
+- **2026-12-03, §4 en el clon:**
+  - árbol `de6f6eda`, que coincide con main `402953d`, con CI verde;
+  - `meta.json` registra USD 13,97 de completado y USD 0,63 de monitoreo, con tope null. La consola mostró
+    USD 15,537 de completado, probablemente sumando lo reutilizado de la corrida cortada `b09a30`;
+  - ingesta con `cuda:0` en los 2672;
+  - particiones completas: dev 2102, holdout 39, produccion 375 y test 156;
+  - motivos del monitoreo: 81 `downgrade`, 107 `upgrade`, 1784 `sin_cambio`, 233 `sin_anterior`,
+    203 `sin_nota_de_emisor`, 159 `nota_nueva_sin_aprobar` y 105 `anterior_sin_nota_aprobada`;
+  - el paquete pesa 5393 MB y se copió completo a la VM.
+- **2026-12-03, §5, primera corrida:** el traspaso de los datos terminó, pero el deploy de `402953d` falló en
+  `imagen`: `COPY .streamlit` de 09f no encontraba la carpeta, porque `.dockerignore` no la habilitaba, y el CI
+  no construye la imagen. Se arregla con `!.streamlit/**` y un test que exige que cada `COPY` del Dockerfile
+  esté habilitado. Con el arreglo en main y CI verde, un bloque aparte retoma §5 desde el despliegue, sin
+  volver a mover datos.
 - **Orden que sigue:** PR de `base-datos` → merge con CI verde → §4 en el clon → §5 en la VM → control web →
   §6.
 - **Al volver, la persona trae:**
