@@ -385,9 +385,8 @@ def monitorear(doc: Annotated[str | None, typer.Option(help="Un informe ya extra
     if sum([doc is not None, todos, pendientes]) != 1:
         raise typer.BadParameter("indicá una opción: --doc, --all o --pendientes")
     with closing(base.lectura()) as conexion:
-        if doc is None:
-            catalogo.exigir(conexion)
-        else:
+        catalogo.exigir(conexion)  # su error sale como en los demás comandos, no como opción inválida
+        if doc is not None:
             try:
                 monitoreo.comprobar(conexion, doc)
             except ValueError as error:
