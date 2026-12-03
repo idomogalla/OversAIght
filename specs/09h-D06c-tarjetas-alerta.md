@@ -75,8 +75,9 @@ Incongruencias a revisar al integrar:
 4. **`backend/tests/funcionamiento/test_ui_smoke.py`:** agregar un caso v19 que siembre al menos una alerta en
    `monitoreo` y `monitoreo_causa` y verifique el renderizado integrado en `alertas.py` y `ficha_emisor.py` sin
    excepciones.
-5. **Documentación de cierre:** actualizar la entrada de Alertas/Emisores en `SPECS.md`, agregar la fila `D06c`
-   como `cerrada` en `specs/CHANGELOG.md` y su resumen en `specs/historial.md`, y actualizar `CHANGELOG.md`.
+5. **Documentación de cierre:** actualizar la entrada de Alertas/Emisores en `SPECS.md`, agregar la fila
+   `09h · D06c` como `cerrada` en `specs/CHANGELOG.md` y su resumen en `specs/historial.md`, y actualizar
+   `CHANGELOG.md`.
 
 ## Criterios de aceptación
 
