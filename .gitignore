@@ -34,3 +34,6 @@ artifacts/
 
 # Presentación: se trabaja en la rama `presentacion`; acá no se versiona
 /presentation/
+
+/.quarto/
+**/*.quarto_ipynb

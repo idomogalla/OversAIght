@@ -1,0 +1,1104 @@
+---
+title: OversAIght
+# La portada es la primera slide, hecha a mano: la de Quarto no se muestra.
+title-slide-attributes:
+  data-visibility: hidden
+---
+
+```{python}
+#| label: preparar
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from matplotlib import font_manager
+
+AQUI = Path.cwd()
+for archivo in (AQUI / "fuentes").glob("inter-*.ttf"):
+    font_manager.fontManager.addfont(str(archivo))
+
+NOCHE, TURQUESA, TEXTO, GRIS, LINEA = "#092A43", "#16B8C4", "#4D6072", "#9CB6C5", "#DCE4EB"
+FONDO = "#F4F6F9"
+plt.rcParams.update({
+    "font.family": "Inter", "font.size": 13, "text.color": TEXTO, "axes.labelcolor": TEXTO,
+    "xtick.color": TEXTO, "ytick.color": NOCHE, "axes.edgecolor": LINEA,
+    "figure.facecolor": "none", "axes.facecolor": "none", "savefig.facecolor": "none",
+})
+
+exp = pd.read_csv(AQUI / "datos/experimentos.csv")
+sis = pd.read_csv(AQUI / "datos/sistema.csv")
+
+
+def de_exp(sistema, medida):
+    return exp.query("sistema == @sistema and medida == @medida")["valor"].item()
+
+
+def de_sis(paso, medida):
+    return sis.query("paso == @paso and medida == @medida")["valor"].item()
+
+
+def coma(valor, decimales=1):
+    """Número con coma decimal, como se escribe en español."""
+    return f"{valor:,.{decimales}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def barras(ax, etiquetas, valores, colores, texto_valor, tope=None):
+    """Barras horizontales con el valor escrito al final, sin ejes ni grilla.
+
+    Con `tope` (por ejemplo 100 en porcentajes), cada barra corre sobre una pista gris hasta el tope, para que se vea
+    cuánto le falta, y el valor se escribe después de la pista.
+    """
+    posiciones = list(range(len(etiquetas))[::-1])
+    if tope is not None:
+        ax.barh(posiciones, [tope] * len(valores), color="#E6EEF5", height=0.62)
+        ax.axvline(tope, color=GRIS, linewidth=1, linestyle=(0, (3, 3)))
+        ax.text(tope, posiciones[0] + 0.55, f"{coma(tope, 0)} %", ha="center", va="bottom", color=GRIS,
+                fontsize=11)
+    ax.barh(posiciones, valores, color=colores, height=0.62)
+    ax.set_yticks(posiciones, etiquetas)
+    for y, v in zip(posiciones, valores):
+        x = v if tope is None else tope
+        ax.text(x, y, f"  {texto_valor(v)}", va="center", color=NOCHE, fontsize=13, fontweight="semibold")
+    ax.tick_params(left=False, bottom=False, labelbottom=False, labelsize=13)
+    for lado in ("top", "right", "bottom"):
+        ax.spines[lado].set_visible(False)
+```
+
+## Overs[AI]{.ai}ght {.portada background-color="#092A43"}
+
+::: eyebrow
+Inteligencia Artificial Agéntica · 2026
+:::
+
+::: lema
+Un sistema agéntico para estructurar información financiera y detectar cambios relevantes en empresas argentinas
+:::
+
+::: equipo
+[Grupo 4]{.cabeza}
+Nicolas Caricati · Hugo Granchetti · Ignacio Monteros Domogalla · Facundo San Martino · Sofia Scaiano
+:::
+
+::: hoja-fondo
+:::
+
+::: hoja
+[]{.renglon .titulo}
+[]{.renglon}
+[]{.renglon .medio}
+[]{.renglon}
+[]{.renglon .corto}
+
+[Deuda ajustada / EBITDA **1,7x**]{.fila-dato}
+
+[]{.renglon}
+[]{.renglon .medio}
+[]{.renglon}
+[]{.renglon .corto}
+[]{.renglon}
+[]{.renglon .medio}
+
+[página 9]{.pagina}
+:::
+
+[]{.traza-h}
+[]{.traza}
+
+::: sello
+[Cita verificada]{.cabeza}
+**1,7x** Deuda ajustada / EBITDA · página 9 · [✓ aprobado]{.ok}
+:::
+
+::: notes
+(~10 s.) Somos el Grupo 4. OversAIght lee informes de calificación de la CNV, convierte números, notas y factores en
+datos con su página y su cita verificada, y avisa cuando a una empresa le bajan la nota.
+:::
+
+## Cada dato [con su cita]{.resaltar}, sin leer cada PDF a mano
+
+::: eyebrow
+[01]{.num} El problema y por qué un sistema agéntico
+:::
+
+::: problema-fila
+[Problema]{.cabeza}
+
+[[Información fragmentada]{.t} [PDF con formatos que cambian según calificadora y período]{.d}]{.pf}
+[[Datos y narrativa]{.t} [Las métricas conviven con riesgos y drivers de la nota]{.d}]{.pf}
+[[Proceso manual]{.t} [Extraer y comparar exige tiempo y reglas para cada formato]{.d}]{.pf}
+
+[Para analistas financieros, de riesgo crediticio y científicos de datos]{.usuarios}
+:::
+
+::: {.aporta .compacta}
+::: opcion
+[Lectura manual]{.cabeza}
+
+[[Hace]{.rol}Un analista lee cada PDF y entiende el porqué de la nota]{.linea .hace}
+
+[[Falta]{.rol}Escala: comparar con el informe anterior es rearmarlo a mano]{.linea .falta}
+:::
+
+::: opcion
+[Terminales financieras]{.cabeza}
+
+[[Hace]{.rol}Ratios del balance, normalizados y con historia]{.linea .hace}
+
+[[Falta]{.rol}La mirada de la calificadora y de qué página sale cada dato]{.linea .falta}
+:::
+
+::: opcion
+[Un LLM con un pedido]{.cabeza}
+
+[[Hace]{.rol}Lee el informe completo, números y texto]{.linea .hace}
+
+[[Falta]{.rol}Verificar lo que cita y decidir qué se aprueba]{.linea .falta}
+:::
+:::
+
+::: {.junta .compacta .fragment}
+[Overs[AI]{.ai}ght junta las tres]{.cabeza}
+
+[Reglas que leen las tablas]{.pieza} [LLM para lo que falta y los factores]{.pieza} [Cita verificada en código]{.pieza}
+[Una persona revisa lo del LLM y lo dudoso]{.pieza} [Alerta explicada cuando baja la nota]{.pieza}
+:::
+
+::: notes
+(~45 s, un clic.) Los informes de calificación son PDF con formatos que cambian por calificadora y período, mezclan
+métricas con narrativa, y extraerlos y compararlos es manual. Hoy hay tres formas y cada una resuelve una parte: el
+analista entiende el informe pero no escala; las terminales traen los ratios, pero no la mirada de la calificadora
+ni la página de cada dato; un LLM con un pedido lee todo, pero nadie verifica lo que cita. (Clic) OversAIght junta
+las tres: reglas para las tablas, el LLM para lo que falta y los factores, el código verifica cada cita y decide, y
+la persona mira solo lo dudoso.
+
+Defensa ante preguntas del jurado:
+- Lo que se necesita: indicadores normalizados y comparables, evolución histórica por empresa, alertas ante cambios
+  relevantes y trazabilidad hasta el documento de origen.
+- Fuera de alcance: predecir calificaciones, recomendar inversiones e informes fuera de la CNV.
+- Por qué hace falta un LLM: los formatos cambian por calificadora y período, y los factores son narrativa que una
+  regla no lee.
+:::
+
+## El [código decide]{.resaltar}; el LLM lee solo lo que falta
+
+::: eyebrow
+[02]{.num} Arquitectura
+:::
+
+::: carriles
+::: {.carril .c-codigo}
+[Código]{.cabeza}
+Decide y verifica
+:::
+
+::: {.carril .c-llm}
+[LLM]{.cabeza}
+Interpreta texto
+:::
+
+::: {.carril .c-persona}
+[Persona]{.cabeza}
+Confirma lo dudoso
+:::
+
+```{=html}
+<svg class="recorrido-svg" viewBox="0 0 1264 416" preserveAspectRatio="none" aria-hidden="true">
+  <path class="tramo fragment" data-fragment-index="2" pathLength="1" d="M236 66 H395"/>
+  <path class="tramo fragment" data-fragment-index="3" pathLength="1" d="M395 66 H554"/>
+  <path class="tramo fragment" data-fragment-index="4" pathLength="1" d="M554 66 H633 V208 H713"/>
+  <path class="tramo fragment" data-fragment-index="4" pathLength="1" d="M713 208 H792 V66 H872"/>
+  <path class="tramo fragment" data-fragment-index="5" pathLength="1" d="M872 66 H951 V350 H1031"/>
+  <path class="tramo fragment" data-fragment-index="5" pathLength="1" d="M1031 350 H1110 V137 H1190"/>
+</svg>
+```
+
+::: {.paso .codigo .col-1 .fragment data-fragment-index="1"}
+[1]{.n}
+[Descargar]{.nombre}
+Busca los informes nuevos en la CNV
+:::
+
+::: {.paso .codigo .col-2 .fragment data-fragment-index="2"}
+[2]{.n}
+[Ingestar]{.nombre}
+Docling: texto, tablas y página de cada bloque
+:::
+
+::: {.paso .codigo .col-3 .fragment data-fragment-index="3"}
+[3]{.n}
+[Extraer]{.nombre}
+Reglas por calificadora: notas y métricas
+:::
+
+::: {.paso .llm .col-4 .fragment data-fragment-index="4"}
+[4]{.n}
+[Completar]{.nombre}
+Huecos y factores, tres lecturas, cita verificada en Python
+:::
+
+::: {.paso .codigo .col-5 .fragment data-fragment-index="4"}
+[5]{.n}
+[Control]{.nombre}
+Aprueba la lectura limpia de las reglas; lo demás, a revisar o bloquear
+:::
+
+::: {.paso .persona .col-6 .fragment data-fragment-index="5"}
+[6]{.n}
+[Revisión]{.nombre}
+Confirma o corrige lo del LLM y lo dudoso
+:::
+
+::: {.paso .ambos .col-7 .fragment data-fragment-index="5"}
+[7]{.n}
+[Monitorear]{.nombre}
+[El código detecta la baja de nota]{.arriba}
+[El LLM explica con citas]{.abajo}
+:::
+:::
+
+::: corpus
+[2.672]{.b} informes de la CNV, 2022 a 2026
+
+[190]{.b} emisores
+
+[FIX y Moody's]{.b} calificadoras
+
+[305]{.b} anotados a mano para medir
+:::
+
+::: notes
+(~60 s, cinco clics.) (Clics 1 a 3) La entrada es código, sin LLM: descargar de la CNV, ingestar con Docling y extraer
+con reglas. (Clic 4) El LLM completa lo que falta y lee los factores; Python verifica la cita, y el control en
+código, nunca el modelo, decide qué se aprueba y qué va a revisión. (Clic 5) Una persona revisa lo dudoso y, cuando a
+un emisor le bajan la nota, un analista LLM explica por qué, citando el informe.
+
+Defensa ante preguntas del jurado:
+- Todo queda en SQLite (v19, datos inmutables con UUID por etapa); la persona revisa con recorte del PDF.
+- Los siete pasos corren solos cada día sobre lo que es nuevo, y también se pueden correr a mano: desde la web, un
+  informe los recorre en vivo con `oversaight flujo`, en unos 2,5 min en CPU, de la descarga a la alerta.
+- Corpus: `{python} coma(de_sis("carga", "fix"), 0)` informes de FIX y `{python} coma(de_sis("carga", "moodys"), 0)` de Moody's; las otras calificadoras se identifican pero no se extraen.
+- Desarrollo y test se separan por emisor.
+:::
+
+## Monitorear por dentro: un loop [ReAct en LangGraph]{.resaltar}
+
+::: eyebrow
+[02]{.num} Arquitectura · paso 7, Monitorear
+:::
+
+```{=html}
+<svg class="grafo-svg" viewBox="0 0 1180 440" text-anchor="middle" role="img" aria-label="El paso 7 por dentro: un loop ReAct en LangGraph. El analista (LLM) pide tools y recibe sus resultados; cuando llama a entregar_analisis, el control en código revisa las citas y cifras; con errores y un reintento disponible, corregir se los devuelve; si el analista contesta sin pedir tools, recordar le pide que entregue; el tope de 12 llamadas termina el grafo.">
+  <g class="nodo inicio"><circle cx="70" cy="215" r="24"/><text class="sub" x="70" y="264">Downgrade</text><text class="sub" x="70" y="283">detectado</text></g>
+  <g class="fragment" data-fragment-index="1"><g class="aparece"><rect class="loop" x="190" y="146" width="490" height="196" rx="18"/><text class="loop-t" x="666" y="138" text-anchor="end">loop ReAct</text></g><path class="arista" pathLength="1" d="M94 215 H195"/><g class="aparece"><polygon class="punta" points="205.0,215.0 194.0,221.0 194.0,209.0"/></g><g class="nodo llm aparece"><rect x="205" y="183" width="170" height="64" rx="12"/><text class="nom" x="290" y="211">analista</text><text class="sub" x="290" y="233">LLM elige la tool</text></g><path class="arista" pathLength="1" d="M375 200 H475"/><g class="aparece"><polygon class="punta" points="485.0,200.0 474.0,206.0 474.0,194.0"/><text class="rotulo" x="430" y="188">pide tools</text></g><path class="arista" pathLength="1" d="M485 230 H385"/><g class="aparece"><polygon class="punta" points="375.0,230.0 386.0,224.0 386.0,236.0"/><text class="rotulo" x="430" y="254">resultado</text></g><g class="nodo  aparece"><rect x="485" y="183" width="170" height="64" rx="12"/><text class="nom" x="570" y="211">herramientas</text><text class="sub" x="570" y="233">corre la tool</text></g><g class="tools aparece" text-anchor="start"><text x="505" y="276">leer_informe</text><text x="505" y="295">consultar_historial</text><text x="505" y="314">cargar_skill</text><text class="entrega" x="505" y="333">entregar_analisis</text></g></g>
+  <g class="fragment" data-fragment-index="2"><path class="arista" pathLength="1" d="M655 215 H755"/><g class="aparece"><polygon class="punta" points="765.0,215.0 754.0,221.0 754.0,209.0"/><text class="rotulo" x="722" y="203">entregó</text></g><g class="nodo  aparece"><rect x="765" y="183" width="170" height="64" rx="12"/><text class="nom" x="850" y="211">controlar</text><text class="sub" x="850" y="233">citas y cifras</text></g><path class="arista" pathLength="1" d="M935 215 H1046"/><g class="aparece"><polygon class="punta" points="1056.0,215.0 1045.0,221.0 1045.0,209.0"/><text class="rotulo" x="996" y="199">sin errores o</text><text class="rotulo" x="996" y="241">sin reintento</text></g><g class="nodo fin aparece"><circle cx="1080" cy="215" r="24"/><text class="sub" x="1080" y="178">fin</text></g></g>
+  <g class="fragment" data-fragment-index="3"><path class="arista" pathLength="1" d="M850 183 V107"/><g class="aparece"><polygon class="punta" points="850.0,97.0 856.0,108.0 844.0,108.0"/><text class="rotulo" x="864" y="138" text-anchor="start">con errores y</text><text class="rotulo" x="864" y="157" text-anchor="start">queda 1 reintento</text></g><g class="nodo  aparece"><rect x="765" y="33" width="170" height="64" rx="12"/><text class="nom" x="850" y="61">corregir</text><text class="sub" x="850" y="83">devuelve los errores</text></g><path class="arista" pathLength="1" d="M765 65 H290 V173"/><g class="aparece"><polygon class="punta" points="290.0,183.0 284.0,172.0 296.0,172.0"/><text class="rotulo" x="528" y="53">«corregí esto y volvé a entregar»</text></g></g>
+  <g class="fragment" data-fragment-index="4"><path class="arista" pathLength="1" d="M270 247 V344"/><g class="aparece"><polygon class="punta" points="270.0,354.0 264.0,343.0 276.0,343.0"/><text class="rotulo" x="258" y="306" text-anchor="end">no pidió tools</text></g><g class="nodo  aparece"><rect x="205" y="354" width="170" height="64" rx="12"/><text class="nom" x="290" y="382">recordar</text><text class="sub" x="290" y="404">le pide entregar</text></g><path class="arista" pathLength="1" d="M310 354 V257"/><g class="aparece"><polygon class="punta" points="310.0,247.0 316.0,258.0 304.0,258.0"/><text class="rotulo" x="322" y="306" text-anchor="start">«tenés que entregar»</text></g></g>
+  <g class="fragment" data-fragment-index="5"><path class="tope aparece" d="M1080 354 V249"/><g class="aparece"><polygon class="punta" points="1080.0,239.0 1086.0,250.0 1074.0,250.0"/></g><g class="nodo tope aparece"><rect x="1005" y="354" width="150" height="64" rx="12"/><text class="nom" x="1080" y="382">tope</text><text class="sub" x="1080" y="404">12 llamadas al LLM</text></g></g>
+</svg>
+```
+
+::: notes
+(~45 s, cinco clics.) Es el paso 7 por dentro; al grafo se llega solo si el código ya detectó un downgrade. (Clic 1) El
+loop ReAct: el analista elige una tool, LangGraph la corre y le devuelve el resultado. (Clic 2) Termina solo al
+llamar a entregar_analisis; el control en código acepta una causa si su cita está literal en esa página. (Clic 3) Los
+errores vuelven una vez. (Clic 4) Si contesta sin pedir tools, se le pide que entregue: esa es la diferencia con el
+ReAct clásico. (Clic 5) Tope de 12 llamadas.
+
+Defensa ante preguntas del jurado:
+- El analista lee el informe nuevo y sus 2 anteriores y el historial de notas, y carga sus skills (analizar causas,
+  redactar la alerta).
+- El control exige citas de al menos 4 palabras, literales en su página, y que cada cifra del resumen tenga fuente.
+- Temperatura 0 y cada ejecución queda con su traza en MLflow.
+- En la carga completa: `{python} int(de_sis("carga_monitoreo", "bajas"))` bajas detectadas en código; el analista propuso
+  `{python} int(de_sis("carga_monitoreo", "causas_propuestas"))` causas y el control aceptó `{python} int(de_sis("carga_monitoreo", "causas_aceptadas"))`. Eso mide que cada cita es literal, no que la
+  causa sea la correcta: el ground truth del monitoreo es un próximo paso.
+:::
+
+## Lo difícil no fue el LLM, sino [todo lo que lo rodea]{.resaltar}
+
+::: eyebrow
+[03]{.num} Áreas de profundización
+:::
+
+::: areas
+::: {.area .principal}
+[01]{.n}
+[Evaluación]{.cabeza}
+`{python} int(de_sis("completar", "informes"))` informes anotados · `{python} int(de_sis("desarrollo", "informes"))` de desarrollo y `{python} int(de_sis("prueba", "informes"))` de prueba, separados por emisor
+:::
+
+::: {.area .principal}
+[02]{.n}
+[Orquestación]{.cabeza}
+Control en código y verificación con reintento: el error vuelve al LLM
+:::
+
+::: {.area .principal}
+[03]{.n}
+[Human in the loop]{.cabeza}
+Bandeja con recorte del PDF y datos versionados; corregir un dato recalcula sus ratios
+:::
+:::
+
+::: apoyo-rotulo
+De apoyo
+:::
+
+::: areas
+::: area
+[Guardrails y observabilidad]{.cabeza}
+Esquema estricto, cita literal, límite de gasto por corrida, costo de cada llamada y trazas en MLflow
+:::
+
+::: area
+[Herramientas]{.cabeza}
+El analista del monitoreo es un agente ReAct en LangGraph con tools
+:::
+
+::: area
+[Skills]{.cabeza}
+Analizar causas y redactar la alerta: el agente las carga cuando las necesita
+:::
+:::
+
+::: notes
+(~40 s.) Lo difícil fue lo que rodea al LLM. Evaluación: 305 informes anotados y partición por emisor. Orquestación: cada respuesta del LLM se verifica en Python y, si falla, vuelve con el motivo
+una vez. Human in the loop: la bandeja recibe lo que tocó el LLM y lo dudoso. De apoyo: esquema estricto, tope de
+gasto, costo y trazas, y el agente del monitoreo con tools y skills.
+
+Defensa ante preguntas del jurado:
+- Por qué se desactivó la re-auditoría a ciegas en el MVP: priorizamos simplicidad operativa con una sola revisión
+  humana auditable (cada dato conserva todas sus versiones por UUID; la etapa `reauditoria` queda en el esquema si se
+  reactiva luego).
+- Cómo reducimos el esfuerzo de HITL: el control determinístico aprueba las lecturas limpias de reglas, el recorte
+  resaltado del PDF evita abrir y buscar en cada documento, y los duplicados se resuelven en un clic.
+- Rol del monitoreo ReAct + skills: el agente solo se dispara cuando el código detecta una baja de nota, y el control
+  exige citas literales de ≥ 4 palabras en su página (descartando las que fallan y volviendo una vez al modelo).
+- De apoyo: esquema Pydantic estricto, registro de tokens, costo y latencia en eventos.jsonl y meta.json, y trazas del
+  monitoreo en MLflow local. Las skills son SKILL.md con divulgación progresiva (cargar_skill).
+:::
+
+## Las reglas [aciertan]{.resaltar}; el LLM [encuentra casi todo]{.resaltar}
+
+::: eyebrow
+[04]{.num} Cómo elegimos el método · comparación inicial sobre 126 informes
+:::
+
+::: {.medicion .ancha}
+[[Qué se midió]{.rot} Cuatro métodos que extraen todo solos, antes de armar el sistema]{.campo}
+[[Sobre qué]{.rot} 126 informes · ground truth de los experimentos (indicadores de la tabla principal)]{.campo}
+[[Para qué]{.rot} Elegir el método. **Hipótesis:** el LLM con esquema y cita verificada rinde más que reglas solas o que un único pedido]{.campo}
+:::
+
+:::: {.columns}
+::: {.column width="47%"}
+::: titulo-grafico
+F1 de métricas según lo que cuesta cada informe
+:::
+
+```{python}
+#| label: f1-vs-costo
+fig, eje = plt.subplots(figsize=(6.4, 3.4))
+puntos = {s: (de_exp(s, "costo_usd_informe"), de_exp(s, "f1_metricas"))
+          for s in ["Reglas", "Un pedido", "PDF al LLM", "Agente"]}
+for y in (0, 50, 100):
+    eje.axhline(y, color=LINEA, linewidth=0.8, zorder=0)
+eje.axhline(100, color=GRIS, linewidth=1, linestyle=(0, (3, 3)), zorder=1)
+for x in (0, 0.004, 0.008, 0.012):
+    eje.axvline(x, color=LINEA, linewidth=0.8, zorder=0)
+eje.set_xticks([0, 0.004, 0.008, 0.012], ["0", "0,004", "0,008", "0,012"])
+eje.set_yticks([0, 50, 100], ["0 %", "50 %", "100 %"])
+eje.set_xlim(-0.0008, 0.0128)
+eje.set_ylim(0, 108)
+eje.tick_params(left=False, bottom=False, labelsize=10, colors=GRIS)
+for lado in eje.spines.values():
+    lado.set_visible(False)
+eje.set_xlabel("USD por informe", color=GRIS, fontsize=10, labelpad=4)
+rotulos = {"Reglas": (12, 0, "left", "center"), "Agente": (-12, 0, "right", "center"),
+           "Un pedido": (0, -14, "center", "top"), "PDF al LLM": (0, -14, "center", "top")}
+for sistema, (costo, f1) in puntos.items():
+    eje.scatter([costo], [f1], s=150, color=TURQUESA if sistema == "Agente" else GRIS, edgecolors=FONDO,
+                linewidths=2, zorder=3)
+    dx, dy, ha, va = rotulos[sistema]
+    precio = "sin costo" if costo == 0 else f"USD {coma(costo, 4)}"
+    eje.annotate(f"{sistema}\n{coma(f1)} % · {precio}", (costo, f1), textcoords="offset points", xytext=(dx, dy),
+                 ha=ha, va=va, color=NOCHE, fontsize=10, fontweight="semibold", linespacing=1.15)
+plt.tight_layout()
+plt.show()
+```
+:::
+
+::: {.column width="53%"}
+```{python}
+#| label: baselines
+def pct(sistema, medida):
+    return f"{coma(de_exp(sistema, medida))} %"
+
+
+def usd(sistema):
+    costo = de_exp(sistema, "costo_usd_informe")
+    return "sin costo" if costo == 0 else f"USD {coma(costo, 4)}"
+```
+
+::: {.tabla .sistemas}
+| | Precisión | Recall | Costo |
+|---|---|---|---|
+| **Reglas** [tablas y expresiones regulares, sin LLM]{.que} | `{python} pct("Reglas", "precision_metricas")` | `{python} pct("Reglas", "recall_metricas")` | `{python} usd("Reglas")` |
+| **Un pedido** [el texto de Docling al LLM, una sola llamada]{.que} | `{python} pct("Un pedido", "precision_metricas")` | `{python} pct("Un pedido", "recall_metricas")` | `{python} usd("Un pedido")` |
+| **PDF al LLM** [el PDF entero, una sola llamada]{.que} | `{python} pct("PDF al LLM", "precision_metricas")` | `{python} pct("PDF al LLM", "recall_metricas")` | `{python} usd("PDF al LLM")` |
+| **Agente** [varios pasos con herramientas; el código valida cada cita]{.que} | `{python} pct("Agente", "precision_metricas")` | `{python} pct("Agente", "recall_metricas")` | `{python} usd("Agente")` |
+:::
+
+::: {.chico .lectura}
+**Precisión:** de lo que leyó, cuánto está bien. **Recall:** de lo que había, cuánto encontró.
+:::
+:::
+::::
+
+::: fuente
+Métricas de las tablas financieras; los sistemas con LLM usan GPT-6 Luna. IC 95 % del F1: reglas `{python} f'{de_exp("Reglas", "f1_metricas_ic_inf"):.0f}–{de_exp("Reglas", "f1_metricas_ic_sup"):.0f}'`, un pedido `{python} f'{de_exp("Un pedido", "f1_metricas_ic_inf"):.0f}–{de_exp("Un pedido", "f1_metricas_ic_sup"):.0f}'`, PDF `{python} f'{de_exp("PDF al LLM", "f1_metricas_ic_inf"):.0f}–{de_exp("PDF al LLM", "f1_metricas_ic_sup"):.0f}'`, agente `{python} f'{de_exp("Agente", "f1_metricas_ic_inf"):.0f}–{de_exp("Agente", "f1_metricas_ic_sup"):.0f}'`. Fuente: `reports/experimentos/exp-003_corpus-126_parsers`
+:::
+
+::: notes
+(~50 s.) En EXP-003 comparamos cuatro métodos sobre los mismos 126 informes. Las reglas aciertan el 96 % de lo que
+leen, pero encuentran uno de cada cuatro datos. Los tres con LLM encuentran casi todo, con un F1 parecido; el agente
+es el más barato porque lee por partes, y se separa en calificaciones (99,3 %) y en citas verificadas (99,9 %). De
+acá salió el diseño: reglas primero, porque aciertan y no cuestan, y el LLM verificado para lo que falta.
+
+Defensa ante preguntas del jurado:
+- Empezamos con 9 informes en EXP-001; de los 126 de EXP-003, 119 tienen métricas financieras anotadas. Después
+  ampliamos la evaluación del sistema a 305: conservamos los 120 de FIX y Moody's y sumamos 185.
+- Un pedido: el texto de Docling al LLM, una sola llamada. PDF al LLM: lo mismo con el PDF adjunto. Agente: unas 7
+  llamadas con herramientas (buscar en el texto, releer páginas, ver el historial) y el programa valida cada cita.
+- Contra las reglas la diferencia es clara (los intervalos no se tocan); entre los tres con LLM se solapan en
+  métricas. Citas verificadas del PDF directo: 91,6 %.
+:::
+
+## Cada dato con su cita; el código [decide cuál se aprueba]{.resaltar}
+
+::: eyebrow
+[05]{.num} Trazabilidad y control
+:::
+
+::: trazado
+::: {.etapa-t .t-pagina}
+[La página]{.paso-t}
+
+::: mini-hoja
+[**Camuzzi Gas Pampeana** · Moody's Local AR · informe del 30/04/2026]{.meta}
+
+[]{.renglon .titulo}
+[]{.renglon}
+[]{.renglon .medio}
+
+[Deuda ajustada / EBITDA **1,7x**]{.fila-cita .fragment .barrido data-fragment-index="1"}
+
+[]{.renglon}
+[]{.renglon .corto}
+[]{.renglon}
+[]{.renglon .medio}
+
+[página 9]{.pag}
+:::
+:::
+
+::: {.conector .fragment data-fragment-index="1"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
+:::
+
+::: {.etapa-t .t-dato .fragment data-fragment-index="1"}
+[El dato]{.paso-t}
+
+[1,7x]{.valor}
+
+[Deuda ajustada / EBITDA]{.que-mide}
+
+[Período: ejercicio cerrado en 12/2025]{.periodo}
+
+[«Deuda ajustada / EBITDA» · página 9]{.cita-chica}
+
+[Método: **regla**]{.metodo}
+:::
+
+::: {.conector .fragment data-fragment-index="2"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
+:::
+
+::: {.etapa-t .t-senales .fragment data-fragment-index="2"}
+[Las señales]{.paso-t}
+
+[Señales, no confianza declarada]{.sub}
+
+[Cita literal]{.senal}
+[Número en la cita]{.senal}
+[El mismo dato en otra tabla]{.senal .otra}
+[Lecturas que coinciden]{.senal .otra}
+:::
+
+::: {.conector .fragment data-fragment-index="3"}
+```{=html}
+<svg class="flecha-svg" viewBox="0 0 28 12" aria-hidden="true"><path class="arista" pathLength="1" d="M0 6 H18"/><polygon class="punta aparece" points="28,6 17,12 17,0"/></svg>
+```
+:::
+
+::: {.etapa-t .t-decision .fragment data-fragment-index="3"}
+[La decisión en código]{.paso-t}
+
+::: aprobar
+**Aprobar**
+Lectura limpia de las reglas
+:::
+
+::: revisar
+**Revisar**
+Lo tocó el LLM, o las reglas dejaron una duda
+:::
+
+::: bloquear
+**Bloquear**
+La cita o el número no están en la página
+:::
+
+[Aprobado por el control]{.sello-ok}
+:::
+:::
+
+::: {.hoy .fragment data-fragment-index="4"}
+**Hoy:** el control en código aprueba solo la lectura limpia de las reglas. Todo lo que tocó el LLM pasa por una persona.
+:::
+
+::: notes
+(~50 s, cuatro clics: la cita en la página, el dato, las señales, la decisión.) Cada dato guarda emisor, período,
+página y cita. El control aplica reglas fijas: si la cita o el número no están en la página, bloquea; si lo tocó el
+LLM o las reglas dejaron una duda, va a revisión; solo aprueba la lectura limpia de las reglas. Las señales no
+deciden: ordenan la bandeja con un puntaje que no se muestra, para no anclar a quien revisa.
+
+Defensa ante preguntas del jurado:
+- Versionado inmutable (SQLite v19): cada métrica, nota o factor tiene un UUID propio y tablas solo-alta con una fila
+  por etapa (`reglas → llm → ruteo → revisión → cálculo`), sin `UPDATE` ni `DELETE`; cambiar de opinión agrega una
+  versión nueva y preserva la auditoría completa.
+- Recálculo en `Decimal`: al corregir o descartar un operando en la bandeja, Python recalcula en la misma transacción
+  los ratios derivados (`margen_ebitda`, `deuda_total_ebitda`, `deuda_neta_ebitda`, `cfo_deuda`) como versión
+  `calculo` (autor `calculadora`), sin pisar nunca una decisión humana previa.
+- Autonomía ganada: un grupo del LLM se aprobaría solo tras 150 revisiones con error de hasta 2 %; está desactivada
+  desde las métricas versionadas, así que hoy todo lo del LLM lo mira una persona.
+:::
+
+## Las reglas leen [los números]{.resaltar}; el LLM, [los factores]{.resaltar}
+
+::: eyebrow
+[06]{.num} Resultados del sistema · 305 informes
+:::
+
+::: medicion
+[[Qué se midió]{.rot} El sistema completo: las reglas y, después, el LLM en lo que falta]{.campo}
+[[Sobre qué]{.rot} Ground truth del sistema · 259 informes de desarrollo y 46 de test]{.campo}
+[[Para qué]{.rot} Saber cuánto acierta lo que entregamos]{.campo}
+:::
+
+:::: {.columns}
+::: {.column width="54%"}
+::: titulo-grafico
+F1 por tipo de dato, en desarrollo
+:::
+
+```{python}
+#| label: f1-por-grupo
+fig, ax = plt.subplots(figsize=(6.2, 3.0))
+grupos = [("Montos", "montos_dev"), ("Ratios en %", "ratios_porcentaje_dev"), ("Ratios en veces", "ratios_veces_dev"),
+          ("Notas", "notas_dev"), ("Factores", "factores_dev")]
+valores = [de_sis(clave, "f1") for _, clave in grupos]
+colores = [NOCHE] * 4 + [TURQUESA]
+barras(ax, [nombre for nombre, _ in grupos], valores, colores, lambda v: f"{coma(v)}\u00a0%", tope=100)
+ax.set_xlim(0, 125)
+plt.tight_layout()
+plt.show()
+```
+
+::: leyenda-barras
+[Los leen sobre todo las reglas]{.l-reglas} [Los lee el LLM]{.l-llm}
+:::
+:::
+
+::: {.column width="46%"}
+::: quien
+[De lo anotado en desarrollo, cuánto encuentra cada uno]{.cabeza}
+
+```{python}
+#| label: quien-encuentra
+#| output: asis
+reglas = de_sis("reglas_dev", "recall")
+llm = de_sis("llm_null_dev", "suma_recall") + de_sis("llm_incidencia_dev", "suma_recall")
+print(f'<div class="apilada"><span class="r" style="width:{reglas}%"></span>'
+      f'<span class="l" style="width:{llm}%"></span></div>')
+print(f'<div class="apilada-rotulos"><span><b>{coma(reglas)}\u00a0%</b> las reglas</span>'
+      f'<span><b>+{coma(llm)}</b> puntos el LLM</span></div>')
+```
+
+[Precisión: las reglas aciertan el `{python} coma(de_sis("reglas_dev", "precision"))` % de lo que leen; el LLM, el `{python} coma(de_sis("llm_null_dev", "precision"))` % de lo que completa donde las reglas no leyeron nada]{.precision}
+:::
+
+::: test
+[Test · `{python} int(de_sis("prueba", "informes"))` informes, solo el total]{.cabeza}
+
+[[`{python} coma(de_sis("reglas_test", "precision"))` %]{.b} precisión de las reglas]{.dato-test}
+[[`{python} coma(de_sis("reglas_test", "recall"))` %]{.b} recall de las reglas]{.dato-test}
+[[`{python} coma(de_sis("factores_test", "f1"))` %]{.b} F1 de factores]{.dato-test}
+:::
+:::
+::::
+
+::: fuente
+Fichas EXP-004b (prompt 4) y EXP-005.
+:::
+
+::: notes
+(~50 s.) Esta es la medición del sistema que construimos, y no se compara con la de EXP-003: otros informes, otro
+ground truth, y el LLM solo recibe lo difícil. Las reglas hacen casi todo: encuentran el 64,4 % de lo anotado y
+aciertan el 73,0 % de lo que leen. El LLM suma 4,6 puntos completando lo que ellas no leyeron. Donde el LLM rinde
+es en los factores, la narrativa: 98,2 % de F1, 98,8 % en test. Del test se mira solo el total.
+
+Defensa ante preguntas del jurado:
+- Los 4,6 puntos del LLM: 2,3 completando lo que las reglas no leyeron (55,7 % de precisión) y 2,3 completando el
+  período o la escala de métricas leídas con dudas (40,0 %).
+- Factores y tres lecturas: están en el respaldo, después de la demo. Las tres lecturas coinciden en el 73 % de los
+  factores; ahí la categoría es correcta en 83 de cada 100, y cuando alguna difiere, en 54.
+:::
+
+## Un informe: [segundos]{.resaltar} y [menos de un centavo]{.resaltar}
+
+::: eyebrow
+[07]{.num} Tiempo y costo por informe
+:::
+
+```{python}
+#| label: costo-tabla
+informes = de_sis("carga", "informes")
+pasos = [
+    ("Docling en GPU: texto y tablas", "carga_ingestar"),
+    ("Reglas: tablas y notas", "carga_extraer"),
+    ("LLM: datos que faltan y factores", "carga_llm"),
+    ("Monitoreo: detectar y explicar bajas", "carga_monitoreo"),
+]
+filas, tiempo_total, costo_total = [], 0.0, 0.0
+for nombre, paso in pasos:
+    # Cada término se redondea como se muestra, para que la suma cierre a la vista.
+    tiempo = round(de_sis(paso, "reloj") / informes, 1)
+    costo = round(de_sis(paso, "costo_usd") / informes, 4)
+    tiempo_total += tiempo
+    costo_total += costo
+    filas.append((nombre, f"{coma(tiempo)} s", "sin costo" if costo == 0 else f"USD {coma(costo, 4)}"))
+# El catálogo sale del total por informe que se muestra, para que la cuenta cierre a la vista.
+horas = tiempo_total * informes / 3600
+dolares = costo_total * informes
+n_informes = coma(informes, 0)
+```
+
+::: medicion
+[[Qué se midió]{.rot} Tiempo de reloj y costo de cada paso, de punta a punta]{.campo}
+[[Sobre qué]{.rot} La carga real de la base: los `{python} n_informes` informes de la CNV, de 2022 a 2026]{.campo}
+[[Para qué]{.rot} Saber cuánto cuesta procesar el catálogo completo]{.campo}
+:::
+
+::: cuenta
+::: termino
+[`{python} filas[0][0]`]{.paso-nombre}
+[`{python} filas[0][1]`]{.t}
+[`{python} filas[0][2]`]{.c}
+:::
+
+::: op
+\+
+:::
+
+::: termino
+[`{python} filas[1][0]`]{.paso-nombre}
+[`{python} filas[1][1]`]{.t}
+[`{python} filas[1][2]`]{.c}
+:::
+
+::: op
+\+
+:::
+
+::: termino
+[`{python} filas[2][0]`]{.paso-nombre}
+[`{python} filas[2][1]`]{.t}
+[`{python} filas[2][2]`]{.c}
+:::
+
+::: op
+\+
+:::
+
+::: termino
+[`{python} filas[3][0]`]{.paso-nombre}
+[`{python} filas[3][1]`]{.t}
+[`{python} filas[3][2]`]{.c}
+:::
+
+::: op
+=
+:::
+
+::: {.termino .total}
+[Total por informe]{.paso-nombre}
+[≈ `{python} coma(tiempo_total)` s]{.t}
+[≈ USD `{python} coma(costo_total, 4)`]{.c}
+:::
+:::
+
+::: catalogo
+::: izquierda
+[× `{python} n_informes` informes]{.por}
+[≈ `{python} coma(horas)` h]{.numero}
+:::
+
+::: derecha
+[y ≈ USD `{python} coma(dolares)` para cargar la base completa, de punta a punta]{.rotulo}
+
+[Es el total por informe multiplicado por `{python} n_informes`.]{.chico}
+:::
+:::
+
+::: fuente
+Tiempo de reloj de la carga completa, con `{python} int(de_sis("carga_llm", "concurrencia"))` pedidos al LLM en paralelo. GPT-6 Luna vía OpenRouter. Incluye los informes de otras calificadoras, que se identifican y no se extraen.
+:::
+
+::: notes
+(~35 s.) Esto es lo que tardó y costó cargar la base real, de punta a punta. Docling convierte cada PDF en unos
+6 s en GPU, una sola vez. Las reglas leen un informe en 0,2 s y sin costo. El LLM completa lo que falta y lee los
+factores: con 30 pedidos en paralelo, menos de 3 s y medio centavo por informe. El monitoreo compara con el informe
+anterior en código y llama al LLM solo cuando baja la nota. Los `{python} n_informes` informes: unas `{python} coma(horas)` horas y unos `{python} coma(dolares)` dólares.
+
+Defensa ante preguntas del jurado:
+- Monitoreo en la carga: `{python} int(de_sis("carga_monitoreo", "bajas"))` bajas de calificación detectadas en
+  código; el agente propuso `{python} int(de_sis("carga_monitoreo", "causas_propuestas"))` causas y el control de
+  citas aceptó `{python} int(de_sis("carga_monitoreo", "causas_aceptadas"))`. Costó USD
+  `{python} coma(de_sis("carga_monitoreo", "costo_usd"), 2)` en total: el LLM corre solo sobre las bajas, y si el
+  resumen trae una cifra sin fuente se reemplaza por una plantilla.
+- Del LLM, USD `{python} coma(de_sis("carga_llm", "costo_usd_faltan"), 2)` fueron datos que faltan y USD
+  `{python} coma(de_sis("carga_llm", "costo_usd_factores"), 2)` factores; la primera corrida se cortó a los 245 informes y la
+  segunda reutilizó esas respuestas, así que no se pagó dos veces.
+- Costo de HITL: se acota combinando aprobación automática de lecturas limpias de reglas, recorte visual resaltado del
+  PDF en la bandeja y resolución de duplicados en un clic.
+- En EXP-003, los sistemas que extraían todo con LLM costaban entre USD 0,0052 y 0,0111 por informe.
+:::
+
+## Lo que [cambió el rumbo]{.resaltar}, y lo que sigue
+
+::: eyebrow
+[08]{.num} Cómo lo desarrollamos · aprendizajes · lo que sigue
+:::
+
+::: ciclo-corto
+[Cómo lo desarrollamos]{.cabeza}
+
+[[1]{.n} Specs cortas]{.c} [[2]{.n} Plan aprobado antes de editar]{.c} [[3]{.n} Un test por criterio]{.c}
+[[4]{.n} Revisión de un agente que no implementó]{.c} [[5]{.n} AGENTS.md y memoria]{.c}
+:::
+
+::: {.comparar .compacta}
+::: antes
+[Aprendimos]{.cabeza}
+
+::: aprendizaje
+[`{python} coma(de_exp("Reglas", "recall_metricas"))` %]{.n}
+[**Reglas escritas para 9 informes no generalizan:** en 126 encontraron solo el `{python} coma(de_exp("Reglas", "recall_metricas"))` % (EXP-003). Las de hoy, por calificadora, encuentran el `{python} coma(de_sis("reglas_dev", "recall"))` %]{.x}
+:::
+
+::: aprendizaje
+[37 %]{.n}
+[**El mismo prompt cambió el 37 % de las respuestas** de una corrida a otra: leemos tres veces y usamos el acuerdo]{.x}
+:::
+
+::: aprendizaje
+[~100 s]{.n}
+[**Ubicar las secciones con Docling sumaba ~100 s por informe** y fallaba según el documento: lo hace PyMuPDF]{.x}
+:::
+
+::: aprendizaje
+[`{python} coma(de_exp("Agente", "f1_factores"))` %]{.n}
+[**Darle herramientas al LLM no mejoró los factores** (`{python} coma(de_exp("Agente", "f1_factores"))` % contra `{python} coma(de_exp("Un pedido", "f1_factores"))` %): un solo pedido con las secciones justas]{.x}
+:::
+:::
+
+::: {.sigue .fragment}
+[Sigue]{.cabeza}
+
+- **Medir el monitoreo:** ground truth de las alertas y un LLM como juez de lo dudoso
+- **Pedido de factores:** categorías que no se pisen, para que las tres lecturas coincidan más
+- **Motor de alertas:** subas, perspectiva y umbrales de ratios
+- **Historial y orquestador** por emisor
+- **Capa de consulta:** SQL y búsqueda global sobre el corpus
+:::
+:::
+
+::: notes
+(~45 s, un clic.) Usamos asistentes de IA en todo el desarrollo, pero acotados: specs chicas con criterios, plan
+aprobado antes de editar, un test por criterio y la revisión de otro agente. Cada aprendizaje cambió una decisión:
+las reglas escritas para 9 informes no generalizaban; el mismo prompt cambió el 37 % de las respuestas, por eso
+leemos tres veces; Docling era lento para ubicar secciones y lo reemplazamos por PyMuPDF; y darle herramientas al
+LLM no mejoró los factores. (Clic) Lo que sigue: medir el monitoreo, más disparadores de alertas y una capa de
+consulta sobre todo el corpus.
+
+Defensa ante preguntas del jurado:
+- Specs de hasta 150 líneas y 8 criterios (37 cerradas); hay tests que fallan si un módulo importa de la capa
+  equivocada o si la documentación crece de más.
+- Usamos Claude Code y Cursor, y Replit para el primer prototipo. Una pasada borró 410 tests que probaban a Pydantic
+  y a los propios tests, y quedó un test por criterio.
+- Dos corridas con el mismo prompt cambiaron 1.430 de 3.883 propuestas.
+- En dev, la mayoría de los errores del LLM sobre datos faltantes son de período (la convención de Moody's).
+- El juez ayudaría a priorizar la bandeja y a medir las explicaciones del monitoreo, pero no aprueba datos: esa
+  decisión sigue siendo del control en código.
+:::
+
+## Veamos Overs[AI]{.ai}ght en vivo {.demo background-color="#092A43"}
+
+::: eyebrow
+Demo
+:::
+
+::: recorrido
+::: parada
+[1]{.n}
+[Bandeja de revisión]{.t}
+[Recorte resaltado del PDF, duplicados como opciones y recálculo automático de ratios]{.d}
+:::
+
+::: parada
+[2]{.n}
+[Ficha de emisor]{.t}
+[Notas, ratios por ejercicio, historia versionada y búsqueda en texto (FTS5)]{.d}
+:::
+
+::: parada
+[3]{.n}
+[Alertas de monitoreo]{.t}
+[Bajas de calificación explicadas con citas verificadas contra el PDF]{.d}
+:::
+
+::: parada
+[4]{.n}
+[En vivo]{.t}
+[Un informe nuevo de la CNV, paso a paso, de la descarga a la alerta]{.d}
+:::
+:::
+
+::: notes
+Guion de demo en vivo (~3:30 min):
+- **0:00–1:10 · Bandeja de revisión:** mostrar los motivos priorizados en barras, abrir una fila con su recorte
+  resaltado del PDF (sin salir de la web) y lo que hizo la IA con el dato (Encontrado, Validado o Corregido con IA),
+  mostrar cómo se elige una lectura ante duplicados y guardar una
+  corrección (destacar la versión nueva por UUID y el recálculo automático en `Decimal` de ratios derivados).
+- **1:10–2:10 · Ficha de emisor:** abrir el buscador por nombre o CUIT, mostrar la cabecera con la nota vigente,
+  la serie de ratios por ejercicio, las notas históricas, la historia de versiones de un dato y una búsqueda FTS5
+  sobre el texto del emisor.
+- **2:10–3:00 · Alertas de monitoreo:** abrir una baja real detectada por código contra el informe anterior del mismo
+  emisor y calificadora; mostrar el resumen y las causas verificadas con página y cita literal (aclarar que el
+  control determinístico rechaza cualquier cita que no esté literal en la página).
+- **3:00–3:30 · En vivo** (la página de inicio): «Ejecutar» un ejemplo de la demo (CGC, Moody's, baja de AA-.ar a
+  A.ar) y mostrar el avance por pasos con la IA destacada. El flujo completo tarda unos 2,5 min en CPU: si no
+  alcanza el tiempo, se lanza al empezar la demo y se vuelve al final a ver la alerta. Si falla, cerrar en Estado
+  (esquema v19, último deploy y corridas recientes).
+
+**Plan B (si falla red, servidor o API):** volver a la slide 3 (Arquitectura) y recorrer los mismos cuatro puntos
+sobre los carriles con capturas locales o el HTML offline, mostrando cómo cada dato conserva página, cita y versión.
+:::
+
+## Cada idea de la propuesta, una [decisión medida]{.resaltar}
+
+::: eyebrow
+Respaldo · De la propuesta al sistema
+:::
+
+::: filas
+::: {.fila .encabezado}
+[Propusimos]{.antes}
+[]{.vacio}
+[Lo construimos así]{.despues}
+:::
+
+::: fila
+[Un agente orquestador que elige las herramientas]{.antes}
+[→]{.flecha}
+[Un pipeline en código, medible paso a paso; el agente con tools y skills explica cada baja de nota]{.despues}
+:::
+
+::: fila
+[El LLM extrae todo según un esquema]{.antes}
+[→]{.flecha}
+[Reglas primero (`{python} coma(de_exp("Reglas", "precision_metricas"))` % de precisión en EXP-003) y el LLM, con esquema estricto, para lo que falta y los factores]{.despues}
+:::
+
+::: fila
+[Base relacional y vectorial con RAG]{.antes}
+[→]{.flecha}
+[SQLite con cada dato versionado, su página, su cita y búsqueda FTS5 por emisor; queda la consulta abierta]{.despues}
+:::
+
+::: fila
+[Alertas por umbrales redactadas por el LLM]{.antes}
+[→]{.flecha}
+[La baja de nota se detecta en código; el LLM la explica y cada cita se verifica]{.despues}
+:::
+:::
+
+::: {.junta .fragment}
+[Y sumamos lo que la propuesta no tenía]{.cabeza}
+
+[Un control en código que aprueba, manda a revisar o bloquea cada dato]{.pieza} [Bandeja con recorte del PDF, datos versionados y recálculo de ratios]{.pieza} [`{python} int(de_sis("completar", "informes"))` informes anotados para evaluar el sistema]{.pieza}
+:::
+
+::: notes
+Ninguna idea de la propuesta se descartó sin medirla; cada una terminó en una decisión. El orquestador se volvió
+un pipeline fijo porque así cada paso se mide y se repite, y el agente quedó donde rinde: el analista del monitoreo,
+un ReAct con herramientas y skills. Que el LLM extraiga todo se volvió reglas primero, porque en EXP-003 las reglas
+aciertan 96 % de lo que leen, y el LLM entra para lo que falta. La base es SQLite (esquema v19) con cada dato
+versionado por UUID, su página, su cita y búsqueda de texto completo (FTS5) dentro de cada emisor; queda pendiente la
+capa de consulta abierta sobre todo el corpus (`15-D09`). Las alertas se detectan en código y el LLM solo explica.
+(Clic) Sumamos el control determinístico en código y la bandeja humana con recorte visual del PDF y recálculo
+automático de ratios derivados en `Decimal`. Para evaluar el sistema usamos 305 informes anotados. EXP-001
+(9 informes): reglas escritas para esos informes llegaban al 100 %, pero no generalizan. EXP-002 (126 informes):
+Docling deja el 90,5 % de los datos en la celda esperada.
+:::
+
+## El LLM encuentra [casi todos los factores]{.resaltar}, con su cita
+
+::: eyebrow
+Respaldo · Resultados del sistema · factores
+:::
+
+::: medicion
+[[Qué se midió]{.rot} Los factores que encuentra el LLM, con su cita (F1)]{.campo}
+[[Sobre qué]{.rot} 259 informes de desarrollo y 46 de test]{.campo}
+[[Para qué]{.rot} Ver si el LLM lee la narrativa que las reglas no leen]{.campo}
+:::
+
+:::: {.columns}
+::: {.column width="38%"}
+::: cifra
+[`{python} coma(de_sis("factores_dev", "f1"))` %]{.numero}
+[de los factores encontrados (F1): por qué tiene la nota y qué la haría subir o bajar]{.rotulo}
+:::
+
+::: en-test
+[`{python} coma(de_sis("factores_test", "f1"))` %]{.b} en test
+:::
+:::
+
+::: {.column width="62%"}
+::: factor
+[Un factor real · FIX sobre Camuzzi Gas Pampeana, 13/02/2025]{.cabeza}
+
+[Los aumentos de VAD de 2024 recuperaron el atraso tarifario; EBITDA y flujos positivos]{.frase}
+
+::: etiqueta
+[**Categoría** · de qué habla]{.rot}
+
+[Soporte del accionista]{.op} [Posición competitiva]{.op} [Regulación]{.op} [Rentabilidad y flujos]{.op .elegida}
+[Endeudamiento]{.op} [Macro]{.op} [Gobierno]{.op} [Otro]{.op}
+:::
+
+::: etiqueta
+[**Polaridad** · hacia dónde empuja la nota]{.rot}
+
+[A favor]{.op .elegida} [En contra]{.op} [Mixta]{.op}
+:::
+:::
+:::
+::::
+
+::: fuente
+F1 en desarrollo (259 informes) y en test (46). Fuente: `reports/experimentos/exp-005_factores`
+:::
+
+::: notes
+Los factores (por qué tiene esa nota, qué la haría subir o bajar) son donde el LLM brilla: encuentra el 98 % de los
+anotados, con la cita en su página, y 98,8 % en test. A cada factor le asigna una categoría (una de ocho: soporte del
+accionista, posición competitiva, regulación, rentabilidad, endeudamiento, macro, gobierno u otro) y una polaridad
+(a favor, en contra o mixta).
+:::
+
+## Cuando tres lecturas del LLM [coinciden]{.resaltar}, aciertan más
+
+::: eyebrow
+Respaldo · Resultados del sistema · tres lecturas
+:::
+
+::: medicion
+[[Qué se midió]{.rot} Categoría y polaridad, según coincidan las tres lecturas]{.campo}
+[[Sobre qué]{.rot} Los factores de 259 informes de desarrollo]{.campo}
+[[Para qué]{.rot} Usar el acuerdo entre lecturas como señal de confianza]{.campo}
+:::
+
+:::: {.columns}
+::: {.column width="58%"}
+::: titulo-grafico
+De cada 100 factores, cuántos tienen la categoría y la polaridad correctas
+:::
+
+```{python}
+#| label: unanimidad
+fig, ax = plt.subplots(figsize=(6.6, 3.3))
+grupos = ["Categoría", "Polaridad"]
+iguales = [de_sis("factores_unanimes_dev", "categoria"), de_sis("factores_unanimes_dev", "polaridad")]
+distinta = [de_sis("factores_resto_dev", "categoria"), de_sis("factores_resto_dev", "polaridad")]
+x = range(len(grupos))
+ancho = 0.36
+ax.plot([-0.6, 1.5], [100, 100], color=GRIS, linewidth=1, linestyle=(0, (3, 3)))
+ax.text(1.55, 100, "100 %", va="center", ha="left", color=GRIS, fontsize=11)
+for desplazamiento, valores, color, rotulo in [(-ancho / 2, iguales, TURQUESA, "Las 3 lecturas iguales"),
+                                               (ancho / 2, distinta, "#C5D4DF", "Alguna lectura distinta")]:
+    posiciones = [p + desplazamiento for p in x]
+    ax.bar(posiciones, valores, width=ancho * 0.92, color=color, label=rotulo)
+    for p, v in zip(posiciones, valores):
+        ax.text(p, v - 4, f"{coma(v)} %", ha="center", va="top", color=NOCHE, fontsize=14,
+                fontweight="semibold")
+ax.set_xticks(list(x), grupos)
+ax.set_ylim(0, 104)
+ax.set_xlim(-0.6, 1.85)
+ax.tick_params(left=False, labelleft=False, bottom=False, labelsize=14)
+for lado in ("top", "right", "left"):
+    ax.spines[lado].set_visible(False)
+ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.1), ncol=2, frameon=False, fontsize=12)
+plt.tight_layout()
+plt.show()
+```
+:::
+
+::: {.column width="42%"}
+::: lecturas
+[El LLM lee cada informe tres veces]{.cabeza}
+
+[`{python} coma(de_sis("factores_unanimes_dev", "share"))` %]{.numero}
+
+[de los factores: las tres lecturas dicen lo mismo]{.rotulo}
+:::
+
+::: {.conclusion}
+**Es decir:** cuando las tres lecturas coinciden, el acierto sube; cuando alguna difiere, el factor pasa adelante en la bandeja de revisión.
+:::
+
+::: {.conclusion .mejora}
+**La mejora:** definir mejor las categorías que se pisan (rentabilidad y endeudamiento, por ejemplo) para que más
+factores salgan con las tres iguales.
+:::
+:::
+::::
+
+::: fuente
+Exactitud en desarrollo (259 informes). Fuente: `reports/experimentos/exp-005_factores`
+:::
+
+::: notes
+El gráfico responde: de cada 100 factores, ¿cuántos tienen bien esas dos etiquetas?
+Separamos los factores en los que las tres lecturas coinciden (73 %) del resto. Cuando coinciden, la categoría es
+correcta en 83 de cada 100; cuando alguna difiere, en 54. Esa diferencia es una señal que ordena la bandeja, en lugar
+de la confianza que declara el modelo. En métricas, las reglas del sistema aciertan el 73,0 % de lo que leen en dev
+(68,0 % en test) y el LLM suma 4,6 puntos de recall; lo suyo pasa por el router.
+:::
