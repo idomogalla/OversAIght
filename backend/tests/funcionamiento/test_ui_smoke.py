@@ -198,6 +198,66 @@ def test_estado_muestra_el_commit_y_la_version_de_la_base(repo, monkeypatch, est
     assert "reextra" not in pagina
 
 
+@pytest.mark.parametrize(("problema", "mensaje"), [("migracion", "no se aplica"), ("bloqueo", "bloqueada")])
+def test_d07g_al_abrir_la_base_la_web_explica_el_error(repo, monkeypatch, problema, mensaje):
+    db = repo / "prueba.sqlite"
+    with closing(base.escritura(db)) as conexion:
+        if problema == "migracion":
+            base.migrar(conexion, hasta=15)
+            doc = doc_id("2024-03-15")
+            escribir.alta_catalogo(conexion, fila_catalogo(doc, cuit=CUIT))
+            base.migrar(conexion, hasta=16)
+            conexion.execute("INSERT INTO decision (doc_id, clave, decision, revisor, revisado_en) "
+                             "VALUES (?, 'ventas', 'confirmar', 'ana', '2024-04-01')", (doc,))
+        else:
+            conexion.execute("PRAGMA journal_mode = DELETE")
+            conexion.execute("BEGIN EXCLUSIVE")
+        at = _app(db)
+        at.run()
+        assert not at.exception
+        assert any(mensaje in e.value for e in at.error)
+
+
+@pytest.mark.parametrize("contenido", ["{", "{}"])
+def test_d07g_estado_explica_un_despliegue_json_ilegible(repo, monkeypatch, contenido):
+    db = _crear_base_demo(repo)
+    rutas.despliegue().parent.mkdir(parents=True)
+    rutas.despliegue().write_text(contenido, encoding="utf-8")
+    at = _pagina(db, "sistema")
+    at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert "No se pudo leer despliegue.json" in pagina and "versión" in pagina
+
+
+def test_d07g_bloqueo_despues_de_entrar(repo, monkeypatch):
+    """Una escritura que bloquea la base con la web abierta se avisa, y al terminar la web sigue."""
+    db = _crear_base_demo(repo)
+    at = _app(db)
+    at.run()
+    assert not at.exception and at.expander
+    with closing(base.escritura(db)) as conexion:
+        conexion.execute("PRAGMA journal_mode = DELETE")
+        conexion.execute("BEGIN EXCLUSIVE")
+        at.run()
+        assert not at.exception
+        assert any("bloqueada" in e.value for e in at.error)
+    at.run()
+    assert not at.exception and not at.error and at.expander
+
+
+def test_regenerar_testing_sin_produccion_explica_el_error(repo, monkeypatch):
+    pruebas = repo / "testing.sqlite"
+    base.copiar(pruebas, _crear_base_demo(repo))
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(repo / "no_existe.sqlite"))
+    monkeypatch.setenv("OVERSAIGHT_BASE_PRUEBAS", str(pruebas))
+    at = _pagina(pruebas, "sistema", entorno="Testing")
+    at.run()
+    at.button(key="regenerar_testing").click().run()
+    assert not at.exception
+    assert any("Falta la base de producción" in e.value for e in at.error)
+
+
 @pytest.mark.parametrize(("cierre", "tono", "texto"), [
     ({"estado": "completa"}, "aviso", "Completa, 1 con error"),
     ({"estado": "cortada", "motivo": "Ctrl+C"}, "error", "Cortada (Ctrl+C)"),

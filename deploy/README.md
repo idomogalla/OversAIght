@@ -98,7 +98,7 @@ Compose arranca el servicio `catalogo` con la imagen nueva. Si la tabla falta o 
 cuando ese paso termina bien. Un despliegue posterior usa el catálogo que ya contiene la base. Si `catalogo`
 falla (un CSV inválido o un informe de la base sin su fila en el CSV), la interfaz nueva no arranca y el
 deploy queda fallido. Consultá `journalctl -u oversaight-deploy.service` o la salida del intento manual,
-corregí la causa y reintentá: con el botón «Reintentar despliegue» de la barra lateral o con
+corregí la causa y reintentá: con el botón «Reintentar el despliegue» de la página Estado o con
 `bash deploy/desplegar.sh --reintentar`.
 
 El ground truth del sistema no está en git: para correr `evaluar` en el servidor, copiá los CSV del Drive del
@@ -142,11 +142,11 @@ contexto, pasá el argumento explícito como en el comando de arriba.
 
 La carga inicial procesa todos los informes una vez y sube la base SQLite completa, con sus extracciones,
 propuestas del LLM y revisiones. En los arranques siguientes, `catalogo` prepara esa misma base antes de que
-arranque la web. La barra lateral muestra el último intento de deploy y la versión de la base elegida.
+arranque la web. La página Estado muestra el último intento de deploy y la versión de la base elegida.
 La ruta de Testing es interna al contenedor y queda en el volumen de artefactos. La de respaldos es una
-carpeta del host que `tareas` monta en `/app/respaldos`. En las pestañas superiores Producción muestra todos los informes y
-Testing oculta el holdout. La cabecera identifica la base por nombre, color e icono y muestra su ubicación en la VM
-y en el contenedor. Con el ejemplo de arriba, producción está en `/srv/oversaight-datos/artifacts/base/oversaight.sqlite`
+carpeta del host que `tareas` monta en `/app/respaldos`. La base se elige al entrar (para cambiarla, se sale y
+se vuelve a entrar): Producción muestra todos los informes y Testing oculta el holdout. La barra lateral
+identifica la base por nombre y color, y la página Estado muestra su ubicación en la VM y en el contenedor. Con el ejemplo de arriba, producción está en `/srv/oversaight-datos/artifacts/base/oversaight.sqlite`
 y Testing en `/srv/oversaight-datos/artifacts/base/pruebas.sqlite`. Consultas, revisiones y descarga usan esa selección.
 El archivo descargado contiene la base completa. La ruta libre solo está disponible en local.
 
@@ -174,15 +174,15 @@ El timer registra el fallo y espera un reintento manual para ese commit. Cualqui
 `completar`) hace la misma copia.
 
 El registro queda en `/srv/oversaight-datos/runs/despliegue.json` (rama, commit, título, fecha del commit y del
-deploy). La barra lateral también puede leer un registro anterior que tenga `commit_base` y `reextraccion`.
+deploy). La página Estado también puede leer un registro anterior que tenga `commit_base` y `reextraccion`.
 Deploy, tareas y respaldo esperan el mismo `flock` sobre `runs/.desplegar.lock`; mientras corre un deploy,
 tareas espera. Si el último intento falló, el timer de tareas pospone el trabajo hasta un despliegue exitoso.
 El respaldo diario sigue disponible. Un fallo registra SHA, hora, estado `fallido` y el paso: `imagen` (no
 se construyó), `migracion` (falló `catalogo`; la base no cambió) o `web` (la base ya quedó migrada, pero no se
 pudo reemplazar la web ni etiquetar la imagen). En `web` sigue sirviendo la web anterior sobre el esquema nuevo
-y puede fallar: la barra lateral lo avisa en rojo. El siguiente commit con CI aprobado se despliega
-normalmente. Para repetir el SHA fallido después de corregir la causa, usá «Reintentar despliegue» en la barra
-lateral. La web no tiene acceso a Docker: deja `runs/despliegue.reintentar` y el timer lo toma en su próxima
+y puede fallar: la página Estado lo avisa en rojo. El siguiente commit con CI aprobado se despliega
+normalmente. Para repetir el SHA fallido después de corregir la causa, usá «Reintentar el despliegue» en la
+página Estado. La web no tiene acceso a Docker: deja `runs/despliegue.reintentar` y el timer lo toma en su próxima
 pasada (5 minutos como máximo) como un `--reintentar`. A mano:
 
 ```bash
@@ -211,7 +211,7 @@ Desde la carga inicial, habilitá `oversaight-respaldo.timer` con
 ejecuciones, incluso si varias caen el mismo día, y la primera copia `oversaight-inicial.sqlite`.
 Los respaldos residen en el mismo disco que producción.
 
-Para regenerar Testing, usá «Regenerar Testing» en la barra lateral de esa pestaña. El botón copia
+Para regenerar Testing, entrá con Testing y usá «Regenerar Testing» en la página Estado. El botón copia
 Producción tal como está, sin bloquearla, y funciona aunque Testing falte o esté rota. Las lecturas abiertas
 pueden seguir; las revisiones de Testing duran hasta la próxima regeneración. Desde el clon del servidor,
 `respaldar --pruebas` hace lo mismo a partir de un respaldo nuevo:

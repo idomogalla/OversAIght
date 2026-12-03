@@ -109,8 +109,10 @@ def _abrir(elegida: BaseWeb, entorno: str) -> bool:
     except sqlite3.OperationalError as error:
         st.error(_error_sqlite(error))
     if entorno == "Testing" and st.button("Regenerar Testing", icon=":material/restart_alt:"):
-        regenerar_testing()
-        st.rerun()
+        if error := regenerar_testing():
+            st.error(error)
+        else:
+            st.rerun()
     return False
 
 

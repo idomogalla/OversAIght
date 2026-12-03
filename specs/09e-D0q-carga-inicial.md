@@ -95,13 +95,30 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
     sin migraciones, y `uv.lock`, `compose.yaml` y `.env` no cambian.
   - La carga hecha con `8d187f9` sigue valiendo: no tiene historia humana, así que `retiros.py` da lo mismo, y
     lo demás es solo de la web. §3 corre en el worktree fijo en `8d187f9`, sin `pull` ni `merge` ahí.
-  - **El §5 va a cortar** en el control del árbol, porque main ya no tiene `b6693252` («Cambió un archivo
-    ajeno a la documentación operativa»).
-  - **Después de §3, en `base-datos`:** `git merge origin/main`; en `deploy/carga-inicial.md`, un paso antes
-    de §5 que acepte el árbol de main ya revisado escribiéndolo en `intercambio/arbol` (el control sigue
-    activo para cualquier otro cambio); registrar aquí la salida de §3, y commitear junto con los cambios
-    pendientes de `deploy/carga-inicial.md` y de esta spec.
   - En el control web se va a ver la web nueva: tema índigo, bandeja como lista de tareas y recorte del PDF.
+- **2026-12-03, §3 en la PC con GPU, sin errores:**
+  - ingesta `20261203-052342-ingesta-35a3f2`: 2672 documentos. Las seis ingestas anteriores quedaron sin
+    cierre; la última retomó con `ingestar --all`;
+  - extracción `20261203-083040-extraccion-8c50f9`, con `--procesos 11`;
+  - completado `20261203-085950-completado-66098f`: USD 15,537. La corrida `084046-completado-b09a30` se
+    cortó con Ctrl+C;
+  - monitoreo `20261203-104819-monitoreo-7547ab`: USD 0,63, 0 pendientes por tope.
+
+  Base, artefactos, corridas y `data/` se pasaron al clon de desarrollo. `runs/archive` tiene corridas
+  viejas que no viajan. **§3 cerrado.**
+- **2026-12-03, merge de main en `base-datos` (`0c540b4`) y arreglos de la web de 09f:**
+  - regenerar Testing y un `despliegue.json` ilegible muestran el error, en lugar de cortar la página;
+  - la base descargada lleva el commit que corre;
+  - el aviso de Testing faltante ya no apunta a la barra lateral;
+  - se borró `frontend/.streamlit/config.toml`, que no se leía;
+  - volvieron los tests de D07g sobre errores y bloqueos;
+  - `deploy/README.md` y `docs/router.md` describen la web nueva.
+
+  Como esto toca código, el árbol a desplegar ya no es el de `312ebc7`. §4 corre ahora en el clon, con el
+  PR en main: exige que `HEAD^{tree}` sea igual a `origin/main^{tree}` y lo deja en `arbol`, sin un paso
+  extra en la VM. El control web usa el ingreso y la página Estado.
+- **Orden que sigue:** PR de `base-datos` → merge con CI verde → §4 en el clon → §5 en la VM → control web →
+  §6.
 - **Al volver, la persona trae:**
   - el SHA de la carga y el desplegado;
   - la salida de §4: gastos, `evaluar` dev, dispositivos `cuda`, conteos por partición y motivos del monitoreo;
