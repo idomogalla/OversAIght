@@ -529,6 +529,43 @@ Cerrada el 2026-12-02.
   que corre. La spec 09e aparta también `oversaight.sqlite.antes-v<N>` en el paso 7. Cada prueba nueva falló
   sin su corrección. El ensayo Linux de deploy cubre el paso registrado y el pedido de la web.
 
+## 09f · D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador
+
+Cerrada el 2026-12-02.
+
+- **Revisión previa.** Recorte con PyMuPDF (`pypdfium2` solo viene con los extras de Docling); la caja de la
+  tabla sale del artefacto de la ingesta (`documento.leer`, vía `ingesta.carpeta`); el PDF entero se baja en vez
+  de abrirse en otra pestaña; el buscador es un campo con sugerencias (el filtro del desplegable no ignora tildes
+  ni guiones).
+- **Iteración con la persona (decisiones 10 a 12).** Ingreso del revisor sin contraseña, barra lateral con perfil,
+  novedades y su actividad, páginas Emisores, Alertas y Estado; tema «Índigo» con un CSS chico y tarjetas en HTML
+  propio (`componentes/tarjetas.py`), elegidas sobre prototipos; un duplicado es una fila con las lecturas como
+  opciones y un recorte por lectura; la bandeja cuenta y filtra por motivo en barras, con hasta tres badges por
+  fila; el informe pendiente muestra su PDF página por página. Sin reexpresiones en la ficha (ruido).
+- **Desvíos.** «Sin CSS a mano» (decisión 1) quedó en un CSS de espacios, tamaños y tarjetas; `Dockerfile` copia
+  `.streamlit/`. Se borraron lecturas que la web dejó sin uso (`buscar_en_informe`, `tablas_ingesta_locales`,
+  `opciones_filtros`, las páginas de resumen y alertas viejas) y la señal «No se cierra solo».
+- **Lentitud.** Guardar vaciaba todas las cachés (unos 6 s, 3,3 de los totales del corpus) y las cachés vencían
+  cada 2 minutos: ahora guardar vacía solo lo que cambia, las cachés duran 10 minutos y la fila abierta es un
+  fragmento. Después de guardar, la bandeja tarda unos 2 s.
+- **Revisión independiente.** Un cambio ilegible dejaba «✓ Confirmar» habilitado y confirmaba el valor viejo:
+  corregido con un test. Lo que quedó afuera (nota vigente de la ficha, caja de la tabla desde la base, búsqueda
+  de `doc_id` por dígitos, montos con texto en el literal) está en `docs/abierto.md`.
+- **Verificación de la persona.** Revisó la web sobre la copia del servidor en cada iteración.
+- Specs pendientes revisadas: 09g-D08a (aviso sobre la página «En vivo» y las tarjetas); 10b-D13, sin cambios.
+- **Integración con `main` (v19, 2026-12-03).** La rama se adaptó a la base v19 de Ignacio (D07f, D07g, D0p, D0q)
+  con decisiones de la persona sobre prototipos: la base (Producción, Testing o un archivo local) se elige al
+  entrar y se ve como pastilla en la barra lateral; despliegue, reintento, descarga y «Regenerar Testing» van a
+  la página Estado; un dato de un informe con el catálogo pendiente lleva un candado en su fila y «Resolver
+  catálogo» abre el informe; los avisos de período van sobre los campos del operando; la ficha permite «Revisar
+  de nuevo» un dato revisado con el formulario de la bandeja. La spec 09c-D06b pasó a 09f y 09d-D08a a 09g (los
+  números los usaban D07f y D0p).
+- **Desvío: sin tercera persona (decisión de la persona).** Una revisión humana alcanza: si dos revisiones de
+  la misma cifra discrepan, queda la más reciente y la otra se retira con `conflicto_resuelto`
+  (`base.retiros`). Se borraron `revision.conflictos`, `conflicto_visto` y la interfaz de adjudicación de
+  D07f; las filas `conflicto_humano` de una base anterior se resuelven al conciliar.
+
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

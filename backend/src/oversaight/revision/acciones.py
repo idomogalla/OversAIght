@@ -19,8 +19,7 @@ from datetime import datetime
 from oversaight import base
 from oversaight.base import calculos, catalogo, leer, retiros
 from oversaight.base.escribir import RUTA_NULL, alta_version, cuit_valido, fecha_iso, recalcular_derivados
-from oversaight.revision import conflictos, particion
-from oversaight.revision.conflictos import TABLAS
+from oversaight.revision import particion
 from oversaight.revision.modelos import (
     CAMPO_DEL_NULL,
     CorreccionMetrica,
@@ -29,6 +28,10 @@ from oversaight.revision.modelos import (
 )
 from oversaight.schema import QualitativeFactor
 
+# tipo de dato -> (tabla, columna del UUID, vista de lo vigente)
+TABLAS = {"metrica": ("metrica", "metrica_id", "v_metrica_vigente"),
+          "nota": ("calificacion", "calificacion_id", "v_calificacion_vigente"),
+          "factor": ("factor", "factor_id", "v_factor_vigente")}
 _ALTA_EMISOR = """INSERT INTO emisor (cuit, nombre, nombre_corregido)
     VALUES (:cuit, :nombre, :nombre IS NOT NULL)
     ON CONFLICT (cuit) DO UPDATE SET nombre = excluded.nombre, nombre_corregido = 1
@@ -118,8 +121,6 @@ def _revisar_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision) ->
         raise LookupError(f"el dato {solicitud.dato_id} no es del informe {solicitud.doc_id}")
     if leer.informe(conexion, solicitud.doc_id)["estado"] == "pendiente":
         raise ValueError("resolvé primero el informe antes de revisar sus datos")
-    alternativas = conflictos.grupo(conexion, solicitud.tipo_dato, vigente)
-    conflictos.exigir(solicitud, alternativas)
     cambios = _corregidos(solicitud, vigente)
     _exigir(conexion, solicitud, vigente, vigente | cambios)
     if "pagina" in cambios or "cita" in cambios:  # la evidencia nueva va primero
@@ -129,40 +130,19 @@ def _revisar_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision) ->
         cambios["evidencia"] = json.dumps(evidencia, ensure_ascii=False)
     if solicitud.accion == "corregir":
         cambios["metodo_extraccion"] = "humano"
-    if alternativas:
-        elegida = alternativas[solicitud.dato_id]
-        cambios.update({c: elegida[c] for c in ("ruteo", "motivo", "confianza")})
     altas = (calculos.altas_por_periodo(conexion, solicitud.doc_id, solicitud.dato_id)
              if cambios.keys() & {"fecha_cierre", "meses", "tipo_periodo"} else ())
     version = alta_version(conexion, solicitud.tipo_dato, vigente, cambios | {
         "etapa": "revision", "decision": solicitud.accion, "autor": solicitud.revisor,
         "duracion_seg": solicitud.duracion_seg, "notas": solicitud.notas})
-    _conciliar_revision(conexion, solicitud, alternativas)
+    # Una revisión alcanza: si contradice otra de la misma cifra, la más reciente queda y la otra se retira.
+    retiros.conciliar(conexion, solicitud.doc_id, solicitud.tipo_dato)
     # Una fila `null` no está en ninguna tabla ni columna: no es operando de un derivado.
     es_null = vigente["ruta"].startswith(RUTA_NULL)
     if (solicitud.tipo_dato == "metrica" and not es_null and vigente["origen"] != "derived"
             and (solicitud.accion != "confirmar" or vigente["estado"] in ("descartado", "retirado"))):
         recalcular_derivados(conexion, {"doc_id": solicitud.doc_id}, {solicitud.dato_id}, altas)
     return version
-
-
-def _conciliar_revision(
-    conexion: sqlite3.Connection, solicitud: SolicitudRevision, alternativas: dict,
-) -> None:
-    """Al elegir, retira las otras lecturas. Una corrección se resuelve al conciliar las nuevas claves."""
-    if solicitud.accion == "confirmar":
-        for uuid, revision in alternativas.items():
-            if uuid != solicitud.dato_id:
-                datos = {k: v for k, v in revision.items() if k != "version_suspendida"}
-                alta_version(conexion, solicitud.tipo_dato, datos, {
-                    "etapa": "ruteo", "ruteo": "retirar", "motivo": "conflicto_resuelto",
-                    "autor": solicitud.revisor, "notas": solicitud.notas, "duracion_seg": None,
-                    "confianza": json.dumps({"reemplazado_por": solicitud.dato_id})})
-    retiros.conciliar(conexion, solicitud.doc_id, solicitud.tipo_dato)
-    if alternativas and solicitud.accion == "corregir":
-        nueva = _vigente(conexion, solicitud.tipo_dato, solicitud.dato_id)
-        if nueva["motivo"] == "conflicto_humano" and nueva["estado"] == "pendiente":
-            raise ValueError("las lecturas siguen discrepando; elegí una o corregí la diferencia")
 
 
 def _exigir_cabecera(conexion: sqlite3.Connection, solicitud: SolicitudRevision) -> None:

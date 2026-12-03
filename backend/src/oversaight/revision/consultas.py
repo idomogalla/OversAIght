@@ -10,8 +10,8 @@ import sqlite3
 
 from oversaight.base import calculos, catalogo, claves, leer
 from oversaight.base.escribir import RUTA_NULL
-from oversaight.revision import conflictos
-from oversaight.revision.conflictos import TABLAS
+from oversaight.numbers import fold
+from oversaight.revision.acciones import TABLAS
 from oversaight.revision.modelos import (
     CAMPO_DEL_NULL,
     AlertaResumen,
@@ -28,19 +28,41 @@ _FILTRO_BANDEJA = """FROM v_bandeja b
       AND (:calificadora IS NULL OR b.calificadora = :calificadora)
       AND (:cuit IS NULL OR b.cuit = :cuit)
       AND (:senal IS NULL OR EXISTS (SELECT 1 FROM json_each(b.senales) WHERE value = :senal))"""
-_COLUMNAS = """SELECT b.tipo_dato, b.dato_id,
-           (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
-            WHERE c.doc_id = b.doc_id) AS config_hash """
-_ORDEN = """ ORDER BY b.puntaje IS NULL DESC, b.puntaje, b.doc_id, b.tipo_dato, b.ruta
-    LIMIT COALESCE(:limite, -1) OFFSET :offset"""
-_BANDEJA = _COLUMNAS + _FILTRO_BANDEJA + _ORDEN  # noqa: S608
+# Las lecturas de una misma cifra (un duplicado) comparten grupo: la clave natural del dato (`base.claves`), y
+# cada otro dato, el suyo propio.
+_GRUPO = """CASE WHEN b.motivo != 'duplicado' THEN b.dato_id
+    WHEN b.tipo_dato = 'metrica' THEN (SELECT json_array(m.concepto,
+        COALESCE(m.fecha_cierre, m.periodo_original), m.meses, m.tipo_periodo, m.moneda, m.base_monetaria)
+        FROM metrica m WHERE m.metrica_id = b.dato_id AND m.version = b.version)
+    WHEN b.tipo_dato = 'nota' THEN (SELECT json_array(CASE WHEN c.tipo_instrumento IN ('issuer_long_term',
+        'issuer_short_term') THEN NULL ELSE c.instrumento END, c.tipo_instrumento, c.alcance_moneda)
+        FROM calificacion c WHERE c.calificacion_id = b.dato_id AND c.version = b.version)
+    ELSE b.dato_id END"""
+# De lo que no tiene puntaje a lo de menor puntaje; las lecturas de una cifra, juntas, en el lugar de la
+# primera.
+_BANDEJA = """SELECT tipo_dato, dato_id, config_hash FROM (
+    SELECT *, MIN(orden) OVER grupo AS orden_grupo, MIN(ruta) OVER grupo AS ruta_grupo FROM (
+        SELECT b.tipo_dato, b.dato_id, b.doc_id, b.ruta, """ + _GRUPO + """ AS grupo,
+               COALESCE(b.puntaje, -1e9) AS orden,
+               (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
+                WHERE c.doc_id = b.doc_id) AS config_hash
+        """ + _FILTRO_BANDEJA + """)
+    WINDOW grupo AS (PARTITION BY doc_id, tipo_dato, grupo))
+    ORDER BY orden_grupo, doc_id, tipo_dato, ruta_grupo, grupo, orden, ruta
+    LIMIT COALESCE(:limite, -1) OFFSET :offset"""  # noqa: S608
+_LECTURAS = """WITH g AS (SELECT b.dato_id, """ + _GRUPO + """ AS grupo FROM v_bandeja b
+        WHERE b.doc_id = :doc_id AND b.tipo_dato = :tipo AND b.motivo = 'duplicado')
+    SELECT o.dato_id FROM g o JOIN g yo
+        ON yo.dato_id = :dato_id AND o.grupo = yo.grupo AND o.dato_id != yo.dato_id
+    ORDER BY o.dato_id"""  # noqa: S608
 _CONTAR = "SELECT COUNT(*) " + _FILTRO_BANDEJA  # noqa: S608
-_POR_MOTIVO = """SELECT motivo, COUNT(*) AS total FROM v_bandeja
-    WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout)) GROUP BY motivo ORDER BY 2 DESC, 1"""
-_SENALES_DATOS = """SELECT s.value AS senal, COUNT(*) AS total FROM v_bandeja b, json_each(b.senales) s
-    WHERE b.doc_id NOT IN (SELECT value FROM json_each(:holdout)) GROUP BY 1 ORDER BY 2 DESC, 1"""
-_METODOS = """SELECT COALESCE(metodo_extraccion, 'desconocido') AS metodo, COUNT(*) AS total FROM v_bandeja
-    WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout)) GROUP BY 1 ORDER BY 2 DESC, 1"""
+# Cuántos datos esperan por cada motivo del router; los de `duda_router`, por cada señal (un dato con dos
+# señales cuenta en las dos).
+_POR_MOTIVO = ("SELECT b.motivo, NULL AS senal, COUNT(*) AS total " + _FILTRO_BANDEJA  # noqa: S608
+               + " AND b.motivo != 'duda_router' GROUP BY b.motivo UNION ALL "
+               "SELECT b.motivo, s.value, COUNT(*) "
+               + _FILTRO_BANDEJA.replace("FROM v_bandeja b", "FROM v_bandeja b, json_each(b.senales) s", 1)
+               + " AND b.motivo = 'duda_router' GROUP BY s.value ORDER BY 3 DESC, 1, 2")
 # Cada informe extraído con lo suyo en la bandeja; `filas`, los datos que esperan con `informe_pendiente`.
 _INFORMES = f"""SELECT c.doc_id, c.extraccion_id, c.cuit, c.calificadora, c.fecha AS fecha_publicacion,
            c.fecha_impresa, c.razon_social, em.nombre, e.config_hash, COUNT(b.dato_id) AS datos_pendientes,
@@ -71,11 +93,12 @@ _CONTEOS = f"""SELECT
         WHERE doc_id NOT IN (SELECT value FROM json_each(:holdout))) AS datos_pendientes"""  # noqa: S608
 # Las revisiones de personas de lo vigente: las versiones `revision` de la extracción vigente de cada informe.
 _REVISIONES = " UNION ALL ".join(
-    f"""SELECT t.duracion_seg FROM {tabla} t JOIN catalogo c
-            ON c.doc_id = t.doc_id AND c.extraccion_id = t.extraccion_id
+    f"""SELECT '{tipo}' AS tipo_dato, t.doc_id, t.decision, t.autor, t.creado_en, t.duracion_seg
+        FROM {tabla} t JOIN catalogo c ON c.doc_id = t.doc_id AND c.extraccion_id = t.extraccion_id
         WHERE t.etapa = 'revision' AND t.doc_id NOT IN (SELECT value FROM json_each(:holdout))"""  # noqa: S608
-    for tabla, _, _ in TABLAS.values())
-_DURACION = f"SELECT COUNT(*) AS revisiones, COALESCE(SUM(duracion_seg), 0) AS segundos FROM ({_REVISIONES})"  # noqa: S608
+    for tipo, (tabla, _, _) in TABLAS.items())
+_REVISADOS = f"SELECT COUNT(*) FROM ({_REVISIONES})"  # noqa: S608
+_ACTIVIDAD = f"""SELECT * FROM ({_REVISIONES}) WHERE autor = :autor ORDER BY creado_en DESC"""  # noqa: S608
 _EVENTOS_NOTAS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, instrumento, nota, perspectiva,
            rating_watch, accion, nota_anterior
     FROM v_calificacion_vigente
@@ -84,10 +107,34 @@ _EVENTOS_NOTAS = """SELECT doc_id, cuit, calificadora, fecha_publicacion, instru
       AND (:cuit IS NULL OR cuit = :cuit)
       AND (:calificadora IS NULL OR calificadora = :calificadora)
     ORDER BY fecha_publicacion DESC, doc_id LIMIT 200"""
+# El índice del buscador: los emisores y los informes extraídos, sin `holdout`.
+_EMISORES = """SELECT c.cuit, MAX(COALESCE(em.nombre, c.razon_social)) AS nombre FROM catalogo c
+    LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.cuit IS NOT NULL AND c.extraccion_id IS NOT NULL
+      AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    GROUP BY c.cuit ORDER BY 2, 1"""
+_INFORMES_BUSCADOS = """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS nombre FROM catalogo c
+    LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.extraccion_id IS NOT NULL AND c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+      AND instr(lower(c.doc_id), :aguja) > 0
+    ORDER BY c.fecha DESC, c.doc_id LIMIT :limite"""
+_ULTIMOS = """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS nombre, c.calificadora,
+           c.fecha AS fecha_publicacion, e.inicio AS procesado
+    FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
+    LEFT JOIN emisor em ON em.cuit = c.cuit
+    WHERE c.doc_id NOT IN (SELECT value FROM json_each(:holdout))
+    ORDER BY e.inicio DESC, c.fecha DESC, c.doc_id LIMIT :limite"""
 
 
 def _params(f: FiltroPendientes, holdout: str) -> dict:
     return f.model_dump() | {"holdout": holdout}
+
+
+def por_motivo(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> list[dict]:
+    """Cuántos datos de la bandeja esperan por cada motivo (`motivo`, y `senal` si es `duda_router`), con los
+    filtros de emisor o informe; para filtrar, el par va a `FiltroPendientes`."""
+    params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
+    return [dict(r) for r in conexion.execute(_POR_MOTIVO, params)]
 
 
 def contar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> int:
@@ -142,10 +189,6 @@ def _item(conexion: sqlite3.Connection, tipo: str, dato_id: str, ocultos: str,
         "ruta": fila["ruta"], "etapa": fila["etapa"], "ruteo": fila["ruteo"], "motivo": fila["motivo"],
         "estado": fila["estado"], "senales": json.loads(fila["senales"]),
         "confianza": json.loads(fila["confianza"]),
-        "conflicto": [{"dato_id": uuid, "version": r["version_suspendida"], "ruta": r["ruta"],
-                       "revisor": r["autor"], "dato": claves.dato_de_fila(r, tipo),
-                       "pagina": r["pagina"], "cita": r["cita"]}
-                      for uuid, r in conflictos.grupo(conexion, tipo, fila).items()],
         "cerrado_candidato": None if candidato is None else bool(candidato), "puntaje": fila["puntaje"],
         "metodo_extraccion": fila["metodo_extraccion"], "pagina": fila["pagina"],
         "bloque_ref": fila["bloque_ref"], "cuit": fila["cuit"], "calificadora": fila["calificadora"],
@@ -160,10 +203,19 @@ def item(conexion: sqlite3.Connection, tipo: str, dato_id: str,
 
 
 def listar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> list[dict]:
-    """Los datos de la bandeja, paginados, de lo que no tiene puntaje a lo de menor puntaje."""
+    """Los datos de la bandeja, paginados, de lo que no tiene puntaje a lo de menor puntaje; las lecturas de
+    una misma cifra, juntas, y cada una con las demás en `otras`."""
     params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
-    return [dato for f in conexion.execute(_BANDEJA, params).fetchall()
-            if (dato := _item(conexion, f["tipo_dato"], f["dato_id"], params["holdout"], f["config_hash"]))]
+    datos = [dato for f in conexion.execute(_BANDEJA, params).fetchall()
+             if (dato := _item(conexion, f["tipo_dato"], f["dato_id"], params["holdout"], f["config_hash"]))]
+    return [d | {"otras": _otras_lecturas(conexion, d) if d["motivo"] == "duplicado" else []} for d in datos]
+
+
+def _otras_lecturas(conexion: sqlite3.Connection, dato: dict) -> list[dict]:
+    """Las demás lecturas de la misma cifra del informe que siguen en la bandeja."""
+    params = {"doc_id": dato["doc_id"], "tipo": dato["tipo_dato"], "dato_id": dato["dato_id"]}
+    return [otra for r in conexion.execute(_LECTURAS, params)
+            if (otra := item(conexion, dato["tipo_dato"], r["dato_id"]))]
 
 
 def _senales_informe(filas: list[dict]) -> list[str]:
@@ -189,15 +241,10 @@ def listar_informes(conexion: sqlite3.Connection, filtro: FiltroInformes | None 
 
 
 def resumen_corpus(conexion: sqlite3.Connection) -> dict:
-    """Totales del corpus (sin `holdout`): informes, emisores, lo vigente, la bandeja por motivo, señal y
-    método, y el tiempo de revisión."""
+    """Totales del corpus (sin `holdout`): informes, emisores, lo vigente, la bandeja y las revisiones."""
     param = {"holdout": catalogo.ocultos_json(conexion)}
-    revisiones = conexion.execute(_DURACION, param).fetchone()
     return dict(conexion.execute(_CONTEOS, param).fetchone()) | {
-        "revisiones": revisiones["revisiones"], "duracion_revision_seg": revisiones["segundos"],
-        "por_motivo": [(r["motivo"], r["total"]) for r in conexion.execute(_POR_MOTIVO, param)],
-        "senales_datos": [(r["senal"], r["total"]) for r in conexion.execute(_SENALES_DATOS, param)],
-        "metodos_pendientes": [(r["metodo"], r["total"]) for r in conexion.execute(_METODOS, param)]}
+        "revisiones": conexion.execute(_REVISADOS, param).fetchone()[0]}
 
 
 def historial(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> list[dict]:
@@ -241,3 +288,36 @@ def listar_alertas(conexion: sqlite3.Connection, filtro: FiltroAlertas | None = 
             origen="observacion_vigente").model_dump())
     return {"monitoreo": monitoreo, "alertas": alertas, "eventos_observables": eventos}
 
+
+
+def listar_emisores(conexion: sqlite3.Connection) -> list[dict]:
+    """Los emisores con informes extraídos (`cuit` y `nombre`), sin `holdout`."""
+    return [dict(r) for r in conexion.execute(_EMISORES, {"holdout": catalogo.ocultos_json(conexion)})]
+
+
+def buscar(conexion: sqlite3.Connection, texto: str, limite: int = 10) -> list[dict]:
+    """Emisores e informes que coinciden con `texto` (sin `holdout`), primero los emisores. Solo dígitos y
+    guiones es un CUIT; si no, parte del nombre del emisor (sin tildes) o del `doc_id` de un informe."""
+    aguja = fold(texto)
+    digitos = aguja.replace("-", "")
+    es_cuit = digitos.isdigit()
+    if not aguja:
+        return []
+    emisores = [{"tipo": "emisor"} | e for e in listar_emisores(conexion)
+                if (digitos in e["cuit"] if es_cuit else aguja in fold(e["nombre"] or ""))]
+    informes = [] if es_cuit else [{"tipo": "informe"} | dict(r) for r in conexion.execute(
+        _INFORMES_BUSCADOS, {"holdout": catalogo.ocultos_json(conexion), "aguja": aguja, "limite": limite})]
+    return (emisores + informes)[:limite]
+
+
+def actividad(conexion: sqlite3.Connection, autor: str, desde: str, limite: int = 8) -> dict:
+    """Lo que revisó una persona (sin `holdout`): cuántas revisiones desde `desde` (ISO) y las últimas."""
+    revisiones = [dict(r) for r in conexion.execute(
+        _ACTIVIDAD, {"autor": autor, "holdout": catalogo.ocultos_json(conexion)})]
+    return {"desde": sum(r["creado_en"] >= desde for r in revisiones), "ultimas": revisiones[:limite]}
+
+
+def ultimos_informes(conexion: sqlite3.Connection, limite: int = 9) -> list[dict]:
+    """Los últimos informes extraídos (por la hora de su extracción vigente), sin `holdout`."""
+    params = {"holdout": catalogo.ocultos_json(conexion), "limite": limite}
+    return [dict(r) for r in conexion.execute(_ULTIMOS, params)]

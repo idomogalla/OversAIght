@@ -179,8 +179,8 @@ ficha de `reports/experimentos/`.
     LLM (`MigracionError`). Texto: `fragmento` (ligado al catálogo, lo reemplaza cada `extraer`) y
     `fragmento_fts` con FTS5 `unicode61 remove_diacritics 2`.
   - La base conserva los nombres corregidos por CUIT. El completado comprueba las reglas antes de consultar
-    al LLM y retira copias y propuestas sustituidas con su historia. La bandeja suspende las revisiones
-    contradictorias y permite que una tercera persona compare las citas y elija o corrija el dato.
+    al LLM y retira copias y propuestas sustituidas con su historia. Si dos revisiones
+    de la misma cifra se contradicen, queda la más reciente y la otra se retira (`conflicto_resuelto`).
   - La carga de predicciones importa la primera extracción de cada informe y saltea una copia idéntica de
     la vigente. Si la predicción cambió o el informe tiene otra extracción, da error. La comparación usa
     la huella original y conserva las versiones del LLM y las revisiones posteriores.
@@ -365,19 +365,25 @@ ficha de `reports/experimentos/`.
   falsos en
   `backend/tests/documentos_falsos.py`, con calificadora, emisor y fecha, `fix_con_tabla` y `moodys_con_tabla` (tablas
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
-- **Interfaz web HITL** (`frontend/`): aplicación multipágina en Streamlit sobre `oversaight.revision` (estado del
-  corpus, bandeja HITL con las secciones «Informes pendientes» y «Datos en revisión», verificador FTS5 en vivo,
-  parsing de valores en convención argentina y envíos diff-only, ficha de emisor sin comparar montos en ARS entre
-  informes distintos y con la historia de métricas, calificaciones y factores, desde donde se puede revisar de nuevo, y alertas del monitoreo de `v_alerta`, una
-  por informe con las notas que bajaron, su resumen y sus causas con página y cita; la severidad filtra solo los
-  eventos observables; con una base sin el monitoreo, avisa y muestra los eventos). Aplica sola las migraciones
-  que falten (toma la última de `base/migraciones/`) y lee tablas CSV locales de `artifacts/ingesta/` de forma
-  opcional. La barra lateral muestra el último deploy del servidor (rama, commit, título, cuándo), el estado de la base, cómo
-  terminaron las últimas corridas (completa, cortada con su motivo, sin cerrar o, si es anterior al evento de
-  cierre, terminada sin registro, y cuántos informes procesaron), y
-  tiene un botón que baja el `.sqlite` entero, nombrado con el commit del código que corre (holdout incluido,
-  con el aviso al lado fuera de Producción del servidor): `rutas.despliegue()`,
-  `revision/despliegue.py` y `base.copiar` (API de backup de SQLite, consistente aunque otra conexión escriba).
+- **Interfaz web HITL** (`frontend/`): aplicación en Streamlit sobre `oversaight.revision`. Al entrar se pide
+  quién revisa (sin contraseña) y en qué base: Producción, Testing (`OVERSAIGHT_BASE_PRUEBAS`, por defecto si
+  existe) o, fuera del servidor, un archivo local; para cambiarla, se sale. Cinco páginas: En vivo (vacía),
+  Bandeja, Emisores, Alertas y Estado. Tema «Índigo» (`.streamlit/config.toml`), un CSS de espacios y tarjetas
+  (`frontend/estilo.css`) y tarjetas en HTML propio (`frontend/componentes/tarjetas.py`). La bandeja es una
+  lista de tareas: una fila por dato con sus motivos en badges, filtrable por emisor o informe y por motivo
+  (barras con cuántos esperan); desplegada, los campos con convención argentina y envíos diff-only, ✓
+  (confirmar o corregir) y ✗ (no está), los avisos de período del operando y el recorte del PDF con la cita
+  resaltada (`revision/recorte.py`); una cifra leída más de una vez es una fila con sus lecturas como opciones;
+  un dato de un informe con el catálogo pendiente lleva un candado y «Resolver catálogo» abre el informe, que
+  muestra su PDF página por página. Cada revisión exige la versión (y la cabecera) que vio la persona.
+  Emisores: los últimos informes, la ficha (sin comparar montos en ARS entre informes) y la historia de un
+  dato (métrica, nota o factor), desde donde se puede revisar de nuevo. Alertas: las del monitoreo
+  (`v_alerta`, con causas, página y cita) y los últimos cambios de nota. Estado: el entorno, la base, el último
+  deploy (`rutas.despliegue()`, `revision/despliegue.py`) con su reintento si falló, un botón que baja el
+  `.sqlite` entero nombrado con el commit (holdout incluido, con el aviso fuera de Producción del servidor;
+  `base.copiar`, API de backup de SQLite) y, en Testing, «Regenerar Testing» desde Producción. La barra lateral
+  tiene el perfil del revisor, su entorno, las novedades (cómo terminaron las corridas) y su actividad. Aplica
+  sola las migraciones que falten.
 
 - **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
   - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.

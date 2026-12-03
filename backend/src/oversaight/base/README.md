@@ -231,11 +231,10 @@ Al completar o revisar, dos UUID con igual clave y contenido cuentan una vez. Se
 después la regla limpia y luego la primera posición. Entre dos revisiones iguales gana la primera posición.
 La copia conserva su historia y recibe un ruteo `retirar`, motivo `repetido`, con `confianza.igual_a`.
 
-Si las revisiones humanas discrepan para la misma clave, `conflicto_humano` suspende los hechos. La bandeja
-muestra los valores, las citas y quién los revisó. Una tercera persona puede elegir uno, lo que retira las
-alternativas con `conflicto_resuelto`, o corregir la diferencia y comparar de nuevo. La adjudicación comprueba
-las versiones de todo el grupo y los nombres de los revisores. Una corrección que todavía deja la discrepancia
-se rechaza antes de confirmar la transacción. La misma persona puede corregirla y volver a enviarla.
+Una revisión humana alcanza. Si las revisiones humanas discrepan para la misma clave, queda la más reciente (la
+de mayor `rowid`) y las otras reciben un ruteo `retirar`, motivo `conflicto_resuelto`, con
+`confianza.reemplazado_por`. Una base anterior puede tener filas `conflicto_humano` (v18 y v19 suspendían ambas
+y pedían una tercera persona): se resuelven igual la próxima vez que se concilia el informe.
 
 Si una respuesta vigente para la huella actual deja de proponer un dato que nació del LLM, se retira con
 `sin_propuesta` salvo que tenga una decisión humana. Un `null` retirado señala `confianza.reemplazado_por`

@@ -100,21 +100,34 @@ def _prioridad(f):
     return (f["decision"] is None, not (f["decision"] or limpia), indice)
 
 
-def _decisiones(grupo, columna):
-    """Decisiones automáticas para los UUID repetidos y los revisados que se contradicen."""
+def _decisiones(grupo, columna, revisado_en):
+    """Decisiones automáticas para los UUID repetidos y los revisados que se contradicen. Una revisión humana
+    alcanza: si dos discrepan, queda la más reciente y las demás se retiran con `conflicto_resuelto`."""
     revisados = [f for copias in grupo.values() for f in copias if f["decision"]]
     conflicto = sum(any(f["decision"] for f in copias) for copias in grupo.values()) > 1
+    ultima = max(revisados, key=lambda f: revisado_en[f[columna]])[columna] if conflicto else None
     decisiones = {}
     for copias in grupo.values():
         ganador = min(copias, key=_prioridad)[columna]
+        gana = any(f[columna] == ultima for f in copias)
         for f in copias:
             identidad = f[columna]
-            if conflicto and f["decision"]:
-                otros = sorted(r[columna] for r in revisados if r[columna] != identidad)
-                decisiones[identidad] = _decision("revisar", "conflicto_humano", {"conflicto_con": otros})
+            if conflicto and f["decision"] and not gana:
+                decisiones[identidad] = _decision("retirar", "conflicto_resuelto",
+                                                  {"reemplazado_por": ultima})
             elif identidad != ganador:
                 decisiones[identidad] = _decision("retirar", "repetido", {"igual_a": ganador})
     return decisiones
+
+
+def _revisado_en(conexion, tabla, grupo):
+    """El orden en que revisó una persona cada UUID revisado del grupo: el `rowid` de su última versión
+    `revision` (dos revisiones del mismo segundo también quedan ordenadas)."""
+    columna = f"{tabla}_id"
+    return {f[columna]: conexion.execute(
+        f"SELECT COALESCE(MAX(rowid), 0) FROM {tabla} "  # noqa: S608
+        f"WHERE {columna} = ? AND etapa = 'revision'", (f[columna],)).fetchone()[0]
+        for copias in grupo.values() for f in copias if f["decision"]}
 
 
 def _restaurar(conexion, tabla, fila):
@@ -162,7 +175,7 @@ def conciliar(conexion: sqlite3.Connection, doc_id: str, tipo: str, ejecucion_id
     columna = f"{tabla}_id"
     versiones = 0
     for grupo in _grupos(conexion, doc_id, tipo):
-        decisiones = _decisiones(grupo, columna)
+        decisiones = _decisiones(grupo, columna, _revisado_en(conexion, tabla, grupo))
         for copias in grupo.values():
             for fila in copias:
                 cambio = decisiones.get(fila[columna])

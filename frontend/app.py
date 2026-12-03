@@ -1,10 +1,10 @@
-"""Aplicación Streamlit para revisión HITL y exploración de la base SQLite de OversAIght."""
+"""La web de OversAIght sobre la base SQLite: al entrar, quién revisa y en qué base (Producción, Testing o un
+archivo local); después, las páginas En vivo, Bandeja, Emisores, Alertas y Estado. La barra lateral tiene el
+perfil del revisor, el entorno y las novedades (cómo terminaron las corridas)."""
 import os
 import sqlite3
 import sys
-from contextlib import closing
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 
 import streamlit as st
@@ -13,269 +13,188 @@ RAIZ_UI = Path(__file__).resolve().parent
 if str(RAIZ_UI) not in sys.path:
     sys.path.insert(0, str(RAIZ_UI))
 
+from componentes import tarjetas  # noqa: E402
 from componentes.estado import (  # noqa: E402
     BaseWeb,
-    copia_de_la_base,
-    hace,
+    contar_pendientes_ui,
     inicializar_base,
+    leer_actividad,
     leer_corridas,
-    leer_despliegue_cache,
-    leer_resumen,
     mostrar_aviso_sin_base,
-    pedir_reintento_cache,
     regenerar_testing,
-    reintento_pendiente,
 )
-from paginas import alertas, bandeja_hitl, ficha_emisor, resumen  # noqa: E402
+from paginas import alertas, bandeja_hitl, en_vivo, ficha_emisor, sistema  # noqa: E402
 
-from oversaight import base, registro, rutas  # noqa: E402
+from oversaight import base, rutas  # noqa: E402
 
-st.set_page_config(page_title="OversAIght · Revisión HITL", layout="wide")
-
-AVISO_HOLDOUT = "La descarga incluye los informes del holdout, que esta pestaña oculta."
-FALLO_DESPLIEGUE = {
-    "imagen": "No se pudo construir la imagen nueva. La base no cambió y sigue la versión anterior.",
-    "migracion": "No se pudo preparar la base con la versión nueva. La base no cambió y sigue la versión "
-                 "anterior.",
-    "web": "La base ya quedó migrada a la versión nueva, pero la web no se pudo reemplazar: sigue la "
-           "anterior, que puede fallar con el esquema nuevo. Las tareas quedan en pausa hasta reintentar.",
-}
+st.set_page_config(page_title="OversAIght", page_icon=":material/fact_check:", layout="wide")
+st.html(RAIZ_UI / "estilo.css")  # espacios y tamaños que el tema no alcanza
 
 
 def _hora(fecha_iso: str | None) -> str:
     return datetime.fromisoformat(fecha_iso).strftime("%H:%M") if fecha_iso else "?"
 
 
-def _reintento() -> None:
-    if pedido := reintento_pendiente():
-        st.info(f"Reintento pedido {hace(pedido)}. El servidor lo toma en 5 minutos como máximo.")
-    elif st.button("Reintentar despliegue", icon=":material/refresh:", width="stretch"):
-        pedir_reintento_cache()
-        st.rerun()
+def _novedad(corrida: dict) -> tuple[str, str, str]:
+    """Una corrida como un aviso `(tono, título, detalle)` del color de cómo terminó."""
+    detalle = (f"{corrida['comando']} {corrida['inicio']:%d/%m %H:%M} · "
+               f"{corrida['procesados']}/{corrida['total']} informe(s)")
+    if corrida["estado"] == "cortada":
+        return "error", f"Cortada ({corrida['motivo']})", detalle
+    if corrida["estado"] == "sin_registro":
+        return "gris", "Terminada, sin registro de cierre (corrida anterior)", detalle
+    if corrida["estado"] == "sin_cerrar":
+        ultimo = _hora(corrida["ultimo_evento"])
+        return "aviso", f"Sin cerrar, último evento {ultimo}: en curso o detenida a la fuerza", detalle
+    if corrida["errores"]:
+        return "aviso", f"Completa, {corrida['errores']} con error", detalle
+    return "ok", "Completa", detalle
 
 
-def _despliegue() -> None:
-    st.subheader("Despliegue")
-    try:
-        ultimo = leer_despliegue_cache()
-    except (ValueError, OSError) as error:
-        st.error(f"No se pudo leer despliegue.json: {error}")
-        return
-    if ultimo is None:
-        st.caption("Local, sin despliegue")
-        return
-    desplegado = ultimo["desplegado_en"]
-    st.markdown(f"{ultimo['rama']} · `{ultimo['commit'][:7]}` · {ultimo['titulo']}")
-    cuando = f"{hace(desplegado)} ({datetime.fromisoformat(desplegado):%d/%m/%Y %H:%M})"
-    if ultimo.get("estado") == "fallido":
-        detalle = FALLO_DESPLIEGUE.get(ultimo.get("paso"), "Sigue la versión anterior.")
-        st.error(f"Despliegue fallido {cuando}. {detalle}")
-        _reintento()
-    else:
-        st.caption(f"Desplegado {cuando}")
+# Cada entorno: qué dice y su tono. «Local» elige un archivo .sqlite; solo existe fuera del servidor.
+_ENTORNOS = {"Producción": ("Las revisiones se guardan en la base principal.", "ok"),
+             "Testing": ("Los cambios duran hasta que regeneres Testing.", "aviso"),
+             "Local": ("Las revisiones se guardan en el archivo de tu equipo.", "gris")}
 
 
-def _descarga(elegida: BaseWeb) -> None:
-    if elegida.ruta.is_file():
-        with closing(base.lectura(elegida.ruta)) as conexion:
-            st.caption(f"Base: versión {base.version(conexion)}")
-        commit = (registro.commit() or "local")[:7]  # el código que corre, aunque el último deploy fallara
-        nombre = f"oversaight-{commit}-{datetime.now():%Y%m%d-%H%M}.sqlite"
-        st.download_button(
-            "Descargar base", data=partial(copia_de_la_base, elegida.ruta), file_name=nombre,
-            mime="application/vnd.sqlite3", on_click="ignore", width="stretch",
-        )
-        if not elegida.produccion:
-            st.caption(AVISO_HOLDOUT)
-
-
-def _corridas() -> None:
-    st.subheader("Corridas")
-    filas = leer_corridas()
-    if not filas:
-        st.caption("Sin corridas en runs/")
-    for corrida in filas:
-        texto = (f"{corrida['comando']} {corrida['inicio']:%d/%m %H:%M} · "
-                 f"{corrida['procesados']}/{corrida['total']} informe(s)")
-        if corrida["estado"] == "cortada":
-            st.error(f"{texto} · cortada ({corrida['motivo']})")
-        elif corrida["estado"] == "sin_registro":
-            st.info(f"{texto} · terminada, sin registro de cierre (corrida anterior)")
-        elif corrida["estado"] == "sin_cerrar":
-            st.warning(f"{texto} · sin cerrar, último evento {_hora(corrida['ultimo_evento'])}: "
-                       "en curso o detenida a la fuerza")
-        elif corrida["errores"]:
-            st.warning(f"{texto} · completa, {corrida['errores']} con error")
-        else:
-            st.success(f"{texto} · completa")
-
-
-def _error_sqlite(error: sqlite3.OperationalError) -> None:
-    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-        st.error("La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura.")
-    else:
-        st.error(f"No se pudo acceder a la base SQLite: {error}")
-
-
-def _entornos(pruebas: Path | None):
+def _entornos(pruebas: Path | None) -> list[str]:
+    """Los entornos que se pueden elegir: sin Testing configurado, solo la base del sistema."""
     local = "OVERSAIGHT_ENTORNO" not in os.environ
-    opciones = ["Producción", "Testing"] + (["Local"] if local else [])
     if pruebas is None:
-        return ("Local" if local else "Base del servidor"), None
-    if "selector_base" not in st.session_state:
-        anterior = st.session_state.get("entorno_actual")
-        if anterior in opciones:
-            st.session_state["selector_base"] = anterior
-    pestanas = st.tabs(opciones, key="selector_base", on_change="rerun")
-    opcion = st.session_state["selector_base"]
-    st.session_state["entorno_actual"] = opcion
-    return opcion, pestanas[opciones.index(opcion)]
+        return ["Local" if local else "Producción"]
+    return ["Producción", "Testing"] + (["Local"] if local else [])
 
 
-def _seleccionar_base(opcion: str, pruebas: Path | None) -> BaseWeb | None:
-    ruta = rutas.base()
-    if opcion == "Local":
-        entrada = st.text_input("Archivo SQLite local", "" if pruebas else str(ruta), key="base_ruta_input",
-                                placeholder="Ruta del archivo .sqlite", persist_state="session")
-        ruta = Path(entrada.strip()) if entrada.strip() else None
-    elif opcion == "Testing" and pruebas is not None:
-        ruta = pruebas
-    # Solo el servidor ve el holdout: en la PC, la pestaña Producción es una base local y lo oculta.
-    produccion = opcion in ("Producción", "Base del servidor") and rutas.produccion()
-    elegida = BaseWeb(ruta.resolve(), produccion) if ruta is not None else None
-    if st.session_state.get("base_elegida") != (opcion, elegida):
-        for clave in list(st.session_state):
-            if clave not in ("selector_base", "entorno_actual", "base_ruta_input", "revisor"):
-                del st.session_state[clave]
-        st.session_state["base_elegida"] = (opcion, elegida)
-    return elegida
-
-
-def _barra_lateral(elegida: BaseWeb) -> bool:
-    with st.sidebar:
-        st.text_input(
-            "Revisor (obligatorio para guardar)",
-            key="revisor",
-            persist_state="session",
-            placeholder="Ej: f.sanmartino",
-        )
-        if st.button("Recargar base / limpiar caché", width='stretch'):
-            st.cache_data.clear()
+def _ingreso(opciones: list[str]) -> None:
+    """Quién revisa (sin contraseña: su nombre firma cada revisión) y en qué base. Para cambiar de base, se
+    sale y se vuelve a entrar."""
+    _, centro, _ = st.columns([1, 1, 1])
+    with centro.container(border=True):
+        st.markdown("#### :violet[:material/fact_check:] OversAIght")
+        st.caption("Notas, indicadores y factores de los informes de calificación, con su página y su cita.")
+        nombre = st.text_input("¿Quién revisa?", placeholder="Tu nombre o usuario", key="ingreso_nombre",
+                               live=True)
+        entorno = st.radio("Base", opciones, captions=[_ENTORNOS[o][0] for o in opciones],
+                           index=opciones.index("Testing") if "Testing" in opciones else 0)
+        archivo = (st.text_input("Archivo SQLite", str(rutas.base()), placeholder="Ruta del archivo .sqlite",
+                                 key="ingreso_archivo", live=True) if entorno == "Local" else "")
+        if st.button("Entrar", type="primary", width="stretch", disabled=not nombre.strip(), key="entrar"):
+            st.session_state.update(revisor=nombre.strip(), entorno=entorno, archivo=archivo.strip(),
+                                    desde=datetime.now().isoformat(timespec="seconds"))
             st.rerun()
 
-        _despliegue()
-        try:
-            ok = inicializar_base(str(elegida.ruta))
-            res = leer_resumen(elegida) if ok else None
-            _descarga(elegida)
-        except (base.CatalogoError, base.MigracionError) as error:
-            st.error(str(error))
-            st.stop()
-        except sqlite3.OperationalError as error:
-            _error_sqlite(error)
-            st.stop()
-        if ok:
-            st.success("Base conectada (lecturas RO)")
-            st.caption(
-                f"Informes: {res['informes']} ({res['informes_pendientes']} pend.) · "
-                f"En la bandeja: {res['datos_pendientes']}"
-            )
-        else:
-            st.error("Base SQLite no encontrada")
-        _corridas()
-        return ok
 
-
-def _mostrar_entorno(opcion: str, elegida: BaseWeb) -> None:
-    if opcion == "Testing":
-        aviso, icono, detalle = st.warning, "science", "Los cambios duran hasta que regeneres Testing."
-    elif opcion == "Local":
-        aviso, icono, detalle = st.info, "computer", "Las revisiones se guardan en el archivo de tu equipo."
+def _elegida(entorno: str, pruebas: Path | None) -> BaseWeb | None:
+    """La base del entorno. Solo el servidor ve el holdout: en la PC, Producción es una base local que lo
+    oculta."""
+    if entorno == "Testing":
+        ruta = pruebas
+    elif entorno == "Local":
+        ruta = Path(st.session_state["archivo"]) if st.session_state["archivo"] else None
     else:
-        aviso, icono, detalle = st.success, "dns", "Las revisiones se guardan en la base principal."
-        if elegida.produccion:
-            opcion = "Producción"
-    ubicacion = f"**Ubicación de la base**  \n`{elegida.ruta}`"
-    datos_vm = os.getenv("OVERSAIGHT_DATOS")
-    if datos_vm and elegida.ruta.is_relative_to("/app/artifacts"):
-        archivo_vm = Path(datos_vm) / elegida.ruta.relative_to("/app")
-        ubicacion = f"**Archivo en la VM**  \n`{archivo_vm}`  \n**Ruta en el contenedor**  \n`{elegida.ruta}`"
-    aviso(f"{detalle}\n\n{ubicacion}", title=opcion, icon=f":material/{icono}:")
+        ruta = rutas.base()
+    return BaseWeb(ruta.resolve(), entorno == "Producción" and rutas.produccion()) if ruta else None
 
 
-def _regenerar() -> None:
-    """Disponible aunque Testing falte o no abra: la recrea desde producción."""
-    with st.popover("Regenerar Testing", icon=":material/restart_alt:", width="stretch"):
-        st.markdown("Reemplaza Testing por una copia de Producción tal como está ahora. "
-                    "Se pierden los cambios hechos en Testing; Producción no se toca.")
-        if st.button("Confirmar", key="regenerar_testing", type="primary", width="stretch"):
-            try:
-                regenerar_testing()
-            except (ValueError, OSError, sqlite3.Error) as error:
-                st.error(f"No se pudo regenerar Testing: {error}")
-            else:
-                st.session_state["testing_regenerada"] = True
-                st.rerun()
-    if st.session_state.pop("testing_regenerada", False):
-        st.success("Testing regenerada desde Producción.")
-
-
-def _pagina(opcion: str, pruebas: Path | None) -> None:
-    with st.sidebar:
-        st.title("OversAIght")
-        ruta_str = _seleccionar_base(opcion, pruebas)
-    if ruta_str is None:
-        st.info("Ingresá la ubicación de un archivo SQLite en la barra lateral.", title="Local",
-                icon=":material/computer:")
-        return
-    _mostrar_entorno(opcion, ruta_str)
-    if opcion == "Testing":
-        with st.sidebar:
-            _regenerar()
+def _abrir(elegida: BaseWeb, entorno: str) -> bool:
+    """Migra la base si hace falta. Sin la base (o con un error), lo dice y devuelve `False`; a Testing le
+    ofrece regenerarla desde Producción."""
     try:
-        rutas.exigir_fuera_de_respaldos(ruta_str.ruta)
-    except (ValueError, OSError) as error:
-        st.error(f"{error}. Para consultar un respaldo, abrí una copia en otra ubicación.")
-        return
-    if not _barra_lateral(ruta_str):
-        mostrar_aviso_sin_base(ruta_str.ruta, opcion == "Testing")
-        return
-
-    p_res = st.Page(
-        lambda: resumen.render(ruta_str), title="Estado del corpus", url_path="resumen", default=True,
-    )
-    p_hitl = st.Page(lambda: bandeja_hitl.render(ruta_str), title="Bandeja HITL", url_path="bandeja")
-    p_emi = st.Page(lambda: ficha_emisor.render(ruta_str), title="Ficha de emisor", url_path="emisor")
-    p_ale = st.Page(lambda: alertas.render(ruta_str), title="Alertas", url_path="alertas")
-    st.session_state["paginas_nav"] = {
-        "resumen": p_res,
-        "bandeja": p_hitl,
-        "emisor": p_emi,
-        "alertas": p_ale,
-    }
-    pagina = st.navigation([p_res, p_hitl, p_emi, p_ale])
-    try:
-        pagina.run()
+        rutas.exigir_fuera_de_respaldos(elegida.ruta)
+        if inicializar_base(str(elegida.ruta)):
+            return True
+        mostrar_aviso_sin_base(elegida.ruta, entorno == "Testing")
+    except (base.CatalogoError, base.MigracionError, ValueError, OSError) as error:
+        st.error(str(error))
     except sqlite3.OperationalError as error:
-        with st.sidebar:
-            _error_sqlite(error)
+        st.error(_error_sqlite(error))
+    if entorno == "Testing" and st.button("Regenerar Testing", icon=":material/restart_alt:"):
+        regenerar_testing()
+        st.rerun()
+    return False
+
+
+def _actividad(ruta_str: BaseWeb, revisor: str, desde: str) -> None:
+    hecho = leer_actividad(ruta_str, revisor, desde)
+    tarjetas.mostrar(tarjetas.avisos([("indigo", f"{hecho['desde']} revisada(s) en esta sesión",
+                                       "Desde que entraste")] + [
+        ("ok" if r["decision"] != "no_esta" else "gris", f"{r['decision']} · {r['tipo_dato']}",
+         f"{r['creado_en'][11:16]} · {r['doc_id']}") for r in hecho["ultimas"]]))
+
+
+def _barra_lateral(ruta_str: BaseWeb, entorno: str) -> None:
+    """La tarjeta del revisor con su entorno y dos pestañas: las novedades (las corridas) y lo que revisó."""
+    revisor = st.session_state["revisor"]
+    desde = st.session_state.setdefault("desde", datetime.now().isoformat(timespec="seconds"))
+    with st.sidebar:
+        tarjetas.mostrar(tarjetas.perfil(revisor, f"Revisando desde las {desde[11:16]}"))
+        tarjetas.mostrar(tarjetas.pastillas([(entorno, _ENTORNOS[entorno][1])]))
+        novedades, mia = st.tabs(["Novedades", "Mi actividad"])
+        with novedades:
+            corridas = leer_corridas()
+            if corridas:
+                tarjetas.mostrar(tarjetas.avisos([_novedad(c) for c in corridas]))
+            else:
+                st.caption("Sin corridas en runs/")
+        with mia:
+            _actividad(ruta_str, revisor, desde)
+        if st.button("Salir", key="salir", type="tertiary", icon=":material/logout:",
+                     help="Para cambiar de base, salí y volvé a entrar"):
+            st.session_state.clear()
+            st.rerun()
 
 
 def main() -> None:
-    """Renderiza solo la pestaña de entorno elegida y su página activa."""
+    """El ingreso, la base elegida y las páginas, con la bandeja (y su total) por defecto."""
     try:
         pruebas = rutas.base_pruebas()
     except (OSError, ValueError) as error:
         st.error(str(error))
         return
-    opcion, pestana = _entornos(pruebas)
-    if pestana is None:
-        _pagina(opcion, pruebas)
-    else:
-        with pestana:
-            _pagina(opcion, pruebas)
+    opciones = _entornos(pruebas)
+    if not st.session_state.get("revisor") or st.session_state.get("entorno") not in opciones:
+        _ingreso(opciones)
+        return
+    entorno = st.session_state["entorno"]
+    ruta_str = _elegida(entorno, pruebas)
+    if ruta_str is None or not _abrir(ruta_str, entorno):
+        _barra_lateral_minima()
+        return
+    _barra_lateral(ruta_str, entorno)
+    total = contar_pendientes_ui(ruta_str, None, None)
+    paginas = [
+        st.Page(lambda: en_vivo.render(ruta_str), title="En vivo", url_path="en-vivo",
+                icon=":material/bolt:"),
+        st.Page(lambda: bandeja_hitl.render(ruta_str), title=f"Bandeja ({total})", url_path="bandeja",
+                icon=":material/inbox:", default=True),
+        st.Page(lambda: ficha_emisor.render(ruta_str), title="Emisores", url_path="emisores",
+                icon=":material/apartment:"),
+        st.Page(lambda: alertas.render(ruta_str), title="Alertas", url_path="alertas",
+                icon=":material/notifications:"),
+        st.Page(lambda: sistema.render(ruta_str, entorno), title="Estado", url_path="estado",
+                icon=":material/info:"),
+    ]
+    st.session_state["pagina_emisores"] = paginas[2]  # Alertas abre la ficha de un emisor
+    try:
+        st.navigation(paginas, position="top").run()
+    except sqlite3.OperationalError as error:
+        st.error(_error_sqlite(error))
+
+
+def _error_sqlite(error: sqlite3.OperationalError) -> str:
+    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return "La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura."
+    return f"No se pudo acceder a la base SQLite: {error}"
+
+
+def _barra_lateral_minima() -> None:
+    """Sin base que abrir, solo la salida (para elegir otra)."""
+    with st.sidebar:
+        if st.button("Salir", key="salir", type="tertiary", icon=":material/logout:"):
+            st.session_state.clear()
+            st.rerun()
 
 
 if __name__ == "__main__":
     main()
-# La barra lateral muestra el estado del deploy (deploy/desplegar.sh).
+# La página Estado muestra el último deploy (deploy/desplegar.sh).

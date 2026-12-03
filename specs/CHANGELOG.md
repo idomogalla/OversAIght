@@ -47,6 +47,8 @@ Estados:
 | 09c2 | D07g · Calculadora, interfaz y trazabilidad de las corridas | cerrada | 2026-12-02 | Ratios por período, nueva revisión desde la ficha, cierres recuperables, SHA desde el primer build y respaldo previo a la primera migración. |
 | 09d | D0p · Base de producción, base de testing y respaldo diario | cerrada | 2026-12-02 | Pestañas por base, respaldo diario y Testing con lectores activos. Deploy con fallo registrado. Restauración verificada en Windows y Linux. |
 | 09e | D0q · Carga inicial de la base de producción | pendiente | | Implementación v19. Falta verificar ensayo, carga GPU/LLM, traspaso, copias y primer ciclo en la VM. Comandos en deploy/carga-inicial.md. |
+| 09f | D06b · La web de la demo: bandeja como lista de tareas, recorte del PDF y buscador | cerrada | 2026-12-03 | Web en 5 páginas con ingreso (y la base), tema Índigo y tarjetas propias; adaptada a v19; una revisión humana alcanza (sin tercera persona). |
+| 09g | D08a · Flujo en vivo de un informe desde la web | pendiente | | |
 | 10b | D13 · Seguimiento de la calidad en el tiempo | pendiente | | |
 | 11 | D06 · Revisión humana y persistencia | cerrada | 2026-11-29 | Streamlit sobre `oversaight.revision`; tabla `decision` extendida; CSV batch diferido. |
 | 12 | D11 · Historial del emisor | pendiente | | |
