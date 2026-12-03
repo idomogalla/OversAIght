@@ -22,7 +22,8 @@ Decisiones aprobadas por la persona, tras revisión independiente (2026-12-02):
 - La extracción vigente se identifica por su ejecución. Los monitoreos anteriores sin ese identificador se
   conservan. Un análisis cortado por presupuesto queda pendiente y vuelve a empezar en la siguiente corrida.
 - Congelar escrituras antes del merge. La PC y CI pueden trabajar en paralelo. La instalación espera la copia
-  verificada y CI exitoso para el código de la carga. El servidor documentado estaba en 8faa670 (v16).
+  verificada y CI exitoso para el código de la carga. El servidor estaba en 679796e, no en v16, con el
+  catálogo sin la reclasificación de D0l (414 en holdout): §1 la aplica antes de exportar el corpus.
 
 ## Cambios
 
@@ -46,7 +47,7 @@ Decisiones aprobadas por la persona, tras revisión independiente (2026-12-02):
 ## Verificación
 
 El agente corre `uv run ruff check` y `uv run pytest -q`, simplifica el diff y pide revisión independiente.
-Antes del merge se ensaya la migración sobre una copia de la base del servidor (v16). Los comandos de GPU,
+Antes del merge se ensaya la migración sobre una copia de la base del servidor (v16 o v17). Los comandos de GPU,
 LLM, Docker y servidor los corre
 la persona según la guía de carga inicial de [deploy/carga-inicial.md](../deploy/carga-inicial.md). Se devuelven los controles agregados.
 Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pendiente hasta recibir las salidas.
@@ -71,6 +72,14 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
   7. §5, VM: instalación, con CI de `main` verde.
   8. Control web.
   9. §6, VM: timers y primer ciclo.
+- **2026-12-03, §1 en la VM, primera corrida:**
+  - Quedaron apagados el timer de deploy, ui y cloudflared, y se exportó el catálogo: 2672 informes, 414 en
+    holdout y 77 salteadas.
+  - Cortó a propósito en el control de versión: el servidor estaba en `679796e`, no en v16.
+  - §1 ahora aplica la reclasificación de D0l y acepta v16 o v17.
+  - La parte final de §1 corrió bien: particiones 2102 dev, 156 test, 39 holdout y 375 produccion. El
+    esquema era v17 y no había historia humana ni del LLM. `corpus.tar` y `ensayo.sqlite` quedaron en
+    `intercambio`. El ensayo de la PC pasó a ser solo migración y conteos, sin LLM. **§1 cerrado; sigue §2.**
 - **Al volver, la persona trae:**
   - el SHA de la carga y el desplegado;
   - la salida de §4: gastos, `evaluar` dev, dispositivos `cuda`, conteos por partición y motivos del monitoreo;

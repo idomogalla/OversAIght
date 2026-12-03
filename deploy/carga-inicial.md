@@ -1,14 +1,15 @@
-# Carga inicial desde v16
+# Carga inicial desde v16 o v17
 
-Ejecutá los bloques en orden. Los de VM usan Bash como root (`sudo -i`), con Git y GitHub CLI bajo la cuenta
-`oversaight`. Los de PC usan una misma sesión de PowerShell 5.1. La persona corre Docker, GPU, CNV y LLM.
+Ejecutá los bloques en orden. Cada bloque de VM se guarda en un archivo y corre como root con
+`sudo bash <archivo>` (por ejemplo `nano ~/bloque1.sh`, pegar y `sudo bash ~/bloque1.sh`): un error corta el
+script y no la sesión SSH. Git y GitHub CLI corren bajo la cuenta `oversaight`. Los de PC usan una misma sesión de PowerShell 5.1. La persona corre Docker, GPU, CNV y LLM.
 Reservá espacio en la PC y en el disco de la VM para el corpus, las dos generaciones de artefactos, el paquete
 y las copias SQLite. Mantené cerrados los procesos manuales que escriben y coordiná que nadie revise informes
 desde el primer bloque hasta habilitar la nueva instalación.
 
 ## 1. VM antes del merge
 
-El deploy de `8faa670` puede reextraer al ver un cambio en main. Este bloque deshabilita los timers también
+El servidor quedó en `679796e`, no en v16. Este bloque deshabilita los timers también
 ante un reinicio. Espera los servicios en curso antes de parar la web. El directorio privado `carga-09e`
 conserva el estado anterior. Si ya existe, retomá desde el último paso comprobado.
 
@@ -43,19 +44,49 @@ done
 jq '{commit, estado, reextraccion}' "$s/antes/despliegue.json"
 df -h "$d"
 docker compose run --rm --no-deps tareas oversaight exportar --catalogo
+# Reclasificación pendiente desde D0l (deploy/README.md): solo los 39 sorteados quedan en holdout.
+m=$d/data/corpus/manifest.csv
+if [[ ! -e "$s/antes/manifest.exportado.csv" ]]; then cp -p "$m" "$s/antes/manifest.exportado.csv"; fi
+python3 - "$m" /srv/oversaight/docs/particion.md <<'PY'
+import csv, re, sys
+holdout = set(re.findall(r"^\| \d+ \| `([^`]+)`", open(sys.argv[2], encoding="utf-8").read(), re.M))
+assert len(holdout) == 39, len(holdout)
+with open(sys.argv[1], encoding="utf-8", newline="") as f:
+    lector = csv.DictReader(f)
+    columnas, filas = lector.fieldnames, list(lector)
+assert holdout <= {f["doc_id"] for f in filas if f["split"] == "holdout"}, "faltan sorteados en el catálogo"
+for fila in filas:
+    if fila["split"] == "holdout" and fila["doc_id"] not in holdout:
+        fila["split"] = "produccion"
+with open(sys.argv[1], "w", encoding="utf-8", newline="") as f:
+    escritor = csv.DictWriter(f, columnas, lineterminator="\n")
+    escritor.writeheader()
+    escritor.writerows(filas)
+cuenta = {s: sum(f["split"] == s for f in filas) for s in ("dev", "test", "holdout", "produccion")}
+print("Particiones:", cuenta)
+assert cuenta["holdout"] == 39
+PY
 python3 - "$d/artifacts/base/oversaight.sqlite" "$s/antes/ensayo.sqlite" <<'PY'
 import sqlite3, sys
 from pathlib import Path
 from contextlib import closing
 with closing(sqlite3.connect(Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True)) as con:
-    assert con.execute("pragma user_version").fetchone() == (16,), "revisar transición desde la versión real"
+    version = con.execute("pragma user_version").fetchone()[0]
+    print("Esquema de producción:", version)
+    assert version in (16, 17), "revisar transición desde la versión real"
     with closing(sqlite3.connect(sys.argv[2])) as copia:
         con.backup(copia)
-    for tabla in ("decision", "propuesta_llm", "monitoreo"):
-        n = con.execute("select count(*) from " + tabla).fetchone()[0]
-        print(tabla, n)
-        if n:
-            sys.exit("Hay historia fuera del catálogo. Conservar la copia y acordar su incorporación antes del corte.")
+    # Historia que el catálogo no conserva: en v17 las revisiones humanas son versiones de cada dato.
+    consultas = {t: f"select count(*) from {t}" for t in ("propuesta_llm", "monitoreo")}
+    if version == 16:
+        consultas["decision"] = "select count(*) from decision"
+    else:
+        consultas |= {f"{t} revisadas": f"select count(*) from {t} where etapa = 'revision'"
+                      for t in ("metrica", "calificacion", "factor")}
+    historia = {nombre: con.execute(sql).fetchone()[0] for nombre, sql in consultas.items()}
+    print("Historia:", historia)
+    if any(historia.values()):
+        sys.exit("Hay historia fuera del catálogo. Conservar la copia y acordar su incorporación antes del corte.")
 PY
 install -d -o oversaight -g oversaight -m 700 "$s/intercambio"
 # El usuario SSH necesita atravesar el padre, pero solo él y root acceden a las copias.
@@ -130,13 +161,21 @@ $env:OVERSAIGHT_ENTORNO = 'desarrollo'
 Remove-Item Env:OVERSAIGHT_COMMIT -ErrorAction SilentlyContinue
 uv run --all-packages --extra cuda python -c "import torch; assert torch.cuda.is_available(), 'CUDA no disponible'; print(torch.cuda.get_device_name())"; Bien
 uv run --no-sync python -c "from oversaight import base; c=base.escritura(); print('Esquema ensayo:',base.migrar(c)); c.close()"; Bien
-uv run --no-sync oversaight monitorear --all --tope-usd 0.01; Bien
-uv run --no-sync oversaight completar --pendientes --tope-usd 0.01; Bien
+@'
+from contextlib import closing
+from oversaight import base
+with closing(base.lectura()) as con:
+    assert base.version(con) == 19 and con.execute("pragma quick_check").fetchone()[0] == "ok"
+    assert con.execute("pragma foreign_key_check").fetchone() is None
+    sql = "select split, count(*), count(extraccion_id), count(completado_id) from catalogo group by split"
+    for fila in con.execute(sql):
+        print(*fila)
+'@ | uv run --no-sync python -; Bien
 ```
 
-El ensayo sobre la copia v16 tiene que llegar a v19. La migración v17 deja las extracciones vacías en esa copia.
-Verificá que ambas corridas encuentren cero informes. Conservá el archivo `ensayo.sqlite.antes-v16`
-para volver al esquema previo.
+El ensayo migra la copia de producción a v19 sin llamar al LLM. Tiene que imprimir `Esquema ensayo: 19` y una
+fila por partición: informes, extraídos y completados. La copia conserva el catálogo previo a la
+reclasificación del §1; la base nueva se arma con el CSV reclasificado. Conservá `ensayo.sqlite.antes-v<N>`.
 
 **Clon de desarrollo, misma sesión del PR.** Con el ensayo aprobado, esperá los checks del PR. Si GitHub
 todavía no los registró, repetí `gh pr checks` cuando figuren. La PC puede empezar el punto 3 en paralelo.
@@ -265,7 +304,7 @@ scp artifacts/transferencia/carga.tar artifacts/transferencia/SHA256 artifacts/t
 
 ## 5. VM, instalación con la web parada
 
-Volvé a Bash como root. Esperá CI verde en main. Si el árbol cambió por otra modificación de código, revisá
+Guardá el bloque en un archivo y correlo con `sudo bash`. Esperá CI verde en main. Si el árbol cambió por otra modificación de código, revisá
 esa diferencia antes del corte. Los cambios exclusivos a documentación humana listada abajo permiten reutilizar
 la carga. Hasta terminar la verificación web, mantené congeladas las revisiones. El comando
 de despliegue reconstruye la imagen y aplica el catálogo. Verificá el SHA servido incluso si el script sale con cero.
@@ -403,7 +442,7 @@ La spec queda pendiente hasta verificar estas salidas.
 ## Vuelta atrás durante el corte
 
 Si falla el primer bloque antes de guardar la imagen y el commit antiguos, recuperá la web directamente
-desde el clon v16 con `cd /srv/oversaight` y `docker compose up -d --no-deps --no-build ui cloudflared`.
+desde el clon anterior con `cd /srv/oversaight` y `docker compose up -d --no-deps --no-build ui cloudflared`.
 Los timers deben seguir apagados mientras main tenga un despliegue pendiente. Si ya hay una imagen etiquetada
 y el commit, el entorno y el registro en `antes/`, la base vieja sigue disponible. Si empezó el intercambio,
 el siguiente bloque recupera lo apartado, incluso tras un intercambio parcial. Sirve **antes de reabrir
