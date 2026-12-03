@@ -125,9 +125,9 @@ if (-not $pr) {
 "Rama $rama | SHA $revision | PR $pr"
 ```
 
-**PC con GPU, PowerShell.** Partí de un clon del mismo repo. Si la PC es nueva, `gh repo clone
-idomogalla/OversAIght` lo descarga y `Set-Location OversAIght` te deja en su raíz. El worktree comparte los
-objetos Git y tiene sus propias carpetas de datos, artefactos y corridas.
+**PC con GPU, PowerShell.** Después del commit, copiá el clon de desarrollo entero, con `.git`, a la PC con
+GPU, y abrí PowerShell en su raíz. No hace falta GitHub: el bloque comprueba que la copia esté en el SHA
+publicado. El worktree comparte los objetos Git y tiene sus propias carpetas de datos, artefactos y corridas.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -138,10 +138,8 @@ $pc = Read-Host 'Ruta absoluta NUEVA para la carga (ej. F:\carga-09e)'
 $gt = (Resolve-Path (Read-Host 'Carpeta con los cuatro gt_*.csv del sistema')).Path
 if (Test-Path -LiteralPath $pc) { throw 'Elegí una carpeta nueva' }
 if (git status --porcelain --untracked-files=no) { throw 'La implementación tiene cambios sin commit' }
-$rama = Read-Host 'Rama publicada desde desarrollo'
 $revision = Read-Host 'SHA completo publicado desde desarrollo'
-git fetch origin $rama; Bien
-if ((git rev-parse FETCH_HEAD) -ne $revision) { throw 'La rama publicada tiene otro SHA' }
+if ((git rev-parse HEAD) -ne $revision) { throw 'La copia no está en el SHA publicado' }
 git worktree add --detach "$pc" "$revision"; Bien
 Set-Location -LiteralPath $pc
 $arbol = git rev-parse 'HEAD^{tree}'; Bien
