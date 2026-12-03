@@ -555,18 +555,35 @@ _MOTIVO_SENAL = {
 }
 
 
+def _por_ia(metodo: str | None, senales: list[str], vacio: bool) -> str | None:
+    """Qué hizo el LLM con el dato (las señales las deja `completado.aplicar`): lo encontró donde las reglas
+    no leyeron nada, no lo encontró, leyó otro valor, completó campos que faltaban o confirmó las reglas."""
+    if metodo == "llm":
+        return "No encontrado" if vacio else "Encontrado con IA"
+    if "difiere_reglas_llm" in senales:
+        return "La IA leyó otro valor"
+    if any(s.startswith("llm_completo_") for s in senales):
+        return "Corregido con IA"
+    return "Validado con IA" if "coincide_reglas_llm" in senales else None
+
+
 def motivos_legibles(motivo: str, metodo: str | None, senales: Iterable[str],
-                     ilegible: bool = False) -> list[tuple[str, str]]:
+                     ilegible: bool = False, vacio: bool = False) -> list[tuple[str, str]]:
     """Todos los motivos de revisión de un dato, en palabras simples y con su clase (`ilegible`, `bloqueado`,
     `duplicado`, `informe`, `llm` o `senal`): «Valor ilegible» (el literal no se lee como número),
-    «Bloqueada», «Leída dos veces», «Espera al informe», «Completada por IA» y cada señal conocida («Falta el
+    «Bloqueada», «Leída dos veces», «Revisiones distintas», «Espera al informe», lo que hizo la IA
+    («La IA no lo verificó» con `llm_agotado`; si no, «Encontrado con IA», «Validado con IA», «Corregido con
+    IA»…, con `vacio` un dato sin valor, o «Pasó por la IA» con `llm`) y cada señal conocida («Falta el
     cierre»…). Sin ninguno, el nombre de su primera señal o «Para revisar»."""
     senales = list(senales)
     motivos = [("Valor ilegible", "ilegible")] if ilegible else []
     motivos += [m for m, si in ((("Bloqueada", "bloqueado"), motivo == "bloqueado"),
                                 (("Leída dos veces", "duplicado"), motivo == "duplicado"),
-                                (("Espera al informe", "informe"), motivo == "informe_pendiente"),
-                                (("Completada por IA", "llm"), metodo == "llm")) if si]
+                                (("Revisiones distintas", "duplicado"), motivo == "conflicto_humano"),
+                                (("Espera al informe", "informe"), motivo == "informe_pendiente")) if si]
+    agotado = "La IA no lo verificó" if motivo == "llm_agotado" else None
+    if ia := agotado or _por_ia(metodo, senales, vacio) or ("Pasó por la IA" if motivo == "llm" else None):
+        motivos.append((ia, "llm"))
     motivos += [(_MOTIVO_SENAL[s], "senal") for s in senales if s in _MOTIVO_SENAL]
     if not motivos:
         motivos = [(senales[0].replace("_", " ").capitalize() if senales else "Para revisar", "senal")]

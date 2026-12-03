@@ -12,8 +12,9 @@ import html
 import re
 import time
 from contextlib import closing
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -44,11 +45,16 @@ DENOMINACION = re.compile(r'<propiedad id="denominacion"[^>]*>\s*([^<\s][^<]*)<'
 
 @dataclass(frozen=True)
 class Presentacion:
-    """Una presentación de la búsqueda global: fecha, nombre de la calificadora y URL."""
+    """Una presentación de la búsqueda global: fecha, nombre de la calificadora y URL; además, para mostrarla,
+    el emisor, la nota (la del emisor si la trae, si no la de su primer instrumento) y cuántas calificaciones
+    (filas de la búsqueda) tiene."""
 
     fecha: date
     calificadora: str
     url: str
+    emisor: str | None = None
+    nota: str | None = None
+    calificaciones: int = 1
 
 
 def sesion() -> requests.Session:
@@ -80,11 +86,35 @@ def presentaciones(s, desde: date | None) -> list[Presentacion]:
             if desde and fecha < desde:  # vienen de la más nueva a la más vieja
                 return list(vistas.values())
             url = fila["formUrl"]
-            if fila["descripObjeto"] == "Empresas" and url:
-                vistas.setdefault(url, Presentacion(fecha, fila["razSocCalificadora"], url))
+            if fila["descripObjeto"] != "Empresas" or not url:
+                continue
+            nota = " ".join(str(fila.get("calificacion") or "").rsplit("/", 1)[-1].split()) or None
+            if (previa := vistas.get(url)) is None:
+                vistas[url] = Presentacion(fecha, fila["razSocCalificadora"], url,
+                                           (fila.get("razSocCalificada") or "").strip() or None, nota)
+            else:  # la fila del emisor (sin instrumento) da la nota que se muestra
+                del_emisor = not str(fila.get("instrumento") or "").strip()
+                vistas[url] = replace(previa, calificaciones=previa.calificaciones + 1,
+                                      nota=nota if del_emisor and nota else previa.nota)
         if len(filas) < POR_PAGINA:
             break
     return list(vistas.values())
+
+
+def recientes(s, ruta: Path | None = None, dias: int = 30) -> list[Presentacion]:
+    """Las presentaciones de los últimos `dias` que el catálogo (de `ruta` o el del sistema) todavía no vio,
+    de la más nueva a la más vieja."""
+    vistas = catalogo.fuentes_vistas(ruta)
+    return [p for p in presentaciones(s, date.today() - timedelta(days=dias)) if p.url not in vistas]
+
+
+def buscar(s, url: str, dias: int = 30) -> Presentacion:
+    """La presentación de esa URL en la búsqueda global de los últimos `dias` (de ahí salen su fecha y su
+    calificadora)."""
+    hallada = next((p for p in presentaciones(s, date.today() - timedelta(days=dias)) if p.url == url), None)
+    if hallada is None:
+        raise ValueError(f"la presentación no está en la búsqueda de la CNV de {dias} días: {url}")
+    return hallada
 
 
 def leer_presentacion(s, url: str) -> tuple[str | None, str, str | None]:

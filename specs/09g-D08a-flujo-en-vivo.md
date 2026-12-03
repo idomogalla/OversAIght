@@ -46,6 +46,15 @@ Decisiones respondidas (2026-12-02):
    una barra de avance y el reloj de la corrida; al terminar, a la izquierda los datos para revisar del informe
    (filas de la bandeja) y a la derecha el monitoreo con un enlace a la ficha del emisor.
 
+Decisiones respondidas (2026-12-03):
+6. **Base:** el flujo corre sobre la base elegida en la barra lateral (Producción o Testing), sin `--force`: un
+   informe ya extraído no se reextrae. Con Testing, solo `--doc`: la carpeta de PDF es compartida, y un PDF
+   bajado con la fila solo en Testing haría que la descarga de Producción salteara esa presentación.
+7. **Pasos:** stepper de círculos numerados y, debajo, una lista de tareas que se tilda (spinner en la que corre,
+   ✓ con duración, ✕ con el mensaje si falla).
+8. **Un flujo a la vez:** candado del sistema operativo sobre `runs/flujo.lock` (`fcntl` o `msvcrt`, sin
+   dependencia nueva), que se libera solo si el proceso muere.
+
 Incongruencias de partida:
 1. **Servidor:** hoy la web monta `data/` en solo lectura y no recibe `OPENROUTER_API_KEY`. El cambio va en
    `compose.yaml`, que el deploy aplica solo; la clave ya está en el `.env` del servidor (la usa `tareas`).
@@ -65,7 +74,8 @@ Estado del servidor al empezar (2026-12-03, ver 09e):
 
 ## Cambios
 
-1. `descarga`: las últimas presentaciones que no están en el catálogo (sin bajarlas) y bajar una por su URL.
+1. `descarga`: las últimas presentaciones que no están en el catálogo (sin bajarlas) y bajar una por su URL
+   (busca su fecha y calificadora en la búsqueda global de los últimos 30 días; la baja `Catalogo.guardar`).
 2. `oversaight flujo --url <url> | --doc <doc_id>`: una corrida propia que encadena los cinco pasos para ese
    informe con las funciones que ya usan sus comandos; deja un evento de inicio y de fin (o error) por paso con su
    duración; un error frena los pasos siguientes. Un flujo a la vez: un segundo se rechaza con un mensaje.

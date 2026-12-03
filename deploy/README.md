@@ -125,7 +125,7 @@ OVERSAIGHT_BASE_PRUEBAS=/app/artifacts/base/pruebas.sqlite
 OVERSAIGHT_RESPALDOS=/srv/oversaight-datos/respaldos
 TUNNEL_TOKEN=<token del túnel>
 OVERSAIGHT_PROCESOS=2   # tareas tiene 3 CPU disponibles y el principal escribe en SQLite
-OPENROUTER_API_KEY=<clave de OpenRouter>   # para completar y monitorear en tareas, con costo
+OPENROUTER_API_KEY=<clave de OpenRouter>   # para completar y monitorear en tareas y en la web («En vivo»), con costo
 ```
 
 ```bash

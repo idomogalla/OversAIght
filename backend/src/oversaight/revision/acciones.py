@@ -130,7 +130,10 @@ def _revisar_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision) ->
         cambios["evidencia"] = json.dumps(evidencia, ensure_ascii=False)
     if solicitud.accion == "corregir":
         cambios["metodo_extraccion"] = "humano"
-    altas = (calculos.altas_por_periodo(conexion, solicitud.doc_id, solicitud.dato_id)
+    suspendido = vigente["motivo"] == "conflicto_humano"
+    if suspendido:  # v18 y v19 suspendían dos revisiones que discrepan: vuelve el ruteo de su última revisión
+        cambios |= _ruteo_revisado(conexion, solicitud.tipo_dato, solicitud.dato_id)
+    altas =(calculos.altas_por_periodo(conexion, solicitud.doc_id, solicitud.dato_id)
              if cambios.keys() & {"fecha_cierre", "meses", "tipo_periodo"} else ())
     version = alta_version(conexion, solicitud.tipo_dato, vigente, cambios | {
         "etapa": "revision", "decision": solicitud.accion, "autor": solicitud.revisor,
@@ -140,9 +143,19 @@ def _revisar_dato(conexion: sqlite3.Connection, solicitud: SolicitudRevision) ->
     # Una fila `null` no está en ninguna tabla ni columna: no es operando de un derivado.
     es_null = vigente["ruta"].startswith(RUTA_NULL)
     if (solicitud.tipo_dato == "metrica" and not es_null and vigente["origen"] != "derived"
-            and (solicitud.accion != "confirmar" or vigente["estado"] in ("descartado", "retirado"))):
+            and (solicitud.accion != "confirmar" or suspendido
+                 or vigente["estado"] in ("descartado", "retirado"))):
         recalcular_derivados(conexion, {"doc_id": solicitud.doc_id}, {solicitud.dato_id}, altas)
     return version
+
+
+def _ruteo_revisado(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> dict:
+    """`ruteo`, `motivo` y `confianza` de la última revisión del dato antes de suspenderlo."""
+    tabla, columna, _ = TABLAS[tipo]
+    previa = conexion.execute(
+        f"SELECT ruteo, motivo, confianza FROM {tabla} WHERE {columna} = ? AND etapa = 'revision' "  # noqa: S608
+        "AND motivo IS NOT 'conflicto_humano' ORDER BY version DESC LIMIT 1", (dato_id,)).fetchone()
+    return dict(previa) if previa else {"motivo": None, "confianza": "{}"}
 
 
 def _exigir_cabecera(conexion: sqlite3.Connection, solicitud: SolicitudRevision) -> None:
@@ -194,9 +207,12 @@ def _resolver_informe(conexion: sqlite3.Connection, solicitud: SolicitudRevision
         raise LookupError(f"ningún dato de {doc_id} espera por el informe")
 
 
-def registrar_revision(conexion: sqlite3.Connection, solicitud: SolicitudRevision) -> ResultadoRevision:
-    """Valida y guarda la revisión de una persona en una transacción (ver el módulo)."""
-    particion.exigir_no_holdout(solicitud.doc_id, conexion)
+def registrar_revision(conexion: sqlite3.Connection, solicitud: SolicitudRevision,
+                       *otras: SolicitudRevision) -> ResultadoRevision:
+    """Valida y guarda la revisión de una persona en una transacción (ver el módulo). `otras`, las de las
+    demás lecturas de la misma cifra, van en la misma transacción: si una falla, no queda ninguna."""
+    for cada in (solicitud, *otras):
+        particion.exigir_no_holdout(cada.doc_id, conexion)
     base.migrar(conexion)
     ahora = datetime.now().isoformat(timespec="seconds")
     conexion.execute("BEGIN IMMEDIATE")
@@ -206,6 +222,8 @@ def registrar_revision(conexion: sqlite3.Connection, solicitud: SolicitudRevisio
             _resolver_informe(conexion, solicitud)
         else:
             version = _revisar_dato(conexion, solicitud)
+        for otra in otras:
+            _revisar_dato(conexion, otra)
         conexion.execute("COMMIT")
     except BaseException:
         if conexion.in_transaction:

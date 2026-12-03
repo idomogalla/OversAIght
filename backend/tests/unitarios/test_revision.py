@@ -226,6 +226,50 @@ def test_dos_revisiones_que_discrepan_queda_la_mas_reciente(conexion):
     assert recarga["versiones"] == 0 and listar_pendientes(conexion) == []
 
 
+def _dos_lecturas(conexion) -> list[str]:
+    """Una cifra leída dos veces (100 y 120) y otra métrica en la bandeja; da los UUID de las lecturas."""
+    _cargar(conexion, DOC, "2023-03-15", _metrica("100"), _metrica("120"),
+            _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
+    return [p["dato_id"] for p in listar_pendientes(conexion) if p["motivo"] == "duplicado"]
+
+
+def test_confirmar_un_dato_suspendido_por_conflicto_humano_le_devuelve_el_ruteo_de_su_revision(conexion):
+    """Bases v18 y v19: dos revisiones que discrepaban quedaban suspendidas con `conflicto_humano`."""
+    primera, segunda = _dos_lecturas(conexion)
+    _revisar(conexion, primera, "confirmar", revisor="Ana")
+    sql = "SELECT * FROM v_metrica_vigente WHERE metrica_id = ?"
+    revisada = dict(conexion.execute(sql, (primera,)).fetchone())
+    escribir.alta_version(conexion, "metrica", revisada, {
+        "etapa": "ruteo", "ruteo": "revisar", "motivo": "conflicto_humano",
+        "confianza": json.dumps({"conflicto_con": [segunda]})})
+    assert _vigente(conexion, primera)[1:] == ("pendiente", "ruteo")
+
+    _revisar(conexion, primera, "confirmar", revisor="Beto")
+
+    ultima = dict(conexion.execute(sql, (primera,)).fetchone())
+    assert (ultima["etapa"], ultima["estado"], ultima["autor"]) == ("revision", "revisado", "Beto")
+    assert [ultima[k] for k in ("ruteo", "motivo", "confianza")] == [
+        revisada[k] for k in ("ruteo", "motivo", "confianza")]
+
+
+def test_las_lecturas_de_una_cifra_se_guardan_todas_o_ninguna(conexion):
+    primera, segunda = _dos_lecturas(conexion)
+    antes = listar_pendientes(conexion)
+    comun = {"doc_id": DOC, "tipo_dato": "metrica", "revisor": "ana"}
+    with pytest.raises(ValueError, match="versión"):
+        registrar_revision(conexion, SolicitudRevision(**comun, dato_id=primera, accion="confirmar"),
+                           SolicitudRevision(**comun, dato_id=segunda, accion="no_esta", version_vista=99))
+    assert listar_pendientes(conexion) == antes
+
+
+def test_la_bandeja_pagina_por_fila_con_las_lecturas_de_una_cifra_juntas(conexion):
+    lecturas = set(_dos_lecturas(conexion))
+    assert (contar_pendientes(conexion), consultas.contar_filas(conexion)) == (3, 2)
+    paginas = [{p["dato_id"] for p in listar_pendientes(conexion, FiltroPendientes(limite=1, offset=n))}
+               for n in (0, 1, 2)]
+    assert lecturas in paginas[:2] and len(paginas[0] | paginas[1]) == 3 and paginas[2] == set()
+
+
 def test_confirmar_deja_lo_vigente_como_estaba_y_lo_aprueba(conexion):
     _cargar(conexion, DOC, "2023-03-15", _metrica("5", metric="ebitda", senales=("monto_sin_escala",)))
     dato_id = _id(conexion, "ebitda")

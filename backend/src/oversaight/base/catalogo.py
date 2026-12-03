@@ -64,9 +64,9 @@ def ocultos_json(conexion: sqlite3.Connection) -> str:
     return json.dumps(sorted(ocultos(conexion)))
 
 
-def fuentes_vistas() -> set[str]:
-    """URLs de presentaciones ya incorporadas o salteadas."""
-    with closing(base.lectura()) as con:
+def fuentes_vistas(ruta: Path | None = None) -> set[str]:
+    """URLs de presentaciones ya incorporadas o salteadas (de `ruta` o de la base del sistema)."""
+    with closing(base.lectura(ruta)) as con:
         exigir(con)
         return {f[0] for f in con.execute(
             "SELECT value FROM catalogo, json_each(fuentes) UNION SELECT url FROM cnv_salteada")}

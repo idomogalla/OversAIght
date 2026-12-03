@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from oversaight import escalas, perfiles, rutas
-from oversaight.confianza import ContextoConfianza, ContextoLLM, evaluar_informe
+from oversaight.confianza import ContextoConfianza, ContextoLLM, evaluar_informe, motivos_legibles
 from oversaight.documento import Celda, Documento, Item, Tabla
 from oversaight.extraccion.crudos import CeldaLeida, Periodo, Procedencia, Registro, Resultado
 from oversaight.schema import (
@@ -834,3 +834,18 @@ def test_cita_de_encabezado_y_fila_ubica_la_fila_del_valor():
     m = _metrica(cita="Resumen Financiero (millones de ARS) | dic-23 12 meses\nEBITDA | 16.023")
     r = evaluar_informe(_extraccion(m), _doc(), ContextoConfianza(None, variante, esc))["metrics[0]"]
     assert {"fila_con_alias", "periodo_en_encabezado", "escala_en_encabezado"} <= set(r.senales)
+
+@pytest.mark.parametrize(("metodo", "senales", "vacio", "etiqueta"), [
+    ("llm", ["llm_propuesta_verificada"], False, "Encontrado con IA"),
+    ("llm", [], True, "No encontrado"),
+    ("regla", ["coincide_reglas_llm"], False, "Validado con IA"),
+    ("regla", ["monto_sin_escala", "llm_completo_scale", "coincide_reglas_llm"], False, "Corregido con IA"),
+    ("regla", ["difiere_reglas_llm"], False, "La IA leyó otro valor"),
+])
+def test_la_etiqueta_de_la_ia_dice_que_hizo_con_el_dato(metodo, senales, vacio, etiqueta):
+    motivos = motivos_legibles("llm", metodo, senales, vacio=vacio)
+    assert [m for m, clase in motivos if clase == "llm"] == [etiqueta]
+
+
+def test_un_dato_sin_paso_por_la_ia_no_lleva_etiqueta_de_ia():
+    assert all(clase != "llm" for _, clase in motivos_legibles("revisar", "regla", ["monto_sin_escala"]))

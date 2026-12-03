@@ -777,6 +777,49 @@ Cómo se asigna (`base.fragmentos` con las reglas de `secciones`):
 8. El texto anterior al primer título real toma la categoría `sin_titulo` de su calificadora: `fundamentos` en
    FIX y `administrativo` en Moody's; sin declaración o sin calificadora, `otra`.
 
+## Sistema: flujo en vivo de un informe
+
+```
+oversaight flujo (--url <presentación de la CNV> | --doc <doc_id>)
+    → candado de runs/flujo.lock (del sistema operativo): con otro flujo corriendo, sale con 1 sin tocar la base
+    → corrida propia runs/<run_id>-flujo-…/eventos.jsonl con inicio y fin (o error) de cada paso y su duración:
+      descarga  --url: busca la presentación en la búsqueda global de 30 días y la baja (Catalogo.guardar);
+                --doc: el informe tiene que estar en el catálogo
+      ingesta → extraccion → llm → monitoreo: las funciones de ingestar, extraer, completar y monitorear
+      para ese informe, cada una con su propia corrida; sin --force (no reextrae)
+    → un paso que falla frena los siguientes y la corrida cierra `cortada`
+```
+
+- **Web («En vivo»):** tres pestañas: «Informes nuevos», «Ejemplos para la demo» (los informes de
+  `config/sistema/demo.yaml` que están en la base, una tarjeta por caso, baja, suba o muchos datos para revisar,
+  con «Ejecutar de nuevo», que corre `flujo --doc`) y «Ejecución» (a la que se pasa sola al ejecutar). Nada
+  se consulta al entrar: un círculo que respira invita a buscar. «Buscar informes nuevos» pide a la CNV (con un radar mientras
+  responde) las presentaciones de los últimos 30 días que el catálogo de la base elegida no tiene, con el emisor,
+  la nota y cuántas calificaciones trae cada una (de la misma búsqueda global, sin pedidos extra). Se muestran en
+  una línea de tiempo por día que se dibuja al aparecer, con las tarjetas en cascada; la elegida va en un panel a la
+  derecha. Si no hay nuevas, los informes ya procesados. En Testing, solo esto último: la carpeta de PDF es
+  compartida y un informe nuevo bajado ahí le faltaría a Producción. «Ejecutar» lanza `oversaight flujo`
+  como subproceso con `OVERSAIGHT_BASE` de la base elegida (la clave del LLM llega por el entorno) y su salida a
+  `runs/flujo-salida.log`. Mientras corre, la página se refresca cada 2 segundos: un stepper de los cinco pasos y
+  una lista de tareas que se tilda (spinner en la que corre, duración, error con su mensaje) leídos de
+  `eventos.jsonl`. Un flujo sin cierre y sin candado se muestra cortado. Al terminar, los datos del informe en la
+  bandeja (sin los que la IA buscó y tampoco encontró) y su último monitoreo (`revision.ultimo_monitoreo`): si
+  comparó notas, una tarjeta verde, roja o gris con la nota anterior → la nueva y la escalera de la escala
+  (`escalas.tramo`), donde la marca va y viene en bucle de la anterior a la nueva; con las causas de una baja,
+  «Ver el informe de la alerta» (abre en «Alertas» el informe del monitoreo como vista propia, con «Volver a
+  Alertas»: el emisor, la tarjeta, el análisis de la IA como cita destacada y las causas en una línea numerada,
+  cada una con su cita y la página del PDF; cada alerta de la lista también lo abre) y la ficha del emisor. Los pasos se nombran en gerundio y destacan
+  la «✦ Inteligencia Artificial»; mientras corre el del LLM, rota entre validar, corregir y extraer.
+- **Lo nuevo, como mensajes sin leer:** los informes de las ejecuciones del flujo de las últimas 24 horas. En
+  «Alertas», sus alertas van arriba en «Nuevas» (marcadas hasta abrir el informe); en la «Bandeja», sus datos van
+  arriba en «Nuevos · <emisor>» (todos los del informe, marcados hasta desplegarlos) y no se repiten abajo. La barra
+  de páginas muestra un círculo azul con lo que falta abrir junto a «Bandeja» y «Alertas» (por CSS: el título
+  no cambia, así un clic no rearma la navegación). La fila nueva va entera en celeste con «● NUEVO», también
+  por CSS: su etiqueta no cambia al abrirla, porque si cambiara el desplegable se cerraría. Lo abierto se recuerda
+  en la sesión; al volver a entrar, lo de esas 24 horas vuelve a ser nuevo. Cada alerta es una tarjeta entera
+  que abre su informe, y las bajas que detectó el monitoreo entran también en «Últimos cambios de nota».
+- **Servidor:** la web monta `data/` con escritura y recibe `OPENROUTER_API_KEY` (`compose.yaml`).
+
 ## Sistema: monitoreo y alertas (MVP)
 
 Corre después de `extraer`, con el informe nuevo ya en la base. Por ahora, el único disparador es una baja de la
@@ -893,8 +936,8 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
 (`frontend/componentes/tarjetas.py`), con el texto de la base escapado.
 
 - **Ingreso y páginas:** al entrar, la web pide quién revisa (sin contraseña); ese nombre firma cada revisión.
-  Después, cinco páginas en la barra superior: «En vivo» (por ahora vacía), «Bandeja (N)» (la de inicio, con
-  su total), «Emisores», «Alertas» y «Estado». La barra lateral tiene la tarjeta del revisor («Salir», desde qué hora
+  Después, cinco páginas en la barra superior: «En vivo» (la de inicio: el flujo de un informe, abajo), «Bandeja
+  (N)» (con su total), «Emisores», «Alertas» y «Estado». La barra lateral tiene la tarjeta del revisor («Salir», desde qué hora
   revisa) y dos pestañas: «Novedades», las últimas corridas como avisos del color de cómo terminaron, y «Mi
   actividad», cuántas revisó en la sesión y las últimas (`revision.actividad`). La base es la de
   `OVERSAIGHT_BASE`. Las lecturas quedan en caché hasta 10 minutos; guardar una revisión vacía solo las que
@@ -918,28 +961,36 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
 - **Bandeja:** una lista de tareas en dos pestañas, filtrables por emisor o informe con el buscador. «Informes
   por revisar»: los pendientes, de a diez; desplegado, sus señales, CUIT, fecha y emisor con «✓ Está bien» y
   «Corregir», y al lado su PDF página por página desde la portada (`revision.pagina_pdf`). «Datos por revisar»: `v_bandeja` (lo que el router mandó a revisión sin decisión de
-  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25, con cuántos datos
+  una persona, de menor a mayor `puntaje` con lo que no tiene puntaje primero), de a 25 filas (las lecturas de
+  una cifra son una fila y van en la misma página, `revision.contar_filas`), con cuántos datos
   esperan por motivo (cada motivo del router; los de `duda_router`, por señal, `revision.por_motivo`) como
   barras proporcionales, las seis mayores a la vista y el resto en «N motivos más»; tocar una filtra la lista
   (y otra vez, la suelta). Cada dato es una fila plegada: emisor · dato · valor ·
   período · motivo en un badge de color («Valor ilegible» si el literal de un monto o ratio no se lee como
-  número, «Falta el cierre», «Falta la escala», «Leída dos veces»,
-  «Completada por IA», «Espera al informe»…). Desplegada (solo se dibuja la fila abierta, y escribir en ella
+  número, «Falta el cierre», «Falta la escala», «Leída dos veces», «Revisiones distintas» (`conflicto_humano`),
+  «Pasó por la IA» (`llm`, sin otra etiqueta de la IA), «La IA no lo verificó» (`llm_agotado`),
+  «Encontrado con IA» (las reglas no lo leyeron y el LLM sí, con cita verificada), «Validado con IA» (el LLM
+  coincidió con las reglas), «Corregido con IA» (coincidió y completó campos que faltaban, como la escala), «La
+  IA leyó otro valor», «No encontrado» (la IA lo buscó y tampoco estaba), «Espera al informe»…). Un dato vacío sin cita dice que no hay
+  recorte porque no se encontró, no que falta el PDF. Desplegada (solo se dibuja la fila abierta, y escribir en ella
   no vuelve a dibujar la página): a la izquierda, los campos editables de su tipo, las señales de confianza que
   juegan en contra («A revisar: margen inconsistente…», sin el `puntaje`) y dos botones; a la derecha, el
   recorte del PDF con su página y su cita, y el PDF entero para bajar. **✓** dice «Confirmar» y guarda
   `confirmar`; al cambiar un campo pasa a «Guardar corrección» y guarda `corregir` solo con lo cambiado (en una
-  fila `null`, sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No está** guarda
-  `no_esta`. Al guardar, un
-  aviso y el dato sale de la lista. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
+  fila `null` o con «Valor ilegible», sin cambios, o con un campo que no se puede leer, no se habilita). **✗ No
+  está** guarda `no_esta`. Al guardar, un aviso y el dato sale de la lista; con la base bloqueada por una
+  escritura, lo avisa y el dato sigue. La pestaña abierta sigue abierta aunque cambie su total. Un duplicado (la misma cifra del informe leída más de una vez, con la misma
   clave natural) es una sola fila con los valores de cada lectura; desplegada, las lecturas son opciones («38,5%
   · pág. 3») más «Otro valor…», que abre los campos, y el recorte de cada lectura va en su pestaña. «✓ Guardar» confirma la
-  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas.
+  elegida (o corrige con el otro valor) y marca las demás `no_esta`; «✗ Ninguna está», todas. Las revisiones de
+  las lecturas van en una transacción (todas o ninguna) y el tiempo de la revisión, solo en la primera; una
+  lectura ilegible no se puede elegir como correcta.
 - **Alertas:** pastillas con cuántas alertas lanzó el monitoreo y cuántas subas, bajas y retiros hay; las
   alertas del monitoreo como avisos rojos con sus causas y citas, y los últimos cambios de nota de los informes
   vigentes (emisor, nota y flecha), filtrables por tipo (`revision.listar_alertas`).
 - **Recorte del PDF (`revision.recorte`):** PNG del bloque de la cita en su página, con PyMuPDF: la tabla entera
-  (su caja sale del documento de Docling que dejó la ingesta) con una franja resaltada a la altura de la celda de
+  (su caja sale del documento de Docling que dejó la ingesta: la unión de sus fragmentos en esa página, y siempre
+  incluye el renglón de la evidencia) con una franja resaltada a la altura de la celda de
   la evidencia y un borde en la celda, o el párrafo, resaltado entero. Sin caja (un dato del LLM), la página
   entera reducida. Sin el PDF en `OVERSAIGHT_DATA_DIR` (o `data/corpus/pdf/`), lo avisa. No lee un informe del
   holdout fuera de producción.

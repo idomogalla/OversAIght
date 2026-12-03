@@ -39,23 +39,26 @@ _GRUPO = """CASE WHEN b.motivo != 'duplicado' THEN b.dato_id
         FROM calificacion c WHERE c.calificacion_id = b.dato_id AND c.version = b.version)
     ELSE b.dato_id END"""
 # De lo que no tiene puntaje a lo de menor puntaje; las lecturas de una cifra, juntas, en el lugar de la
-# primera.
+# primera. Se pagina por fila de la bandeja (las lecturas de una cifra, una sola): `n_fila` las numera.
 _BANDEJA = """SELECT tipo_dato, dato_id, config_hash FROM (
-    SELECT *, MIN(orden) OVER grupo AS orden_grupo, MIN(ruta) OVER grupo AS ruta_grupo FROM (
-        SELECT b.tipo_dato, b.dato_id, b.doc_id, b.ruta, """ + _GRUPO + """ AS grupo,
-               COALESCE(b.puntaje, -1e9) AS orden,
-               (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
-                WHERE c.doc_id = b.doc_id) AS config_hash
-        """ + _FILTRO_BANDEJA + """)
-    WINDOW grupo AS (PARTITION BY doc_id, tipo_dato, grupo))
-    ORDER BY orden_grupo, doc_id, tipo_dato, ruta_grupo, grupo, orden, ruta
-    LIMIT COALESCE(:limite, -1) OFFSET :offset"""  # noqa: S608
+    SELECT *, DENSE_RANK() OVER (ORDER BY orden_grupo, doc_id, tipo_dato, ruta_grupo, grupo) AS n_fila FROM (
+        SELECT *, MIN(orden) OVER grupo AS orden_grupo, MIN(ruta) OVER grupo AS ruta_grupo FROM (
+            SELECT b.tipo_dato, b.dato_id, b.doc_id, b.ruta, """ + _GRUPO + """ AS grupo,
+                   COALESCE(b.puntaje, -1e9) AS orden,
+                   (SELECT e.config_hash FROM catalogo c JOIN ejecucion e ON e.ejecucion_id = c.extraccion_id
+                    WHERE c.doc_id = b.doc_id) AS config_hash
+            """ + _FILTRO_BANDEJA + """)
+        WINDOW grupo AS (PARTITION BY doc_id, tipo_dato, grupo)))
+    WHERE n_fila > :offset AND (:limite IS NULL OR n_fila <= :offset + :limite)
+    ORDER BY n_fila, orden, ruta"""  # noqa: S608
 _LECTURAS = """WITH g AS (SELECT b.dato_id, """ + _GRUPO + """ AS grupo FROM v_bandeja b
         WHERE b.doc_id = :doc_id AND b.tipo_dato = :tipo AND b.motivo = 'duplicado')
     SELECT o.dato_id FROM g o JOIN g yo
         ON yo.dato_id = :dato_id AND o.grupo = yo.grupo AND o.dato_id != yo.dato_id
     ORDER BY o.dato_id"""  # noqa: S608
 _CONTAR = "SELECT COUNT(*) " + _FILTRO_BANDEJA  # noqa: S608
+_CONTAR_FILAS = ("SELECT COUNT(DISTINCT json_array(b.doc_id, b.tipo_dato, " + _GRUPO + ")) "  # noqa: S608
+                 + _FILTRO_BANDEJA)
 # Cuántos datos esperan por cada motivo del router; los de `duda_router`, por cada señal (un dato con dos
 # señales cuenta en las dos).
 _POR_MOTIVO = ("SELECT b.motivo, NULL AS senal, COUNT(*) AS total " + _FILTRO_BANDEJA  # noqa: S608
@@ -141,6 +144,12 @@ def contar_pendientes(conexion: sqlite3.Connection, filtro: FiltroPendientes | N
     """Cuántos datos hay en la bandeja con esos filtros."""
     params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
     return conexion.execute(_CONTAR, params).fetchone()[0]
+
+
+def contar_filas(conexion: sqlite3.Connection, filtro: FiltroPendientes | None = None) -> int:
+    """Cuántas filas muestra la bandeja con esos filtros (las lecturas de una cifra son una): para paginar."""
+    params = _params(filtro or FiltroPendientes(), catalogo.ocultos_json(conexion))
+    return conexion.execute(_CONTAR_FILAS, params).fetchone()[0]
 
 
 def _periodo(op) -> str:
@@ -288,6 +297,27 @@ def listar_alertas(conexion: sqlite3.Connection, filtro: FiltroAlertas | None = 
             origen="observacion_vigente").model_dump())
     return {"monitoreo": monitoreo, "alertas": alertas, "eventos_observables": eventos}
 
+
+
+def informes(conexion: sqlite3.Connection, doc_ids: list[str]) -> list[dict]:
+    """Los informes del catálogo con esos `doc_id` (sin `holdout`), en ese orden: emisor, calificadora,
+    fecha y cuántos datos esperan en la bandeja."""
+    holdout = catalogo.ocultos(conexion)
+    filas = {r["doc_id"]: dict(r) for r in conexion.execute(
+        """SELECT c.doc_id, c.cuit, COALESCE(em.nombre, c.razon_social) AS nombre, c.calificadora, c.fecha,
+                  (SELECT COUNT(*) FROM v_bandeja b WHERE b.doc_id = c.doc_id) AS pendientes
+           FROM catalogo c LEFT JOIN emisor em ON em.cuit = c.cuit
+           WHERE c.doc_id IN (SELECT value FROM json_each(?))""", (json.dumps(doc_ids),))}
+    return [filas[d] for d in doc_ids if d in filas and d not in holdout]
+
+
+def ultimo_monitoreo(conexion: sqlite3.Connection, doc_id: str) -> dict | None:
+    """La última ejecución del monitoreo de un informe (`v_ultimo_monitoreo`) con sus causas aceptadas, o
+    `None` si no se monitoreó o es del `holdout` oculto."""
+    if doc_id in catalogo.ocultos(conexion):
+        return None
+    fila = conexion.execute("SELECT * FROM v_ultimo_monitoreo WHERE doc_id = ?", (doc_id,)).fetchone()
+    return dict(fila) | {"causas": leer.causas(conexion, fila["id"])} if fila else None
 
 
 def listar_emisores(conexion: sqlite3.Connection) -> list[dict]:

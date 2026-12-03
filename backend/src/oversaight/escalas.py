@@ -64,3 +64,18 @@ def en_escala(nota: str, nombres: list[str], escalas: dict[str, Escala], fecha: 
         if vigente is not None and buscada in {normalizar(s) for s in vigente.orden}:
             return nombre
     return None
+
+
+def tramo(anterior: str, nueva: str, escalas: dict[str, Escala], fecha: date,
+          margen: int = 2) -> list[str] | None:
+    """Los símbolos de la escala vigente en `fecha` que contiene las dos notas, de mejor a peor, desde
+    `margen` escalones por encima de la mejor hasta `margen` por debajo de la peor; `None` si ninguna escala
+    las tiene a las dos."""
+    buscadas = normalizar(anterior), normalizar(nueva)
+    for escala in escalas.values():
+        vigente = next((v for v in escala.versiones if v.rige(fecha)), None)
+        orden = [normalizar(s) for s in vigente.orden] if vigente else []
+        if all(b in orden for b in buscadas):
+            i, j = sorted(orden.index(b) for b in buscadas)
+            return vigente.orden[max(i - margen, 0):j + margen + 1]
+    return None

@@ -1,14 +1,20 @@
 """Acceso centralizado de solo lectura/escritura a `oversaight.revision` y caché de Streamlit."""
+import json
+import os
+import shutil
 import sqlite3
+import subprocess
+import sys
 import tempfile
 from contextlib import closing
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import streamlit as st
+import yaml
 
-from oversaight import base, registro
+from oversaight import base, descarga, escalas, registro, rutas
 from oversaight.revision import (
     FiltroAlertas,
     FiltroInformes,
@@ -19,9 +25,11 @@ from oversaight.revision import (
     avisos_periodo,
     buscar,
     buscar_en_emisor,
+    contar_filas,
     contar_pendientes,
     ficha_emisor,
     historial,
+    informes,
     item,
     leer_despliegue,
     listar_alertas,
@@ -36,6 +44,7 @@ from oversaight.revision import (
     reintento_pedido,
     resumen_corpus,
     ruta_pdf,
+    ultimo_monitoreo,
     ultimos_informes,
 )
 
@@ -141,14 +150,23 @@ def mostrar_aviso_sin_base(ruta: Path, testing: bool = False) -> None:
                    "definí `OVERSAIGHT_BASE` con la ruta de un `.sqlite` existente.")
 
 
-def guardar_revision(ruta_str: BaseWeb | str, solicitud: SolicitudRevision) -> ResultadoRevision:
-    """Guarda una revisión (una versión nueva del dato) y vacía solo las lecturas que cambian con ella: los
-    totales se recalculan recién cuando una página los pide, y los recortes van por versión."""
+def error_sqlite(error: sqlite3.OperationalError) -> str:
+    """Un error de SQLite en palabras: la base bloqueada por una escritura, o el error tal cual."""
+    if getattr(error, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+        return "La base SQLite está bloqueada. Volvé a intentar cuando termine la escritura."
+    return f"No se pudo acceder a la base SQLite: {error}"
+
+
+def guardar_revision(ruta_str: BaseWeb | str, solicitud: SolicitudRevision,
+                     *otras: SolicitudRevision) -> ResultadoRevision:
+    """Guarda una revisión (una versión nueva del dato), y las de `otras` lecturas de la misma cifra en la
+    misma transacción, y vacía solo las lecturas que cambian con ella: los totales se recalculan recién
+    cuando una página los pide, y los recortes van por versión."""
     with closing(_abrir(ruta_str, escritura=True)) as conexion:
-        resultado = registrar_revision(conexion, solicitud)
-    cambian = [leer_resumen, leer_informes, contar_pendientes_ui, leer_pendientes, leer_por_motivo,
-               leer_ficha_emisor, leer_historial, leer_alertas, leer_actividad, leer_avisos_periodo,
-               leer_dato_revisado]
+        resultado = registrar_revision(conexion, solicitud, *otras)
+    cambian = [leer_resumen, leer_informes, contar_pendientes_ui, contar_filas_ui, leer_pendientes,
+               leer_por_motivo, leer_ficha_emisor, leer_historial, leer_alertas, leer_actividad,
+               leer_avisos_periodo, leer_dato_revisado]
     if solicitud.tipo_dato == "informe":  # puede cambiar el CUIT o el nombre del emisor
         cambian += [leer_emisores, leer_buscar]
     for lectura in cambian:
@@ -185,6 +203,15 @@ def contar_pendientes_ui(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str 
     filtro = FiltroPendientes(doc_id=doc_id, cuit=cuit, motivo=motivo, senal=senal)
     with closing(_abrir(ruta_str)) as conexion:
         return contar_pendientes(conexion, filtro)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def contar_filas_ui(ruta_str: BaseWeb | str, doc_id: str | None, cuit: str | None, motivo: str | None,
+                    senal: str | None) -> int:
+    """Cuántas filas tiene la bandeja (las lecturas de una cifra son una), para paginar."""
+    filtro = FiltroPendientes(doc_id=doc_id, cuit=cuit, motivo=motivo, senal=senal)
+    with closing(_abrir(ruta_str)) as conexion:
+        return contar_filas(conexion, filtro)
 
 
 @st.cache_data(ttl=600, show_spinner=False)
@@ -290,3 +317,167 @@ def leer_ultimos(ruta_str: BaseWeb | str) -> list[dict]:
     """Los últimos informes extraídos."""
     with closing(_abrir(ruta_str)) as conexion:
         return ultimos_informes(conexion)
+
+
+# Los pasos del flujo en vivo (`oversaight flujo`): la etapa en eventos.jsonl, el nombre corto y la tarea.
+PASOS_FLUJO = (("descarga", "Descarga", "Descargando el PDF de la CNV e incorporándolo al catálogo"),
+               ("ingesta", "Ingesta", "Convirtiendo el PDF con Docling y leyendo su tipografía"),
+               ("extraccion", "Extracción",
+                "Extrayendo notas, indicadores y factores con reglas deterministas"),
+               ("llm", "IA", "Validando, corrigiendo y extrayendo con Inteligencia Artificial"),
+               ("monitoreo", "Monitoreo", "Monitoreando con Inteligencia Artificial"))
+# Mientras corre el paso del LLM, su tarea va rotando entre lo que hace (cada 4 segundos).
+TAREAS_IA = ("Validando con Inteligencia Artificial", "Corrigiendo con Inteligencia Artificial",
+             "Extrayendo con Inteligencia Artificial")
+_ESTADO_EVENTO = {"inicio": "en_curso", "fin": "hecho", "error": "error"}
+
+
+@st.cache_resource
+def _lanzados() -> dict:
+    """El último flujo lanzado desde esta web: su `Popen` se consulta en cada lectura y no queda zombi."""
+    return {}
+
+
+def lanzar_flujo(ruta: Path, opcion: str, valor: str) -> bool:
+    """Lanza `oversaight flujo --url|--doc` en segundo plano sobre la base `ruta`; su salida queda en
+    `runs/flujo-salida.log`. La clave del LLM llega por el entorno, nunca por argumentos. Si otra sesión ya
+    lanzó uno (o el candado está tomado), no lanza nada y devuelve `False`."""
+    if flujo_activo():
+        return False
+    ejecutable = shutil.which("oversaight", path=str(Path(sys.executable).parent)) or "oversaight"
+    carpeta = rutas.carpeta_corridas()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    with (carpeta / "flujo-salida.log").open("w", encoding="utf-8") as salida:
+        _lanzados()["flujo"] = subprocess.Popen(  # noqa: S603 — ejecutable y opciones fijos
+            [ejecutable, "flujo", opcion, valor], cwd=rutas.RAIZ, stdout=salida, stderr=subprocess.STDOUT,
+            env={**os.environ, "OVERSAIGHT_BASE": str(ruta)})
+    return True
+
+
+def flujo_activo() -> bool:
+    """Si hay un flujo corriendo: el que lanzó esta web sigue vivo (`poll` además lo recoge al terminar) o el
+    candado está tomado (también uno lanzado desde la consola)."""
+    proceso = _lanzados().get("flujo")
+    if proceso is not None and proceso.poll() is None:
+        return True
+    with registro.candado_flujo() as libre:
+        return not libre
+
+
+def leer_salida_flujo() -> str:
+    """La salida del último flujo lanzado desde la web (`runs/flujo-salida.log`), para cuando no arranca."""
+    archivo = rutas.carpeta_corridas() / "flujo-salida.log"
+    return archivo.read_text(encoding="utf-8", errors="replace")[-4000:] if archivo.is_file() else ""
+
+
+def leer_flujo() -> dict | None:
+    """El último flujo de `runs/`: el estado, la duración y el error de cada paso, el informe, cuándo empezó y
+    cuándo terminó (`None` mientras corre). Un flujo sin cierre y sin candado se cortó a la fuerza."""
+    archivos = sorted(rutas.carpeta_corridas().glob("*-flujo-*/eventos.jsonl"), key=lambda r: r.parent.name)
+    if not archivos:
+        return None
+    pasos = {etapa: {"estado": "pendiente", "duracion_ms": None, "mensaje": None}
+             for etapa, *_ in PASOS_FLUJO}
+    flujo = {"run_id": archivos[-1].parent.name, "pasos": pasos, "doc_id": None, "fin": None}
+    for linea in archivos[-1].read_text(encoding="utf-8").splitlines():
+        try:
+            evento = json.loads(linea)
+        except json.JSONDecodeError:  # la última línea puede estar a medio escribir
+            continue
+        if evento["etapa"] == "corrida":
+            flujo["fin"] = evento["ts"]
+        elif evento["etapa"] in pasos and evento["evento"] in _ESTADO_EVENTO:
+            pasos[evento["etapa"]] = {"estado": _ESTADO_EVENTO[evento["evento"]],
+                                      "duracion_ms": evento["duracion_ms"], "mensaje": evento.get("mensaje"),
+                                      "inicio": evento["ts"]}
+            if evento.get("informe"):  # el fin de la descarga trae el doc_id del informe
+                flujo["doc_id"] = evento["informe"]
+            elif evento["etapa"] != "descarga":
+                flujo["doc_id"] = evento["doc_id"]
+    if flujo["fin"] is None and not flujo_activo():
+        flujo["fin"] = "cortado"
+        for paso in pasos.values():
+            if paso["estado"] == "en_curso":
+                paso.update(estado="error", mensaje="El proceso se detuvo antes de terminar este paso.")
+    return flujo
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def leer_recientes(ruta: Path) -> list[dict]:
+    """Las presentaciones de la CNV de los últimos 30 días que el catálogo de `ruta` no tiene (un pedido a la
+    CNV cada cinco minutos como mucho)."""
+    return [asdict(p) for p in descarga.recientes(descarga.sesion(), ruta)]
+
+
+def leer_monitoreo(ruta_str: BaseWeb | str, doc_id: str) -> dict | None:
+    """La última ejecución del monitoreo de un informe, con sus causas."""
+    with closing(_abrir(ruta_str)) as conexion:
+        return ultimo_monitoreo(conexion, doc_id)
+
+
+@st.cache_resource(show_spinner=False)
+def _escalas() -> dict:
+    return escalas.cargar()
+
+
+def leer_tramo(anterior: str, nueva: str, fecha: date) -> list[str] | None:
+    """El tramo de la escala de la calificadora que va de una nota a la otra, para la escalera."""
+    return escalas.tramo(anterior, nueva, _escalas(), fecha)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def leer_ejemplos(ruta_str: BaseWeb | str) -> list[dict]:
+    """Los ejemplos de la demo (`config/sistema/demo.yaml`) que están en la base elegida, con su tipo, su
+    descripción y lo que dice el catálogo de cada informe."""
+    if not rutas.config_demo().is_file():  # una instalación sin demo
+        return []
+    ejemplos = yaml.safe_load(rutas.config_demo().read_text(encoding="utf-8"))["ejemplos"]
+    with closing(_abrir(ruta_str)) as conexion:
+        catalogo = {i["doc_id"]: i for i in informes(conexion, [e["doc_id"] for e in ejemplos])}
+    return [e | catalogo[e["doc_id"]] for e in ejemplos if e["doc_id"] in catalogo]
+
+
+# Lo nuevo, como los mensajes sin leer: los informes que entraron por el flujo en las últimas horas. Lo que la
+# persona abre se recuerda en la sesión; al volver a entrar, vuelve a ser nuevo.
+HORAS_NUEVOS = 24
+
+
+def informes_nuevos() -> list[dict]:
+    """Los informes de las ejecuciones del flujo de las últimas `HORAS_NUEVOS` horas, del más reciente al más
+    viejo y una vez cada uno: `doc_id` y hora de la ejecución."""
+    limite = datetime.now() - timedelta(hours=HORAS_NUEVOS)
+    nuevos: dict[str, datetime] = {}
+    for ruta in sorted(rutas.carpeta_corridas().glob("*-flujo-*/eventos.jsonl"), key=lambda r: r.parent.name,
+                       reverse=True):
+        inicio = datetime.strptime(ruta.parent.name[:15], "%Y%m%d-%H%M%S")
+        if inicio < limite:
+            break
+        for linea in ruta.read_text(encoding="utf-8").splitlines():
+            try:
+                evento = json.loads(linea)
+            except json.JSONDecodeError:
+                continue
+            doc_id = evento.get("informe") or (evento["doc_id"] if evento["etapa"] == "ingesta" else None)
+            if doc_id:
+                nuevos.setdefault(doc_id, inicio)
+                break
+    return [{"doc_id": doc_id, "hora": hora} for doc_id, hora in nuevos.items()]
+
+
+def visto(clave: tuple[str, str]) -> bool:
+    """Si la persona ya abrió en esta sesión la alerta (`("alerta", doc_id)`) o el dato (`("dato", id)`)."""
+    return clave in st.session_state.get("vistos", set())
+
+
+def marcar_visto(clave: tuple[str, str]) -> None:
+    st.session_state.setdefault("vistos", set()).add(clave)
+
+
+def datos_nuevos(ruta_str: BaseWeb | str) -> dict[str, list[dict]]:
+    """Por informe nuevo, todos sus datos en la bandeja (sin los que la IA buscó y no encontró)."""
+    nuevos = {}
+    for n in informes_nuevos():
+        total = contar_pendientes_ui(ruta_str, n["doc_id"], None)
+        nuevos[n["doc_id"]] = [i for i in leer_pendientes(ruta_str, n["doc_id"], None, None, None, total, 0)
+                               if not (i["es_null"] and i["metodo_extraccion"] == "llm")]
+    return nuevos
