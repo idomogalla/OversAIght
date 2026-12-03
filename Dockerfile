@@ -1,9 +1,12 @@
 # syntax=docker/dockerfile:1
 # Imagen del sistema: solo el paquete `oversaight`, sin nada de experimentos (esos tienen su propia imagen en
 # backend/experimentos/Dockerfile). data/, artifacts/ y runs/ se montan al correr. Comandos: README.md, «Docker».
-#   docker build --target prod -t oversaight .
-#   docker build --target dev -t oversaight-dev .
-#   docker build --target ui -t oversaight-ui .     (o `docker compose build`, deploy/README.md)
+# Para construir con el SHA del clon, seguí los ejemplos de README.md o, en el servidor, deploy/README.md.
+
+# El primer deploy puede arrancar con el script anterior, que todavía no pasa el argumento.
+FROM python:3.13-slim-trixie AS revision
+ARG OVERSAIGHT_COMMIT
+RUN --mount=type=bind,target=/fuente python /fuente/deploy/commit_imagen.py > /COMMIT_IMAGEN
 
 # prod: el paquete con Docling en CPU y sus modelos, sin el grupo dev ni poppler. Corre sin red.
 FROM python:3.13-slim-trixie AS prod
@@ -26,6 +29,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY config/sistema ./config/sistema
 # `uv run` no vuelve a sincronizar el entorno (usaría la red) y Hugging Face no intenta conectarse.
 ENV UV_NO_SYNC=1 HF_HUB_OFFLINE=1
+COPY --from=revision /COMMIT_IMAGEN /app/COMMIT_IMAGEN
+ARG OVERSAIGHT_COMMIT
+ENV OVERSAIGHT_COMMIT=${OVERSAIGHT_COMMIT}
 CMD ["oversaight", "--help"]
 
 # dev: prod más el grupo dev, para trabajar con el repo montado en /app. No copia tests ni documentos.

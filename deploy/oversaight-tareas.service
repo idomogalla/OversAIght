@@ -1,5 +1,5 @@
 [Unit]
-Description=OversAIght: descargar, ingestar y extraer los informes nuevos
+Description=OversAIght: procesar informes nuevos y pendientes hasta sus alertas
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -7,5 +7,5 @@ Wants=network-online.target
 Type=oneshot
 User=oversaight
 WorkingDirectory=/srv/oversaight
-ExecStart=/usr/bin/docker compose --profile tareas run --rm tareas
+ExecStart=/bin/bash /srv/oversaight/deploy/con-bloqueo.sh --tareas /usr/bin/docker compose run --rm tareas
 TimeoutStartSec=infinity

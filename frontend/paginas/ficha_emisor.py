@@ -9,14 +9,17 @@ import streamlit as st
 from componentes import tarjetas
 from componentes.buscador import buscador
 from componentes.estado import (
+    BaseWeb,
     hace,
     leer_alertas,
     leer_buscar_emisor,
+    leer_dato_revisado,
     leer_ficha_emisor,
     leer_historial,
     leer_resumen,
     leer_ultimos,
 )
+from paginas import bandeja_hitl
 
 from oversaight import catalog
 
@@ -28,7 +31,7 @@ def _miles(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
-def _totales(ruta_str: str) -> None:
+def _totales(ruta_str: BaseWeb | str) -> None:
     """Los totales del corpus como pastillas: lo que hay en índigo, lo que falta revisar en ámbar."""
     res = leer_resumen(ruta_str)
     tarjetas.mostrar(tarjetas.pastillas([
@@ -62,17 +65,13 @@ def _ratio(ratios: list[dict]) -> None:
     ).properties(height=180), width="stretch")
 
 
-def _historia(ruta_str: str, ficha: dict) -> None:
-    """La historia de un dato vigente como una fila de pasos, de las reglas a la última versión."""
+def _historia(ruta_str: BaseWeb | str, ficha: dict) -> None:
+    """La historia de un dato (nota, métrica o factor) como una fila de pasos, de las reglas a la última
+    versión; uno revisado o descartado se puede volver a revisar."""
     st.markdown("**Historia de un dato**")
-    montos = [m for ms in ficha["montos_por_informe"].values() for m in ms]
-    datos = [("nota", n["calificacion_id"], f"{n['fecha_publicacion']} · nota {n['nota']} · "
-              f"{n['instrumento'] or 'sin instrumento'}") for n in ficha["calificaciones"]]
-    datos += [("metrica", m["metrica_id"], f"{m['fecha_publicacion']} · {m['concepto']} "
-               f"{m['fecha_cierre'] or m['periodo_original'] or ''} · {m['valor_literal']}")
-              for m in [*ficha["ratios"], *montos]]
+    datos = [(d["tipo_dato"], d["dato_id"], d["etiqueta"]) for d in ficha["datos_historia"]]
     if not datos:
-        st.caption("Sin datos vigentes.")
+        st.caption("Sin datos con historia.")
         return
     elegido = st.selectbox("Dato", range(len(datos)), format_func=lambda i: datos[i][2], key="fe_hist")
     tipo, dato_id, _ = datos[elegido]
@@ -80,9 +79,17 @@ def _historia(ruta_str: str, ficha: dict) -> None:
     tarjetas.mostrar(tarjetas.pasos([
         (v["etapa"], f"{v['creado_en'][:10]} · {v['autor'] or '—'} · {v['decision'] or v['ruteo'] or ''} · "
                      f"{next((v[c] for c in _VALOR_PASO if v.get(c)), '—')}") for v in versiones]))
+    # Un dato que ya revisó una persona se puede volver a revisar, con el mismo formulario de la bandeja.
+    if (item := leer_dato_revisado(ruta_str, tipo, dato_id)) is None:
+        return
+    clave = f"fe_revisar_{dato_id}"
+    if st.button("Revisar de nuevo", key=f"{clave}_boton", icon=":material/edit:", type="tertiary"):
+        st.session_state[clave] = not st.session_state.get(clave, False)
+    if st.session_state.get(clave):
+        bandeja_hitl.revisar(ruta_str, item)
 
 
-def _alertas(ruta_str: str, cuit: str) -> None:
+def _alertas(ruta_str: BaseWeb | str, cuit: str) -> None:
     st.markdown("**Alertas y cambios de nota**")
     res = leer_alertas(ruta_str, cuit)
     for a in res["alertas"]:
@@ -143,7 +150,7 @@ def _montos(montos: dict[str, list[dict]]) -> None:
         st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True, height=240)
 
 
-def _ficha(ruta_str: str, cuit: str) -> None:
+def _ficha(ruta_str: BaseWeb | str, cuit: str) -> None:
     ficha = leer_ficha_emisor(ruta_str, cuit)
     if not ficha["informes"]:
         st.info("Este emisor no tiene informes extraídos.")
@@ -165,10 +172,10 @@ def _ficha(ruta_str: str, cuit: str) -> None:
         _texto(ruta_str, cuit)
 
 
-def _texto(ruta_str: str, cuit: str) -> None:
+def _texto(ruta_str: BaseWeb | str, cuit: str) -> None:
     st.markdown("**Buscar en el texto de sus informes**")
     consulta = st.text_input("Texto", key="fe_fts", placeholder="Ej.: liquidez, deuda, perspectiva",
-                             label_visibility="collapsed")
+                             label_visibility="collapsed", live="500ms")
     if not consulta.strip():
         return
     manana = (date.today() + timedelta(days=1)).isoformat()
@@ -185,7 +192,7 @@ _CALIFICADORA = {"MOODYS_LOCAL_AR": ("Moody's Local", "indigo"), "FIX_SCR": ("FI
                  "UNTREF_ACR_UP": ("UNTREF", "aviso")}
 
 
-def _ultimos(ruta_str: str) -> None:
+def _ultimos(ruta_str: BaseWeb | str) -> None:
     """Los últimos informes extraídos, uno por renglón con las iniciales del emisor; «›» abre su ficha."""
     st.markdown("**Últimos informes procesados**")
     with st.container(border=True, key="ultimos"):
@@ -205,7 +212,7 @@ def _ultimos(ruta_str: str) -> None:
                     st.rerun()
 
 
-def render(ruta_str: str) -> None:
+def render(ruta_str: BaseWeb | str) -> None:
     """Dibuja los totales, el buscador y la ficha del emisor elegido (sin elegido, los últimos informes)."""
     _totales(ruta_str)
     elegido = buscador(ruta_str, "em", "Buscar un emisor por nombre o CUIT, o un informe")

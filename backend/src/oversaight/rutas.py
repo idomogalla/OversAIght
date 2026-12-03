@@ -4,9 +4,11 @@ Las carpetas se calculan en cada llamada desde `RAIZ` y el entorno: un test pued
 carpeta temporal.
 """
 import os
+import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[3]
+_DIARIO = re.compile(r"oversaight-[0-9]{8}-[0-9]{6}-[0-9]{6}\.sqlite")
 
 
 def procesos(opcion: int | None) -> int:
@@ -47,6 +49,49 @@ def carpeta_ingesta() -> Path:
 def base() -> Path:
     """Archivo SQLite del sistema: `OVERSAIGHT_BASE` o `artifacts/base/oversaight.sqlite`."""
     return Path(os.getenv("OVERSAIGHT_BASE") or RAIZ / "artifacts/base/oversaight.sqlite")
+
+
+def mismo_archivo(uno: Path, otro: Path) -> bool:
+    """Igualdad de rutas resueltas, incluidos enlaces duros a archivos existentes."""
+    try:
+        return uno == otro or uno.samefile(otro)
+    except FileNotFoundError:
+        return False
+
+
+def base_pruebas() -> Path | None:
+    """Archivo de Testing configurado para el selector y la regeneración manual."""
+    if not (valor := os.getenv("OVERSAIGHT_BASE_PRUEBAS")):
+        return None
+    pruebas, principal = Path(valor).resolve(), base().resolve()
+    sufijos = ("", "-wal", "-shm", "-journal")
+    protegidos = [Path(str(principal) + s) for s in sufijos]
+    if any(mismo_archivo(Path(str(pruebas) + s), p) for s in sufijos for p in protegidos):
+        raise ValueError("OVERSAIGHT_BASE_PRUEBAS debe ser un archivo independiente de producción")
+    exigir_fuera_de_respaldos(pruebas)
+    return pruebas
+
+
+def respaldos() -> Path:
+    """Carpeta de copias completas, junto a la base en una instalación local."""
+    return Path(os.getenv("OVERSAIGHT_RESPALDOS") or base().parent / "respaldos")
+
+
+def diarios(carpeta: Path) -> list[Path]:
+    """Copias completas rotables por orden de creación UTC."""
+    return sorted(p for p in carpeta.iterdir() if _DIARIO.fullmatch(p.name)) if carpeta.is_dir() else []
+
+
+def exigir_fuera_de_respaldos(archivo: Path) -> None:
+    """Una base activa no puede escribir ni rotar el contenido de una copia reservada."""
+    carpeta = respaldos().resolve()
+    reservada = archivo.parent == carpeta and _DIARIO.fullmatch(archivo.name)
+    principal = base().resolve()
+    patron = f"{principal.name}.antes-v*"
+    previa = archivo.parent == principal.parent and archivo.match(patron)
+    protegidas = [carpeta / "oversaight-inicial.sqlite", *diarios(carpeta), *principal.parent.glob(patron)]
+    if reservada or previa or any(mismo_archivo(archivo, p) for p in protegidas):
+        raise ValueError("Las bases activas deben ser distintas de los archivos de respaldo")
 
 
 def config_docling() -> Path:

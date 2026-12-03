@@ -3,9 +3,11 @@
 from oversaight.revision.acciones import registrar_revision
 from oversaight.revision.consultas import (
     actividad,
+    avisos_periodo,
     buscar,
     contar_pendientes,
     historial,
+    item,
     listar_alertas,
     listar_emisores,
     listar_informes,
@@ -14,7 +16,7 @@ from oversaight.revision.consultas import (
     resumen_corpus,
     ultimos_informes,
 )
-from oversaight.revision.despliegue import leer_despliegue
+from oversaight.revision.despliegue import leer_despliegue, pedir_reintento, reintento_pedido
 from oversaight.revision.lecturas_ficha import (
     buscar_en_emisor,
     ficha_emisor,
@@ -45,20 +47,24 @@ __all__ = [
     "ResultadoRevision",
     "SolicitudRevision",
     "actividad",
+    "avisos_periodo",
     "buscar",
     "buscar_en_emisor",
     "contar_pendientes",
     "ficha_emisor",
     "historial",
+    "item",
     "leer_despliegue",
     "listar_alertas",
     "listar_emisores",
     "listar_informes",
     "listar_pendientes",
     "pagina_pdf",
+    "pedir_reintento",
     "por_motivo",
     "recorte",
     "registrar_revision",
+    "reintento_pedido",
     "resumen_corpus",
     "ruta_pdf",
     "ultimos_informes",

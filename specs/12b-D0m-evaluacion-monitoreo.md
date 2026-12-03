@@ -25,7 +25,7 @@
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 
-*Aviso de D07 (2026-12-02):* la base cambió de esquema (migración 17). No hay `informe`, `hecho`, `nota`, `pendiente` ni `decision`: cada dato está en `metrica`, `calificacion` o `factor`, con un UUID y una fila por etapa (`reglas`, `llm`, `ruteo`, `revision`…); la decisión de una persona es la columna `decision` de la versión `revision`. Emisor, calificadora y fecha salen de `catalogo`; lo vigente, de `v_metrica_vigente`, `v_calificacion_vigente` y `v_factor_vigente` (con `estado`), y la bandeja, de `v_bandeja`. La autonomía por grupo está desactivada (`activa: false`): no hay grupos, `candidato_en_calibracion` ni `auditoria_azar`, y lo del LLM va a revisión con motivo `llm`. Lo que esta spec dice sobre esas tablas, grupos o autonomía hay que leerlo así (`backend/src/oversaight/base/README.md`).
+*Aviso de 09d y 09e (2026-12-02):* la base de producción se arma una vez (09e) y no se reconstruye: lo que cambie el esquema se ensaya sobre la base de testing y migra conservando los datos («Datos de producción», `specs/README.md`). La carga inicial corre `monitorear --all` y sube la base entera, así que las ejecuciones del monitoreo llegan al servidor (Incongruencia 8).
 
 *Aviso de D01b (2026-11-30):* `llm.py` ya tiene `ConfigCompletado` (proveedor de destino, `reasoning_effort`, semilla, reintentos propios y tope) y `cargar_config(nombre, tipo)` para cualquier modelo de configuración: `ConfigJuez` puede seguir ese camino. `LLMFalso` se mudó a `llm.py`. `evaluar` ahora también lee `completado/` y desglosa por método y origen: el renombre a `evaluar-extractor` lo conserva.
 
@@ -105,14 +105,15 @@ Decisiones de la revisión del PR #27 (2026-11-30; ya decididas, se implementan 
 11. **La clave de reutilización incluye lo que lee la detección** (reemplaza la Incongruencia 4). La detección
     depende de más que `monitoreo.yaml`, el prompt y las skills: de los perfiles y las escalas
     (`recorrido.py` llama a `detectar(…, perfiles.cargar(), escalas.cargar())`), del código de `deteccion.py`, de
-    las notas extraídas y de las decisiones humanas (`leer.notas` lee `v_nota_vigente`). Una corrida se reutiliza
+    las notas extraídas y de las decisiones humanas (`leer.notas` lee `v_calificacion_vigente`). Una corrida se reutiliza
     solo si coinciden, además:
-    - el `informe.run_id` de cada caso y de su anterior (cambia con cada `extraer`);
+    - el `catalogo.extraccion_id` de cada caso y de su anterior (cambia con cada `extraer`);
     - un hash de `config/sistema/escalas.yaml` y de `config/sistema/perfiles/`;
     - una versión de la detección (constante en `deteccion.py`, que se sube al cambiarla);
-    - la última `decision.id` de la base.
+    - una huella de los cambios humanos en la partición evaluada (tipo de dato, UUID y versión), incluidas las
+      versiones de ruteo con autor que deja la resolución de un informe. El holdout se excluye siempre.
 
-    `informe.config_hash` no sirve: es el de Docling y `VERSION_INGESTA`, no el de las reglas. `casos.json` guarda
+    `ejecucion.config_hash` identifica la configuración de la ingesta. `casos.json` guarda
     todo esto y las versiones del prompt y de las skills, porque el JSON de un caso sin alerta trae `versiones={}`.
 12. **`anterior_distinto` solo cuando los dos anteriores existen y son distintos** (corrige la Incongruencia 3).
     Si el sistema no encuentra anterior (`previos` vacío: `sin_anterior`, `sin_calificadora` o `sin_fecha`) y el caso
@@ -142,7 +143,7 @@ Incongruencias a revisar:
    `modelo`, `temperatura` y `seed` opcional), y `seed` no se manda si es `null`. Hay que consultar la documentación
    vigente de OpenRouter para saber si un modelo de Anthropic que recibe `seed` lo ignora o falla.
 3. **Anterior del caso y anterior del sistema.** El caso se arma con el `report_date` del catálogo, y la detección
-   busca el anterior en la tabla `informe` por CUIT, calificadora extraída y `fecha_publicacion`. Si los dos existen
+   busca el anterior entre los informes extraídos del catálogo por CUIT, calificadora y fecha. Si los dos existen
    y el que usó el sistema (`previos[0].doc_id` del JSON) no es el del caso, el caso es `anterior_distinto`: se
    cuenta aparte y no se puntúa. Si falta uno de los dos, se puntúa (decisión 12).
 4. **Qué es «la misma corrida».** Una corrida se reutiliza solo si es de la misma partición, con los mismos
@@ -157,16 +158,15 @@ Incongruencias a revisar:
    entrada del tema, y las filas cerradas de `specs/CHANGELOG.md` son historia y no se tocan. `test_docs.py` no
    alcanza para comprobarlo: lo comprueba el `git grep` de la Verificación.
 7. **Revisar antes del plan: el holdout en los previos.** Desde D0l, `extraer --all` recorre las cuatro
-   particiones. Fuera de producción, `leer.informes_previos` excluye el holdout antes de elegir los previos
+   particiones. Fuera de producción, `leer.informes_previos` excluye holdout y test (09e) antes de elegir los previos
    de la detección y las herramientas del analista. En producción se usa el historial completo. La evaluación
    debe decidir cómo puntuar una ejecución de producción que ya usó un previo del holdout. Comprobarlo con
    un previo de fixture y revisar la entrada «Revisión del PR #14» de `docs/abierto.md` sobre decisiones
    humanas y vigencia del informe.
 8. **Revisar antes del plan: cómo llegan las ejecuciones del monitoreo a la base del servidor.** Esta spec mide
-   desde los JSON de `runs/` locales y no lo necesita. Pero la web del servidor no muestra ninguna ejecución:
-   `tareas` no corre `monitorear` (llama al LLM) y los `runs/` locales no llegan al servidor (`cargar --run` los
-   cargaría, pero solo en la base de quien los tiene). Que los casos que se corran acá se vean en la web depende de
-   la entrada de `docs/abierto.md` sobre las ejecuciones en el servidor. No se resuelve en esta spec,
+   desde los JSON de `runs/` locales y no lo necesita. Desde 09e, la carga inicial sube las ejecuciones y `tareas`
+   corre `monitorear --pendientes` en el servidor; los `runs/` locales posteriores siguen sin llegar (`cargar --run`
+   los carga solo en la base de quien los tiene). No se resuelve en esta spec,
    pero conviene confirmar antes del plan que no cambia nada de lo que guarda `casos.json` ni de la escritura en la
    base de `recorrido.guardar`.
 
@@ -261,7 +261,7 @@ Incongruencias a revisar:
 6. `evaluar-monitoreo` reutiliza una corrida de la misma población y configuración sin crear el modelo del monitor.
    Con otra versión del prompt, otro modelo u otro conjunto de `doc_id`, corre una nueva. También corre una nueva
    si cambió el `run_id` de extracción de un caso o de su anterior, `escalas.yaml`, un perfil, la versión de la
-   detección o la última decisión de la base.
+   detección o la huella de los cambios humanos en la partición evaluada.
 7. En una corrida nueva, la detección de todos los casos va antes del análisis. Con N > 0 se muestran N y la
    estimación, y con un «no» no se crea el modelo y se mide solo la detección. Sin historial se muestran el tope de
    llamadas y que el costo no se puede estimar. Con N = 0 no se pregunta.
@@ -314,7 +314,7 @@ Revisión independiente con subagentes (checklist de `specs/README.md`), con foc
 
 - Otros disparadores del monitoreo (perspectiva, Rating Watch, retiro, ratios).
 - Guardar la evaluación en la base (03l guarda las ejecuciones, no su evaluación).
-- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, `docs/abierto.md`).
+- Llevar las ejecuciones del monitoreo a la base del servidor (Incongruencia 8, la resuelve 09e).
 - Casos fuera de los 126 anotados.
 - Anotar `gt_alertas.csv` y `gt_causas.csv`: lo hace la persona desde el PDF, fuera de la implementación.
 - Renombrar el paquete `evaluacion/` del extractor: cambia solo el nombre del comando.

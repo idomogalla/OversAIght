@@ -260,11 +260,12 @@ def test_sin_downgrade_no_se_llama_al_llm(repo, monkeypatch):
     _dos_informes(repo, "AA(arg)", "AA(arg)")
     monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
     monkeypatch.setattr(trazas, "registrar", lambda *a: None)
-    def no_llamar():
+    def no_llamar(config):
         raise AssertionError("sin downgrade no se crea el modelo")
 
+    monkeypatch.setattr(llm, "modelo", no_llamar)
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
-        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"), no_llamar)
+        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"))
     assert (datos["alerta"], datos["motivo"], "causas" in datos) == (False, "sin_cambio", False)
     assert isinstance(datos["duracion_s"], float) and "respondio" not in datos["modelo"]
     assert (corrida.carpeta / "alertas" / f"{NUEVO}.json").is_file()
@@ -365,8 +366,9 @@ def test_un_informe_sin_documento_da_error_al_analista_y_queda_en_el_evento(repo
     monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
     monkeypatch.setattr(trazas, "registrar", lambda *a: None)
     modelo = LLMFalso(respuestas=[llamada("leer_informe", 1, doc_id=ANTERIOR), _entregar(2)])
+    monkeypatch.setattr(llm, "modelo", lambda config: modelo)
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:
-        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"), lambda: modelo)
+        datos = recorrido.ejecutar(corrida, conexion, NUEVO, llm.cargar_config("monitoreo"))
     leido = next(m for m in modelo.recibidos[1] if isinstance(m, ToolMessage))
     assert leido.content.startswith("Error") and "documento.md" in leido.content
     lineas = (corrida.carpeta / "eventos.jsonl").read_text("utf-8").splitlines()

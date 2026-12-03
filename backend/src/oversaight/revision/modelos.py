@@ -4,14 +4,23 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from oversaight import schema
 from oversaight.base.escribir import cuit_valido
-from oversaight.numbers import parse_value
+from oversaight.numbers import formatear_decimal, parse_value
 
 AccionRevision = Literal["confirmar", "corregir", "no_esta"]
 TipoDatoRevision = Literal["informe", "metrica", "nota", "factor"]
+CAMPO_DEL_NULL = {"metrica": "valor", "nota": "nota", "factor": "enunciado"}
 _CIERRE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -28,7 +37,7 @@ class _Estricto(BaseModel):
 
 
 def _exigir_algun_campo(modelo: BaseModel) -> None:
-    if not modelo.model_dump(exclude_none=True):
+    if not modelo.model_fields_set:
         raise ValueError("indicá al menos un campo para corregir")
 
 
@@ -59,11 +68,16 @@ class CorreccionMetrica(_ConEvidenciaOpcional):
 
     @model_validator(mode="after")
     def _coherencia(self) -> "CorreccionMetrica":
-        if self.valor is None and self.valor_literal is not None:
+        if self.valor_literal is not None:
             leido = parse_value(self.valor_literal)
-            if leido.value is None:
+            if leido.missing:
+                raise ValueError("un literal ausente no respalda un valor")
+            if self.valor is None and leido.value is None:
                 raise ValueError("valor_literal no es un número legible en convención argentina")
-            self.valor = leido.value
+            if self.valor is None:
+                self.valor = leido.value
+        elif self.valor is not None and "valor_literal" not in self.model_fields_set:
+            self.valor_literal = formatear_decimal(self.valor)
         if self.tipo_periodo == "ltm" and self.meses is not None and self.meses != 12:
             raise ValueError("un período ltm debe durar 12 meses")
         _exigir_algun_campo(self)
@@ -76,8 +90,8 @@ class CorreccionMetrica(_ConEvidenciaOpcional):
 
     def como_json(self) -> dict[str, Any]:
         """Serializa los campos corregidos guardando `valor` como texto Decimal canónico."""
-        datos = self.model_dump(exclude_none=True)
-        if "valor" in datos:
+        datos = self.model_dump(exclude_unset=True)
+        if datos.get("valor") is not None:
             datos["valor"] = str(datos["valor"])
         return datos
 
@@ -137,11 +151,14 @@ class ResolucionInforme(_Estricto):
 
     @model_validator(mode="after")
     def _algun_campo(self) -> "ResolucionInforme":
-        _exigir_algun_campo(self)
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("indicá al menos un campo para corregir")
         return self
 
 
 CorreccionPayload = CorreccionMetrica | CorreccionNota | CorreccionFactor | ResolucionInforme
+_CORRECCIONES = {"informe": ResolucionInforme, "metrica": CorreccionMetrica,
+                 "nota": CorreccionNota, "factor": CorreccionFactor}
 
 
 class SolicitudRevision(_Estricto):
@@ -149,11 +166,19 @@ class SolicitudRevision(_Estricto):
     doc_id: str = Field(min_length=1)
     tipo_dato: TipoDatoRevision
     dato_id: str | None = None  # el UUID del dato; `None` en el informe
+    version_vista: int | None = Field(default=None, ge=1)
+    cabecera_vista: tuple[str, str | None, str | None, str | None] | None = None
     accion: AccionRevision
     revisor: str = Field(min_length=1, max_length=120)
     correccion: CorreccionPayload | None = None
     duracion_seg: int | None = Field(default=None, ge=0)
     notas: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("correccion", mode="before")
+    @classmethod
+    def _por_tipo(cls, valor: Any, info: ValidationInfo) -> Any:
+        modelo = _CORRECCIONES.get(info.data.get("tipo_dato"))
+        return modelo.model_validate(valor) if modelo and isinstance(valor, dict) else valor
 
     @field_validator("revisor")
     @classmethod
@@ -169,12 +194,14 @@ class SolicitudRevision(_Estricto):
     def _validar_accion(self) -> "SolicitudRevision":
         if (self.tipo_dato == "informe") != (self.dato_id is None):
             raise ValueError("un dato se revisa por su dato_id; el informe, sin dato_id")
+        if (self.version_vista is not None and self.tipo_dato == "informe"
+                or self.cabecera_vista is not None and self.tipo_dato != "informe"):
+            raise ValueError("indicá la versión del dato o la cabecera del informe que revisaste")
         if self.tipo_dato == "informe" and self.accion == "no_esta":
             raise ValueError("un informe se confirma o se corrige")
         if (self.accion == "corregir") != (self.correccion is not None):
             raise ValueError("solo corregir lleva campos de corrección, y los lleva siempre")
-        esperado = {"informe": ResolucionInforme, "metrica": CorreccionMetrica,
-                    "nota": CorreccionNota, "factor": CorreccionFactor}[self.tipo_dato]
+        esperado = _CORRECCIONES[self.tipo_dato]
         if self.correccion is not None and not isinstance(self.correccion, esperado):
             raise ValueError(f"correccion no corresponde al tipo_dato {self.tipo_dato}")
         return self
@@ -193,6 +220,7 @@ class ResultadoRevision(_Estricto):
 class FiltroInformes(_Estricto):
     """Filtros para listar los informes extraídos; `pendiente`: sus datos esperan con `informe_pendiente`."""
     estado: Literal["pendiente", "aprobado"] | None = None
+    doc_id: str | None = None
     calificadora: str | None = None
     cuit: str | None = None
     senal: str | None = None

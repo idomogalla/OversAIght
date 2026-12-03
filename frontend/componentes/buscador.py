@@ -17,7 +17,7 @@ def buscador(ruta_str: str, key: str, placeholder: str) -> dict | None:
     elegido_key = f"{key}_elegido"
     # Escribir otra búsqueda suelta lo elegido: vuelven las sugerencias.
     texto = st.text_input("Buscar", key=f"{key}_q", placeholder=placeholder, label_visibility="collapsed",
-                          on_change=lambda: st.session_state.pop(elegido_key, None))
+                          on_change=lambda: st.session_state.pop(elegido_key, None), live=True)
     elegido = st.session_state.get(elegido_key)
     if elegido:
         fila = st.container(horizontal=True, vertical_alignment="center")

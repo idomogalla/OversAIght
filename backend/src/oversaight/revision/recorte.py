@@ -52,6 +52,8 @@ def _caja_de_tabla(conexion: sqlite3.Connection, doc_id: str, ref: str, pagina: 
 def recorte(conexion: sqlite3.Connection, tipo: str, dato_id: str) -> bytes | None:
     """El PNG del bloque de la cita del dato vigente, con su renglón resaltado; `None` sin PDF o página."""
     dato = item(conexion, tipo, dato_id)
+    if dato is None:  # no existe o es del holdout fuera de producción
+        raise ValueError(f"no hay {tipo} vigente visible con id {dato_id} (puede ser del holdout)")
     pdf = ruta_pdf(conexion, dato["doc_id"])
     evidencia = (dato["dato"]["evidence"] or [{}])[0]
     pagina = evidencia.get("page") or dato["pagina"]

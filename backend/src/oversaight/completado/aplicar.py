@@ -16,14 +16,11 @@
 informe, con lo de esta corrida y lo de las anteriores.
 """
 import json
-import sqlite3
 from decimal import Decimal
 
 from oversaight import ratios, router
-from oversaight.base import propuestas
-from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido, armar
+from oversaight.completado.pedidos import AGOTADO, MARCAS, VERIFICADA, Pedido
 from oversaight.confianza import ContextoLLM
-from oversaight.documento import Documento
 from oversaight.extraccion.crudos import Resultado
 from oversaight.numbers import fold
 from oversaight.schema import ReportExtraction
@@ -177,14 +174,12 @@ def aplicar(
 
 
 def reaplicar(
-    conexion: sqlite3.Connection, doc_id: str, resultado: Resultado, documento: Documento,
+    resultado: Resultado, pedidos: list[Pedido], vigentes: dict,
 ) -> tuple[ReportExtraction | None, dict, dict[str, ContextoLLM]]:
     """La extracción de las reglas con las propuestas guardadas que siguen vigentes y sus derivados, con el
     origen y el contexto de cada dato del LLM (como `aplicar`)."""
     if resultado.extraccion is None:
         return None, {}, {}
-    pedidos = armar(resultado, documento)
-    vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
     pares = [(p, vigentes[p.clave]) for p in pedidos if p.clave in vigentes]
     aplicada, origenes, contextos = aplicar(resultado.extraccion, pares)
     return ratios.agregar_derivados(aplicada), origenes, contextos
@@ -199,14 +194,8 @@ _TIPO_DATO = {
 }
 
 
-def nulos_llm(
-    conexion: sqlite3.Connection, doc_id: str, resultado: Resultado, documento: Documento,
-) -> tuple[router.EntradaNull, ...]:
+def nulos_llm(pedidos: list[Pedido], vigentes: dict) -> tuple[router.EntradaNull, ...]:
     """Pedidos `null` resueltos como `null_confirmado` o `llm_agotado` para el router (D03)."""
-    if resultado.extraccion is None:
-        return ()
-    pedidos = armar(resultado, documento)
-    vigentes = propuestas.vigentes(conexion, doc_id, {p.clave: p.huella for p in pedidos})
     salida: list[router.EntradaNull] = []
     for p in pedidos:
         prop = vigentes.get(p.clave)

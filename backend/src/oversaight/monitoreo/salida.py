@@ -70,7 +70,7 @@ def _analisis(deteccion: Deteccion, analisis: Analisis, config: ConfigAgente) ->
 
 def _modelo(config: ConfigAgente, analisis: Analisis | None) -> dict:
     """La configuración entera del agente y su endpoint; con análisis, los modelos que respondieron."""
-    datos = config.model_dump() | {"endpoint": llm.endpoint(config)}
+    datos = config.model_dump(mode="json") | {"endpoint": llm.endpoint(config)}
     if analisis is None:
         return datos
     respuestas = [llm.respondio(m) for m in analisis.mensajes if isinstance(m, AIMessage)]
@@ -84,7 +84,8 @@ def armar(deteccion: Deteccion, analisis: Analisis | None, config: ConfigAgente,
     notas = deteccion.notas
     nuevo = {"cuit": deteccion.nuevo["cuit"]} | _informe(
         deteccion.nuevo, notas.get(deteccion.nuevo["doc_id"], []), notches)
-    datos = {"doc_id": deteccion.nuevo["doc_id"], "alerta": deteccion.alerta, "motivo": deteccion.motivo,
+    datos = {"doc_id": deteccion.nuevo["doc_id"], "extraccion_id": deteccion.nuevo.get("extraccion_id"),
+             "alerta": deteccion.alerta, "motivo": deteccion.motivo,
              "ejecutado_en": ejecucion["ejecutado_en"], "mlflow_run_id": ejecucion["mlflow_run_id"],
              "duracion_s": round(ejecucion["duracion_s"], 3),
              "nuevo": nuevo,

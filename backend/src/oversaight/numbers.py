@@ -96,7 +96,8 @@ def parse_value(literal: str) -> ParsedValue:
     if not _NUMERO.fullmatch(digitos):
         return ParsedValue(None, cota, ambiguo=True)
     valor = Decimal(digitos.replace(".", "").replace(",", "."))
-    return ParsedValue(-valor if negativo else valor, cota)
+    # `copy_negate` conserva todos los dígitos; sin el `and valor`, «(0)» quedaría como `-0`.
+    return ParsedValue(valor.copy_negate() if negativo and valor else valor, cota)
 
 
 def contar_numeros(texto: str) -> int:

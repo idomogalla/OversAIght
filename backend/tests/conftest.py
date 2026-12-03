@@ -14,6 +14,8 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.delenv("OVERSAIGHT_DATA_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_RUNS_DIR", raising=False)
     monkeypatch.delenv("OVERSAIGHT_BASE", raising=False)
+    monkeypatch.delenv("OVERSAIGHT_BASE_PRUEBAS", raising=False)
+    monkeypatch.delenv("OVERSAIGHT_RESPALDOS", raising=False)
     monkeypatch.delenv("OVERSAIGHT_ENTORNO", raising=False)
     return tmp_path
 

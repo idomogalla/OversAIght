@@ -10,7 +10,7 @@
   - `SPECS.md`, `ARCHITECTURE.md`, `DISTANCIA.md`, `README.md` y `deploy/README.md`.
 - **Depende de:** D06b (la fila de revisión de la bandeja), D0f (descarga de la CNV), D01b (completado), D0h
   (monitoreo) y D07 (base).
-- **Va después de:** 09c-D06b.
+- **Va después de:** 09f-D06b.
 - **Aviso:** no borrar este archivo hasta que pase entera la Verificación y su fila de `specs/CHANGELOG.md` diga
   `cerrada`.
 

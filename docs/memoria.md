@@ -8,6 +8,10 @@ abiertas van a [`abierto.md`](abierto.md), que no se lee en cada sesión.
 
 Fallos reales que ya tienen solución: no los vuelvas a implementar ni a proponer. Una línea por entrada: `**qué falló** → qué se hace en su lugar (fecha, dónde verlo)`. Si un test o una regla de lint ya lo impide, la entrada se borra: el test es la memoria.
 
+- **Una revisión marcó como fuga que Producción del servidor muestre el holdout** → es lo decidido: lo ocultan solo el agente, Testing y la PC (2026-12-02, `docs/particion.md`).
+
+- **Reemplazar físicamente una SQLite con lectores activos falló en Windows y puede mezclar diarios en Linux** → restaurar la copia con la API de backup sobre la base abierta (2026-12-02, `base/README.md`).
+
 - **Dos descargas vieron el mismo PDF antes de confirmarse su fila y perdieron una URL** → comprobar archivo y fila bajo el mismo bloqueo de escritura, liberándolo antes de pedir el PDF a la CNV (2026-12-02, `descarga.Catalogo`).
 
 - **410 tests que probaban a pydantic y a los propios tests** → un test por criterio de aceptación (2026-11-17, `specs/README.md`, «Tests»).
