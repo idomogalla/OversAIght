@@ -661,6 +661,15 @@ def _flujo(repo, eventos: list[tuple[str, str, dict]], cierre: bool) -> None:
     (carpeta / "eventos.jsonl").write_text("".join(json.dumps(f) + "\n" for f in filas), encoding="utf-8")
 
 
+def test_un_informe_nuevo_sin_datos_todavia_no_rompe_la_bandeja(repo):
+    """Mientras el flujo ingesta, su informe ya es nuevo pero todavía no tiene filas en la bandeja."""
+    db = _crear_base_demo(repo)
+    _flujo(repo, [("descarga", "fin", {"informe": doc_id("2026-12-03")}), ("ingesta", "inicio", {})], False)
+    at = _pagina(db, "bandeja_hitl")
+    at.run()
+    assert not at.exception
+
+
 def test_d08a_criterio_4_en_vivo_lista_las_presentaciones_nuevas_de_la_cnv(repo, monkeypatch):
     db = _crear_base_demo(repo)
     hoy = datetime.now()

@@ -143,8 +143,10 @@ oversaight descargar [--desde AAAA-MM-DD]
   ya hay un PDF con ese nombre o porque su `sha256` ya está, suma su URL a la fila de ese PDF: no se vuelve a revisar. Sin `--desde` se recorre todo el
   histórico de la búsqueda (unos 13 pedidos) y solo se lee lo que no está en `fuentes` ni en las salteadas.
 - **Salteadas sin fila:** una presentación sin CUIT del emisor (algunos fideicomisos financieros), con el adjunto
-  vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo se saltea con aviso y su
-  URL va a la tabla `cnv_salteada` (`url`, `motivo`, `fecha`), que también cuenta como vista.
+  vacío en la CNV o con el nombre de un PDF que está en la carpeta pero no en el catálogo y es otro archivo (otro
+  `sha256`) se saltea con aviso y su URL va a la tabla `cnv_salteada` (`url`, `motivo`, `fecha`), que también
+  cuenta como vista. Las bases comparten la carpeta de PDF: si el de la carpeta es el mismo que el de la CNV (lo
+  bajó otra base), se reusa y solo se suma la fila.
 - **Respaldo:** al terminar la descarga o con `oversaight exportar --catalogo`, se regeneran `data/corpus/manifest.csv` y
   `data/corpus/cnv_salteadas.csv` con reemplazo atómico por archivo. `oversaight cargar --catalogo`
   restaura ambas tablas en una transacción y exige que `catalogo` esté vacía.
@@ -238,7 +240,10 @@ oversaight cargar --run <run_id>
   página; los patrones de fecha se prueban en el orden del perfil, cada uno sobre toda la página. En FIX el
   primero es el pie de la portada («Informe de Calificación | 7 diciembre 2022»), que es la fecha de publicación:
   sin él, la regla tomaba la primera fecha del texto (una cancelación de deuda, un vencimiento) y el informe
-  quedaba pendiente con `fecha_no_coincide`.
+  quedaba pendiente con `fecha_no_coincide`. En Moody's, la nota de la portada nombra a la calificadora antes
+  que al emisor («… Agente de Calificación de Riesgo S.A., Registro No.3 …»): una sociedad seguida de «Registro»
+  o de «("Moody´s…» no es el emisor. Un emisor que no termina en tipo de sociedad (una cooperativa, una
+  sucursal) queda `null` y lo completa el LLM.
 - **Tablas:** se leen las tablas cuyo contexto (textos previos y encabezado) coincide con una zona de la variante,
   resumen y anexo incluidos (en Moody's, también la que trae el año móvil, «Últ. 12 meses», en el encabezado,
   aunque Docling deje el título después; esa zona mira solo el encabezado, no mira la portada, que resume el

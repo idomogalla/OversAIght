@@ -491,6 +491,56 @@ Compartí resúmenes agregados. Conservá localmente los PDF, los JSON por infor
 Para diagnosticar un error en la VM, consultá `journalctl -u oversaight-tareas.service --since "$inicio"`.
 La spec queda pendiente hasta verificar estas salidas.
 
+## 7. VM, emisores con el nombre de la calificadora
+
+La regla de Moody's tomaba como emisor la sociedad de la nota de portada («… Agente de Calificación de Riesgo
+S.A., Registro No.3»). El fix de la regla no cambia lo ya guardado, porque el deploy no reextrae. Este bloque
+corrige solo la tabla `emisor` con la lista revisada `emisores-nombres.csv` (`cuit,nombre`), armada en el clon
+con el título de portada de los informes. Corré el bloque después de desplegar el fix de la regla.
+
+Desde la raíz del clon, en la PC:
+
+```powershell
+scp artifacts/transferencia/emisores-nombres.csv "oversaight@<VM>:/srv/oversaight-datos/carga-09e/intercambio/"
+```
+
+En la VM, guardá el bloque en un archivo y correlo con `sudo bash`. Respalda, corrige solo los emisores que
+siguen con el nombre de la calificadora y no tienen una corrección humana, y regenera Testing desde la base
+corregida. Marca `nombre_corregido = 1`, como una corrección humana, para que una reextracción no lo pise.
+Repetirlo no cambia nada.
+
+```bash
+set -euo pipefail
+cd /srv/oversaight
+s=/srv/oversaight-datos/carga-09e
+docker compose run --rm --no-deps tareas oversaight respaldar
+docker compose run --rm --no-deps -T -v "$s/intercambio/emisores-nombres.csv:/tmp/emisores.csv:ro" \
+  tareas uv run --no-sync python - /tmp/emisores.csv <<'PY'
+import csv
+import sys
+from contextlib import closing
+
+from oversaight import base
+
+with open(sys.argv[1], encoding="utf-8", newline="") as archivo:
+    filas = list(csv.DictReader(archivo))
+with closing(base.escritura()) as conexion:
+    conexion.execute("BEGIN IMMEDIATE")
+    corregidos = sum(conexion.execute(
+        "UPDATE emisor SET nombre = ?, nombre_corregido = 1 WHERE cuit = ? AND nombre_corregido = 0 "
+        "AND nombre LIKE '%Calificación de Riesgo%'", (fila["nombre"], fila["cuit"])).rowcount for fila in filas)
+    conexion.execute("COMMIT")
+    quedan = conexion.execute("SELECT cuit FROM emisor WHERE nombre LIKE '%Calificación de Riesgo%'").fetchall()
+print(f"{corregidos} de {len(filas)} emisores corregidos; siguen con el nombre de la calificadora: "
+      f"{[fila[0] for fila in quedan]}")
+PY
+docker compose run --rm --no-deps tareas oversaight respaldar --pruebas
+```
+
+Se espera «46 de 46» y, como pendientes, solo `33711316839` y `30708329122`, cuyo catálogo mezcla informes de
+varios emisores (`docs/abierto.md`). Vuelta atrás: restaurar el respaldo de la primera línea según
+[`README.md`](README.md).
+
 ## Vuelta atrás durante el corte
 
 Si falla el primer bloque antes de guardar la imagen y el commit antiguos, recuperá la web directamente

@@ -114,6 +114,21 @@ def test_saltea_con_aviso_y_marca_la_presentacion_como_vista(corpus, monkeypatch
     assert sitio.cuenta("/publicview/") == 2
 
 
+def test_un_pdf_que_bajo_otra_base_se_reusa_si_es_el_mismo(corpus, monkeypatch):
+    """La carpeta de PDF la comparten las bases: el mismo PDF suma la fila; otro con ese nombre se saltea."""
+    carpeta = corpus / "data/corpus/pdf"
+    (carpeta / f"{CUIT_B}_2026-5-21_DOS_SA.pdf").write_bytes(PDF)
+    (carpeta / f"{CUIT_B}_2026-5-20_DOS_SA.pdf").write_bytes(b"%PDF de otro informe")
+    filas = [("21/5/2026", "FIX", url(1), CUIT_B, "Dos S.A."),
+             ("20/5/2026", "FIX", url(2), CUIT_B, "Dos S.A.")]
+    _sitio(monkeypatch, filas, {guid(1): PDF, guid(2): b"%PDF otro"})
+    assert _descargar().exit_code == 0
+    assert [fila["file_name"] for fila in _filas(corpus)[1:]] == [f"{CUIT_B}_2026-5-21_DOS_SA.pdf"]
+    assert [e["saltado"] for e in _fines(corpus) if "saltado" in e] == [
+        f"ya hay otro PDF con ese nombre fuera del catálogo: {CUIT_B}_2026-5-20_DOS_SA.pdf"]
+    assert (carpeta / f"{CUIT_B}_2026-5-20_DOS_SA.pdf").read_bytes() == b"%PDF de otro informe"
+
+
 def test_otra_calificadora_el_mismo_dia_lleva_sufijo(corpus, monkeypatch):
     filas = [("21/5/2026", "FIX SCR", url(1), CUIT_B, "Dos S.A."),
              ("21/5/2026", "MOODY´S LOCAL AR", url(2), CUIT_B, "Dos S.A.")]

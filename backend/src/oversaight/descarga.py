@@ -218,9 +218,10 @@ class Catalogo:
                 escribir.alta_catalogo(conexion, fila)
                 destino = rutas.carpeta_pdf() / fila["archivo"]
                 destino.parent.mkdir(parents=True, exist_ok=True)
-                with destino.open("xb") as archivo:
-                    creado = destino
-                    archivo.write(contenido)
+                if not destino.exists():  # si existe, `_existente` ya comprobó que es el mismo PDF
+                    with destino.open("xb") as archivo:
+                        creado = destino
+                        archivo.write(contenido)
             conexion.execute("COMMIT")
         except BaseException:
             if conexion.in_transaction:
@@ -239,7 +240,9 @@ class Catalogo:
     @staticmethod
     def _existente(conexion, fila: dict, url: str) -> dict | None:
         """Si el informe ya está (por `doc_id`, archivo o hash), suma la URL a sus fuentes y da el motivo del
-        salteo; si el PDF existe sin fila, saltea la presentación."""
+        salteo. Un PDF en la carpeta sin fila (lo bajó otra base: la carpeta es compartida) se reusa si es el
+        mismo que el de la CNV; si es otro, saltea la presentación. Antes de bajarlo (sin `sha256`) no se
+        mira."""
         destino = rutas.carpeta_pdf() / fila["archivo"]
         consultas = (("doc_id", "SELECT doc_id FROM catalogo WHERE doc_id = ?"),
                      ("archivo", "SELECT doc_id FROM catalogo WHERE archivo = ?"),
@@ -249,8 +252,9 @@ class Catalogo:
             if coincidencia:
                 escribir.sumar_fuente(conexion, coincidencia[0], url)
                 return {"informe": fila["doc_id"], "saltado": f"mismo {columna} que {coincidencia[0]}"}
-        if destino.exists():
-            motivo = f"ya hay un PDF con ese nombre fuera del catálogo: {destino.name}"
+        if ("sha256" in fila and destino.exists()
+                and hashlib.sha256(destino.read_bytes()).hexdigest() != fila["sha256"]):
+            motivo = f"ya hay otro PDF con ese nombre fuera del catálogo: {destino.name}"
             escribir.salteada(conexion, url, motivo, date.today().isoformat())
             return {"informe": fila["doc_id"], "saltado": motivo}
         return None

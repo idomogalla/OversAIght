@@ -186,8 +186,7 @@ def _elegir(ruta: BaseWeb, entorno: str) -> None:
     """Buscar informes nuevos (fuera de Testing) y elegir uno en la línea de tiempo; si no hay nuevos, los
     ya procesados para volver a correrlos."""
     if entorno == "Testing":
-        st.caption("En Testing solo se vuelve a correr un informe ya procesado: la carpeta de PDF es la de "
-                   "Producción y un informe nuevo bajado acá le faltaría a ella.")
+        st.caption("En Testing solo se vuelve a correr un informe ya procesado.")
         items = []
     else:
         items = _buscar(ruta)

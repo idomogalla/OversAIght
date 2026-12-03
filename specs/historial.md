@@ -566,6 +566,47 @@ Cerrada el 2026-12-02.
   D07f; las filas `conflicto_humano` de una base anterior se resuelven al conciliar.
 
 
+## 09g · D08a · Flujo en vivo de un informe desde la web
+
+Cerrada el 2026-12-03.
+
+- **Implementación.** `oversaight flujo --url|--doc` encadena descarga, ingesta, extracción, completado y
+  monitoreo, con un evento por paso y un candado del sistema operativo (`runs/flujo.lock`). La página «En
+  vivo» lo lanza como subproceso. En el mismo cambio: ejemplos para la demo (`config/sistema/demo.yaml`) y lo
+  nuevo de las últimas 24 horas marcado como sin leer.
+- **Verificación de la persona** (local, CPU, base `oversaight.sqlite` sobre una copia de la inicial), con un
+  informe nuevo de la CNV:
+
+  | Paso | Duración |
+  |---|---|
+  | Descarga | 8 s |
+  | Ingesta (Docling) | 1 min 33 s |
+  | Extracción (reglas) | 17 s |
+  | LLM | 31 s |
+  | Monitoreo | 6 s |
+  | **Total** | **2 min 35 s** |
+
+  La ingesta en CPU es más de la mitad. Supera el «uno o dos minutos» del Objetivo; con GPU debería bajar.
+- **Fallas encontradas en la corrida y corregidas:**
+  - **Bandeja rota mientras se ingesta.** El informe ya contaba como nuevo pero no tenía filas en la bandeja,
+    y `datos_nuevos` pedía una página de tamaño 0, que el filtro rechaza. Ahora devuelve una lista vacía (con
+    test).
+  - **PDF de otra base.** Las bases comparten la carpeta de PDF. Una presentación cuyo PDF bajó otra base se
+    salteaba como «PDF fuera del catálogo». Ahora la descarga lo baja, compara el `sha256` y, si es el mismo,
+    reusa el archivo y suma la fila; si es otro, saltea como antes (con test; `SPECS.md` al día).
+  - La primera corrida se cortó en el paso del LLM por falta de `OPENROUTER_API_KEY` en el entorno. El error
+    quedó en el evento del paso, como pide el criterio 1.
+- **Revisión independiente** (un subagente, con foco en huérfanos, candado y clave). Sin bloqueantes. La clave
+  solo llega por el entorno. Se corrigió:
+  - `init: true` en el servicio `ui`, para que recoja los procesos de un flujo cortado a la fuerza;
+  - un `threading.Lock` alrededor de comprobar y lanzar, para que dos sesiones no pisen `flujo-salida.log`;
+  - el candado se suelta explícitamente en Windows (`LK_UNLCK`, y `LOCK_UN` en Linux).
+
+  Quedó en `docs/abierto.md` habilitar informes nuevos en Testing: el motivo de la decisión 6 ya no corre.
+- **Desvíos.** El caption de Testing en «En vivo» ya no da ese motivo.
+- Specs pendientes revisadas: solo 09e-D0q nombra a 09g o a sus archivos (como paso de la demo). Sin
+  cambios: la tarea diaria se retoma según su §6.
+
 ## 11 · D06 · Revisión humana y persistencia
 
 Cerrada el 2026-11-29.

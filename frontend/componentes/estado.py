@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
@@ -332,6 +333,9 @@ TAREAS_IA = ("Validando con Inteligencia Artificial", "Corrigiendo con Inteligen
 _ESTADO_EVENTO = {"inicio": "en_curso", "fin": "hecho", "error": "error"}
 
 
+_LANZANDO = threading.Lock()
+
+
 @st.cache_resource
 def _lanzados() -> dict:
     """El último flujo lanzado desde esta web: su `Popen` se consulta en cada lectura y no queda zombi."""
@@ -342,16 +346,17 @@ def lanzar_flujo(ruta: Path, opcion: str, valor: str) -> bool:
     """Lanza `oversaight flujo --url|--doc` en segundo plano sobre la base `ruta`; su salida queda en
     `runs/flujo-salida.log`. La clave del LLM llega por el entorno, nunca por argumentos. Si otra sesión ya
     lanzó uno (o el candado está tomado), no lanza nada y devuelve `False`."""
-    if flujo_activo():
-        return False
-    ejecutable = shutil.which("oversaight", path=str(Path(sys.executable).parent)) or "oversaight"
-    carpeta = rutas.carpeta_corridas()
-    carpeta.mkdir(parents=True, exist_ok=True)
-    with (carpeta / "flujo-salida.log").open("w", encoding="utf-8") as salida:
-        _lanzados()["flujo"] = subprocess.Popen(  # noqa: S603 — ejecutable y opciones fijos
-            [ejecutable, "flujo", opcion, valor], cwd=rutas.RAIZ, stdout=salida, stderr=subprocess.STDOUT,
-            env={**os.environ, "OVERSAIGHT_BASE": str(ruta)})
-    return True
+    with _LANZANDO:  # dos sesiones a la vez: la segunda ve el primer proceso y no pisa su salida
+        if flujo_activo():
+            return False
+        ejecutable = shutil.which("oversaight", path=str(Path(sys.executable).parent)) or "oversaight"
+        carpeta = rutas.carpeta_corridas()
+        carpeta.mkdir(parents=True, exist_ok=True)
+        with (carpeta / "flujo-salida.log").open("w", encoding="utf-8") as salida:
+            _lanzados()["flujo"] = subprocess.Popen(  # noqa: S603 — ejecutable y opciones fijos
+                [ejecutable, "flujo", opcion, valor], cwd=rutas.RAIZ, stdout=salida, stderr=subprocess.STDOUT,
+                env={**os.environ, "OVERSAIGHT_BASE": str(ruta)})
+        return True
 
 
 def flujo_activo() -> bool:
@@ -478,6 +483,9 @@ def datos_nuevos(ruta_str: BaseWeb | str) -> dict[str, list[dict]]:
     nuevos = {}
     for n in informes_nuevos():
         total = contar_pendientes_ui(ruta_str, n["doc_id"], None)
+        if not total:  # el flujo todavía no extrajo el informe: la bandeja no tiene filas suyas
+            nuevos[n["doc_id"]] = []
+            continue
         nuevos[n["doc_id"]] = [i for i in leer_pendientes(ruta_str, n["doc_id"], None, None, None, total, 0)
                                if not (i["es_null"] and i["metodo_extraccion"] == "llm")]
     return nuevos

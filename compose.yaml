@@ -25,6 +25,7 @@ services:
         OVERSAIGHT_COMMIT: ${OVERSAIGHT_COMMIT:-}
     image: ${OVERSAIGHT_IMAGEN:-oversaight-ui}
     restart: unless-stopped
+    init: true  # recoge los procesos de un flujo en vivo cortado a la fuerza (streamlit no es un init)
     depends_on:
       catalogo:
         condition: service_completed_successfully

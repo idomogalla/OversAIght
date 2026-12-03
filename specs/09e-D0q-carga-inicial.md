@@ -159,12 +159,28 @@ Se comprueba también el despliegue pendiente de 08f, 09 y 09b. La spec queda pe
 - **Lo que queda** (decidido el 2026-12-03: la spec sigue abierta hasta el primer ciclo completo):
   1. La persona hace el commit y el merge del arreglo de `TZ`. Lo despliega el timer de deploy. Comprobar en la
      web que «Revisando desde las» muestre la hora de Argentina y que Estado muestre el SHA nuevo.
-  2. 09g, en una conversación aparte. La tarea diaria sigue pausada durante la demo.
-  3. Después de la demo, **repetir §6 tal como está en la guía**: habilita los tres timers (si ya están
+  2. 09g, en una conversación aparte. La tarea diaria sigue pausada durante la demo. **Hecho:** 09g cerrada el
+     2026-12-03.
+  3. **Corregir los emisores con el nombre de la calificadora** (decidido el 2026-12-03). La regla de Moody's
+     tomaba como emisor la sociedad de la nota de portada («… Agente de Calificación de Riesgo S.A., Registro
+     No.3»). La regla ya está corregida, pero el deploy no reextrae: en la carga quedaron 48 de 190 emisores
+     con ese nombre. Sin reextraer, se corrige solo la tabla `emisor` con una lista revisada por la persona:
+     - **Hecho en el clon:** `artifacts/transferencia/emisores-nombres.csv` (`cuit,nombre`, fuera de git), con
+       46 emisores y el título de la portada de sus informes. El script, probado sobre una copia de la carga,
+       corrigió 46 de 46 y una segunda pasada no cambió nada.
+     - **Fuera de la lista:** 33711316839 y 30708329122. El catálogo asigna a esos CUIT informes de varios
+       emisores (Profertil, Special Grains, Tecnovax y Minera Exar; un fideicomiso de TMF Trust y Pan American).
+       Quedan en `docs/abierto.md`.
+     - **Lo corre la persona:** §7 de [`deploy/carga-inicial.md`](../deploy/carga-inicial.md), después de
+       desplegar el fix de la regla. Copia el CSV a la VM, respalda, corrige solo los emisores que siguen con
+       el nombre de la calificadora (con `nombre_corregido = 1`) y regenera Testing. Se espera «46 de 46» y,
+       como pendientes, solo los dos CUIT de arriba. Después, sacar el `emisor` de Agroempresa Colón de
+       `config/sistema/demo.yaml`.
+  4. Después de la demo, **repetir §6 tal como está en la guía**: habilita los tres timers (si ya están
      habilitados, no cambia nada), corre un ciclo completo y hace todos los controles del final. Procesa los
      11 informes que quedaron pendientes y lo nuevo de la CNV. Las corridas que revisa son las de ese ciclo,
      no la cortada del 2026-12-03.
-  4. Con esa salida, contrastar los criterios 4 (la tarea llega hasta las alertas en el servidor) y 5 (el
+  5. Con esa salida, contrastar los criterios 4 (la tarea llega hasta las alertas en el servidor) y 5 (el
      timer de tareas). Si cierran, cerrar la spec según [`README.md`](README.md).
 - **Al volver, la persona trae:**
   - el SHA de la carga y el desplegado;

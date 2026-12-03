@@ -111,20 +111,24 @@ def candado_flujo() -> Iterator[bool]:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     with ruta.open("a+b") as archivo:
         try:
-            _bloquear(archivo.fileno())
+            _bloquear(archivo, tomar=True)
         except OSError:
             yield False
             return
-        yield True
+        try:
+            yield True
+        finally:  # en Windows, cerrar el archivo no garantiza soltarlo en el momento
+            _bloquear(archivo, tomar=False)
 
 
-def _bloquear(descriptor: int) -> None:
+def _bloquear(archivo, tomar: bool) -> None:
     if os.name == "nt":
         import msvcrt
-        msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        archivo.seek(0)  # `locking` toma el byte de la posición actual: siempre el primero
+        msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK if tomar else msvcrt.LK_UNLCK, 1)
     else:
         import fcntl
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(archivo.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if tomar else fcntl.LOCK_UN)
 
 
 def corridas(cantidad: int = 5) -> list[dict]:

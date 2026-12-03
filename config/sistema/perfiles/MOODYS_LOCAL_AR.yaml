@@ -61,8 +61,10 @@ variantes:
          escalas: [MOODYS_LOCAL_AR, MOODYS_LOCAL_AR_CP]}
       - {patron: '\bacciones\b', instrument_type: equity}
     # Emisor, fecha y tipo se buscan en la primera página.
-    # Palabras con mayúscula inicial (y «de», «del», «y» entre ellas) hasta el tipo de sociedad.
-    emisor: '(?-i:(?P<emisor>(?:[A-ZÁÉÍÓÚÑ][\w&.,''’]*\s+(?:(?:de|del|y)\s+)?){1,8}(?:S\.A\.(?:[A-Z]\.)*|S\.R\.L\.|S\.C\.A\.)))'
+    # Palabras con mayúscula inicial (y «de», «del», «y» entre ellas) hasta el tipo de sociedad. La nota de la
+    # portada nombra antes a la calificadora («… Agente de Calificación de Riesgo S.A., Registro No.3 …» o
+    # «… S.A. ("Moody´s Local Argentina")»): una sociedad seguida de eso no es el emisor.
+    emisor: '(?-i:(?P<emisor>(?:[A-ZÁÉÍÓÚÑ][\w&.,''’]*\s+(?:(?:de|del|y)\s+)?){1,8}(?:S\.A\.(?:[A-Z]\.)*|S\.R\.L\.|S\.C\.A\.))(?![,\s]*(?:Registro|\(\W*Moody)))'
     fecha:
       - '(?P<dia>\d{1,2})\s+de\s+(?P<mes>[a-z]+)\s+de\s+(?P<anio>\d{4})'
       - '(?P<anio>\d{4})-(?P<mes>\d{2})-(?P<dia>\d{2})'
