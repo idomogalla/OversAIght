@@ -30,6 +30,10 @@ Cada línea es algo que ya salió mal: qué pasó y qué se hace ahora. Las regl
 - Las cifras de EXP-003 (126 informes, ground truth de los experimentos, el LLM extrae todo) y las del sistema (305,
   ground truth del sistema, el LLM solo completa lo que dejan las reglas) no se comparan entre sí: cada una dice de
   qué medición sale.
+- Alineación a v19 y `09f-D06b`: la re-auditoría a ciegas está desactivada en el MVP (no mencionarla como activa) y la
+  página «Estado del corpus» (`resumen.py`) fue reemplazada por Bandeja con recorte PDF, Emisores con FTS5, Alertas,
+  En vivo y Estado. Además `presentation/_salida/oversaight.pdf` no se versiona en git (`.gitignore` y
+  `test_repo_rules.py` rechazan `.pdf`): sale del artifact de CI o de `decktape` local.
 
 ## Gráficos y maquetado
 - Recuadro ampliado encima del gráfico: pisaba la grilla y tenía otra letra. Dos paneles con el mismo estilo.

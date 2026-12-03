@@ -15,7 +15,7 @@ y próximos pasos): 15 slides, una idea por slide. Lo que ya salió mal y no hay
 | `fuentes/` | Inter y Source Serif 4 (OFL, licencias al lado) y su `fuentes.css`; los `.ttf` son para matplotlib |
 | `datos/*.csv` | Cada cifra de las slides, con la columna `fuente` que dice de dónde salió |
 | `memoria.md` | Correcciones de la persona y fallos técnicos, para no repetirlos |
-| `_salida/` | Lo generado (HTML y PDF). Se versiona para quien no tenga Quarto |
+| `_salida/` | `oversaight.html` se versiona para quien no tenga Quarto; `oversaight.pdf` **no** se versiona (`.gitignore` y `test_repo_rules.py` prohíben `.pdf` en git) y sale del artifact `presentacion` de CI o con `decktape` en local |
 
 ## Estilo
 - **Idea visual: cada dato con su cita.** La portada es una página con una cifra resaltada y su cita verificada; en
