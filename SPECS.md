@@ -1009,8 +1009,9 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   dato como fila de pasos; sus alertas del monitoreo (la misma tarjeta roja de «Alertas», que abre el informe
   del monitoreo) y cambios de nota, y la búsqueda FTS5 en el texto de sus informes.
 - **Trazabilidad técnica del monitoreo:** en el informe del monitoreo («Alertas») y al terminar «En vivo», un
-  desplegable cerrado con lo que la ejecución registró: modelo, tokens, costo, duración (y la del LLM), rondas de
-  control, extracción y hora, y las causas que el control de citas descartó, con su página y su motivo
+  desplegable cerrado con lo que la ejecución registró: modelo, tokens, costo (USD con 4 decimales, redondeado hacia
+  arriba), duración (y la del LLM), rondas de control, extracción y hora (la local de la máquina; en el servidor,
+  la `TZ` de `compose.yaml`), y las causas que el control de citas descartó, con su página y su motivo
   (`revision.ultimo_monitoreo`, que da `causas` y `descartadas`). Lo que falta no se muestra.
 - **Re-auditoría a ciegas:** desactivada para el MVP (sin pestaña, sin segunda ronda ni acuerdo entre
   revisores). La etapa `reauditoria` queda en la base, sin uso; nunca es la vigente.

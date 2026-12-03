@@ -33,8 +33,8 @@ trazabilidad técnica.
 1. **`base/leer.py`:** `descartadas(conexion, monitoreo_id)`, las causas con `aceptada = 0`, por ronda y posición.
 2. **`revision.ultimo_monitoreo`:** suma `descartadas` junto a `causas`.
 3. **`paginas/alertas.py`:** `trazabilidad(resultado)`, un desplegable cerrado «Trazabilidad técnica» con
-   `tarjetas.ajustes` (modelo, tokens, costo, duración y la del LLM, rondas de control, extracción y hora; lo que
-   falta no se muestra) y las descartadas con `tarjetas.avisos` (enunciado, página y motivo). Va en el informe
+   `tarjetas.ajustes` (modelo, tokens, costo en USD con 4 decimales redondeado hacia arriba, duración y la del
+   LLM, rondas de control, extracción y hora local; lo que falta no se muestra) y las descartadas con `tarjetas.avisos` (enunciado, página y motivo). Va en el informe
    del monitoreo. La tarjeta roja de cada alerta pasa a `renglon_alerta(a, i, nueva)`, que devuelve si se apretó.
 4. **`paginas/en_vivo.py`:** `_monitoreo` llama a `alertas.trazabilidad` después de las causas.
 5. **`paginas/ficha_emisor.py`:** `_alertas` dibuja cada alerta con `alertas.renglon_alerta`; apretarla abre el

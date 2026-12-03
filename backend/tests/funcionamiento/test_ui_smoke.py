@@ -5,7 +5,7 @@ import re
 import shutil
 import sys
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -727,7 +727,7 @@ def _monitoreo_con_baja(db, doc: str) -> None:
             "causas_descartadas": [{"id": "1-2", "enunciado": "Cayó el <b>EBITDA</b>", "doc_id": doc,
                                     "pagina": 3, "cita": "EBITDA 10", "error": "cita_no_encontrada"}],
             "resumen": {"texto": "Bajó dos escalones.", "origen": "llm"},
-            "uso": {"tokens_entrada": 4200, "tokens_salida": 380, "costo_usd": "0.0042"},
+            "uso": {"tokens_entrada": 4200, "tokens_salida": 380, "costo_usd": "0.004101"},
             "modelo": {"modelo": "m"}, "versiones": {}})
 
 
@@ -789,7 +789,10 @@ def test_alertas_muestra_el_informe_del_monitoreo_con_sus_causas(repo):
     assert '"ov-causa-num">1<' in pagina and "Subió la deuda" in pagina and "«Deuda 300»" in pagina
     assert "Últimos cambios de nota" not in " ".join(m.value for m in at.markdown)  # una vista propia
     traza = _trazabilidad(at)  # lo técnico, cerrado: lo que hay, y la causa descartada con su motivo
-    assert "<code>4200 de entrada · 380 de salida</code>" in traza and "<code>USD 0.0042</code>" in traza
+    assert "<code>4200 de entrada · 380 de salida</code>" in traza
+    assert "<code>USD 0,0042</code>" in traza  # 4 decimales, redondeado hacia arriba, con coma
+    local = datetime(2026, 12, 3, 10, 0, 50, tzinfo=UTC).astimezone()  # se guarda en UTC
+    assert f"<code>3 de diciembre de 2026, {local:%H:%M}</code>" in traza
     assert "Cayó el &lt;b&gt;EBITDA&lt;/b&gt; · pág. 3" in traza and "Cita no encontrada" in traza
     assert "Rondas de control" not in traza  # sin dato, no se muestra
 

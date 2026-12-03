@@ -1,7 +1,8 @@
 """Alertas: las que lanzó el monitoreo (una baja de la nota del emisor, con sus causas y citas) y los últimos
 cambios de nota de los informes (subas, bajas, retiros y Rating Watch), de los más nuevos a los más viejos."""
 import json
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import ROUND_CEILING, Decimal
 from html import escape
 
 import streamlit as st
@@ -176,6 +177,22 @@ def _segundos(ms: int | None) -> str | None:
     return None if ms is None else f"{ms / 1000:.1f} s".replace(".", ",")
 
 
+def _usd(costo: str | None) -> str | None:
+    """El costo en dólares con 4 decimales, redondeado hacia arriba, y coma decimal."""
+    if costo is None:
+        return None
+    return f"USD {Decimal(costo).quantize(Decimal('0.0001'), rounding=ROUND_CEILING)}".replace(".", ",")
+
+
+def _hora_local(momento_iso: str | None) -> str | None:
+    """Un momento ISO 8601 (sin zona, en UTC) en la hora de la máquina: «3 de diciembre de 2026, 15:35»."""
+    if momento_iso is None:
+        return None
+    momento = datetime.fromisoformat(momento_iso)
+    local = (momento if momento.tzinfo else momento.replace(tzinfo=UTC)).astimezone()
+    return f"{fecha_corta(local.date().isoformat())}, {local:%H:%M}"
+
+
 def trazabilidad(resultado: dict) -> None:
     """Lo técnico de la ejecución del monitoreo, en un desplegable cerrado: modelo, tokens, costo, tiempos,
     extracción y las causas que el control de citas descartó, con su motivo. Lo que falta no se muestra."""
@@ -186,11 +203,11 @@ def trazabilidad(resultado: dict) -> None:
     valores = [
         ("Modelo", resultado["modelo"]),
         ("Tokens", tokens),
-        ("Costo", f"USD {resultado['costo_usd']}" if resultado["costo_usd"] is not None else None),
+        ("Costo", _usd(resultado["costo_usd"])),
         ("Duración", f"{total} (LLM: {llm})" if total and llm else total),
         ("Rondas de control", resultado["rondas_de_control"]),
         ("Extracción", resultado["extraccion_id"]),
-        ("Ejecutado en", resultado["ejecutado_en"]),
+        ("Ejecutado", _hora_local(resultado["ejecutado_en"])),
     ]
     renglones = [(nombre, f"<code>{escape(str(valor))}</code>")
                  for nombre, valor in valores if valor is not None]
