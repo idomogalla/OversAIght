@@ -22,6 +22,7 @@ from componentes.estado import (
 )
 
 from oversaight import base
+from oversaight.registro import commit as commit_actual
 
 AVISO_HOLDOUT = ("La copia incluye los informes del holdout: al abrirla en desarrollo, la interfaz los "
                  "oculta; en producción son visibles.")
@@ -70,14 +71,17 @@ def _reintento(registro: dict) -> None:
         st.rerun()
 
 
-def _regenerar(lugar) -> None:
-    """Pide confirmación antes de copiar Producción sobre Testing."""
+def _regenerar(lugar) -> str | None:
+    """Pide confirmación antes de copiar Producción sobre Testing; devuelve el error, para mostrarlo fuera del
+    popover (que puede cerrarse)."""
     with lugar.popover("Regenerar Testing", icon=":material/restart_alt:"):
         st.markdown("Reemplaza Testing por una copia de Producción tal como está ahora. Se pierden los "
                     "cambios hechos en Testing; Producción no se toca.")
         if st.button("Confirmar", key="regenerar_testing", type="primary", width="stretch"):
-            regenerar_testing()
+            if error := regenerar_testing():
+                return error
             st.rerun()
+    return None
 
 
 def render(ruta_str: BaseWeb, entorno: str) -> None:
@@ -85,7 +89,10 @@ def render(ruta_str: BaseWeb, entorno: str) -> None:
     with closing(base.lectura(ruta_str.ruta)) as conexion:
         version = base.version(conexion)
     res = leer_resumen(ruta_str)
-    registro = leer_despliegue_cache()
+    try:
+        registro, despliegue = leer_despliegue_cache(), None
+    except (ValueError, OSError) as error:
+        registro, despliegue = None, escape(f"No se pudo leer despliegue.json: {error}")
     tarjetas.mostrar(tarjetas.ajustes([
         ("Entorno", tarjetas.pastilla(entorno, _TONO[entorno])),
         ("Base de datos", tarjetas.pastilla(f"versión {version}", "ok")),
@@ -94,11 +101,11 @@ def render(ruta_str: BaseWeb, entorno: str) -> None:
                      + tarjetas.pastilla(f"{res['informes_pendientes']} pendientes", "aviso")),
         ("Datos en la bandeja", tarjetas.pastilla(_miles(res["datos_pendientes"]), "aviso")),
         ("Revisiones", tarjetas.pastilla(_miles(res["revisiones"]), "indigo")),
-        ("Despliegue", _despliegue(registro)),
+        ("Despliegue", despliegue or _despliegue(registro)),
     ]))
     if registro and registro.get("estado") == "fallido":
         _reintento(registro)
-    commit = registro["commit"][:7] if registro else "local"
+    commit = (commit_actual() or "local")[:7]  # el código que corre, aunque el último deploy fallara
     acciones = st.container(horizontal=True)
     acciones.download_button("Descargar la base", data=partial(copia_de_la_base, ruta_str.ruta),
                        icon=":material/download:",
@@ -109,7 +116,7 @@ def render(ruta_str: BaseWeb, entorno: str) -> None:
         st.cache_resource.clear()
         st.cache_data.clear()
         st.rerun()
-    if entorno == "Testing":
-        _regenerar(acciones)
+    if entorno == "Testing" and (error := _regenerar(acciones)):
+        st.error(error)
     if not ruta_str.produccion:
         st.caption(AVISO_HOLDOUT)

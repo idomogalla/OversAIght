@@ -2,7 +2,11 @@
 
 Ejecutá los bloques en orden. Cada bloque de VM se guarda en un archivo y corre como root con
 `sudo bash <archivo>` (por ejemplo `nano ~/bloque1.sh`, pegar y `sudo bash ~/bloque1.sh`): un error corta el
-script y no la sesión SSH. Git y GitHub CLI corren bajo la cuenta `oversaight`. Los de PC usan una misma sesión de PowerShell 5.1. La persona corre Docker, GPU, CNV y LLM.
+script y no la sesión SSH. Git y GitHub CLI corren bajo la cuenta `oversaight`. Los de PC usan una misma
+ventana de PowerShell 5.1: cada bloque se guarda como `.ps1` fuera del repo y se ejecuta con punto, por ejemplo
+`. E:\bloques\2b.ps1`. Así un error frena el bloque entero y sus variables quedan para el siguiente; pegado
+línea por línea, un `throw` corta solo esa línea. Si la política lo impide, antes:
+`Set-ExecutionPolicy -Scope Process Bypass`. La persona corre Docker, GPU, CNV y LLM.
 Reservá espacio en la PC y en el disco de la VM para el corpus, las dos generaciones de artefactos, el paquete
 y las copias SQLite. Mantené cerrados los procesos manuales que escriben y coordiná que nadie revise informes
 desde el primer bloque hasta habilitar la nueva instalación.
@@ -134,9 +138,10 @@ $ErrorActionPreference = 'Stop'
 function Bien { if ($LASTEXITCODE -ne 0) { throw "Falló el comando anterior ($LASTEXITCODE)" } }
 $vm = 'oversaight@' + (Read-Host 'IP o nombre SSH de la VM')
 $OutputEncoding = New-Object Text.UTF8Encoding($false)
-$pc = Read-Host 'Ruta absoluta NUEVA para la carga (ej. F:\carga-09e)'
+$pc = Read-Host 'Ruta de la carga, que todavía no existe: la crea el bloque (ej. E:\carga-09e)'
 $gt = (Resolve-Path (Read-Host 'Carpeta con los cuatro gt_*.csv del sistema')).Path
 if (Test-Path -LiteralPath $pc) { throw 'Elegí una carpeta nueva' }
+if ($pc.StartsWith((Get-Location).Path, [StringComparison]::OrdinalIgnoreCase)) { throw 'La carga va fuera del repo' }
 if (git status --porcelain --untracked-files=no) { throw 'La implementación tiene cambios sin commit' }
 $revision = Read-Host 'SHA completo publicado desde desarrollo'
 if ((git rev-parse HEAD) -ne $revision) { throw 'La copia no está en el SHA publicado' }
@@ -234,14 +239,37 @@ Si el control de cobertura encuentra completados pendientes, corregí el fallo y
 `uv run --no-sync oversaight completar --all --sin-tope`. Reutiliza las respuestas guardadas y deja una
 corrida con predicción de todos los informes para evaluar. Luego repetí el monitoreo y los controles.
 
-## 4. PC, controles y transferencia
+## 4. Clon de desarrollo, controles y transferencia
 
+La carga (`8d187f9`) se pasó de la PC con GPU al clon de desarrollo: `artifacts/base/inicial.sqlite`,
+`artifacts/ingesta`, `runs/` y `data/` (corpus y `data/sistema/ground_truth`). Lo que se despliega es main,
+con la web de 09f y sus arreglos. Corré este bloque en la raíz del clon cuando el PR de la rama ya esté en main
+con CI verde: exige que el árbol del clon sea el de `origin/main`, y lo escribe en `arbol` para el control de §5.
 Evaluá la corrida completa de completado con el ground truth de dev. Los conteos por partición tienen que
-coincidir con el catálogo exportado, con cero extracciones, completados o monitoreos pendientes.
+coincidir con el catálogo exportado, con cero extracciones, completados o monitoreos pendientes. Las corridas
+viejas de `runs/archive` no viajan. El bloque deja la ventana apuntando a la base de la carga en modo
+producción: al terminar, cerrala antes de seguir trabajando en el clon.
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+function Bien { if ($LASTEXITCODE -ne 0) { throw "Falló el comando anterior ($LASTEXITCODE)" } }
+$vm = 'oversaight@' + (Read-Host 'IP o nombre SSH de la VM')
+$OutputEncoding = New-Object Text.UTF8Encoding($false)
+$pc = (Get-Location).Path
+$intercambio = '/srv/oversaight-datos/carga-09e/intercambio'
+git fetch origin main; Bien
+if (git status --porcelain --untracked-files=no) { throw 'El clon tiene cambios sin commit' }
+$arbol = git rev-parse 'HEAD^{tree}'; Bien
+if ((git rev-parse 'origin/main^{tree}') -ne $arbol) { throw 'El clon no tiene el árbol de origin/main: actualizalo' }
+"Árbol a desplegar: $arbol"
+$env:OVERSAIGHT_ENTORNO = 'produccion'
+$env:OVERSAIGHT_BASE = Join-Path $pc 'artifacts/base/inicial.sqlite'
+$env:OVERSAIGHT_RUNS_DIR = Join-Path $pc 'runs'
+$env:OVERSAIGHT_DATA_DIR = Join-Path $pc 'data/corpus/pdf'
+Remove-Item Env:OVERSAIGHT_COMMIT -ErrorAction SilentlyContinue
+# Por nombre (empieza con la fecha): la copia entre computadoras cambia la fecha de las carpetas.
 $ult = (Get-ChildItem $env:OVERSAIGHT_RUNS_DIR -Directory -Filter '*-completado-*' |
-        Sort-Object LastWriteTime | Select-Object -Last 1).Name
+        Sort-Object Name | Select-Object -Last 1).Name
 Get-ChildItem "$env:OVERSAIGHT_RUNS_DIR/*/meta.json" | ForEach-Object {
     $m = Get-Content -LiteralPath $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json
     if ($m.PSObject.Properties['tope_usd']) {
@@ -294,7 +322,7 @@ $env:OVERSAIGHT_RESPALDOS = Join-Path $pc 'artifacts/transferencia/respaldo'
 if (Test-Path "$env:OVERSAIGHT_RESPALDOS/oversaight-inicial.sqlite") { throw 'La copia de entrega ya existe; comprobá su procedencia antes de reutilizarla.' }
 uv run --no-sync oversaight respaldar --inicial; Bien
 Set-Content -LiteralPath artifacts/transferencia/arbol -Encoding ascii -Value $arbol
-tar -cf artifacts/transferencia/carga.tar artifacts/ingesta runs -C artifacts/transferencia/respaldo oversaight-inicial.sqlite; Bien
+tar -cf artifacts/transferencia/carga.tar --exclude runs/archive artifacts/ingesta runs -C artifacts/transferencia/respaldo oversaight-inicial.sqlite; Bien
 $hash = (Get-FileHash artifacts/transferencia/carga.tar -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath artifacts/transferencia/SHA256 -Encoding ascii -Value "$hash  carga.tar"
 scp artifacts/transferencia/carga.tar artifacts/transferencia/SHA256 artifacts/transferencia/arbol "${vm}:$intercambio/"; Bien
@@ -393,9 +421,10 @@ for ruta in rutas:
 PY
 ```
 
-Abrí la web. Comprobá el SHA y v19 en la barra lateral, las dos pestañas, la bandeja y las alertas. En
-Producción se ven las cuatro particiones y Testing oculta el holdout, aunque ambas copias contienen todas
-las filas. Anotá el resultado antes de habilitar el procesamiento.
+Abrí la web. El ingreso propone Testing: elegí **Producción** y, en la página Estado, comprobá el SHA del
+despliegue, la versión 19 y los informes. Recorré la bandeja y las alertas. Salí, entrá con **Testing** y
+comprobá que el total de informes baja en los 39 del holdout, aunque ambas copias contienen todas las filas.
+Anotá el resultado antes de habilitar el procesamiento.
 
 ## 6. VM, primer ciclo y cierre
 
