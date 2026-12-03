@@ -105,6 +105,12 @@ en su página y devuelve los errores una vez → `runs/<run_id>/alertas/<doc_id>
 MLflow en `artifacts/mlflow/`. Los parámetros fijos del agente (modelo, temperatura, seed y topes) están en
 `config/sistema/agentes/monitoreo.yaml`. El detalle, en `SPECS.md`, «Monitoreo (MVP)».
 
+Recorrido del flujo en vivo: página «En vivo» → subproceso `oversaight flujo --url|--doc` (un candado del sistema
+operativo, uno a la vez) → descarga, ingesta, extracción, completado y monitoreo de ese informe, con las funciones
+de sus comandos, en una corrida propia con un evento por paso → la página lee `eventos.jsonl` cada 2 segundos.
+Es un adelanto de D08: el orden de los pasos está en código, sin un LLM que decida. El detalle, en `SPECS.md`,
+«Flujo en vivo de un informe».
+
 Recorrido del completado, después de `extraer`: CLI `completar` → las reglas en memoria sobre el artefacto vigente → comparación con la extracción original →
 **pedidos**: los `null` con fragmento (tabla ubicada, primera página, sección `calificaciones` o la cita de la nota),
 a ciegas los datos con incidencia, y un pedido de **factores cualitativos** por informe con los fragmentos
@@ -127,7 +133,7 @@ lecturas corren en hilos, con varios informes a la vez; la base y el registro, e
 | 0    | `catalog`             | Catálogo cerrado de métricas (nombre estándar y alias comunes) y de categorías de factores; reconoce un rótulo por su clave canónica, exacta o parcial. |
 | 0    | `numbers`             | Normaliza textos y lee números con la convención argentina, meses y cuántos números trae una celda; mapea escalas a `Decimal` y formatea decimales sin notación científica. |
 | 0    | `rutas`               | Ubica la raíz, los PDF, las corridas, los artefactos, la configuración (también la de cada agente y los precios), MLflow, las bases de Producción y Testing y la carpeta de respaldos. Lee `OVERSAIGHT_ENTORNO` y rechaza rutas de entrada fuera de las permitidas («Reglas del paquete nuevo»); también la del registro del deploy del servidor (`runs/despliegue.json`). |
-| 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento; al salir, el evento `cierre` (`completa` o `cortada`). `corridas` resume las últimas para la web. |
+| 1    | `registro`            | Log de corrida: `runs/<run_id>/eventos.jsonl`, una línea por evento, y `runs/<run_id>/resumen.json`, la última etapa por documento; al salir, el evento `cierre` (`completa` o `cortada`). `corridas` resume las últimas para la web; `candado_flujo`, un flujo a la vez. |
 | 1    | `perfiles`            | Carga y valida los perfiles por calificadora: variantes de diseño con sus regex, alias, perspectivas, acciones e instrumentos; detecta la calificadora. |
 | 1    | `escalas`             | Carga las escalas versionadas y dice si una nota está en la versión vigente en una fecha. |
 | 1    | `secciones`           | Carga y valida las categorías de sección (`config/sistema/secciones.yaml`): normaliza un título, le da su categoría (`otra` si ninguna regla), dice si es falso, si un texto abre el descargo legal, la categoría del texto anterior al primer título y la de un rótulo (las definiciones de notas de FIX, en el texto fijo). |

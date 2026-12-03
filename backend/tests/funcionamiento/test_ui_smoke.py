@@ -3,11 +3,14 @@ y Emisores (criterios 1, 2, 5 y 6 de D06b)."""
 import json
 import re
 import shutil
+import sys
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from base_falsa import doc_id, evidencia, fila_catalogo, sembrar
+from cnv_falsa import SitioFalso, url
 from documentos_falsos import pdf_vacio
 
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
@@ -15,8 +18,8 @@ AppTest = streamlit_testing.AppTest
 st = pytest.importorskip("streamlit")
 
 
-from oversaight import base, ratios, rutas  # noqa: E402
-from oversaight.base import escribir  # noqa: E402
+from oversaight import base, descarga, ratios, registro, rutas  # noqa: E402
+from oversaight.base import ejecuciones, escribir  # noqa: E402
 from oversaight.documento import Documento, Item  # noqa: E402
 from oversaight.revision import SolicitudRevision, registrar_revision  # noqa: E402
 from oversaight.schema import (  # noqa: E402
@@ -31,6 +34,7 @@ from oversaight.schema import (  # noqa: E402
 APP = Path(__file__).resolve().parents[3] / "frontend/app.py"
 FRONTEND = Path(__file__).resolve().parents[3] / "frontend"
 CONFIG_SECCIONES = rutas.config_secciones()
+CONFIG_ESCALAS = rutas.config_escalas()
 CUIT = "30500000003"
 
 
@@ -198,6 +202,67 @@ def test_estado_muestra_el_commit_y_la_version_de_la_base(repo, monkeypatch, est
     assert "reextra" not in pagina
 
 
+@pytest.mark.parametrize(("problema", "mensaje"), [("migracion", "no se aplica"), ("bloqueo", "bloqueada")])
+def test_d07g_al_abrir_la_base_la_web_explica_el_error(repo, monkeypatch, problema, mensaje):
+    db = repo / "prueba.sqlite"
+    with closing(base.escritura(db)) as conexion:
+        if problema == "migracion":
+            base.migrar(conexion, hasta=15)
+            doc = doc_id("2024-03-15")
+            escribir.alta_catalogo(conexion, fila_catalogo(doc, cuit=CUIT))
+            base.migrar(conexion, hasta=16)
+            conexion.execute("INSERT INTO decision (doc_id, clave, decision, revisor, revisado_en) "
+                             "VALUES (?, 'ventas', 'confirmar', 'ana', '2024-04-01')", (doc,))
+        else:
+            conexion.execute("PRAGMA journal_mode = DELETE")
+            conexion.execute("BEGIN EXCLUSIVE")
+        at = _app(db)
+        at.run()
+        assert not at.exception
+        assert any(mensaje in e.value for e in at.error)
+
+
+@pytest.mark.parametrize("contenido", ["{", "{}"])
+def test_d07g_estado_explica_un_despliegue_json_ilegible(repo, monkeypatch, contenido):
+    db = _crear_base_demo(repo)
+    rutas.despliegue().parent.mkdir(parents=True)
+    rutas.despliegue().write_text(contenido, encoding="utf-8")
+    at = _pagina(db, "sistema")
+    at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert "No se pudo leer despliegue.json" in pagina and "versión" in pagina
+
+
+def test_d07g_bloqueo_despues_de_entrar(repo, monkeypatch):
+    """Una escritura que bloquea la base con la web abierta se avisa, y al terminar la web sigue."""
+    db = _crear_base_demo(repo)
+    _ejecucion_terminada(repo)  # En vivo, la página de inicio, muestra sus datos con la fila de la bandeja
+    at = _app(db)
+    at.run()
+    assert not at.exception and at.expander
+    with closing(base.escritura(db)) as conexion:
+        conexion.execute("PRAGMA journal_mode = DELETE")
+        conexion.execute("BEGIN EXCLUSIVE")
+        at.run()
+        assert not at.exception
+        assert any("bloqueada" in e.value for e in at.error)
+    at.run()
+    assert not at.exception and not at.error and at.expander
+
+
+def test_regenerar_testing_sin_produccion_explica_el_error(repo, monkeypatch):
+    pruebas = repo / "testing.sqlite"
+    base.copiar(pruebas, _crear_base_demo(repo))
+    monkeypatch.setenv("OVERSAIGHT_BASE", str(repo / "no_existe.sqlite"))
+    monkeypatch.setenv("OVERSAIGHT_BASE_PRUEBAS", str(pruebas))
+    at = _pagina(pruebas, "sistema", entorno="Testing")
+    at.run()
+    at.button(key="regenerar_testing").click().run()
+    assert not at.exception
+    assert any("Falta la base de producción" in e.value for e in at.error)
+
+
 @pytest.mark.parametrize(("cierre", "tono", "texto"), [
     ({"estado": "completa"}, "aviso", "Completa, 1 con error"),
     ({"estado": "cortada", "motivo": "Ctrl+C"}, "error", "Cortada (Ctrl+C)"),
@@ -227,6 +292,7 @@ def test_d0n_las_novedades_muestran_como_termino_la_corrida(repo, monkeypatch, c
 
 def test_criterio_7_al_entrar_se_pide_quien_revisa_y_la_barra_muestra_su_perfil(repo, monkeypatch):
     monkeypatch.setenv("OVERSAIGHT_BASE", str(_crear_base_demo(repo)))
+    _ejecucion_terminada(repo)
     at = _app(revisor=None)
     at.run()
     assert not at.exception and not at.expander  # sin revisor, ninguna página
@@ -236,16 +302,25 @@ def test_criterio_7_al_entrar_se_pide_quien_revisa_y_la_barra_muestra_su_perfil(
     at.button(key="entrar").click().run()
     assert not at.exception
     assert ">sofia<" in _html(at.sidebar) and 'gris">Local<' in _html(at.sidebar)
-    assert any(e.label.startswith(":gray[Emisor Demo SA]") for e in at.expander)  # la bandeja
+    assert at.title[0].value == "En vivo"  # la página de inicio
+    assert any(e.label.startswith(":gray[Emisor Demo SA]") for e in at.expander)  # su resumen: la bandeja
     ventas = _id(Path(rutas.base()), _VENTAS)
     _abrir(at, ventas).button(key=f"ok_{ventas}").click().run()
     assert "1 revisada(s) en esta sesión" in _html(at.sidebar)  # su actividad
 
 
+def _ejecucion_terminada(repo) -> None:
+    """Una ejecución del flujo terminada sobre el informe de la base de demo: «En vivo» (la página de inicio)
+    muestra sus datos para revisar con la fila de la bandeja."""
+    doc = doc_id("2024-03-15")
+    _flujo(repo, [("descarga", "fin", {"informe": doc})] + [
+        (etapa, "fin", {}) for etapa in ("ingesta", "extraccion", "llm", "monitoreo")], cierre=True)
+
+
 def _pagina(db: Path, modulo: str, revisor: str | None = "ana", entorno: str = "Local"):
     """Una página de la web sola, sobre la base `db` (Estado, además, con su entorno)."""
     st.cache_data.clear()
-    extra = f", {entorno!r}" if modulo == "sistema" else ""
+    extra = f", {entorno!r}" if modulo in ("sistema", "en_vivo") else ""
     codigo = (
         "import sys\n"
         "from pathlib import Path\n"
@@ -445,6 +520,7 @@ def test_criterio_5_alertas_muestra_los_ultimos_cambios_de_nota(repo, monkeypatc
 def test_criterio_6_la_web_recorre_las_tres_paginas_y_confirma_desde_la_bandeja(repo, monkeypatch):
     db = _crear_base_demo(repo)
     monkeypatch.setenv("OVERSAIGHT_BASE", str(db))
+    _ejecucion_terminada(repo)  # En vivo, la página de inicio, muestra sus datos con la fila de la bandeja
     at = _app(db)
     at.run()
     assert not at.exception
@@ -455,6 +531,7 @@ def test_criterio_6_la_web_recorre_las_tres_paginas_y_confirma_desde_la_bandeja(
     with closing(base.lectura(db)) as lectora:
         assert lectora.execute("SELECT etapa FROM v_metrica_vigente WHERE metrica_id = ?",
                                (ventas,)).fetchone()[0] == "revision"
+    monkeypatch.setattr(descarga, "sesion", lambda: SitioFalso([], {}))  # En vivo consulta la CNV
     for modulo in ("en_vivo", "ficha_emisor", "alertas", "sistema"):
         pagina = _pagina(db, modulo)
         pagina.run()
@@ -472,6 +549,7 @@ def test_el_entorno_se_elige_al_entrar_y_testing_no_toca_produccion(repo, monkey
     monkeypatch.setenv("OVERSAIGHT_BASE_PRUEBAS", str(pruebas))
     if servidor:
         monkeypatch.setenv("OVERSAIGHT_ENTORNO", "produccion")
+    _ejecucion_terminada(repo)
     at = _app(revisor=None)
     at.run()
     entornos = at.radio[0]
@@ -568,3 +646,216 @@ def test_en_alertas_cada_cambio_de_nota_lleva_a_la_ficha_del_emisor(repo):
     at.button(key="cam_ver_0").click().run()
     assert not at.exception
     assert at.session_state["em_elegido"] == {"tipo": "emisor", "cuit": CUIT, "nombre": "Emisor Demo SA"}
+
+
+def _flujo(repo, eventos: list[tuple[str, str, dict]], cierre: bool) -> None:
+    """La corrida de un flujo en runs/, escrita a mano: `(etapa, evento, datos)` y, si `cierre`, su fin."""
+    carpeta = repo / f"runs/{datetime.now():%Y%m%d-%H%M%S}-flujo-abc123"  # reciente: sus datos son nuevos
+    carpeta.mkdir(parents=True)
+    filas = [{"ts": "2026-12-03T10:00:01", "run_id": carpeta.name, "doc_id": doc_id("2024-03-15"),
+              "etapa": etapa, "evento": evento, "duracion_ms": 1500 if evento != "inicio" else None, **datos}
+             for etapa, evento, datos in eventos]
+    if cierre:
+        filas.append({"ts": "2026-12-03T10:01:00", "run_id": carpeta.name, "doc_id": "_corrida",
+                      "etapa": "corrida", "evento": "cierre", "duracion_ms": None, "estado": "completa"})
+    (carpeta / "eventos.jsonl").write_text("".join(json.dumps(f) + "\n" for f in filas), encoding="utf-8")
+
+
+def test_un_informe_nuevo_sin_datos_todavia_no_rompe_la_bandeja(repo):
+    """Mientras el flujo ingesta, su informe ya es nuevo pero todavía no tiene filas en la bandeja."""
+    db = _crear_base_demo(repo)
+    _flujo(repo, [("descarga", "fin", {"informe": doc_id("2026-12-03")}), ("ingesta", "inicio", {})], False)
+    at = _pagina(db, "bandeja_hitl")
+    at.run()
+    assert not at.exception
+
+
+def test_d08a_criterio_4_en_vivo_lista_las_presentaciones_nuevas_de_la_cnv(repo, monkeypatch):
+    db = _crear_base_demo(repo)
+    hoy = datetime.now()
+    fila = (f"{hoy.day}/{hoy.month}/{hoy.year}", "FIX SCR S.A.", url(7), "30" + "7" * 9, "Siete")
+    sitio = SitioFalso([fila], {})
+    monkeypatch.setattr(descarga, "sesion", lambda: sitio)
+    at = _pagina(db, "en_vivo")
+    at.run()
+    assert not at.exception and not sitio.pedidos  # la CNV se consulta recién al buscar
+    at.button(key="ev_buscar").click().run()
+    assert not at.exception
+    pagina = _html(at)
+    assert '"ov-nombre-panel">Emisor<' in pagina and 'indigo">A<' in pagina  # emisor y nota de la CNV
+    assert "ov-entra" in pagina  # recién buscados, entran animados
+    assert not at.button(key="ev_correr").disabled
+
+
+@pytest.mark.parametrize(("eventos", "cierre", "estados"), [
+    ([("descarga", "fin", {"informe": doc_id("2024-03-15")}), ("ingesta", "fin", {}),
+      ("extraccion", "inicio", {})], False, ["hecho", "hecho", "en_curso", "pendiente", "pendiente"]),
+    ([("descarga", "fin", {"informe": doc_id("2024-03-15")}),
+      ("ingesta", "error", {"mensaje": "Docling no pudo leer el PDF"})], True,
+     ["hecho", "error", "pendiente", "pendiente", "pendiente"]),
+])
+def test_d08a_criterio_4_cada_paso_se_ve_segun_los_eventos(repo, monkeypatch, eventos, cierre, estados):
+    db = _crear_base_demo(repo)
+    _flujo(repo, eventos, cierre)
+    at = _pagina(db, "en_vivo", entorno="Testing")  # en Testing no se consulta la CNV
+    if cierre:
+        at.run()
+    else:
+        with registro.candado_flujo() as libre:  # mientras corre, el candado está tomado
+            assert libre
+            at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert re.findall(r'class="ov-etapa (\w+)"', pagina) == estados
+    assert ("ov-spinner" in pagina) == ("en_curso" in estados)
+    assert ("Docling no pudo leer el PDF" in pagina) == cierre
+
+
+def _monitoreo_con_baja(db, doc: str) -> None:
+    """Una ejecución del monitoreo del informe: la nota baja de AA(arg) a A+(arg), con una causa."""
+    nota = {"tipo_instrumento": "issuer_long_term", "instrumento": "Emisor", "perspectiva": None,
+            "alcance_moneda": "local"}
+    informe = {"calificadora": "FIX SCR", "estado": "aprobado"}
+    with closing(base.escritura(db)) as escritora:
+        ejecuciones.escribir(escritora, "run-mon", {
+            "doc_id": doc, "alerta": True, "motivo": "downgrade", "ejecutado_en": "2026-12-03T10:00:50",
+            "nuevo": informe | {"cuit": CUIT, "doc_id": doc, "fecha_publicacion": "2024-03-15",
+                                "notas": [nota | {"nota": "A+(arg)", "notches": 2}]},
+            "previos": [informe | {"doc_id": doc_id("2023-03-15"), "fecha_publicacion": "2023-03-15",
+                                   "notas": [nota | {"nota": "AA(arg)"}]}],
+            "causas": [{"enunciado": "Subió la deuda", "doc_id": doc, "pagina": 2, "cita": "Deuda 300"}],
+            "causas_descartadas": [{"id": "1-2", "enunciado": "Cayó el <b>EBITDA</b>", "doc_id": doc,
+                                    "pagina": 3, "cita": "EBITDA 10", "error": "cita_no_encontrada"}],
+            "resumen": {"texto": "Bajó dos escalones.", "origen": "llm"},
+            "uso": {"tokens_entrada": 4200, "tokens_salida": 380, "costo_usd": "0.0042"},
+            "modelo": {"modelo": "m"}, "versiones": {}})
+
+
+def _trazabilidad(at) -> str:
+    """El HTML del desplegable «Trazabilidad técnica» del monitoreo."""
+    [desplegable] = [e for e in at.expander if e.label == "Trazabilidad técnica"]
+    return "".join(h.proto.body for h in desplegable.get("html"))
+
+
+def test_d08a_criterio_5_al_terminar_muestra_los_datos_a_revisar_y_el_monitoreo(repo, monkeypatch):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _flujo(repo, [("descarga", "fin", {"informe": doc})] + [
+        (etapa, "fin", {}) for etapa in ("ingesta", "extraccion", "llm", "monitoreo")], cierre=True)
+    _monitoreo_con_baja(db, doc)
+    shutil.copy(CONFIG_ESCALAS, repo / "config/sistema/escalas.yaml")  # la escalera de la tarjeta
+    at = _pagina(db, "en_vivo", entorno="Testing")
+    at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert "Bajó la nota · alerta" in pagina and "AA(arg) <span>→</span> A+(arg)" in pagina
+    assert re.findall(r'class="ov-peldano (\w*)">([^<]+)<', pagina)[2:5] == [
+        ("antes", "AA(arg)"), ("", "AA-(arg)"), ("nueva", "A+(arg)")]  # la marca baja dos escalones
+    assert "<p>Bajó dos escalones.</p>" in pagina  # el análisis de la IA
+    assert "Subió la deuda" in pagina and "«Deuda 300»" in pagina  # la causa, con su cita
+    assert "Cita no encontrada" in _trazabilidad(at)
+    assert "No hay datos para revisar." not in [c.value for c in at.caption]
+    assert any(e.label.startswith("Ventas") or "ventas" in e.label.lower() for e in at.expander)
+
+
+def test_en_vivo_muestra_los_ejemplos_de_la_demo_que_estan_en_la_base(repo):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    (repo / "config/sistema/demo.yaml").write_text(
+        f"ejemplos:\n  - {{doc_id: {doc}, tipo: baja, descripcion: Una baja con su alerta.}}\n"
+        "  - {doc_id: 30500000003-NOESTA-FIX-20240101, tipo: suba, descripcion: No está en la base.}\n",
+        encoding="utf-8")
+    at = _pagina(db, "en_vivo", entorno="Testing")
+    at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert pagina.count('class="ov-ejemplo ') == 1 and "Baja de nota · alerta" in pagina
+    assert "Emisor Demo SA" in pagina and at.button(key=f"ev_ej_{doc}").label == "Ejecutar de nuevo"
+
+
+def test_alertas_muestra_el_informe_del_monitoreo_con_sus_causas(repo):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _monitoreo_con_baja(db, doc)
+    shutil.copy(CONFIG_ESCALAS, repo / "config/sistema/escalas.yaml")
+    at = _pagina(db, "alertas")
+    at.session_state["al_informe"] = doc  # el botón «Ver el informe de la alerta» de En vivo
+    at.run()
+    assert not at.exception
+    pagina = _html(at)
+    assert "Informe del monitoreo" in pagina and '"ov-nombre-informe">Emisor Demo SA<' in pagina
+    assert "Bajó la nota · alerta" in pagina
+    assert "<p>Bajó dos escalones.</p>" in pagina  # el análisis de la IA
+    assert '"ov-causa-num">1<' in pagina and "Subió la deuda" in pagina and "«Deuda 300»" in pagina
+    assert "Últimos cambios de nota" not in " ".join(m.value for m in at.markdown)  # una vista propia
+    traza = _trazabilidad(at)  # lo técnico, cerrado: lo que hay, y la causa descartada con su motivo
+    assert "<code>4200 de entrada · 380 de salida</code>" in traza and "<code>USD 0.0042</code>" in traza
+    assert "Cayó el &lt;b&gt;EBITDA&lt;/b&gt; · pág. 3" in traza and "Cita no encontrada" in traza
+    assert "Rondas de control" not in traza  # sin dato, no se muestra
+
+
+def test_la_ficha_del_emisor_muestra_sus_alertas_como_en_alertas_y_abre_el_informe(repo):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _monitoreo_con_baja(db, doc)
+    at = _pagina(db, "ficha_emisor", revisor=None)
+    at.session_state["em_elegido"] = {"tipo": "emisor", "cuit": CUIT, "nombre": "Emisor Demo SA"}
+    at.run()
+    assert not at.exception
+    assert '<div class="ov-alerta">' in _html(at) and "AA(arg) → A+(arg)" in _html(at)
+    at.button(key="mon_informe_0").click().run()
+    assert at.session_state["al_informe"] == doc
+
+
+def test_en_alertas_el_cambio_con_alerta_del_monitoreo_abre_su_informe(repo):
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _monitoreo_con_baja(db, doc)
+    at = _pagina(db, "alertas")
+    at.run()
+    assert not at.exception
+    assert "Alerta del monitoreo · ver el informe" in _html(at)
+    [boton] = [b for b in at.button if b.key.startswith("cam_inf_")]
+    boton.click().run()
+    assert at.session_state["al_informe"] == doc
+
+
+def test_una_cita_larga_se_abrevia_con_el_principio_y_el_final():
+    sys.path.insert(0, str(FRONTEND))
+    from componentes.tarjetas import abreviar
+
+    cita = "El deterioro se debe a una menor productividad " + "de los pozos " * 30 + "a precio diferencial"
+    corta = abreviar(cita)
+    assert len(corta) < len(cita) and " […] " in corta
+    assert corta.startswith("El deterioro se debe") and corta.endswith("a precio diferencial")
+    assert abreviar("Deuda 300") == "Deuda 300"
+
+
+def test_lo_nuevo_va_arriba_como_sin_leer_hasta_que_se_abre(repo):
+    """Las alertas y los datos del informe de una ejecución reciente: arriba, marcados como nuevos; al abrir
+    una alerta o desplegar un dato, deja de serlo (en la sesión)."""
+    db = _crear_base_demo(repo)
+    doc = doc_id("2024-03-15")
+    _monitoreo_con_baja(db, doc)
+    _ejecucion_terminada(repo)
+    al = _pagina(db, "alertas")
+    al.run()
+    assert not al.exception
+    pagina = _html(al)
+    assert '"ov-grupo nuevo">Nuevas<span class="ov-contador">1<' in pagina and "● NUEVA" in pagina
+    al.session_state["al_informe"] = doc
+    al.run()  # abrir su informe la marca como vista
+    al.session_state["al_informe"] = None
+    al.run()
+    assert "● NUEVA" not in _html(al)
+
+    ba = _pagina(db, "bandeja_hitl")
+    ba.run()
+    assert not ba.exception and '"ov-grupo nuevo">Nuevos · Emisor Demo SA' in _html(ba)
+    ventas = _id(db, _VENTAS)
+    pintada = f".st-key-nuevo_{ventas} details"  # la regla que la pinta de celeste con «● NUEVO»
+    assert pintada in _html(ba)
+    etiqueta = next(e.label for e in ba.expander if ventas in (e.key or ""))
+    _abrir(ba, ventas)
+    assert pintada not in _html(ba)
+    assert next(e.label for e in ba.expander if ventas in (e.key or "")) == etiqueta  # no se rearma la fila

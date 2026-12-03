@@ -96,7 +96,7 @@ ficha de `reports/experimentos/`.
   mismo día); la fila nueva lleva `doc_id` `CUIT-EMISOR-CAL-AAAAMMDD`, el grupo previo del emisor si es anterior al corte y se conoce, o
   `produccion`, y la URL de la presentación en `fuentes`. Un `doc_id`, un nombre o un `sha256` ya presentes se
   saltean con aviso y suman la URL al `source` de esa fila; una presentación sin CUIT (fideicomisos), con el
-  adjunto vacío o con el nombre de un PDF fuera del catálogo se saltea con aviso y su URL va a
+  adjunto vacío o con el nombre de otro PDF fuera del catálogo (otro `sha256`) se saltea con aviso y su URL va a
   `cnv_salteada`. Dos descargas simultáneas del mismo informe conservan ambas fuentes.
   Al terminar se exportan ambos CSV.
 - **Ingesta** (`ingesta/`, `oversaight ingestar --doc <doc_id> | --all [--force]`): Docling en CPU, CUDA o MPS, con
@@ -144,7 +144,8 @@ ficha de `reports/experimentos/`.
   - Notas en celdas y en ítems del mismo bloque (perspectiva pegada, tabla de anteriores, acción solo junto a su
     nota); emisor, fecha y tipo en la primera página. Los patrones de fecha se prueban en el orden del perfil
     sobre toda la página; el primero de FIX es el pie de la portada («Informe de Calificación | 7 diciembre
-    2022»), así una fecha de los fundamentos no pasa por la de publicación.
+    2022»), así una fecha de los fundamentos no pasa por la de publicación. En Moody's, la sociedad de la nota
+    de la portada que nombra a la calificadora («… S.A., Registro No.3 …») no se toma como emisor.
   - Una sola nota de emisor vigente por tipo y alcance (`notas.py`): la de una tabla gana sobre la del texto; en
     «a X desde Y», Y no se lee como otra nota y la de emisor queda pendiente con `nota_con_desde`; no se leen las
     definiciones de la escala («Categoría A(arg): …», «→ BBB.ar: …»).
@@ -367,7 +368,7 @@ ficha de `reports/experimentos/`.
   a medida) y `pdf_vacio` (PDF real sin texto, porque la tipografía abre el PDF).
 - **Interfaz web HITL** (`frontend/`): aplicación en Streamlit sobre `oversaight.revision`. Al entrar se pide
   quién revisa (sin contraseña) y en qué base: Producción, Testing (`OVERSAIGHT_BASE_PRUEBAS`, por defecto si
-  existe) o, fuera del servidor, un archivo local; para cambiarla, se sale. Cinco páginas: En vivo (vacía),
+  existe) o, fuera del servidor, un archivo local; para cambiarla, se sale. Cinco páginas: En vivo (el flujo en vivo),
   Bandeja, Emisores, Alertas y Estado. Tema «Índigo» (`.streamlit/config.toml`), un CSS de espacios y tarjetas
   (`frontend/estilo.css`) y tarjetas en HTML propio (`frontend/componentes/tarjetas.py`). La bandeja es una
   lista de tareas: una fila por dato con sus motivos en badges, filtrable por emisor o informe y por motivo
@@ -377,13 +378,24 @@ ficha de `reports/experimentos/`.
   un dato de un informe con el catálogo pendiente lleva un candado y «Resolver catálogo» abre el informe, que
   muestra su PDF página por página. Cada revisión exige la versión (y la cabecera) que vio la persona.
   Emisores: los últimos informes, la ficha (sin comparar montos en ARS entre informes) y la historia de un
-  dato (métrica, nota o factor), desde donde se puede revisar de nuevo. Alertas: las del monitoreo
-  (`v_alerta`, con causas, página y cita) y los últimos cambios de nota. Estado: el entorno, la base, el último
+  dato (métrica, nota o factor), desde donde se puede revisar de nuevo; las alertas de la ficha son las mismas
+  tarjetas de Alertas. Alertas: las del monitoreo (`v_alerta`, con causas, página y cita) y los últimos cambios
+  de nota; el informe del monitoreo (y el final de En vivo) suma un desplegable de trazabilidad técnica (modelo,
+  tokens, costo, tiempos y causas descartadas por el control de citas, `revision.ultimo_monitoreo`). Estado: el entorno, la base, el último
   deploy (`rutas.despliegue()`, `revision/despliegue.py`) con su reintento si falló, un botón que baja el
   `.sqlite` entero nombrado con el commit (holdout incluido, con el aviso fuera de Producción del servidor;
   `base.copiar`, API de backup de SQLite) y, en Testing, «Regenerar Testing» desde Producción. La barra lateral
   tiene el perfil del revisor, su entorno, las novedades (cómo terminaron las corridas) y su actividad. Aplica
   sola las migraciones que falten.
+- **Flujo en vivo** (`oversaight flujo --url <url> | --doc <doc_id>`, `cli.py`, `descarga.py`, `registro.py`,
+  `frontend/paginas/en_vivo.py`): encadena para un informe la descarga, la ingesta, la extracción, el completado
+  con el LLM y el monitoreo, con un evento de inicio y fin por paso; un paso que falla frena los siguientes. Un
+  flujo a la vez (candado del sistema operativo sobre `runs/flujo.lock`). La página «En vivo» lista las
+  presentaciones de la CNV de los últimos 30 días que el catálogo no tiene (o un informe ya descargado), lo
+  lanza en segundo plano, muestra los pasos con su duración y, al terminar, los datos para revisar y el
+  monitoreo. Lo que entró por el flujo en las últimas 24 horas se marca como nuevo hasta abrirlo. En el
+  servidor, la web escribe en `data/` y recibe la clave del LLM (`compose.yaml`). Las bases comparten la carpeta
+  de PDF: un PDF que bajó otra base se reusa si es el mismo archivo.
 
 - **Validación y señales de confianza** (`validacion.py`, `confianza.py`, `config/sistema/confianza.yaml`, migración `0010_confianza.sql`, `base/escribir.py`, `extraccion/salida.py`, `completado/`, `cli.py`, `evaluacion/`, `revision/`, `frontend/paginas/bandeja_hitl.py`):
   - Validación determinística por ítem (`bloquea` / `revision`, incluyendo tablas partidas y `nota_fuera_de_escala`), señales comprobables de tabla, coherencia intra-informe, evidencia y segunda lectura LLM (sin confianza declarada por el LLM), booleano `cerrado_candidato` (también para incidencias completadas) y `puntaje` 0–1 reproducible para ordenar cola.

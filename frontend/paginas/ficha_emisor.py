@@ -19,7 +19,7 @@ from componentes.estado import (
     leer_resumen,
     leer_ultimos,
 )
-from paginas import bandeja_hitl
+from paginas import alertas, bandeja_hitl
 
 from oversaight import catalog
 
@@ -92,8 +92,9 @@ def _historia(ruta_str: BaseWeb | str, ficha: dict) -> None:
 def _alertas(ruta_str: BaseWeb | str, cuit: str) -> None:
     st.markdown("**Alertas y cambios de nota**")
     res = leer_alertas(ruta_str, cuit)
-    for a in res["alertas"]:
-        st.error(f"{a['fecha_publicacion']} · bajó la nota ({a['notches_max']} escalón/es): {a['resumen']}")
+    for i, a in enumerate(res["alertas"]):
+        if alertas.renglon_alerta(a, i, nueva=False):
+            alertas.ir_al_informe(a["doc_id"])
     eventos = [{"Fecha": e["fecha_publicacion"], "Evento": e["titulo"], "Detalle": e["detalle"],
                 "Informe": e["doc_id"]} for e in res["eventos_observables"]]
     if eventos:

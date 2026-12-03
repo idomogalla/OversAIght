@@ -7,6 +7,7 @@
 !backend/src/oversaight/**
 !config/sistema/**
 !frontend/**
+!.streamlit/**
 !deploy/commit_imagen.py
 !.git/HEAD
 !.git/refs/heads/**

@@ -1,6 +1,6 @@
 """Criterios 1 a 9 de D0h (monitoreo y alertas), sobre una base de `tmp_path` con informes inventados."""
 import json
-from contextlib import closing, nullcontext
+from contextlib import closing
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
@@ -9,7 +9,7 @@ from monitoreo_falso import cargar, doc_id, llamada, paginas, preparar
 from oversaight import base, escalas, llm, perfiles
 from oversaight.base import escribir
 from oversaight.llm import LLMFalso
-from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills, trazas
+from oversaight.monitoreo import control, grafo, herramientas, recorrido, salida, skills
 from oversaight.monitoreo.deteccion import Deteccion, detectar
 from oversaight.registro import Corrida
 
@@ -258,8 +258,6 @@ def test_un_resumen_con_una_cifra_sin_fuente_sale_de_la_plantilla_con_el_descart
 def test_sin_downgrade_no_se_llama_al_llm(repo, monkeypatch):
     """Criterio 8: el modelo no se crea; el JSON trae el motivo."""
     _dos_informes(repo, "AA(arg)", "AA(arg)")
-    monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
-    monkeypatch.setattr(trazas, "registrar", lambda *a: None)
     def no_llamar(config):
         raise AssertionError("sin downgrade no se crea el modelo")
 
@@ -363,8 +361,6 @@ def test_un_informe_sin_documento_da_error_al_analista_y_queda_en_el_evento(repo
     """Criterio 12: falta el artefacto del anterior."""
     _dos_informes(repo)
     (repo / "artifacts/ingesta" / ANTERIOR / "c0nf1g" / "documento.md").unlink()
-    monkeypatch.setattr(trazas, "run", lambda *a: nullcontext())
-    monkeypatch.setattr(trazas, "registrar", lambda *a: None)
     modelo = LLMFalso(respuestas=[llamada("leer_informe", 1, doc_id=ANTERIOR), _entregar(2)])
     monkeypatch.setattr(llm, "modelo", lambda config: modelo)
     with Corrida("monitoreo") as corrida, closing(base.lectura()) as conexion:

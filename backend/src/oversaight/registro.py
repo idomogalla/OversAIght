@@ -103,6 +103,34 @@ class Corrida:
                     traceback="".join(traceback.format_exception(error)))
 
 
+@contextmanager
+def candado_flujo() -> Iterator[bool]:
+    """`True` si este proceso tomó el candado de `runs/flujo.lock`; `False` si lo tiene otro flujo. Es un
+    candado del sistema operativo: se libera al salir o si el proceso muere."""
+    ruta = rutas.carpeta_corridas() / "flujo.lock"
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with ruta.open("a+b") as archivo:
+        try:
+            _bloquear(archivo, tomar=True)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:  # en Windows, cerrar el archivo no garantiza soltarlo en el momento
+            _bloquear(archivo, tomar=False)
+
+
+def _bloquear(archivo, tomar: bool) -> None:
+    if os.name == "nt":
+        import msvcrt
+        archivo.seek(0)  # `locking` toma el byte de la posición actual: siempre el primero
+        msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK if tomar else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(archivo.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if tomar else fcntl.LOCK_UN)
+
+
 def corridas(cantidad: int = 5) -> list[dict]:
     """Las últimas corridas de `runs/`, de la más nueva a la más vieja: cómo terminaron y cuántos informes
     procesaron (con fin, error o saltado) sobre el total anunciado."""

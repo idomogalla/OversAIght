@@ -108,7 +108,7 @@ def _respuestas() -> list:
                     resumen="La nota bajó de AA(arg) a A+(arg), 2 notches, con un apalancamiento de 3,2x.")]
 
 
-def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, monkeypatch):
+def test_monitorear_un_downgrade_deja_json_eventos_y_run_de_mlflow(repo, mlflow_real, monkeypatch):
     """Criterio 11 de D0h y 6 de D0j (`ejecutado_en`, `mlflow_run_id` y `nuevo.cuit` en el JSON)."""
     preparar(repo, [VIEJO, ANTERIOR, NUEVO])
     cargar(repo, VIEJO, "AA(arg)", paginas("Emisor AA(arg)", TEXTO_PRIVADO))

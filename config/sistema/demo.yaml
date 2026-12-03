@@ -1,0 +1,21 @@
+# Ejemplos de la pestaña «Ejemplos para la demo» de la página «En vivo» (frontend/paginas/en_vivo.py): informes de
+# desarrollo ya procesados que se vuelven a ejecutar con `oversaight flujo --doc`. Nunca del holdout ni del
+# benchmark (test). Un informe que no está en la base elegida no se muestra. `emisor` (opcional) es el nombre que
+# muestra la tarjeta en lugar del de la base.
+ejemplos:
+  - doc_id: 30506733932-CGC-ML-20250701
+    emisor: Compañía General de Combustibles S.A.
+    tipo: baja
+    descripcion: La nota de largo plazo baja dos escalones (AA-.ar → A.ar); el monitoreo lanza la alerta y la
+      Inteligencia Artificial explica sus causas con citas.
+  - doc_id: 30658531332-AGROEMPRESA-ML-20250929
+    emisor: Agroempresa Colón S.A.
+    tipo: baja
+    descripcion: Baja de un escalón (A-.ar → BBB+.ar) y, además, decenas de datos para que una persona revise.
+  - doc_id: 30546689979-YPF9979-ML-20230418
+    tipo: suba
+    descripcion: La nota sube dos escalones (AA-.ar → AA+.ar); el monitoreo lo registra sin alerta.
+  - doc_id: 30709346268-CROWN-FIX-20251103
+    tipo: datos
+    descripcion: El informe con más datos para revisar en desarrollo; muestra el trabajo de la persona en la
+      bandeja.

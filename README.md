@@ -174,6 +174,7 @@ Predecir con LLM e ingerir PDF pueden consumir cuota; los ejecuta la persona que
 | Sistema: descargar de la CNV lo nuevo | `uv run oversaight descargar` (`--desde AAAA-MM-DD` para el backfill) |
 | Sistema: ingestar con Docling | `uv run --all-packages --extra cpu\|cuda oversaight ingestar --doc <doc_id>` (o `--all`; `--force` reconvierte) |
 | Sistema: extraer con reglas y escribir la base | `uv run oversaight extraer --doc <doc_id>` (o `--all`; pide la ingesta hecha; saltea lo que ya está en la base, salvo `--force`) |
+| Sistema: un informe de punta a punta (con LLM, tiene costo) | `uv run oversaight flujo --doc <doc_id>` (o `--url <presentación de la CNV>`; también desde la página «En vivo» de la web) |
 | Sistema: recargar la base desde una corrida | `uv run oversaight cargar --run <run_id>` |
 | Interfaz web HITL (Streamlit) | `uv sync --all-packages --extra ui` y `uv run --no-sync streamlit run frontend/app.py` |
 

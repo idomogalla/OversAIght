@@ -290,6 +290,24 @@ def test_el_periodo_entra_como_figura_y_lo_que_no_dice_queda_null(sistema, pdf):
         "300": ("2T 2023 (Dic-22)", "2022-12", 6, "interim", [])}
 
 
+@pytest.mark.parametrize("nota", [
+    "(*) Calificaciones de Riesgo asignadas por Moody's Local AR Agente de Calificación de Riesgo S.A., "
+    "Registro No.3 de la Comisión Nacional de Valores.",
+    "Moody´s Local AR Agente de Calificación de Riesgo S.A. (\"Moody´s Local Argentina\") asigna "
+    "calificaciones."])
+def test_moodys_la_nota_de_la_calificadora_no_es_el_emisor(sistema, pdf, nota):
+    """La nota que nombra a la calificadora va en la portada antes que el emisor, en el orden de lectura."""
+    def con_nota():
+        doc = moodys_con_tabla([["", "Dic-2024"], ["EBITDA", "500"]])
+        calificadora = next(t for t in doc.texts if t.text == "Moody's Local Argentina")
+        calificadora.text = calificadora.orig = f"Moody's Local Argentina {nota}"
+        return doc
+
+    _, resultado = _extraer(pdf, con_nota)
+
+    assert resultado.extraccion.report.issuer_name == "Emisora Tabla S.A."
+
+
 def test_un_informe_sin_emisor_sale_marcado(sistema, pdf):
     def sin_emisor():
         doc = fix_con_tabla([["Resumen Financiero", "31/12/23 12 meses"], ["Margen de EBITDA", "14,2"]])
