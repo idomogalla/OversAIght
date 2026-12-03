@@ -626,7 +626,7 @@ plt.show()
 
 ::: {.column width="46%"}
 ::: quien
-[De lo anotado en desarrollo, cuánto encuentra cada uno]{.cabeza}
+[De lo anotado en desarrollo, sin factores, cuánto encuentra cada uno]{.cabeza}
 
 ```{python}
 #| label: quien-encuentra
@@ -653,18 +653,28 @@ print(f'<div class="apilada-rotulos"><span><b>{coma(reglas)}\u00a0%</b> las regl
 ::::
 
 ::: fuente
-Fichas EXP-004b (prompt 4) y EXP-005.
+Desarrollo: evaluación del 1/12 (`20261201-221900-completado-cf7c1b`). Test: fichas EXP-004b y EXP-005.
 :::
 
 ::: notes
 (~50 s.) Esta es la medición del sistema que construimos, y no se compara con la de EXP-003: otros informes, otro
-ground truth, y el LLM solo recibe lo difícil. Las reglas hacen casi todo: encuentran el 64,4 % de lo anotado y
-aciertan el 73,0 % de lo que leen. El LLM suma 4,6 puntos completando lo que ellas no leyeron. Donde el LLM rinde
-es en los factores, la narrativa: 98,2 % de F1, 98,8 % en test. Del test se mira solo el total.
+ground truth, y el LLM solo recibe lo difícil. Las reglas hacen casi todo: encuentran el
+`{python} coma(de_sis("reglas_dev", "recall"))` % de lo anotado (sin contar factores) y aciertan el
+`{python} coma(de_sis("reglas_dev", "precision"))` % de lo que leen. El LLM suma
+`{python} coma(de_sis("llm_null_dev", "suma_recall") + de_sis("llm_incidencia_dev", "suma_recall"))` puntos
+completando lo que ellas no leyeron. Donde el LLM rinde es en los factores, la narrativa:
+`{python} coma(de_sis("factores_dev", "f1"))` % de F1, `{python} coma(de_sis("factores_test", "f1"))` % en test. Del
+test se mira solo el total.
 
 Defensa ante preguntas del jurado:
-- Los 4,6 puntos del LLM: 2,3 completando lo que las reglas no leyeron (55,7 % de precisión) y 2,3 completando el
-  período o la escala de métricas leídas con dudas (40,0 %).
+- Los `{python} coma(de_sis("llm_null_dev", "suma_recall") + de_sis("llm_incidencia_dev", "suma_recall"))` puntos
+  del LLM: `{python} coma(de_sis("llm_null_dev", "suma_recall"))` completando lo que las reglas no leyeron
+  (`{python} coma(de_sis("llm_null_dev", "precision"))` % de precisión) y
+  `{python} coma(de_sis("llm_incidencia_dev", "suma_recall"))` completando el período o la escala de métricas leídas
+  con dudas (`{python} coma(de_sis("llm_incidencia_dev", "precision"))` %). Suma menos que antes porque las reglas
+  ahora siguen las tablas que continúan en la página siguiente y dejan menos sin leer.
+- En las métricas solas, las reglas encuentran el `{python} coma(de_sis("reglas_metricas_dev", "recall"))` %.
+- Las reglas en test se midieron el 30/11, antes de ese cambio: su recall no se compara con el de desarrollo.
 - Factores y tres lecturas: están en el respaldo, después de la demo. Las tres lecturas coinciden en el 73 % de los
   factores; ahí la categoría es correcta en 83 de cada 100, y cuando alguna difiere, en 54.
 :::
@@ -808,32 +818,32 @@ Defensa ante preguntas del jurado:
 
 ::: aprendizaje
 [`{python} coma(de_exp("Reglas", "recall_metricas"))` %]{.n}
-[**Reglas escritas para 9 informes no generalizan:** en 126 encontraron solo el `{python} coma(de_exp("Reglas", "recall_metricas"))` % (EXP-003). Las de hoy, por calificadora, encuentran el `{python} coma(de_sis("reglas_dev", "recall"))` %]{.x}
+[**Reglas escritas mirando `{python} int(de_sis("reglas_iniciales", "informes"))` informes de `{python} int(de_sis("reglas_iniciales", "emisores"))` emisores no generalizan:** en los 126 encontraron el `{python} coma(de_exp("Reglas", "recall_metricas"))` % de las métricas (EXP-003). Reescritas por calificadora, hoy encuentran el `{python} coma(de_sis("reglas_metricas_dev", "recall"))` % (`{python} int(de_sis("desarrollo", "informes"))` informes de desarrollo, otro ground truth)]{.x}
 :::
 
 ::: aprendizaje
-[37 %]{.n}
-[**El mismo prompt cambió el 37 % de las respuestas** de una corrida a otra: leemos tres veces y usamos el acuerdo]{.x}
+[`{python} int(de_sis("variacion_corridas", "pct"))` %]{.n}
+[**Mismo prompt, otra corrida: cambió el `{python} int(de_sis("variacion_corridas", "pct"))` % de las respuestas.** No juzgamos un cambio por una sola corrida, y lo que falta y los factores se leen tres veces]{.x}
 :::
 
 ::: aprendizaje
-[~100 s]{.n}
-[**Ubicar las secciones con Docling sumaba ~100 s por informe** y fallaba según el documento: lo hace PyMuPDF]{.x}
+[~`{python} int(de_sis("docling_jerarquia", "reloj"))` s]{.n}
+[**Los niveles de título de Docling sumaban ~`{python} int(de_sis("docling_jerarquia", "reloj"))` s por informe** y cambiaban según el documento: los leemos de la tipografía del PDF con PyMuPDF]{.x}
 :::
 
 ::: aprendizaje
 [`{python} coma(de_exp("Agente", "f1_factores"))` %]{.n}
-[**Darle herramientas al LLM no mejoró los factores** (`{python} coma(de_exp("Agente", "f1_factores"))` % contra `{python} coma(de_exp("Un pedido", "f1_factores"))` %): un solo pedido con las secciones justas]{.x}
+[**Con herramientas o con un solo pedido, el LLM encontró los factores igual de bien** (`{python} coma(de_exp("Agente", "f1_factores"))` % y `{python} coma(de_exp("Un pedido", "f1_factores"))` %): nos quedamos con un pedido sobre las secciones justas]{.x}
 :::
 :::
 
 ::: {.sigue .fragment}
 [Sigue]{.cabeza}
 
-- **Medir el monitoreo:** ground truth de las alertas y un LLM como juez de lo dudoso
+- **Medir el monitoreo:** ground truth de las bajas y un LLM de otra empresa como juez de las causas
 - **Pedido de factores:** categorías que no se pisen, para que las tres lecturas coincidan más
 - **Motor de alertas:** subas, perspectiva y umbrales de ratios
-- **Historial y orquestador** por emisor
+- **Historial del emisor** y un **orquestador** de punta a punta
 - **Capa de consulta:** SQL y búsqueda global sobre el corpus
 :::
 :::
@@ -841,20 +851,69 @@ Defensa ante preguntas del jurado:
 ::: notes
 (~45 s, un clic.) Usamos asistentes de IA en todo el desarrollo, pero acotados: specs chicas con criterios, plan
 aprobado antes de editar, un test por criterio y la revisión de otro agente. Cada aprendizaje cambió una decisión:
-las reglas escritas para 9 informes no generalizaban; el mismo prompt cambió el 37 % de las respuestas, por eso
-leemos tres veces; Docling era lento para ubicar secciones y lo reemplazamos por PyMuPDF; y darle herramientas al
-LLM no mejoró los factores. (Clic) Lo que sigue: medir el monitoreo, más disparadores de alertas y una capa de
-consulta sobre todo el corpus.
+las reglas escritas para `{python} int(de_sis("reglas_iniciales", "informes"))` informes no generalizaban y las
+reescribimos por calificadora; el mismo prompt cambió el `{python} int(de_sis("variacion_corridas", "pct"))` % de
+las respuestas, así que no juzgamos un cambio por una sola corrida; los niveles de título de Docling eran lentos e
+inestables y los leemos con PyMuPDF; y para los factores, darle herramientas al LLM no ayudó: alcanza con un pedido
+que reciba solo las secciones donde están. (Clic) Lo que sigue: medir el monitoreo, más disparadores de alertas y
+una capa de consulta sobre todo el corpus.
+
+Qué quiere decir cada punto de la slide:
+- **Cómo lo desarrollamos.** Cada cambio es una spec corta con criterios de aceptación; el asistente propone un plan y
+  no edita hasta que lo aprobamos; cada criterio tiene su test; al cerrar, otro agente que no escribió el código lo
+  revisa con una lista fija. `AGENTS.md` son las reglas del repositorio que lee cualquier asistente al empezar, y la
+  memoria (`docs/memoria.md`) junta los errores que ya cometimos para que no se repitan.
+- **Reglas.** Las primeras reglas buscaban las filas por su nombre exacto y su posición, copiados de los informes de
+  Camuzzi y Mercado Pago: en los otros emisores casi no encontraban nada
+  (`{python} coma(de_exp("Reglas", "recall_metricas"))` % de las métricas). Las de hoy tienen un perfil por
+  calificadora (FIX y Moody's) y por variante de diseño del informe, con los nombres alternativos de cada fila y las
+  tablas que siguen en la página siguiente: encuentran el `{python} coma(de_sis("reglas_metricas_dev", "recall"))` %.
+  Son mediciones distintas (otros informes, otro ground truth): muestran el salto, no una comparación exacta.
+- **Variación entre corridas.** Corrimos dos veces el mismo pedido, con el mismo texto, sobre los mismos informes, y
+  en el `{python} int(de_sis("variacion_corridas", "pct"))` % de los casos el LLM respondió distinto (casi todo en
+  informes de Moody's: un día completa el período de la cifra y otro lo deja vacío). Conclusión: una mejora que
+  aparece en una sola corrida y en pocos informes puede ser azar. Aparte, lo que las reglas no leyeron y los
+  factores se leen tres veces y se usa lo que coincide (los datos que las reglas leyeron con dudas, una vez).
+- **Docling.** Docling sigue siendo el que convierte el PDF. Lo que descartamos fue su opción de detectar los niveles
+  de título: tardaba ~`{python} int(de_sis("docling_jerarquia", "reloj"))` s por informe y el mismo tipo de título
+  salía con distinto nivel según el documento. Ahora el nivel sale de la letra del PDF (tamaño, negrita y color) con
+  PyMuPDF. Esos niveles son los que dicen a qué sección pertenece cada párrafo, y eso hace posible el punto que
+  sigue.
+- **Factores (el que más cuesta leer).** En EXP-003 comparamos dos formas de pedirle los factores al LLM: el agente,
+  que trabaja en varios pasos y tiene herramientas para buscar en el documento, releer páginas y consultar el
+  historial del emisor, y un solo pedido con el informe entero. Encontraron los factores igual de bien
+  (`{python} coma(de_exp("Agente", "f1_factores"))` % y `{python} coma(de_exp("Un pedido", "f1_factores"))` %; la
+  diferencia es menor que el margen de error). Conclusión: para los factores las herramientas no suman, porque el
+  factor está escrito en un lugar conocido del informe. Entonces el sistema hace un solo pedido por informe y le
+  pasa solo las secciones donde están los factores (fundamentos de la calificación y sensibilidad), sin tablas ni
+  glosario. Python verifica que cada cita esté literal en el texto y, si no, le devuelve el error una vez. Hoy da
+  `{python} coma(de_sis("factores_dev", "f1"))` % de F1 en desarrollo (otro ground truth que EXP-003).
+- **Pedido de factores (lo que sigue).** El LLM encuentra los factores, pero les pone la categoría correcta solo en
+  el `{python} coma(de_sis("factores_dev", "categoria"))` % de los casos (la polaridad, en el
+  `{python} coma(de_sis("factores_dev", "polaridad"))` %). Los errores se juntan en categorías que se pisan, como
+  rentabilidad y endeudamiento cuando un factor habla de las dos: hay que redefinirlas.
+- **Motor de alertas.** Hoy el sistema alerta solo cuando baja una nota. Falta alertar subas, cambios de perspectiva
+  y ratios que crucen un umbral.
+- **Historial y orquestador.** El historial del emisor arma sus notas e indicadores aprobados a una fecha dada. El
+  orquestador encadena todos los pasos de un informe, de la descarga a la alerta.
+- **Capa de consulta.** Hoy se busca texto dentro de cada emisor. Falta poder preguntar sobre todo el corpus, con
+  consultas SQL validadas y búsqueda en los textos.
 
 Defensa ante preguntas del jurado:
 - Specs de hasta 150 líneas y 8 criterios (37 cerradas); hay tests que fallan si un módulo importa de la capa
   equivocada o si la documentación crece de más.
 - Usamos Claude Code y Cursor, y Replit para el primer prototipo. Una pasada borró 410 tests que probaban a Pydantic
   y a los propios tests, y quedó un test por criterio.
-- Dos corridas con el mismo prompt cambiaron 1.430 de 3.883 propuestas.
-- En dev, la mayoría de los errores del LLM sobre datos faltantes son de período (la convención de Moody's).
-- El juez ayudaría a priorizar la bandeja y a medir las explicaciones del monitoreo, pero no aprueba datos: esa
-  decisión sigue siendo del control en código.
+- Dos corridas con el mismo prompt cambiaron `{python} coma(de_sis("variacion_corridas", "cambian"), 0)` de
+  `{python} coma(de_sis("variacion_corridas", "propuestas"), 0)` propuestas, en métricas leídas con dudas (esas se
+  leen una vez).
+- En dev, el `{python} int(de_sis("errores_periodo_dev", "pct"))` % de los errores del LLM sobre datos faltantes
+  son de período (la convención de Moody's).
+- Los ~`{python} int(de_sis("docling_jerarquia", "reloj"))` s se midieron en dos informes.
+- ¿Por qué no el agente, si en EXP-003 era el mejor en métricas? Porque en el sistema las métricas las leen las
+  reglas, sin costo, y el LLM solo completa lo que falta; el agente quedó donde rinde, en el monitoreo.
+- El juez compara las causas del agente con las anotadas, solo cuando la baja se detectó bien. No aprueba datos:
+  esa decisión sigue siendo del control en código.
 :::
 
 ## Veamos Overs[AI]{.ai}ght en vivo {.demo background-color="#092A43"}
@@ -1014,7 +1073,8 @@ Respaldo · Resultados del sistema · factores
 ::::
 
 ::: fuente
-F1 en desarrollo (259 informes) y en test (46). Fuente: `reports/experimentos/exp-005_factores`
+F1 en desarrollo (259 informes): evaluación del 1/12 (`20261201-221900-completado-cf7c1b`). En test (46):
+`reports/experimentos/exp-005_factores`
 :::
 
 ::: notes
@@ -1099,6 +1159,9 @@ Exactitud en desarrollo (259 informes). Fuente: `reports/experimentos/exp-005_fa
 El gráfico responde: de cada 100 factores, ¿cuántos tienen bien esas dos etiquetas?
 Separamos los factores en los que las tres lecturas coinciden (73 %) del resto. Cuando coinciden, la categoría es
 correcta en 83 de cada 100; cuando alguna difiere, en 54. Esa diferencia es una señal que ordena la bandeja, en lugar
-de la confianza que declara el modelo. En métricas, las reglas del sistema aciertan el 73,0 % de lo que leen en dev
-(68,0 % en test) y el LLM suma 4,6 puntos de recall; lo suyo pasa por el router.
+de la confianza que declara el modelo. Las reglas del sistema aciertan el
+`{python} coma(de_sis("reglas_dev", "precision"))` % de lo que leen en dev
+(`{python} coma(de_sis("reglas_test", "precision"))` % en test) y el LLM suma
+`{python} coma(de_sis("llm_null_dev", "suma_recall") + de_sis("llm_incidencia_dev", "suma_recall"))` puntos de
+recall; lo suyo pasa por el router.
 :::

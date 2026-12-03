@@ -32,8 +32,5 @@ artifacts/
 
 # Sí se versionan: uv.lock, config/, specs/ y la ficha README.md de cada experimento (pregunta, configuración, cifras finales y comandos).
 
-# Presentación: se trabaja en la rama `presentacion`; acá no se versiona
-/presentation/
-
 /.quarto/
 **/*.quarto_ipynb
