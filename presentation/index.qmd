@@ -274,7 +274,7 @@ un emisor le bajan la nota, un analista LLM explica por qué, citando el informe
 
 Defensa ante preguntas del jurado:
 - Todo queda en SQLite (v19, datos inmutables con UUID por etapa); la persona revisa con recorte del PDF.
-- Corpus: 1.630 informes de FIX y 874 de Moody's; las otras calificadoras se identifican pero no se extraen.
+- Corpus: `{python} coma(de_sis("carga", "fix"), 0)` informes de FIX y `{python} coma(de_sis("carga", "moodys"), 0)` de Moody's; las otras calificadoras se identifican pero no se extraen.
 - Desarrollo y test se separan por emisor, y hay 39 informes recientes reservados en holdout para la medición final.
 :::
 
@@ -666,27 +666,31 @@ Defensa ante preguntas del jurado:
 
 ```{python}
 #| label: costo-tabla
+informes = de_sis("carga", "informes")
 pasos = [
-    ("Reglas: tablas y notas", "extraer"),
-    ("LLM: datos que faltan", "completar"),
-    ("LLM: factores cualitativos", "factores"),
+    ("Docling en GPU: texto y tablas", "carga_ingestar"),
+    ("Reglas: tablas y notas", "carga_extraer"),
+    ("LLM: datos que faltan y factores", "carga_llm"),
+    ("Monitoreo: detectar y explicar bajas", "carga_monitoreo"),
 ]
 filas, tiempo_total, costo_total = [], 0.0, 0.0
 for nombre, paso in pasos:
-    tiempo = de_sis(paso, "reloj") / de_sis(paso, "informes")
-    costo = de_sis(paso, "costo_usd_informe")
+    # Cada término se redondea como se muestra, para que la suma cierre a la vista.
+    tiempo = round(de_sis(paso, "reloj") / informes, 1)
+    costo = round(de_sis(paso, "costo_usd") / informes, 4)
     tiempo_total += tiempo
     costo_total += costo
     filas.append((nombre, f"{coma(tiempo)} s", "sin costo" if costo == 0 else f"USD {coma(costo, 4)}"))
-catalogo = 2500
-horas = catalogo * tiempo_total / 3600
-dolares = catalogo * costo_total
+# El catálogo sale del total por informe que se muestra, para que la cuenta cierre a la vista.
+horas = tiempo_total * informes / 3600
+dolares = costo_total * informes
+n_informes = coma(informes, 0)
 ```
 
 ::: medicion
-[[Qué se midió]{.rot} Tiempo de reloj y costo por informe de cada paso]{.campo}
-[[Sobre qué]{.rot} Corridas reales: las reglas, sobre 2.102 informes; el LLM, sobre 305]{.campo}
-[[Para qué]{.rot} Estimar el costo del catálogo completo]{.campo}
+[[Qué se midió]{.rot} Tiempo de reloj y costo de cada paso, de punta a punta]{.campo}
+[[Sobre qué]{.rot} La carga real de la base: los `{python} n_informes` informes de la CNV, de 2022 a 2026]{.campo}
+[[Para qué]{.rot} Saber cuánto cuesta procesar el catálogo completo]{.campo}
 :::
 
 ::: cuenta
@@ -717,6 +721,16 @@ dolares = catalogo * costo_total
 :::
 
 ::: op
+\+
+:::
+
+::: termino
+[`{python} filas[3][0]`]{.paso-nombre}
+[`{python} filas[3][1]`]{.t}
+[`{python} filas[3][2]`]{.c}
+:::
+
+::: op
 =
 :::
 
@@ -729,35 +743,39 @@ dolares = catalogo * costo_total
 
 ::: catalogo
 ::: izquierda
-[× 2.500 informes]{.por}
+[× `{python} n_informes` informes]{.por}
 [≈ `{python} coma(horas)` h]{.numero}
 :::
 
 ::: derecha
-[y ≈ USD `{python} coma(dolares)` para todo el catálogo de FIX y Moody's (~2.500 informes)]{.rotulo}
+[y ≈ USD `{python} coma(dolares)` para cargar la base completa, de punta a punta]{.rotulo}
 
-[Es el total por informe multiplicado por 2.500.]{.chico}
+[Es el total por informe multiplicado por `{python} n_informes`.]{.chico}
 :::
 :::
 
 ::: fuente
-Tiempo de reloj por informe, con 15 lecturas del LLM en paralelo. GPT-6 Luna vía OpenRouter. Fuentes: fichas EXP-004b y EXP-005; corrida de extracción sobre `dev`
+Tiempo de reloj de la carga completa (`runs/` del 03/12/2026), con `{python} int(de_sis("carga_llm", "concurrencia"))` pedidos al LLM en paralelo. GPT-6 Luna vía OpenRouter. Incluye los informes de otras calificadoras, que se identifican y no se extraen.
 :::
 
 ::: notes
-(~35 s.) Las reglas leen un informe en 0,2 s y sin costo. El LLM completa lo que falta y lee los factores: con 15
-pedidos en paralelo, unos 4 s por informe. En total, menos de un centavo de dólar por informe: para los ~2.500
-informes de FIX y Moody's del catálogo, unas 3 horas y unos 15 dólares.
+(~35 s.) Esto es lo que tardó y costó cargar la base real, de punta a punta. Docling convierte cada PDF en unos
+6 s en GPU, una sola vez. Las reglas leen un informe en 0,2 s y sin costo. El LLM completa lo que falta y lee los
+factores: con 30 pedidos en paralelo, menos de 3 s y medio centavo por informe. El monitoreo compara con el informe
+anterior en código y llama al LLM solo cuando baja la nota. Los `{python} n_informes` informes: unas `{python} coma(horas)` horas y unos `{python} coma(dolares)` dólares.
 
 Defensa ante preguntas del jurado:
-- Monitoreo: el agente ReAct con skills (`analizar_causas`, `redactar_alerta`) y trazas en MLflow no corre sobre
-  todo el catálogo; la detección es en código y el LLM se llama únicamente cuando hay una baja de calificación. Cada
-  causa propuesta pasa por control determinístico de citas literales y, si el resumen trae una cifra sin fuente, se
-  reemplaza por una plantilla determinística.
+- Monitoreo en la carga: `{python} int(de_sis("carga_monitoreo", "bajas"))` bajas de calificación detectadas en
+  código; el agente propuso `{python} int(de_sis("carga_monitoreo", "causas_propuestas"))` causas y el control de
+  citas aceptó `{python} int(de_sis("carga_monitoreo", "causas_aceptadas"))`. Costó USD
+  `{python} coma(de_sis("carga_monitoreo", "costo_usd"), 2)` en total: el LLM corre solo sobre las bajas, y si el
+  resumen trae una cifra sin fuente se reemplaza por una plantilla.
+- Del LLM, USD `{python} coma(de_sis("carga_llm", "costo_usd_faltan"), 2)` fueron datos que faltan y USD
+  `{python} coma(de_sis("carga_llm", "costo_usd_factores"), 2)` factores; la primera corrida se cortó a los 245 informes y la
+  segunda reutilizó esas respuestas, así que no se pagó dos veces.
 - Costo de HITL: se acota combinando aprobación automática de lecturas limpias de reglas, recorte visual resaltado del
   PDF en la bandeja y resolución de duplicados en un clic.
-- Docling convierte cada PDF una sola vez (6,7 s por informe en GPU) y se reutiliza. En EXP-003, los sistemas que
-  extraían todo con LLM costaban entre USD 0,0052 y 0,0111 por informe.
+- En EXP-003, los sistemas que extraían todo con LLM costaban entre USD 0,0052 y 0,0111 por informe.
 :::
 
 ## Lo que [cambió el rumbo]{.resaltar}, y lo que sigue

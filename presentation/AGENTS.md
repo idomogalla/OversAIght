@@ -64,7 +64,9 @@ repetir: [`memoria.md`](memoria.md).
 ## Cifras
 Solo de las fichas `reports/experimentos/*/README.md` y de `meta.json` de corridas de `dev`, copiadas a
 `datos/*.csv` con su `fuente`; las slides las leen de ahí (`de_exp`, `de_sis`), nunca escritas a mano. Nada del
-holdout. Si una cifra no está medida, no se muestra ni se estima. Un ejemplo real (un dato, un factor) sale de
+holdout. Excepción pedida por la persona: el tiempo y el costo (filas `carga*`) son los de la carga completa de
+producción (09e), con el holdout incluido; de ella, solo totales de reloj, costo y conteos, nunca métricas de calidad.
+Si una cifra no está medida, no se muestra ni se estima. Un ejemplo real (un dato, un factor) sale de
 `dev` y se cita con emisor, calificadora y fecha.
 
 ## Agregar o cambiar una slide

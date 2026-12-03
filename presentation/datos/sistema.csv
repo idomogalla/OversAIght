@@ -1,15 +1,22 @@
 paso,medida,valor,unidad,fuente
-extraer,informes,2102,informes,runs/20261201-184949-extraccion-ac2a26/meta.json
-extraer,reloj,391,s,runs/20261201-184949-extraccion-ac2a26/meta.json
-extraer,costo_usd_informe,0,USD,runs/20261201-184949-extraccion-ac2a26/meta.json
-ingestar,docling_gpu_por_pagina,0.539,s,reports/experimentos/exp-002_parser-docling/README.md
-ingestar,docling_gpu_por_informe,6.7,s,reports/experimentos/exp-003_corpus-126_parsers/README.md
-completar,costo_usd_informe,0.0039,USD,reports/experimentos/exp-004b_completado-llm/README.md
+carga,informes,2672,informes,runs/20261203-005004-catalogo-272d10/eventos.jsonl
+carga,fix,1630,informes,"artifacts/base/oversaight-6d39dba-20261203-1501.sqlite (catalogo con extraccion_id, por calificadora)"
+carga,moodys,874,informes,"artifacts/base/oversaight-6d39dba-20261203-1501.sqlite (catalogo con extraccion_id, por calificadora)"
+carga_ingestar,reloj,16394.2,s,"runs/20261203-0{005028-698094,013742-8af91c,023644-291f88,024502-195806,031149-95799d,034541-253a4c,052342-35a3f2}-ingesta/eventos.jsonl (suma de los 7 tramos)"
+carga_ingestar,costo_usd,0,USD,sin LLM
+carga_extraer,reloj,563.6,s,runs/20261203-083040-extraccion-8c50f9/meta.json
+carga_extraer,costo_usd,0,USD,sin LLM
+carga_llm,reloj,7531.6,s,"runs/20261203-084046-completado-b09a30/eventos.jsonl (cortada, 245 informes) + runs/20261203-085950-completado-66098f/meta.json (los otros 2.427)"
+carga_llm,costo_usd,15.5151,USD,"runs/20261203-084046-completado-b09a30/eventos.jsonl (cortada, 245 informes) + runs/20261203-085950-completado-66098f/meta.json (los otros 2.427)"
+carga_llm,costo_usd_faltan,10.1231,USD,"runs/20261203-084046-completado-b09a30 + runs/20261203-085950-completado-66098f, eventos.jsonl (costo_usd por tipo de pedido)"
+carga_llm,costo_usd_factores,5.3920,USD,"runs/20261203-084046-completado-b09a30 + runs/20261203-085950-completado-66098f, eventos.jsonl (costo_usd por tipo de pedido)"
+carga_llm,concurrencia,30,pedidos,runs/20261203-085950-completado-66098f/meta.json
+carga_monitoreo,reloj,1465.0,s,runs/20261203-104819-monitoreo-7547ab/eventos.jsonl
+carga_monitoreo,costo_usd,0.6301,USD,runs/20261203-104819-monitoreo-7547ab/meta.json
+carga_monitoreo,bajas,81,alertas,runs/20261203-104819-monitoreo-7547ab/eventos.jsonl
+carga_monitoreo,causas_propuestas,244,causas,runs/20261203-104819-monitoreo-7547ab/eventos.jsonl
+carga_monitoreo,causas_aceptadas,241,causas,runs/20261203-104819-monitoreo-7547ab/eventos.jsonl
 completar,informes,305,informes,reports/experimentos/exp-004b_completado-llm/README.md
-completar,reloj,865,s,reports/experimentos/exp-004b_completado-llm/README.md
-factores,informes,305,informes,reports/experimentos/exp-005_factores/README.md
-factores,costo_usd_informe,0.0019,USD,reports/experimentos/exp-005_factores/README.md
-factores,reloj,453,s,reports/experimentos/exp-005_factores/README.md
 reglas_dev,precision,73.0,%,reports/experimentos/exp-004b_completado-llm/README.md
 reglas_dev,recall,64.4,%,reports/experimentos/exp-004b_completado-llm/README.md
 llm_null_dev,precision,55.7,%,reports/experimentos/exp-004b_completado-llm/README.md
