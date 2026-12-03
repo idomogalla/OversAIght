@@ -980,7 +980,8 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   «Encontrado con IA» (las reglas no lo leyeron y el LLM sí, con cita verificada), «Validado con IA» (el LLM
   coincidió con las reglas), «Corregido con IA» (coincidió y completó campos que faltaban, como la escala), «La
   IA leyó otro valor», «No encontrado» (la IA lo buscó y tampoco estaba), «Espera al informe»…). Un dato vacío sin cita dice que no hay
-  recorte porque no se encontró, no que falta el PDF. Desplegada (solo se dibuja la fila abierta, y escribir en ella
+  recorte porque no se encontró, no que falta el PDF, y en su lugar muestra el PDF entero página por página,
+  con su `doc_id` y para bajar. Desplegada (solo se dibuja la fila abierta, y escribir en ella
   no vuelve a dibujar la página): a la izquierda, los campos editables de su tipo, las señales de confianza que
   juegan en contra («A revisar: margen inconsistente…», sin el `puntaje`) y dos botones; a la derecha, el
   recorte del PDF con su página y su cita, y el PDF entero para bajar. **✓** dice «Confirmar» y guarda
@@ -1061,7 +1062,8 @@ de Estado, el encabezado del emisor, las pastillas, las notas y la historia de u
   los dudosos quedan en la bandeja con su motivo real. Antes de resolver la cabecera, la bandeja muestra los datos
   y exige revisar el informe primero. En un informe aprobado solo se corrige la razón social: el CUIT y la fecha
   se corrigen mientras está pendiente, porque después ningún dato se volvería a rutear con la cabecera nueva.
-  Una extracción sin datos figura pendiente en la ficha y en el resumen.
+  Una extracción sin datos figura pendiente en la ficha y en el resumen, pero no en «Informes por revisar» de
+  la bandeja: no tiene datos que esperen, así que no hay qué resolver.
   Un `completar` posterior conserva la razón social y la resolución. Si el catálogo o la extracción cambian
   entre preparar y escribir el completado, se rechaza esa escritura. Reextraer
   es otra extracción: lo corregido en el catálogo queda, pero una fecha impresa que sigue sin coincidir vuelve a

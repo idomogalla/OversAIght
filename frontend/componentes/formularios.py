@@ -15,10 +15,11 @@ def _a_literal_ar(valor: str | None) -> str:
     return "" if valor is None else str(valor).replace(".", ",")
 
 
-def _sel(col, etiqueta: str, opciones: list[str], centinela: str, inicial: str | None, key: str):
+def _sel(col, etiqueta: str, opciones: list[str], centinela: str, inicial: str | None, key: str,
+         ayuda: str | None = None):
     lista = [centinela, *opciones]
     idx = lista.index(inicial) if inicial in lista else 0
-    elegido = col.selectbox(etiqueta, lista, index=idx, key=key)
+    elegido = col.selectbox(etiqueta, lista, index=idx, key=key, help=ayuda)
     return None if elegido == centinela else elegido
 
 
@@ -94,24 +95,35 @@ def campos_nota(item: dict, key_base: str) -> CorreccionNota | None:
     ti_i, am_i = dato.get("instrument_type"), dato.get("currency_scope")
 
     c1, c2 = st.columns(2)
-    nota_limpia = _texto(c1.text_input("Nota", value=nota_i, key=f"{key_base}_n", live=True))
-    inst_limpio = _texto(c2.text_input("Instrumento", value=inst_i, key=f"{key_base}_inst", live=True))
+    nota_limpia = _texto(c1.text_input("Nota", value=nota_i, key=f"{key_base}_n", live=True,
+                                       help="La calificación tal como figura: «AA-(arg)», «AAA.ar»."))
+    inst_limpio = _texto(c2.text_input(
+        "Instrumento", value=inst_i, key=f"{key_base}_inst", live=True,
+        help="Qué se califica, con el nombre del informe: «Emisor de Largo Plazo», «ON Clase 1», "
+             "«Acciones ordinarias». Vacío si el informe no lo nombra."))
     p1, p2 = st.columns(2)
     persp_sel = _sel(p1, "Perspectiva", ["estable", "positiva", "negativa", "en_desarrollo"],
-                     "—", persp_i, f"{key_base}_pe")
+                     "—", persp_i, f"{key_base}_pe",
+                     "Hacia dónde puede ir la nota en el mediano plazo. «—» si el informe no la da.")
     watch_i = dato.get("rating_watch")
     watch = _sel(p1, "Rating Watch", ["positiva", "negativa", "en_desarrollo"], "—",
-                 watch_i, f"{key_base}_watch")
+                 watch_i, f"{key_base}_watch",
+                 "Revisión especial de corto plazo, distinta de la perspectiva. «—» si no hay.")
     acc_sel = _sel(
         p2, "Acción", ["assigned", "affirmed", "upgraded", "downgraded", "withdrawn", "not_stated"],
         "—", acc_i, f"{key_base}_ac",
+        "Qué hizo la calificadora en este informe: asignó, confirmó, subió, bajó o retiró la nota. "
+        "«not_stated» si no lo dice.",
     )
     t1, t2 = st.columns(2)
     ti_sel = _sel(t1, "Tipo",
                   ["issuer_long_term", "issuer_short_term", "debt_instrument", "equity", "other"],
-                  "—", ti_i, f"{key_base}_ti")
+                  "—", ti_i, f"{key_base}_ti",
+                  "Clase del instrumento: emisor de largo o corto plazo, un título de deuda (ON, VCP), "
+                  "acciones u otro.")
     am_sel = _sel(t2, "Moneda", ["local", "foreign", "unspecified"],
-                  "—", am_i, f"{key_base}_am")
+                  "—", am_i, f"{key_base}_am",
+                  "Si la nota es en moneda local o extranjera; «unspecified» si el informe no lo aclara.")
 
     if nota_limpia and nota_limpia != _texto(nota_i):
         escala_ok = any(

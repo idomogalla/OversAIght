@@ -137,7 +137,7 @@ def _informe(ruta_str: BaseWeb | str, inf: dict) -> None:
     with izq:
         _catalogo(ruta_str, inf)
     with der:
-        _pdf(ruta_str, inf["doc_id"])
+        _pdf(ruta_str, inf["doc_id"], f"pdfpag_{inf['doc_id']}")
 
 
 def _catalogo(ruta_str: BaseWeb | str, inf: dict) -> None:
@@ -174,14 +174,14 @@ def _catalogo(ruta_str: BaseWeb | str, inf: dict) -> None:
         _guardar(ruta_str, doc_id, solicitud)
 
 
-def _pdf(ruta_str: BaseWeb | str, doc_id: str) -> None:
-    """El PDF del informe, una página por vez, desde la portada (donde están la fecha y el emisor)."""
-    clave = f"pdfpag_{doc_id}"
+def _pdf(ruta_str: BaseWeb | str, doc_id: str, clave: str) -> bool:
+    """El PDF del informe, una página por vez, desde la portada (donde están la fecha y el emisor); `clave`
+    guarda la página que se ve. `False` si no está en esta máquina."""
     numero = st.session_state.setdefault(clave, 1)
     pagina = leer_pagina(ruta_str, doc_id, numero)
     if pagina is None:
         st.caption("El PDF de este informe no está en esta máquina.")
-        return
+        return False
     imagen, total = pagina
     st.image(imagen, width="stretch")
     p1, p2, p3 = st.columns([1, 2, 1], vertical_alignment="center")
@@ -194,6 +194,7 @@ def _pdf(ruta_str: BaseWeb | str, doc_id: str) -> None:
                  type="tertiary"):
         st.session_state[clave] = numero + 1
         st.rerun(scope="fragment")
+    return True
 
 
 def _informes(ruta_str: BaseWeb | str, informes: list[dict], destino: str | None) -> None:
@@ -332,9 +333,14 @@ def _lecturas(ruta_str: BaseWeb | str, item: dict, pendiente: bool) -> None:
 
 
 def _recorte(ruta_str: BaseWeb | str, item: dict) -> None:
+    """El recorte de la cita; sin cita (el dato no se encontró), el PDF entero para buscarlo."""
     imagen = leer_recorte(ruta_str, item["tipo_dato"], item["dato_id"], item["version"])
     if imagen is None and (item["es_null"] or not item["dato"].get("evidence")):
-        st.caption("Sin cita: el dato no se encontró en el informe, así que no hay recorte que mostrar.")
+        st.caption("Sin cita: el dato no se encontró en el informe. Buscalo en el PDF.")
+        if _pdf(ruta_str, item["doc_id"], f"pdfpag_{item['dato_id']}"):
+            c1, c2 = st.columns([4, 1], vertical_alignment="center")
+            c1.caption(item["doc_id"])
+            _descargar(c2, ruta_str, item)
         return
     if imagen is None:
         st.caption("El PDF de este informe no está en esta máquina.")
@@ -343,9 +349,13 @@ def _recorte(ruta_str: BaseWeb | str, item: dict) -> None:
     cita = ((item["dato"].get("evidence") or [{}])[0]).get("quote")
     c1, c2 = st.columns([4, 1], vertical_alignment="center")
     c1.caption(f"Página {_pagina(item)}" + (f" · «{cita}»" if cita else ""))
-    c2.download_button("PDF", data=lambda: leer_pdf(ruta_str, item["doc_id"]),
-                       file_name=f"{item['doc_id']}.pdf", mime="application/pdf", on_click="ignore",
-                       key=f"pdf_{item['dato_id']}", icon=":material/download:", type="tertiary")
+    _descargar(c2, ruta_str, item)
+
+
+def _descargar(col, ruta_str: BaseWeb | str, item: dict) -> None:
+    col.download_button("PDF", data=lambda: leer_pdf(ruta_str, item["doc_id"]),
+                        file_name=f"{item['doc_id']}.pdf", mime="application/pdf", on_click="ignore",
+                        key=f"pdf_{item['dato_id']}", icon=":material/download:", type="tertiary")
 
 
 def _barra_motivo(i: int, clave: str, g: dict, maximo: int) -> None:

@@ -195,10 +195,11 @@ def leer_emisores(ruta_str: BaseWeb | str) -> dict[str, str | None]:
 
 @st.cache_data(ttl=600, show_spinner=False)
 def leer_informes(ruta_str: BaseWeb | str, cuit: str | None) -> list[dict]:
-    """Los informes pendientes (sus datos esperan con `informe_pendiente`), de un emisor o de todos."""
+    """Los informes pendientes cuyos datos esperan con `informe_pendiente`, de un emisor o de todos. Una
+    extracción sin datos (otra calificadora) también figura pendiente, pero no hay qué resolver: no va."""
     filtro = FiltroInformes(estado="pendiente", cuit=cuit)
     with closing(_abrir(ruta_str)) as conexion:
-        return listar_informes(conexion, filtro)
+        return [inf for inf in listar_informes(conexion, filtro) if inf["datos_pendientes"]]
 
 
 @st.cache_data(ttl=600, show_spinner=False)
